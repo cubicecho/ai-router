@@ -372,6 +372,55 @@ describe('the worker doors', () => {
     expect((await response.json()).error.code).toBe('worker_busy');
   });
 
+  it('refuses the runs past the cap when they come at once, recording none of them', async () => {
+    const worker = await placeOnWorker();
+    const base = await startWithWorkers({ maxRunsAtOnce: 1 });
+    const fake = new FakeWorker(base, worker.secret);
+    fake.onAssign = () => {};
+    await fake.dialIn();
+    const refusals: string[] = [];
+    const ask = async (): Promise<void> => {
+      const response = await h.complete(base, { model: 'helper', messages: [QUESTION] });
+      refusals.push((await response.json()).error.code);
+    };
+
+    // One holds the worker's slot until the router stops, so it never answers while the test looks.
+    for (let asked = 0; asked < 3; asked += 1) {
+      ask().catch(() => {});
+    }
+
+    await until(() => refusals.length === 2, 'two refusals');
+    expect(refusals).toEqual(['worker_busy', 'worker_busy']);
+    await fake.heard(ChannelMessageType.Assign);
+    const [{ value }] = await h.db.select({ value: count() }).from(runs);
+    expect(value).toBe(1);
+  });
+
+  it('frees the slot of a run that ended or was cancelled, and of a repeated key', async () => {
+    const worker = await placeOnWorker();
+    const base = await startWithWorkers({ maxRunsAtOnce: 1 });
+    const fake = new FakeWorker(base, worker.secret);
+    await fake.dialIn();
+    h.script = () => ({ content: 'done' });
+    const body = { model: 'helper', messages: [QUESTION] };
+
+    expect((await h.complete(base, body)).status).toBe(HttpStatus.Ok);
+    // A repeated key starts nothing, so it keeps no slot.
+    const keyed = { 'idempotency-key': 'once' };
+    expect((await h.complete(base, body, keyed)).status).toBe(HttpStatus.Ok);
+    expect((await h.complete(base, body, keyed)).status).toBe(HttpStatus.Ok);
+    fake.onAssign = () => {};
+    inBackground(base, body);
+    await until(() => fake.assignments.length === 3, 'the held run');
+    const heldId = fake.assignments[2]?.runId ?? '';
+    await fetch(`${base}/runs/${heldId}/cancel`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${h.keySecret}` },
+    });
+    fake.onAssign = (assignment) => void fake.run(assignment);
+    expect((await h.complete(base, body)).status).toBe(HttpStatus.Ok);
+  });
+
   it("answers a worker's door for another worker's run, or none, with 404", async () => {
     const busy = await placeOnWorker('worker-b');
     const { createWorker: other } = await h.asUser.expectOk(CREATE_WORKER, { name: 'worker-a' });

@@ -5,7 +5,7 @@ import { hashKey, WORKER_KEY_PREFIX } from '../../server/auth/keys.ts';
 import { ADMIN_ROLES } from '../../server/core/admin-roles.ts';
 import { CALLER_RUN, CALLER_WORKER, type UserCaller } from '../../server/core/context.ts';
 import { ErrorCode } from '../../server/core/errors.ts';
-import { runs } from '../../server/db/tables/runs.ts';
+import { RunStatus, runs } from '../../server/db/tables/runs.ts';
 import { LOCAL_WORKER_NAME, workers } from '../../server/db/tables/workers.ts';
 import {
   closeTestDb,
@@ -159,7 +159,14 @@ describe('deleteWorker', () => {
     const { id, secret } = await addWorker();
     const [run] = await db
       .insert(runs)
-      .values({ workspaceName: 'min-agent', agentName: 'a', stream: false, workerId: id })
+      .values({
+        workspaceName: 'min-agent',
+        agentName: 'a',
+        stream: false,
+        workerId: id,
+        status: RunStatus.Completed,
+        finishedAt: new Date(),
+      })
       .returning();
     expect(await client.expectOk(DELETE, { id })).toEqual({ deleteWorker: true });
     expect(workerFrom(secret)).toBeNull();
@@ -177,6 +184,20 @@ describe('deleteWorker', () => {
     const { code, message } = await client.expectError(DELETE, { id });
     expect(code).toBe(ErrorCode.Conflict);
     expect(message).toContain('min-agent');
+  });
+});
+
+describe('deleteWorker, with a run on it', () => {
+  it.each([RunStatus.Running, RunStatus.Waiting])('is refused while the run is %s', async (status) => {
+    const { id, secret } = await addWorker();
+    const [run] = await db
+      .insert(runs)
+      .values({ workspaceName: 'min-agent', agentName: 'a', stream: false, workerId: id, status })
+      .returning();
+    const { code, message } = await client.expectError(DELETE, { id });
+    expect(code).toBe(ErrorCode.Conflict);
+    expect(message).toContain(run?.id);
+    expect(workerFrom(secret)).toMatchObject({ workerId: id });
   });
 });
 

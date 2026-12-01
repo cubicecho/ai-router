@@ -2,6 +2,7 @@ import { WORKER_DEFAULTS, type WorkerSettings } from '../core/defaults.ts';
 import type { RunAssignment, RunOutcome, RunPorts } from '../runner/assignment.ts';
 import { ChannelMessageType } from '../runner/protocol.ts';
 import type { WorkerRegistry } from './registry.ts';
+import { createRunSlots, type RunSlots } from './slots.ts';
 import type { RunWorker } from './worker.ts';
 
 /**
@@ -58,13 +59,8 @@ export interface RemoteWorkers {
    * @returns The stretch, or undefined when that run is not executing on that worker.
    */
   running(workerId: string, runId: string): RemoteRun | undefined;
-  /**
-   * Counts the stretches executing on a worker now.
-   *
-   * @param workerId - The worker.
-   * @returns How many.
-   */
-  runsOn(workerId: string): number;
+  /** The places runs hold on each worker, which its cap counts. */
+  slots: RunSlots;
   /**
    * Hears which runs a worker holds, as its hello says, and ends at once each run sent it on an earlier channel that
    * it no longer holds. A run sent on the channel the hello came on is kept: the worker may not have read it yet.
@@ -192,7 +188,7 @@ export function createRemoteWorkers(
       const run = pending.get(runId);
       return run?.workerId === workerId ? run : undefined;
     },
-    runsOn: (workerId) => [...pending.values()].filter((run) => run.workerId === workerId).length,
+    slots: createRunSlots(),
     hold(workerId, runIds) {
       if (runIds === undefined) {
         return;

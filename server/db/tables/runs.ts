@@ -31,6 +31,9 @@ export const RunStatus = {
 } as const;
 export type RunStatus = (typeof RunStatus)[keyof typeof RunStatus];
 
+/** The statuses of a run that is not over. */
+export const GOING: RunStatus[] = [RunStatus.Running, RunStatus.Waiting];
+
 /** One app tool call a run hands back, in OpenAI's shape, under the id the router minted for it. */
 export interface HandedBackCall {
   id: string;

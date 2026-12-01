@@ -128,7 +128,9 @@ non-negotiables apply on top of these.
   any other is a process elsewhere that dials in with its worker key. A run goes to its
   workspace's worker when it starts (`runs.worker_id`, null for `local`), and a resume carries on
   there. An offline remote worker refuses it with 503 `worker_offline`, and one at
-  `WORKER_DEFAULTS.maxRunsAtOnce` with 503 `worker_busy`, before anything is recorded.
+  `WORKER_DEFAULTS.maxRunsAtOnce` with 503 `worker_busy`, before anything is recorded. A run holds
+  its place there (`workers/slots`) from that check until its stretch ends; never count runs any
+  other way, since a run is sent to its worker only after the check.
 - **The wire protocol is `runner/protocol.ts`, shared with the worker program.** Implement it
   exactly; a change there changes both ends. The worker holds one SSE channel (`assign`,
   `cancel`, `ping`), and says everything else as requests: its hello, then each run's model,
@@ -154,7 +156,7 @@ non-negotiables apply on top of these.
   `rotateWorkerKey` refuse it, so nothing renames, deletes or keys it.
 - **A workspace names its worker, and null is `local`.** Only a person sets it, with
   `setWorkspaceWorker`, which stores `local` as null; a generated workspace write naming one is
-  refused. A worker a workspace names can't be deleted. No admin-server role reaches a worker,
+  refused. A worker a workspace names, or a run is running or waiting on, can't be deleted. No admin-server role reaches a worker,
   its key or a workspace's worker.
 
 ### Endpoints and names
