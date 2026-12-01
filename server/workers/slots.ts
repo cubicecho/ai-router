@@ -1,0 +1,48 @@
+/** One run's place on a worker, held until it is released. */
+export interface RunSlot {
+  /** Frees the place; calling it again does nothing. */
+  release(): void;
+}
+
+/** The runs each worker holds a place for, from before they are recorded until their stretch ends. */
+export interface RunSlots {
+  /**
+   * Holds a place on a worker. It never waits, so two requests at once can't both take the last one.
+   *
+   * @param workerId - The worker.
+   * @returns The place, to release once the run's stretch has ended or it turned out not to start.
+   */
+  take(workerId: string): RunSlot;
+  /**
+   * Counts the places held on a worker.
+   *
+   * @param workerId - The worker.
+   * @returns How many.
+   */
+  inUse(workerId: string): number;
+}
+
+/**
+ * Builds the count of the runs on each worker, with none held.
+ *
+ * @returns The slots.
+ */
+export function createRunSlots(): RunSlots {
+  const held = new Map<string, number>();
+  const inUse = (workerId: string): number => held.get(workerId) ?? 0;
+  return {
+    inUse,
+    take(workerId) {
+      held.set(workerId, inUse(workerId) + 1);
+      let isHeld = true;
+      return {
+        release() {
+          if (isHeld) {
+            isHeld = false;
+            held.set(workerId, inUse(workerId) - 1);
+          }
+        },
+      };
+    },
+  };
+}
