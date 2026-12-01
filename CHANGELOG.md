@@ -1,3 +1,9 @@
+# [0.25.0](https://github.com/cubicecho/ai-router/compare/v0.24.0...v0.25.0) (2026-12-01)
+
+### Features
+
+* use server-kit for the database, columns, limits, errors and HTTP ([0656153](https://github.com/cubicecho/ai-router/commit/065615343992b647b0bb44d1619347f8640fc3f6))
+
 # [0.24.0](https://github.com/cubicecho/ai-router/compare/v0.23.0...v0.24.0) (2026-12-01)
 
 ### Bug Fixes
