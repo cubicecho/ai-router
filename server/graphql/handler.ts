@@ -1,3 +1,4 @@
+import { graphqlLogger, REQUEST_ID } from '@cubicecho/server-kit/graphql';
 import type { Request } from 'express';
 import { type GraphQLSchema, NoSchemaIntrospectionCustomRule } from 'graphql';
 import { createYoga, type Plugin } from 'graphql-yoga';
@@ -5,7 +6,6 @@ import { ConflictingKeysError, readCaller } from '../auth/caller.ts';
 import { isProduction } from '../core/config.ts';
 import { type Context, type ContextDeps, type RunCaller, UNKNOWN_IP } from '../core/context.ts';
 import { badInput } from '../core/errors.ts';
-import { graphqlLogger } from './logger.ts';
 import { useOperationLimits } from './operation-limits.ts';
 
 /** Builds one request's context from its headers and the caller's address. */
@@ -75,6 +75,7 @@ export function createGraphQLHandler(schema: GraphQLSchema, contextFor: ContextF
     graphiql: isProduction() === false,
     // Masked errors are logged here with their real cause.
     logging: graphqlLogger,
+    requestId: REQUEST_ID,
     plugins: [useOperationLimits(), ...(isProduction() ? [useNoIntrospection()] : [])],
     context: async ({ request, req }) => {
       try {
