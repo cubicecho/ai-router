@@ -1,4 +1,5 @@
-import type { LanServer, ServerWatch, ServerWatchHandlers } from '@cubicecho/mcp-discovery/mdns';
+import { isSameEndpoint } from '@cubicecho/mcp-discovery';
+import { createServerFinder, type ServerFinder, type ServerFinderDeps } from '@cubicecho/mcp-discovery/mdns';
 import type { SnapshotServer } from '../db/snapshot.ts';
 import { suggestServerName } from '../tools/installer.ts';
 import { isHttpTransport } from '../tools/shapes.ts';
@@ -31,43 +32,17 @@ export interface LanServerSuggestion {
 }
 
 /** What the LAN watch needs from the router. */
-export interface LanServersDeps {
-  /** Whether to watch; read on every `sync`. */
-  isWanted: () => boolean;
+export interface LanServersDeps extends Pick<ServerFinderDeps, 'isWanted' | 'log' | 'watch'> {
   /** The router's own mDNS instance name, so it never offers itself. */
   ownInstanceName: string;
   /** The router's servers, to tell which found servers are added and which names are taken. */
   servers: () => Iterable<Pick<SnapshotServer, 'name' | 'transport'>>;
-  /** Writes a line to the log. */
-  log: (message: string) => void;
-  /** Starts the network watch: `watchServers` from `@cubicecho/mcp-discovery/mdns`, replaced in tests. */
-  watch: (handlers: ServerWatchHandlers) => Promise<Pick<ServerWatch, 'stop'>>;
 }
 
 /** The servers found on the local network, as the router offers them. */
-export interface LanServers {
-  /** Whether a watch is running now. */
-  isWatching: () => boolean;
-  /** Starts or stops watching to match `isWanted()`. */
-  sync: () => Promise<void>;
+export interface LanServers extends Pick<ServerFinder, 'isWatching' | 'sync' | 'close'> {
   /** Every found server it can offer, with what it is added as. */
   list: () => LanServerSuggestion[];
-  /** Stops watching; call on shutdown. */
-  close: () => Promise<void>;
-}
-
-/**
- * The same endpoint URL however it was written, so a server added by hand matches the one found.
- *
- * @param url - A URL.
- * @returns It without a trailing slash, or as given when it does not parse.
- */
-function sameUrl(url: string): string {
-  if (URL.canParse(url) === false) {
-    return url;
-  }
-  const parsed = new URL(url);
-  return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
 }
 
 /**
@@ -97,91 +72,31 @@ function freeName(cardName: string, taken: ReadonlySet<string>): string {
  * person adds it with `installServer`, and gives any header it needs. The router's own card, and one with no
  * streamable-HTTP URL it can use as it stands, are left out.
  */
-export function createLanServers(deps: LanServersDeps): LanServers {
-  const found = new Map<string, LanServer>();
-  let watch: Pick<ServerWatch, 'stop'> | null = null;
-  let queue: Promise<void> = Promise.resolve();
-
-  const isOffered = (server: LanServer): boolean => {
-    const isSelf = server.host.name === deps.ownInstanceName;
-    return isSelf === false && server.connection !== null;
-  };
-
-  const handlers: ServerWatchHandlers = {
-    onUp: (server) => {
-      if (isOffered(server)) {
-        found.set(server.key, server);
-      }
-    },
-    onDown: (server) => {
-      found.delete(server.key);
-    },
-    onError: (error) => deps.log(`[discovery] ${error.message}`),
-  };
-
-  const stop = async (): Promise<void> => {
-    if (watch === null) {
-      return;
-    }
-    const stopping = watch;
-    watch = null;
-    found.clear();
-    await stopping.stop();
-  };
-
-  const apply = async (): Promise<void> => {
-    const isWanted = deps.isWanted();
-    if (isWanted && watch === null) {
-      try {
-        watch = await deps.watch(handlers);
-        deps.log('[discovery] watching the local network for MCP servers');
-      } catch (error) {
-        deps.log(`[discovery] could not watch the local network: ${String(error)}`);
-      }
-      return;
-    }
-    if (isWanted === false && watch !== null) {
-      await stop();
-      deps.log('[discovery] stopped watching the local network');
-    }
-  };
-
-  // One after another, so a quick on-off-on never runs two watches.
-  const enqueue = (step: () => Promise<void>): Promise<void> => {
-    queue = queue.then(step, step);
-    return queue;
-  };
-
+export function createLanServers({ servers, ownInstanceName, ...deps }: LanServersDeps): LanServers {
+  const finder = createServerFinder({ ...deps, ownInstanceName: () => ownInstanceName });
   return {
-    isWatching: () => watch !== null,
-    sync: () => enqueue(apply),
-    close: () => enqueue(stop),
+    isWatching: finder.isWatching,
+    sync: finder.sync,
+    close: finder.close,
     list: () => {
-      const servers = [...deps.servers()];
-      const taken = new Set(servers.map((server) => server.name));
-      return [...found.values()].flatMap((server): LanServerSuggestion[] => {
-        const { connection, card } = server;
-        if (connection === null) {
-          return [];
-        }
-        const added = servers.find(
-          (candidate) =>
-            isHttpTransport(candidate.transport) && sameUrl(candidate.transport.url) === sameUrl(connection.url),
+      const known = [...servers()];
+      const taken = new Set(known.map((server) => server.name));
+      return finder.servers().map(({ key, host, card, connection }): LanServerSuggestion => {
+        const added = known.find(
+          ({ transport }) => isHttpTransport(transport) && isSameEndpoint(transport.url, connection.url),
         );
-        return [
-          {
-            key: server.key,
-            cardName: card.name,
-            title: card.title ?? null,
-            description: card.description,
-            version: card.version,
-            host: server.host.name,
-            url: connection.url,
-            requiredHeaders: connection.requiredHeaders,
-            suggestedName: freeName(card.name, taken),
-            addedAs: added?.name ?? null,
-          },
-        ];
+        return {
+          key,
+          cardName: card.name,
+          title: card.title ?? null,
+          description: card.description,
+          version: card.version,
+          host: host.name,
+          url: connection.url,
+          requiredHeaders: connection.requiredHeaders,
+          suggestedName: freeName(card.name, taken),
+          addedAs: added?.name ?? null,
+        };
       });
     },
   };

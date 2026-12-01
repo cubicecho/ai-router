@@ -1,7 +1,7 @@
 import './core/preflight.ts';
 
 import path from 'node:path';
-import { createAdvertiser, watchServers } from '@cubicecho/mcp-discovery/mdns';
+import { createAdvertiser } from '@cubicecho/mcp-discovery/mdns';
 import { upgradeStored } from './agents/upgrade.ts';
 import { createAuthHost } from './auth/auth-host.ts';
 import {
@@ -62,8 +62,7 @@ const lanServers = createLanServers({
   isWanted: mdnsDiscover,
   ownInstanceName: mdnsInstanceName(),
   servers: () => snapshot.current().servers.values(),
-  log: console.log,
-  watch: (handlers) => watchServers(handlers),
+  log: (message) => console.log(`[discovery] ${message}`),
 });
 const { app, models, tools, runs } = await createApp({
   db: database.db,

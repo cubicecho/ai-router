@@ -125,6 +125,14 @@ describe('createLanServers', () => {
     expect(lan.list()).toEqual([]);
   });
 
+  it('drops a server whose card no longer has a URL it can use', async () => {
+    const { lan, announce } = setup();
+    await lan.sync();
+    announce(skills);
+    announce({ ...skills, connection: null });
+    expect(lan.list()).toEqual([]);
+  });
+
   it('watches only while wanted, and forgets what it found when it stops', async () => {
     const { lan, state, watch, stop, announce } = setup();
     state.wanted = false;
