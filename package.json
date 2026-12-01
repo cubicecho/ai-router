@@ -40,7 +40,7 @@
     "@cubicecho/graphql-better-auth": "^1.1.0",
     "@cubicecho/graphql-mcp": "^3.1.0",
     "@cubicecho/mcp-discovery": "^0.7.0",
-    "@cubicecho/server-kit": "^0.6.1",
+    "@cubicecho/server-kit": "^0.8.0",
     "@escape.tech/graphql-armor-max-aliases": "^2.6.2",
     "@escape.tech/graphql-armor-max-depth": "^2.4.2",
     "@modelcontextprotocol/sdk": "^1.30.0",
