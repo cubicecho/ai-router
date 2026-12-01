@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
 import { requireUser } from '../auth/caller.ts';
 import { mintKey, WORKER_KEY_PREFIX } from '../auth/keys.ts';
@@ -6,6 +6,7 @@ import type { Context } from '../core/context.ts';
 import { badInput, conflict, notFound } from '../core/errors.ts';
 import { parseOrThrow } from '../core/validation.ts';
 import type { Transaction } from '../db/client.ts';
+import { GOING, runs } from '../db/tables/runs.ts';
 import { LOCAL_WORKER_NAME, type WorkerRow, workers } from '../db/tables/workers.ts';
 import { workspaces } from '../db/tables/workspaces.ts';
 import { objectType } from '../graphql/object-type.ts';
@@ -33,7 +34,8 @@ const WORKERS_SDL = parse(`
     "Gives a worker a new key. The old one stops working at once. The local worker has no key."
     rotateWorkerKey(id: UUID!): CreatedWorkerKey!
     """
-    Removes a worker. Refused while a workspace runs on it, and for the local worker. Its runs stay, naming none.
+    Removes a worker. Refused while a workspace runs on it, while a run is running or waiting on it, and for the
+    local worker. Its runs stay, naming none.
     True when there was such a worker.
     """
     deleteWorker(id: UUID!): Boolean!
@@ -134,6 +136,15 @@ export function applyWorkersExtension(schema: GraphQLSchema): GraphQLSchema {
         .limit(1);
       if (placed !== undefined) {
         throw conflict(`Workspace "${placed.slug}" runs on this worker. Move it to another worker first.`);
+      }
+      // Its runs stay and name no worker, so a waiting one would carry on inside the router.
+      const [going] = await tx
+        .select({ id: runs.id, status: runs.status })
+        .from(runs)
+        .where(and(eq(runs.workerId, args.id), inArray(runs.status, GOING)))
+        .limit(1);
+      if (going !== undefined) {
+        throw conflict(`Run ${going.id} is ${going.status} on this worker. Let it end, or cancel it first.`);
       }
       await tx.delete(workers).where(eq(workers.id, args.id));
       return true;

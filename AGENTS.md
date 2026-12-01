@@ -156,7 +156,7 @@ non-negotiables apply on top of these.
   `rotateWorkerKey` refuse it, so nothing renames, deletes or keys it.
 - **A workspace names its worker, and null is `local`.** Only a person sets it, with
   `setWorkspaceWorker`, which stores `local` as null; a generated workspace write naming one is
-  refused. A worker a workspace names can't be deleted. No admin-server role reaches a worker,
+  refused. A worker a workspace names, or a run is running or waiting on, can't be deleted. No admin-server role reaches a worker,
   its key or a workspace's worker.
 
 ### Endpoints and names
