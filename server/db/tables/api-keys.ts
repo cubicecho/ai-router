@@ -1,4 +1,4 @@
-import { randomUUIDv7 } from 'node:crypto';
+import { id } from '@cubicecho/server-kit/columns';
 import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { users } from './users.ts';
 
@@ -9,10 +9,7 @@ import { users } from './users.ts';
 export const apikeys = pgTable(
   'apikeys',
   {
-    // Not uuidv7() in the database: the router still supports Postgres 17.
-    id: uuid('id')
-      .primaryKey()
-      .$defaultFn(() => randomUUIDv7()),
+    id: id(),
     configId: text('config_id').notNull().default('default'),
     /** What the key is for, for its owner. */
     name: text('name'),

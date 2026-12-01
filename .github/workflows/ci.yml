@@ -55,7 +55,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17-alpine
+        # The major version docker-compose.yml deploys.
+        image: postgres:18-alpine
         env: { POSTGRES_USER: ci, POSTGRES_PASSWORD: ci, POSTGRES_DB: ci }
         ports: ["5432:5432"]
         options: >-

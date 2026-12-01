@@ -45,7 +45,7 @@ roles:
   `workers`, not better-auth's api-key plugin: only each key's SHA-256 is stored, and keys are
   checked against the snapshot. A person's user keys are that plugin's, in `apikeys`.
 - zod and Vitest.
-- Postgres, always: `DATABASE_URL` is required. PGlite runs only in the tests. `npm run db:up`
+- Postgres 18 or later, always: `DATABASE_URL` is required, and boot refuses an older server. PGlite runs only in the tests. `npm run db:up`
   starts a local Postgres for development (`docker-compose.dev.yml`).
 - Docker on `node:26-slim`, with `run-as-child` (`docker/run-as-child.c`) built in.
 
