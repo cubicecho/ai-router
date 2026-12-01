@@ -1,4 +1,4 @@
-import { graphqlLogger, REQUEST_ID } from '@cubicecho/server-kit/graphql';
+import { graphqlLogger, REQUEST_ID, useOperationLimits } from '@cubicecho/server-kit/graphql';
 import type { Request } from 'express';
 import { type GraphQLSchema, NoSchemaIntrospectionCustomRule } from 'graphql';
 import { createYoga, type Plugin } from 'graphql-yoga';
@@ -6,7 +6,6 @@ import { ConflictingKeysError, readCaller } from '../auth/caller.ts';
 import { isProduction } from '../core/config.ts';
 import { type Context, type ContextDeps, type RunCaller, UNKNOWN_IP } from '../core/context.ts';
 import { badInput } from '../core/errors.ts';
-import { useOperationLimits } from './operation-limits.ts';
 
 /** Builds one request's context from its headers and the caller's address. */
 export type ContextFactory = (headers: Headers, ip?: string) => Promise<Context>;

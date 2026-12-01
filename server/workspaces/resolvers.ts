@@ -1,3 +1,4 @@
+import { parseOrThrow } from '@cubicecho/server-kit/graphql';
 import { and, eq, inArray } from 'drizzle-orm';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
 import { requireUser } from '../auth/caller.ts';
@@ -5,7 +6,6 @@ import { mintKey } from '../auth/keys.ts';
 import type { Context } from '../core/context.ts';
 import { badInput, notFound } from '../core/errors.ts';
 import { keyInput } from '../core/key-input.ts';
-import { parseOrThrow } from '../core/validation.ts';
 import { MS_PER_DAY } from '../core/wire.ts';
 import type { Transaction } from '../db/client.ts';
 import { LOCAL_WORKER_NAME, workers } from '../db/tables/workers.ts';

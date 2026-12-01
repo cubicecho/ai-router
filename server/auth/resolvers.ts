@@ -1,10 +1,10 @@
+import { parseOrThrow } from '@cubicecho/server-kit/graphql';
 import { eq } from 'drizzle-orm';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
 import { z } from 'zod';
 import { secureLocalNet, serverUrl } from '../core/config.ts';
 import type { Context } from '../core/context.ts';
 import { forbidden } from '../core/errors.ts';
-import { parseOrThrow } from '../core/validation.ts';
 import { Role, users } from '../db/tables/users.ts';
 import { objectType } from '../graphql/object-type.ts';
 import { SSO_START_PATH } from '../http/sso.ts';

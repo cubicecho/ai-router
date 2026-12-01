@@ -698,6 +698,6 @@ flowchart LR
 
 - **A request reads the snapshot once** and routes by that copy to its end.
 - **One process owns a database**: a Postgres advisory lock taken at boot, so a second router refuses to start.
-- **Boot** waits for Postgres, refuses one older than 18, takes the lock, runs the migrations, upgrades stored documents and waiting runs
+- **Boot** waits for Postgres, creates a missing database, refuses a server older than 18, takes the lock, runs the migrations, upgrades stored documents and waiting runs
   once (`agents/upgrade`), checks that children are walled off, then marks the runs a stop cut short as failed
   and starts the timers: usage, pool health, activity, and run retention and expiry.

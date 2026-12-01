@@ -1,10 +1,10 @@
+import { parseOrThrow } from '@cubicecho/server-kit/graphql';
 import { and, eq, inArray } from 'drizzle-orm';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
 import { requireUser } from '../auth/caller.ts';
 import { mintKey, WORKER_KEY_PREFIX } from '../auth/keys.ts';
 import type { Context } from '../core/context.ts';
 import { badInput, conflict, notFound } from '../core/errors.ts';
-import { parseOrThrow } from '../core/validation.ts';
 import type { Transaction } from '../db/client.ts';
 import { GOING, runs } from '../db/tables/runs.ts';
 import { LOCAL_WORKER_NAME, type WorkerRow, workers } from '../db/tables/workers.ts';

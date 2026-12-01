@@ -2,12 +2,15 @@ import './core/preflight.ts';
 
 import path from 'node:path';
 import { createAdvertiser } from '@cubicecho/mcp-discovery/mdns';
-import { requirePostgres } from '@cubicecho/server-kit/db';
+import { prepareDatabase } from '@cubicecho/server-kit/db';
+import { stopOnSignals } from '@cubicecho/server-kit/http';
 import { upgradeStored } from './agents/upgrade.ts';
 import { createAuthHost } from './auth/auth-host.ts';
 import {
   appUrl,
+  databaseUrl,
   dbConnectTimeoutMs,
+  isProduction,
   mdnsAdvertise,
   mdnsDiscover,
   oidcRedirectUri,
@@ -18,11 +21,9 @@ import {
 import { errorMessage } from './core/errors.ts';
 import { openDatabase } from './db/client.ts';
 import { createSnapshotHost } from './db/snapshot.ts';
-import { waitForDatabase } from './db/wait.ts';
 import { AGENTS_MCP_PATH, mdnsInstanceName } from './discovery/endpoints.ts';
 import { createLanServers } from './discovery/lan-servers.ts';
 import { createApp } from './http/app.ts';
-import { stopOnSignals } from './http/shutdown.ts';
 import { ChildMode, checkChildIsolation } from './tools/child-users.ts';
 
 /** Every interface. The container's port mapping decides who can reach it. */
@@ -31,9 +32,12 @@ const LISTEN_HOST = '0.0.0.0';
 const database = openDatabase();
 console.log(`[db] ${database.location}`);
 try {
-  await waitForDatabase(database.db, { connectTimeoutMs: dbConnectTimeoutMs() });
-  // Refuses a server older than 18, whose uuidv7() the ids default to, with nothing changed.
-  await requirePostgres(database.db);
+  // Waits for it, creates a missing database, and refuses a server older than 18, with nothing changed.
+  await prepareDatabase(database.db, {
+    url: databaseUrl(),
+    isProduction: isProduction(),
+    connectTimeoutMs: dbConnectTimeoutMs(),
+  });
   // Before migrating: a second router on the same database must stop here, not race this one.
   await database.claim();
   // At boot, so `docker compose up` on a fresh volume is the whole install.

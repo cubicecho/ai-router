@@ -1,72 +1,16 @@
 // Every value someone might tune, as plain data. Nothing here computes, reads the environment or imports.
 
-/** Settings for the HTTP doors and the process behind them. */
-export interface HttpSettings {
+/** Where the router listens, and whose word it takes for a client's address. The rest is server-kit's `HTTP_DEFAULTS`. */
+export interface ListenSettings {
   /** The port to listen on. `PORT` overrides it. */
   port: number;
-  /** Largest JSON body /graphql accepts, as `express.json` reads it. Real operations are a few kB. */
-  bodyLimit: string;
-  /** How long a browser may keep a hashed bundle without asking again. */
-  immutableCacheSeconds: number;
-  /** How long shutdown lets open requests finish before it cuts them. */
-  drainSeconds: number;
-  /** How long shutdown may take in all before a hard exit. Keep it under Docker's 10 s. */
-  shutdownDeadlineSeconds: number;
   /** Express `trust proxy`: which hops may set X-Forwarded-For. False trusts none. `TRUST_PROXY` overrides it. */
   trustProxy: boolean | number | string;
 }
 
-export const HTTP_DEFAULTS: Readonly<HttpSettings> = Object.freeze({
+export const LISTEN_DEFAULTS: Readonly<ListenSettings> = Object.freeze({
   port: 3000,
-  bodyLimit: '1mb',
-  immutableCacheSeconds: 31_536_000,
-  drainSeconds: 5,
-  shutdownDeadlineSeconds: 8,
   trustProxy: false,
-});
-
-/** Settings for reaching Postgres. */
-export interface DatabaseSettings {
-  /** How long boot waits for Postgres before giving up. `DB_CONNECT_TIMEOUT_MS` overrides it. */
-  connectTimeoutMs: number;
-  /** The wait before the first retry. */
-  firstRetryDelayMs: number;
-  /** The longest wait between two retries. */
-  maxRetryDelayMs: number;
-  /** How much the wait grows after each failed attempt. */
-  retryBackoffFactor: number;
-}
-
-export const DATABASE_DEFAULTS: Readonly<DatabaseSettings> = Object.freeze({
-  connectTimeoutMs: 60_000,
-  firstRetryDelayMs: 500,
-  maxRetryDelayMs: 5_000,
-  retryBackoffFactor: 2,
-});
-
-/** Bounds on one GraphQL operation. */
-export interface OperationLimitSettings {
-  /** Rows a list returns when the request names no `limit`. */
-  defaultPageSize: number;
-  /** The largest `limit` a request may ask for. Larger is refused, not trimmed. */
-  maxPageSize: number;
-  /** Deepest selection accepted. */
-  maxDepth: number;
-  /** Aliases per operation. */
-  maxAliases: number;
-  /** Cost per operation. One full page of rows with about 10 fields fits. A page of full pages doesn't. */
-  maxCost: number;
-  /** What a field costs when nothing prices it. */
-  defaultFieldCost: number;
-}
-
-export const OPERATION_LIMIT_DEFAULTS: Readonly<OperationLimitSettings> = Object.freeze({
-  defaultPageSize: 50,
-  maxPageSize: 500,
-  maxDepth: 8,
-  maxAliases: 15,
-  maxCost: 10_000,
-  defaultFieldCost: 1,
 });
 
 /** The sign-in throttle. */

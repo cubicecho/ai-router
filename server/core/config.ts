@@ -1,13 +1,7 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import {
-  AUTH_DEFAULTS,
-  type AuthSettings,
-  CHILD_DEFAULTS,
-  DATABASE_DEFAULTS,
-  DISCOVERY_DEFAULTS,
-  HTTP_DEFAULTS,
-} from './defaults.ts';
+import { DATABASE_DEFAULTS } from '@cubicecho/server-kit/db';
+import { AUTH_DEFAULTS, type AuthSettings, CHILD_DEFAULTS, DISCOVERY_DEFAULTS, LISTEN_DEFAULTS } from './defaults.ts';
 
 /** What `version()` answers when the root package.json cannot be read. */
 const UNKNOWN_VERSION = 'unknown';
@@ -152,10 +146,10 @@ export function version(): string {
 /**
  * The port to listen on.
  *
- * @returns `PORT`, or `HTTP_DEFAULTS.port`.
+ * @returns `PORT`, or `LISTEN_DEFAULTS.port`.
  */
 export function port(): number {
-  return envNumber(process.env.PORT, HTTP_DEFAULTS.port);
+  return envNumber(process.env.PORT, LISTEN_DEFAULTS.port);
 }
 
 /**
@@ -196,7 +190,7 @@ export function serverUrl(): string {
 export function trustProxy(): boolean | number | string {
   const value = (process.env.TRUST_PROXY ?? '').trim();
   if (value === '') {
-    return HTTP_DEFAULTS.trustProxy;
+    return LISTEN_DEFAULTS.trustProxy;
   }
   if (HOP_COUNT.test(value)) {
     return Number(value);

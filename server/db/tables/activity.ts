@@ -1,4 +1,5 @@
-import { boolean, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { id, moment } from '@cubicecho/server-kit/columns';
+import { boolean, index, integer, pgTable, text, uuid } from 'drizzle-orm/pg-core';
 import { agents } from './agents.ts';
 import { servers } from './servers.ts';
 import { workspaces } from './workspaces.ts';
@@ -10,8 +11,8 @@ import { workspaces } from './workspaces.ts';
 export const activity = pgTable(
   'activity',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
-    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+    id: id(),
+    at: moment('at').notNull().defaultNow(),
     serverId: uuid('server_id').references(() => servers.id, { onDelete: 'set null' }),
     serverName: text('server_name').notNull(),
     workspaceId: uuid('workspace_id').references(() => workspaces.id, { onDelete: 'set null' }),
@@ -31,6 +32,7 @@ export const activity = pgTable(
   },
   (table) => [
     index('idx_activity_at').on(table.at),
+    index('idx_activity_agent_id').on(table.agentId),
     index('idx_activity_server_id').on(table.serverId),
     index('idx_activity_workspace_id').on(table.workspaceId),
   ],

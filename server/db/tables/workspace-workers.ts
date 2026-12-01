@@ -1,4 +1,5 @@
-import { index, pgTable, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { id, moment } from '@cubicecho/server-kit/columns';
+import { index, pgTable, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { workers } from './workers.ts';
 import { workspaces } from './workspaces.ts';
 
@@ -10,14 +11,14 @@ import { workspaces } from './workspaces.ts';
 export const workspaceWorkers = pgTable(
   'workspace_workers',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: id(),
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
     workerId: uuid('worker_id')
       .notNull()
       .references(() => workers.id, { onDelete: 'restrict' }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: moment('created_at').notNull().defaultNow(),
   },
   (table) => [
     uniqueIndex('uq_workspace_workers_workspace_id_worker_id').on(table.workspaceId, table.workerId),

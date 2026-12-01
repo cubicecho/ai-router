@@ -3,7 +3,7 @@ import { homedir, hostname } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { WORKER_KEY_PREFIX } from '../server/auth/keys.ts';
-import { errorMessage } from '../server/core/errors.ts';
+import { errorMessage } from '../server/core/error-message.ts';
 
 /** Where the work root is when `WORKER_ROOT` is unset, under the worker user's home. */
 const DEFAULT_ROOT_FOLDER = 'ai-router-work';

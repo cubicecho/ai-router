@@ -1,7 +1,8 @@
+import { OPERATION_LIMIT_DEFAULTS } from '@cubicecho/server-kit/graphql';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readCaller } from '../../server/auth/caller.ts';
 import { CALLER_WORKSPACE, type UserCaller } from '../../server/core/context.ts';
-import { KEY_DEFAULTS, NAME_DEFAULTS, OPERATION_LIMIT_DEFAULTS } from '../../server/core/defaults.ts';
+import { KEY_DEFAULTS, NAME_DEFAULTS } from '../../server/core/defaults.ts';
 import { ErrorCode } from '../../server/core/errors.ts';
 import {
   closeTestDb,

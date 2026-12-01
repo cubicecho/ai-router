@@ -60,7 +60,7 @@ export async function savePairedOidc(db: DB, paired: PairedOidc): Promise<void> 
   await db
     .insert(dbSchema.oidcSettings)
     .values(paired)
-    .onConflictDoUpdate({ target: dbSchema.oidcSettings.id, set: { ...paired, updatedAt: new Date() } });
+    .onConflictDoUpdate({ target: dbSchema.oidcSettings.singleton, set: { ...paired, updatedAt: new Date() } });
 }
 
 /**

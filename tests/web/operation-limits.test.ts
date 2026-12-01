@@ -1,5 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { assertWithinLimits, OPERATION_LIMIT_DEFAULTS } from '@cubicecho/server-kit/graphql';
 import {
   type GraphQLInputType,
   type GraphQLSchema,
@@ -15,9 +16,7 @@ import {
 } from 'graphql';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ROOT } from '../../server/core/config.ts';
-import { OPERATION_LIMIT_DEFAULTS } from '../../server/core/defaults.ts';
 import { createSchema } from '../../server/graphql/build-schema.ts';
-import { assertWithinLimits } from '../../server/graphql/operation-limits.ts';
 import { closeTestDb, createTestDb, type TestDb } from '../helpers.ts';
 
 /** Where the UI's operations are written. */

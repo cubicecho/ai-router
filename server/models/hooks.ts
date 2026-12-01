@@ -1,5 +1,5 @@
+import { parseOrThrow } from '@cubicecho/server-kit/graphql';
 import type { OnWriteConfig, WriteHookPayload } from '@vantreeseba/drizzle-graphql';
-import { parseOrThrow } from '../core/validation.ts';
 import { rebuildAfterCommit, writtenRows } from '../graphql/write-guards.ts';
 import { poolInput, providerInput } from './input.ts';
 

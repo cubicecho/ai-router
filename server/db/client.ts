@@ -1,10 +1,10 @@
 import path from 'node:path';
+import { requiresSsl } from '@cubicecho/server-kit/db';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import type { PgAsyncDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import pg from 'pg';
 import { databaseUrl, isProduction, ROOT } from '../core/config.ts';
-import { requiresSsl } from '../core/hosts.ts';
 import { type Claim, claimAdvisoryLock } from './lock.ts';
 import { relations } from './relations.ts';
 

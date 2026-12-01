@@ -1,4 +1,5 @@
 import { discoveryMiddleware } from '@cubicecho/mcp-discovery';
+import { checkHealth, HTTP_DEFAULTS } from '@cubicecho/server-kit/http';
 import express, { type Express } from 'express';
 import { createAdminServer } from '../admin/server.ts';
 import { createAgentMcpRoutes } from '../agents/mcp.ts';
@@ -8,7 +9,7 @@ import { createRunRecordRoutes } from '../agents/run-records.ts';
 import { type AuthHost, createAuthHost } from '../auth/auth-host.ts';
 import { createRateLimiter, type RateLimiter } from '../auth/rate-limit.ts';
 import { trustProxy as configuredTrustProxy, version } from '../core/config.ts';
-import { HTTP_DEFAULTS, type HttpSettings } from '../core/defaults.ts';
+import type { ListenSettings } from '../core/defaults.ts';
 import { HttpStatus } from '../core/wire.ts';
 import type { DB } from '../db/client.ts';
 import { createSnapshotHost, type SnapshotHost } from '../db/snapshot.ts';
@@ -22,9 +23,8 @@ import { type ChildIsolation, ChildMode } from '../tools/child-users.ts';
 import { createServerLoginRoutes } from '../tools/oauth/routes.ts';
 import { createToolServices, type ToolServiceParts } from '../tools/services.ts';
 import { createWorkerRoutes } from '../workers/routes.ts';
-import { checkHealth } from './health.ts';
 import { mountSso } from './sso.ts';
-import { createStaticHandler } from './static.ts';
+import { createUiHandler } from './static.ts';
 
 /** What the router talks to. Tests pass PGlite and leave the rest to the defaults. */
 export interface AppDeps {
@@ -73,7 +73,7 @@ export interface AppDeps {
    * Express's `trust proxy`.
    * @defaultValue `trustProxy()` from the environment
    */
-  trustProxy?: HttpSettings['trustProxy'];
+  trustProxy?: ListenSettings['trustProxy'];
   /** The built UI's directory. Left out in tests that do not serve it. */
   staticDir?: string;
 }
@@ -161,8 +161,10 @@ export async function createApp({
   // Worker keys only: the channel, the hello, and the doors of the runs on the calling worker.
   app.use(WORKERS_PATH, createWorkerRoutes({ snapshot: routes, workers: runService.workers }));
   app.get('/healthz', async (_request, response) => {
-    const health = await checkHealth(db, children);
-    response.status(health.ok ? HttpStatus.Ok : HttpStatus.ServiceUnavailable).json(health);
+    const health = await checkHealth(db, version());
+    response
+      .status(health.ok ? HttpStatus.Ok : HttpStatus.ServiceUnavailable)
+      .json({ ...health, children: children.mode });
   });
   // Before the static handler, whose fallback would answer both paths with the UI. Always mounted,
   // because a provider can be paired while the router runs.
@@ -170,7 +172,7 @@ export async function createApp({
   // A remote server's login comes back here. The state it carries is the credential, so no session is asked for.
   app.use(createServerLoginRoutes(toolServices.logins));
   if (staticDir !== undefined) {
-    const serveStatic = createStaticHandler(staticDir);
+    const serveStatic = createUiHandler(staticDir);
     app.use((request, response) => serveStatic(request, response));
   }
   return { app, snapshot: routes, models: services, tools: toolServices, runs: runService };

@@ -1,3 +1,4 @@
+import { id } from '@cubicecho/server-kit/columns';
 import { bigint, date, index, integer, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
 import { agents } from './agents.ts';
 import { pools } from './pools.ts';
@@ -11,7 +12,7 @@ import { workspaces } from './workspaces.ts';
 export const usageCounts = pgTable(
   'usage_counts',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: id(),
     /** The UTC day, `YYYY-MM-DD`. Null for the all-time row that days past the detail window fold into. */
     day: date('day', { mode: 'string' }),
     workspaceId: uuid('workspace_id').references(() => workspaces.id, { onDelete: 'set null' }),
@@ -36,6 +37,7 @@ export const usageCounts = pgTable(
     unique('uq_usage_counts_key')
       .on(table.day, table.workspaceName, table.agentName, table.poolName, table.providerName, table.model)
       .nullsNotDistinct(),
+    index('idx_usage_counts_agent_id').on(table.agentId),
     index('idx_usage_counts_workspace_id').on(table.workspaceId),
     index('idx_usage_counts_provider_id').on(table.providerId),
     index('idx_usage_counts_pool_id').on(table.poolId),

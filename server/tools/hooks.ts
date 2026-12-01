@@ -1,9 +1,9 @@
+import { parseOrThrow } from '@cubicecho/server-kit/graphql';
 import type { OnWriteConfig, WriteHookPayload } from '@vantreeseba/drizzle-graphql';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
 import { CALLER_RUN, CALLER_USER, type Context } from '../core/context.ts';
 import { badInput, forbidden } from '../core/errors.ts';
-import { parseOrThrow } from '../core/validation.ts';
 import { type ServerRow, servers } from '../db/tables/servers.ts';
 import { Role } from '../db/tables/users.ts';
 import { workspaceAgentDisabledServers } from '../db/tables/workspace-agent-disabled-servers.ts';

@@ -1,5 +1,5 @@
-import { sql } from 'drizzle-orm';
-import { check, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { id, moment, singleton, singletonRules } from '@cubicecho/server-kit/columns';
+import { pgTable, text } from 'drizzle-orm/pg-core';
 
 /**
  * The OIDC provider this instance was paired with (server/sso/pairing.ts): one row or none,
@@ -10,7 +10,8 @@ import { check, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 export const oidcSettings = pgTable(
   'oidc_settings',
   {
-    id: text('id').primaryKey().default('oidc'),
+    id: id(),
+    singleton: singleton(),
     issuer: text('issuer').notNull(),
     clientId: text('client_id').notNull(),
     clientSecret: text('client_secret'),
@@ -21,12 +22,12 @@ export const oidcSettings = pgTable(
     // RFC 7592: what deletes the registration at the provider when this router disconnects.
     registrationAccessToken: text('registration_access_token'),
     registrationClientUri: text('registration_client_uri'),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
+    updatedAt: moment('updated_at')
       .notNull()
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
-  (table) => [check('ck_oidc_settings_singleton', sql`${table.id} = 'oidc'`)],
+  (table) => singletonRules('oidc_settings', table.singleton),
 );
 
 /** The pairing row as read. */

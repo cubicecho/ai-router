@@ -1,9 +1,8 @@
+import { assertWithinLimits, OPERATION_LIMIT_DEFAULTS } from '@cubicecho/server-kit/graphql';
 import { type GraphQLSchema, parse } from 'graphql';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { OPERATION_LIMIT_DEFAULTS } from '../../server/core/defaults.ts';
 import { ErrorCode } from '../../server/core/errors.ts';
 import { createSchema } from '../../server/graphql/build-schema.ts';
-import { assertWithinLimits } from '../../server/graphql/operation-limits.ts';
 import { closeTestDb, createTestDb, type TestDb } from '../helpers.ts';
 
 const { maxAliases, maxDepth, maxPageSize } = OPERATION_LIMIT_DEFAULTS;

@@ -44,6 +44,10 @@ roles:
 - Workspace keys are the router's own `workspace_keys` table, and worker keys a column of
   `workers`, not better-auth's api-key plugin: only each key's SHA-256 is stored, and keys are
   checked against the snapshot. A person's user keys are that plugin's, in `apikeys`.
+- `@cubicecho/server-kit` for what every cubicecho server shares: preparing Postgres, the id and timestamp columns,
+  operation limits, errors, `parseOrThrow`, shutdown, static files and health. Never copy it here; change the kit.
+  Not its `/auth`: the router has its own sign-in and pairing, and a throttle that gives back an attempt that
+  succeeded. `core/error-message.ts` is the one copy, since the worker package must not carry Yoga.
 - zod and Vitest.
 - Postgres 18 or later, always: `DATABASE_URL` is required, and boot refuses an older server. PGlite runs only in the tests. `npm run db:up`
   starts a local Postgres for development (`docker-compose.dev.yml`).
@@ -54,8 +58,8 @@ One package: `server/`, `web/` (Vite, cubeui, GraphQL codegen), `tests/` (the sa
 
 | `server/` folder | Holds | May import |
 | --- | --- | --- |
-| `core/` | config, defaults, wire constants, errors, validation, name rules, the settings' rules, preflight, context | nothing here, except types for `context.ts` |
-| `db/` | the Postgres client, the advisory lock, migrations, waiting for Postgres, the tables, the snapshot | `core` |
+| `core/` | config, defaults, wire constants, errors, name rules, the settings' rules, preflight, context | nothing here, except types for `context.ts` |
+| `db/` | the Postgres client, the advisory lock, migrations, the tables, the snapshot | `core` |
 | `auth/` | better-auth, keys, the caller, roles, the trusted-network sign-in, rate limiting, and their GraphQL fields | `core`, `db`, `sso`, `graphql/object-type`, `http/sso` (for its path) |
 | `sso/` | pairing with an OIDC provider from the UI | `core`, `db`, `auth` |
 | `settings/` | the router's settings: reading and changing them over GraphQL | `core`, `db`, `graphql/object-type` |
