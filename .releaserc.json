@@ -9,12 +9,7 @@
           "headerPattern": "^(\\w*)(?:\\((.*)\\))?!?: (.*)$",
           "breakingHeaderPattern": "^(\\w*)(?:\\((.*)\\))?!: (.*)$"
         },
-        "releaseRules": [
-          {
-            "breaking": true,
-            "release": "minor"
-          }
-        ]
+        "releaseRules": "./release-rules.cjs"
       }
     ],
     [
