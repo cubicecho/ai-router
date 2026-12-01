@@ -1,3 +1,9 @@
+## [0.21.2](https://github.com/cubicecho/ai-router/compare/v0.21.1...v0.21.2) (2026-12-01)
+
+### Bug Fixes
+
+* **discovery:** drop a found server that can no longer be reached ([919f37f](https://github.com/cubicecho/ai-router/commit/919f37f54a46b691e2a7717cbd4b2e2b6b26a61a))
+
 ## [0.21.1](https://github.com/cubicecho/ai-router/compare/v0.21.0...v0.21.1) (2026-12-01)
 
 ### Bug Fixes
