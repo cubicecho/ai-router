@@ -111,6 +111,9 @@ non-negotiables apply on top of these.
   reaches a session or pairs a provider: those are `isSession` in `graphql/permissions`. better-auth's
   api-key plugin makes and checks it, the one use of that plugin. Never turn on its
   `enableSessionForAPIKeys`: a key could then list its owner's session tokens.
+- **In production only a person introspects `/graphql`,** by session or user key
+  (`usePersonIntrospection`). Validation is synchronous, so the caller is read in `onParams`, and only
+  for a document that names `__schema` or `__type`.
 - **Sign-in is whoever the OIDC provider allows.** Don't add an allow list here; heautou's groups
   decide.
 - **Admin-only:** secrets, settings and roles. The first user to sign in becomes admin, and the
@@ -236,7 +239,8 @@ non-negotiables apply on top of these.
   settings are read from it, never from the database per request. Every
   mutation that changes routing rebuilds the snapshot after its transaction commits. One process
   owns a database: a Postgres advisory lock taken at boot, so a second
-  router refuses to start.
+  router refuses to start. It is held on a `pg.Client` of its own, and losing that connection exits
+  the process (`db/lock`), never going on without the lock.
 
 ### Agents
 

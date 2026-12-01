@@ -13,6 +13,16 @@ export const LISTEN_DEFAULTS: Readonly<ListenSettings> = Object.freeze({
   trustProxy: false,
 });
 
+/** Settings for holding the database lock. Reaching Postgres is server-kit's `DATABASE_DEFAULTS`. */
+export interface LockSettings {
+  /** How long the connection holding the lock may sit idle before TCP keepalive probes it. */
+  keepAliveDelayMs: number;
+}
+
+export const LOCK_DEFAULTS: Readonly<LockSettings> = Object.freeze({
+  keepAliveDelayMs: 10_000,
+});
+
 /** The sign-in throttle. */
 export interface RateLimitSettings {
   /** Failed attempts allowed per key inside one window. One that succeeds is given back. */
