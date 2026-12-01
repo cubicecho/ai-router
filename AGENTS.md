@@ -227,7 +227,8 @@ non-negotiables apply on top of these.
   settings are read from it, never from the database per request. Every
   mutation that changes routing rebuilds the snapshot after its transaction commits. One process
   owns a database: a Postgres advisory lock taken at boot, so a second
-  router refuses to start.
+  router refuses to start. It is held on a `pg.Client` of its own, and losing that connection exits
+  the process (`db/lock`), never going on without the lock.
 
 ### Agents
 
