@@ -102,7 +102,7 @@ const workspaceRoute = createRoute({
 
 const workersRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: '/workers',
+  path: '/agent-workers',
   component: lazyRouteComponent(() => import('@/routes/workers'), 'WorkersRoute'),
 });
 

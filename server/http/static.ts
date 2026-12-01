@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { HTTP_DEFAULTS } from '../core/defaults.ts';
 import { HttpStatus } from '../core/wire.ts';
+import { WORKERS_PATH } from '../runner/protocol.ts';
 
 /** The content type for each file extension the UI ships. */
 const CONTENT_TYPES: Record<string, string> = {
@@ -21,7 +22,7 @@ const CONTENT_TYPES: Record<string, string> = {
 };
 
 /** Paths that belong to the router's endpoints, which never fall back to the UI's page, served yet or not. */
-const API_PREFIXES = ['/graphql', '/healthz', '/v1', '/mcp', '/runs', '/api', '/sso', '/oauth'];
+const API_PREFIXES = ['/graphql', '/healthz', '/v1', '/mcp', '/runs', WORKERS_PATH, '/api', '/sso', '/oauth'];
 
 /**
  * Whether a path belongs to one of the router's endpoints.
@@ -29,7 +30,7 @@ const API_PREFIXES = ['/graphql', '/healthz', '/v1', '/mcp', '/runs', '/api', '/
  * @param pathname - The decoded path.
  * @returns true for the prefix itself or anything under it.
  */
-function isApiPath(pathname: string): boolean {
+export function isApiPath(pathname: string): boolean {
   return API_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
