@@ -25,7 +25,7 @@ export const HTTP_DEFAULTS: Readonly<HttpSettings> = Object.freeze({
   trustProxy: false,
 });
 
-/** Settings for reaching Postgres. */
+/** Settings for reaching Postgres and holding its lock. */
 export interface DatabaseSettings {
   /** How long boot waits for Postgres before giving up. `DB_CONNECT_TIMEOUT_MS` overrides it. */
   connectTimeoutMs: number;
@@ -35,6 +35,8 @@ export interface DatabaseSettings {
   maxRetryDelayMs: number;
   /** How much the wait grows after each failed attempt. */
   retryBackoffFactor: number;
+  /** How long the connection holding the lock may sit idle before TCP keepalive probes it. */
+  lockKeepAliveDelayMs: number;
 }
 
 export const DATABASE_DEFAULTS: Readonly<DatabaseSettings> = Object.freeze({
@@ -42,6 +44,7 @@ export const DATABASE_DEFAULTS: Readonly<DatabaseSettings> = Object.freeze({
   firstRetryDelayMs: 500,
   maxRetryDelayMs: 5_000,
   retryBackoffFactor: 2,
+  lockKeepAliveDelayMs: 10_000,
 });
 
 /** Bounds on one GraphQL operation. */
