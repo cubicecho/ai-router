@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readCaller } from '../../server/auth/caller.ts';
 import { CALLER_WORKSPACE, type UserCaller } from '../../server/core/context.ts';
-import { NAME_DEFAULTS, OPERATION_LIMIT_DEFAULTS, WORKSPACE_DEFAULTS } from '../../server/core/defaults.ts';
+import { KEY_DEFAULTS, NAME_DEFAULTS, OPERATION_LIMIT_DEFAULTS } from '../../server/core/defaults.ts';
 import { ErrorCode } from '../../server/core/errors.ts';
 import {
   closeTestDb,
@@ -139,7 +139,7 @@ describe('workspace keys', () => {
     expect(createWorkspaceKey.key.expiresAt).not.toBeNull();
   });
 
-  it.each([0, -1, WORKSPACE_DEFAULTS.maxKeyExpiryDays + 1])('refuses an expiry of %j days', async (expiresInDays) => {
+  it.each([0, -1, KEY_DEFAULTS.maxExpiryDays + 1])('refuses an expiry of %j days', async (expiresInDays) => {
     const { code } = await client.expectError(CREATE_KEY, { workspaceId, name: 'ci', expiresInDays });
     expect(code).toBe(ErrorCode.BadUserInput);
   });

@@ -143,7 +143,7 @@ export async function createUser(db: TestDb, email: string, role: Role = Role.Us
   if (user === undefined) {
     throw new Error('The user was not inserted.');
   }
-  return { kind: CALLER_USER, userId: user.id, role };
+  return { kind: CALLER_USER, userId: user.id, role, keyId: null };
 }
 
 /**

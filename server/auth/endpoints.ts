@@ -5,7 +5,7 @@ import {
   type OperationOptions,
 } from '@cubicecho/graphql-better-auth';
 import { GraphQLError, type GraphQLSchema } from 'graphql';
-import { CALLER_WORKSPACE, type Context } from '../core/context.ts';
+import { CALLER_USER, CALLER_WORKSPACE, type Context } from '../core/context.ts';
 import { badInput, forbidden } from '../core/errors.ts';
 import type { DB } from '../db/client.ts';
 import { createAuth, sessionUser } from './better-auth.ts';
@@ -28,8 +28,8 @@ export const BETTER_AUTH_OPERATIONS = [
 /** What a one-time token that cannot be spent is told: the sign-in has to be started again. */
 const BAD_SSO_TOKEN = 'Invalid or expired sign-in. Sign in again.';
 
-/** What a workspace key reaching for a person's sessions is told. */
-const SESSION_ONLY = 'Only a person signed in to the router can do this. A workspace key cannot.';
+/** What a key reaching for a person's sessions is told. */
+const SESSION_ONLY = 'Only a person signed in to the router can do this. A key cannot.';
 
 /** A session as the UI keeps it: the bearer token, and whose it is. */
 const SESSION_RESULT: JsonSchema = {
@@ -111,7 +111,9 @@ export function applyBetterAuthExtension(schema: GraphQLSchema, db: DB): GraphQL
     auth: (context) => context.auth,
     headers: (context) => context.headers,
     before: ({ context }) => {
-      if (context.caller?.kind === CALLER_WORKSPACE) {
+      const { caller } = context;
+      const isKey = caller?.kind === CALLER_WORKSPACE || (caller?.kind === CALLER_USER && caller.keyId !== null);
+      if (isKey) {
         throw forbidden(SESSION_ONLY);
       }
     },

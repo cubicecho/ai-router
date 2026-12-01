@@ -9,6 +9,7 @@ import {
   Bot,
   KeyRound,
   Layers,
+  Lock,
   LogOut,
   Monitor,
   Plug,
@@ -52,6 +53,8 @@ const PLACE_GROUPS: readonly { label: string; places: readonly Place[] }[] = [
     ],
   },
 ];
+/** Everyone's own place, at the foot of the sidebar. */
+const API_KEYS_PLACE: Place = { to: '/api-keys', label: 'API keys', icon: Lock };
 /**
  * The places only an admin has, at the foot of the sidebar with Sign out. Anyone else who opens Settings reads it, so
  * it is not offered to them.
@@ -81,9 +84,9 @@ export function AppShell() {
   const navigate = useNavigate();
   const me = useQuery({ queryKey: ['me'], queryFn: () => request(MeDocument) });
   const isAdmin = me.data?.me.role === Role.Admin;
-  const adminPlaces = isAdmin ? ADMIN_PLACES : [];
+  const footPlaces = isAdmin ? [API_KEYS_PLACE, ...ADMIN_PLACES] : [API_KEYS_PLACE];
   // The phone's bar has no groups or foot: every place, in the sidebar's order.
-  const barPlaces = [...PLACE_GROUPS.flatMap((group) => group.places), ...adminPlaces];
+  const barPlaces = [...PLACE_GROUPS.flatMap((group) => group.places), ...footPlaces];
   const isActive = (to: string): boolean => pathname.startsWith(to);
   const signOutLabel = me.data === undefined ? 'Sign out' : `Sign out ${me.data.me.name ?? me.data.me.email}`;
 
@@ -122,7 +125,7 @@ export function AppShell() {
           ))}
           footerSlot={
             <>
-              {adminPlaces.map(({ to, label, icon: Icon }) => (
+              {footPlaces.map(({ to, label, icon: Icon }) => (
                 <SidebarLink key={to} to={to} label={label} iconSlot={<Icon />} active={isActive(to)} />
               ))}
               <SidebarItem label={signOutLabel} iconSlot={<LogOut />} onClick={() => signOut.mutate()} />
