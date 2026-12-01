@@ -170,6 +170,8 @@ export const runs = pgTable(
     index('idx_runs_revision_id').on(table.revisionId),
     index('idx_runs_status').on(table.status),
     index('idx_runs_worker_id').on(table.workerId),
+    // What a conversation's next run reads: the worker its last one went to.
+    index('idx_runs_conversation_id').on(table.conversationId, table.startedAt),
     index('idx_runs_workspace_id_session_key')
       .on(table.workspaceId, table.sessionKey, table.startedAt)
       .where(sql`${table.sessionKey} is not null`),

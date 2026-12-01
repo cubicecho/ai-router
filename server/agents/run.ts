@@ -59,6 +59,7 @@ import { type PrunedAppTool, pruneAppTools } from './app-tools.ts';
 import {
   busyRun,
   type Conversation,
+  lastWorker,
   openConversation,
   pruneConversations,
   saveConversation,
@@ -692,11 +693,12 @@ export function createRunService({
    * running as many runs as it may. It never waits, so runs that come at once are spread and stay within each cap.
    *
    * @param candidates - The workers it may go to, null for `local`.
+   * @param preferred - The remote worker it goes to if that is one of them and can take it, or null.
    * @returns The worker, and its place there.
    * @throws {@link RunConflict} When no worker can take it.
    */
-  const takePlace = (candidates: readonly (string | null)[]): Place => {
-    const placement = placeRun(candidates, placementWorkers);
+  const takePlace = (candidates: readonly (string | null)[], preferred: string | null): Place => {
+    const placement = placeRun(candidates, placementWorkers, preferred);
     if (placement.ok) {
       const { workerId } = placement;
       return { workerId, slot: workerId === null ? null : workers.slots.take(workerId) };
@@ -723,15 +725,17 @@ export function createRunService({
    *
    * @typeParam Made - What making it ready gives: the run, or the one its key already started.
    * @param candidates - The workers it may go to, null for `local`.
+   * @param preferred - The remote worker it goes to if that is one of them and can take it, or null.
    * @param make - Makes it ready. A run it starts releases the place itself.
    * @returns What `make` gave.
    * @throws {@link RunConflict} When no worker can take it, and whatever `make` throws.
    */
   const withPlace = async <Made extends StartedRun | RepeatedRun>(
     candidates: readonly (string | null)[],
+    preferred: string | null,
     make: (place: Place) => Promise<Made>,
   ): Promise<Made> => {
-    const place = takePlace(candidates);
+    const place = takePlace(candidates, preferred);
     let isStarted = false;
     try {
       const made = await make(place);
@@ -1361,7 +1365,9 @@ export function createRunService({
     if (isBusy) {
       await conversationBusy(conversation);
     }
-    return withPlace(workspace.workerIds, (place) => beginOn(input, place));
+    // A conversation goes back to the machine its files are on, when it can.
+    const preferred = conversation === null ? null : await lastWorker(db, conversation.id);
+    return withPlace(workspace.workerIds, preferred, (place) => beginOn(input, place));
   };
 
   /**
@@ -1579,7 +1585,7 @@ export function createRunService({
       return resumeParked(input, waiting);
     }
     // It carries on where it ran, not where its workspace's runs go now: its files there are part of it.
-    return withPlace([waiting.workerId], (place) => resumeOn(input, waiting, place));
+    return withPlace([waiting.workerId], null, (place) => resumeOn(input, waiting, place));
   };
 
   /**

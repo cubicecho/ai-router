@@ -1,5 +1,5 @@
 import { createRuntime, type RunEvent, type RunEventInput, RunEventKind } from '@cubicecho/agent-core';
-import { count, eq } from 'drizzle-orm';
+import { count, desc, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import type { WorkerSettings } from '../../server/core/defaults.ts';
 import { ErrorCode } from '../../server/core/errors.ts';
@@ -487,6 +487,38 @@ describe('the worker doors', () => {
     expect(onLocal.status).toBe(HttpStatus.Ok);
     const rows = await h.db.select({ workerId: runs.workerId }).from(runs).orderBy(runs.startedAt);
     expect(rows.map((row) => row.workerId)).toEqual([pi.id, pi.id, null]);
+  });
+
+  it('sends a conversation back to the worker its last run went to, unless that one is away', async () => {
+    const [box, pi] = [await makeWorker('box'), await makeWorker('pi')];
+    await runOn(box.id, pi.id);
+    const base = await startWithWorkers();
+    const fakes = new Map([box, pi].map((worker) => [worker.id, new FakeWorker(base, worker.secret)] as const));
+    for (const fake of fakes.values()) {
+      await fake.dialIn();
+    }
+    h.script = () => ({ content: 'done' });
+    const placed = async (headers: Record<string, string> = {}): Promise<string> => {
+      const response = await h.complete(base, { model: 'helper', messages: [QUESTION] }, headers);
+      expect(response.status).toBe(HttpStatus.Ok);
+      const [row] = await h.db.select().from(runs).orderBy(desc(runs.startedAt)).limit(1);
+      return row?.workerId ?? '';
+    };
+    const chat = { 'x-conversation-id': 'chat' };
+
+    const first = await placed(chat);
+    // The other worker is the one given a run longest ago, so load alone would alternate.
+    expect(await placed()).not.toBe(first);
+    expect(await placed(chat)).toBe(first);
+    expect(await placed(chat)).toBe(first);
+    // A session label says nothing about where a run goes.
+    const labelled = await placed({ 'x-session-id': 'label' });
+    expect(await placed({ 'x-session-id': 'label' })).not.toBe(labelled);
+
+    fakes.get(first)?.hangUp();
+    const [router] = h.started;
+    await until(() => router?.runs.workers.registry.isOnline(first) === false, 'the worker to go away');
+    expect(await placed(chat)).not.toBe(first);
   });
 
   it('resumes a run on the worker it ran on, though its workspace has moved', async () => {

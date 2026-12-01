@@ -128,7 +128,8 @@ non-negotiables apply on top of these.
   any other is a process elsewhere that dials in with its worker key. A run goes to the
   least busy of its workspace's workers when it starts (`workers/placement`, recorded as
   `runs.worker_id`, null for `local`), and a resume carries on there, never elsewhere. `local`
-  beside other workers takes a run only when none of them can. With none online it is refused with
+  beside other workers takes a run only when none of them can, and a conversation's next run prefers
+  the remote worker its last one was on (never by `session_key`). With none online it is refused with
   503 `worker_offline`, and with those online at `WORKER_DEFAULTS.maxRunsAtOnce` with 503
   `worker_busy`, before anything is recorded. A run holds its place there (`workers/slots`) from the
   choice until its stretch ends; never count runs any other way, and never await between choosing a

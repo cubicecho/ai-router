@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, lt, not, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, inArray, isNotNull, lt, not, sql } from 'drizzle-orm';
 import { CONVERSATION_DEFAULTS } from '../core/defaults.ts';
 import { MS_PER_HOUR } from '../core/wire.ts';
 import type { DB } from '../db/client.ts';
@@ -130,6 +130,23 @@ export async function busyRun(db: DB, conversationId: string): Promise<{ id: str
     .from(runs)
     .where(and(eq(runs.conversationId, conversationId), inArray(runs.status, GOING)));
   return row ?? null;
+}
+
+/**
+ * Finds the remote worker a conversation's runs last went to, where the files its agent worked on are.
+ *
+ * @param db - The database.
+ * @param conversationId - The conversation.
+ * @returns The worker, or null for a conversation no remote worker has run. Its runs on `local` don't count.
+ */
+export async function lastWorker(db: DB, conversationId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ workerId: runs.workerId })
+    .from(runs)
+    .where(and(eq(runs.conversationId, conversationId), isNotNull(runs.workerId)))
+    .orderBy(desc(runs.startedAt))
+    .limit(1);
+  return row?.workerId ?? null;
 }
 
 /**
