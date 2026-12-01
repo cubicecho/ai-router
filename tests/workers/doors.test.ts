@@ -36,8 +36,8 @@ import {
 import { createClient, createUser } from '../helpers.ts';
 
 const CREATE_WORKER = 'mutation ($name: String!) { createWorker(name: $name) { secret worker { id } } }';
-const SET_WORKER = `mutation ($workspaceId: UUID!, $workerId: UUID) {
-  setWorkspaceWorker(workspaceId: $workspaceId, workerId: $workerId) { id }
+const SET_WORKERS = `mutation ($workspaceId: UUID!, $workerIds: [UUID!]!) {
+  setWorkspaceWorkers(workspaceId: $workspaceId, workerIds: $workerIds) { id }
 }`;
 const WORKERS = '{ workers { id name online localServers } }';
 const SET_SECRET = `mutation ($serverId: UUID!, $kind: String!, $name: String!, $value: String) {
@@ -239,15 +239,35 @@ describe('the worker doors', () => {
   const h = useRunHarness();
 
   /**
+   * Makes a worker.
+   *
+   * @param name - Its name.
+   * @returns Its id and key.
+   */
+  const makeWorker = async (name: string): Promise<{ id: string; secret: string }> => {
+    const { createWorker } = await h.asUser.expectOk(CREATE_WORKER, { name });
+    return { id: createWorker.worker.id, secret: createWorker.secret };
+  };
+
+  /**
+   * Puts the harness's workspace on some workers.
+   *
+   * @param workerIds - The workers.
+   */
+  const runOn = async (...workerIds: string[]): Promise<void> => {
+    await h.asUser.expectOk(SET_WORKERS, { workspaceId: h.workspaceId, workerIds });
+  };
+
+  /**
    * Makes a worker and puts the harness's workspace on it.
    *
    * @param [name] - The worker's name.
    * @returns Its id and key.
    */
   const placeOnWorker = async (name = 'gpu-box'): Promise<{ id: string; secret: string }> => {
-    const { createWorker } = await h.asUser.expectOk(CREATE_WORKER, { name });
-    await h.asUser.expectOk(SET_WORKER, { workspaceId: h.workspaceId, workerId: createWorker.worker.id });
-    return { id: createWorker.worker.id, secret: createWorker.secret };
+    const worker = await makeWorker(name);
+    await runOn(worker.id);
+    return worker;
   };
 
   /**
@@ -419,6 +439,79 @@ describe('the worker doors', () => {
     });
     fake.onAssign = (assignment) => void fake.run(assignment);
     expect((await h.complete(base, body)).status).toBe(HttpStatus.Ok);
+  });
+
+  it('spreads runs that come at once over the workspace workers, evenly and within their caps', async () => {
+    const [box, pi] = [await makeWorker('box'), await makeWorker('pi')];
+    await runOn(box.id, pi.id);
+    const base = await startWithWorkers({ maxRunsAtOnce: 2 });
+    const fakes = [new FakeWorker(base, box.secret), new FakeWorker(base, pi.secret)];
+    for (const fake of fakes) {
+      fake.onAssign = () => {};
+      await fake.dialIn();
+    }
+    const refusals: string[] = [];
+    const ask = async (): Promise<void> => {
+      const response = await h.complete(base, { model: 'helper', messages: [QUESTION] });
+      refusals.push((await response.json()).error.code);
+    };
+
+    // Four fit. They hold their slots until the router stops, so only the fifth answers while the test looks.
+    for (let asked = 0; asked < 5; asked += 1) {
+      ask().catch(() => {});
+    }
+
+    await until(() => fakes.every((fake) => fake.assignments.length === 2), 'two runs on each worker');
+    await until(() => refusals.length > 0, 'the refusal');
+    expect(refusals).toEqual(['worker_busy']);
+    expect(await h.db.select({ value: count() }).from(runs)).toEqual([{ value: 4 }]);
+  });
+
+  it('passes over a worker that is offline, and falls back to local only when every other is', async () => {
+    const [box, pi] = [await makeWorker('box'), await makeWorker('pi')];
+    const [local] = await h.db.select({ id: workers.id }).from(workers).where(eq(workers.name, 'local'));
+    await runOn(box.id, pi.id, local?.id ?? '');
+    const base = await startWithWorkers();
+    const fake = new FakeWorker(base, pi.secret);
+    await fake.dialIn();
+    h.script = () => ({ content: 'done' });
+    const body = { model: 'helper', messages: [QUESTION] };
+
+    await h.complete(base, body);
+    await h.complete(base, body);
+    fake.hangUp();
+    const [router] = h.started;
+    await until(() => router?.runs.workers.registry.isOnline(pi.id) === false, 'the worker to go away');
+    const onLocal = await h.complete(base, body);
+
+    expect(onLocal.status).toBe(HttpStatus.Ok);
+    const rows = await h.db.select({ workerId: runs.workerId }).from(runs).orderBy(runs.startedAt);
+    expect(rows.map((row) => row.workerId)).toEqual([pi.id, pi.id, null]);
+  });
+
+  it('resumes a run on the worker it ran on, though its workspace has moved', async () => {
+    const [box, pi] = [await makeWorker('box'), await makeWorker('pi')];
+    await runOn(box.id);
+    const base = await startWithWorkers();
+    const fakes = [new FakeWorker(base, box.secret), new FakeWorker(base, pi.secret)];
+    for (const fake of fakes) {
+      await fake.dialIn();
+    }
+    const tool = { type: 'function', function: { name: 'ask', parameters: { type: 'object', properties: {} } } };
+    h.script = (body) =>
+      lastMessage(body).role === 'tool' ? { content: 'thanks' } : { call: { name: 'ask', args: {} } };
+    const first = await (await h.complete(base, { model: 'helper', messages: [QUESTION], tools: [tool] })).json();
+    const [call] = first.choices[0].message.tool_calls;
+    await runOn(pi.id);
+
+    const response = await h.complete(base, {
+      model: 'helper',
+      tools: [tool],
+      messages: [QUESTION, first.choices[0].message, { role: 'tool', tool_call_id: call.id, content: 'an answer' }],
+    });
+
+    expect((await response.json()).choices[0].message.content).toBe('thanks');
+    expect(fakes.map((fake) => fake.assignments.length)).toEqual([2, 0]);
   });
 
   it("answers a worker's door for another worker's run, or none, with 404", async () => {

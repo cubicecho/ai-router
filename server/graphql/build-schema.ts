@@ -35,7 +35,8 @@ const HAND_SERVED_TABLES = ['runEvents', 'settings'];
 
 /**
  * Tables whose writes belong to hand-written mutations or to the server: sign-in, roles, keys, workers, targets,
- * usage, model prices, secrets, activity, runs, conversations, and the servers and tools turned off for an agent in a workspace.
+ * usage, model prices, secrets, activity, runs, conversations, the servers and tools turned off for an agent in a
+ * workspace, and a workspace's workers.
  */
 const WRITES_RESERVED = new Set<string>([
   'users',
@@ -51,6 +52,7 @@ const WRITES_RESERVED = new Set<string>([
   'conversations',
   'workspaceAgentDisabledServers',
   'workspaceAgentDisabledTools',
+  'workspaceWorkers',
 ]);
 
 /** Tables whose rows are created by hand-written mutations: `installServer`, `createAgent`. */

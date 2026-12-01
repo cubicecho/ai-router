@@ -19,9 +19,14 @@ fragment WorkerFields on Worker {
 query Workers {
   workers(orderBy: { name: { direction: asc, priority: 1 } }) {
     ...WorkerFields
-    workspaces(orderBy: { name: { direction: asc, priority: 1 } }) {
-      id
-      name
+    workspacesAggregate {
+      count
+    }
+    # Enough to name in the delete's confirm: every one of them for every worker would cost too much.
+    workspaces(limit: 10) {
+      workspace {
+        name
+      }
     }
   }
 }
@@ -48,11 +53,15 @@ mutation DeleteWorker($id: UUID!) {
   deleteWorker(id: $id)
 }
 
-mutation SetWorkspaceWorker($workspaceId: UUID!, $workerId: UUID) {
-  setWorkspaceWorker(workspaceId: $workspaceId, workerId: $workerId) {
+mutation SetWorkspaceWorkers($workspaceId: UUID!, $workerIds: [UUID!]!) {
+  setWorkspaceWorkers(workspaceId: $workspaceId, workerIds: $workerIds) {
     id
-    worker {
-      ...WorkerFields
+    workers {
+      id
+      worker {
+        id
+        name
+      }
     }
   }
 }

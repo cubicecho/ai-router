@@ -366,7 +366,8 @@ flowchart TB
 
 ## A run on a worker
 
-A workspace names the worker its runs go to (`workspaces.worker_id`, null for `local`). On `local`, the loop
+A workspace names the workers its runs may go to (`workspace_workers`, none for `local`), and each run goes to
+the least busy that is online and has room (`workers/placement`). On `local`, the loop
 runs in the router with the router's ports as they are. On a remote worker, `workers/remote` sends the
 stretch down the worker's channel, and the worker's ports are requests to the run's doors under `/workers`
 (`runner/protocol.ts`). The run service does everything else as it does on `local`.
@@ -388,8 +389,8 @@ sequenceDiagram
   W->>Doors: POST /hello: host, version, local servers
   Doors->>Reg: keep it; last_seen_at, host, version on the row
   Note over Svc: an app's request on /v1 or /mcp
-  Svc->>Reg: online? (503 worker_offline)
-  Svc->>Rem: take a place on it, below maxRunsAtOnce? (503 worker_busy)
+  Svc->>Reg: which of the workspace's workers are online? (none: 503 worker_offline)
+  Svc->>Rem: take a place on the least busy, below maxRunsAtOnce (none: 503 worker_busy)
   Svc->>Svc: reachedTools: the workspace's servers plus the worker's local servers
   Svc->>Svc: insert running row with worker_id
   Svc->>Bus: notice: Running on worker name (host)

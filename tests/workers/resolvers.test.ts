@@ -24,19 +24,16 @@ const CREATE = `mutation ($name: String!) {
 }`;
 const ROTATE = 'mutation ($id: UUID!) { rotateWorkerKey(id: $id) { secret worker { id keyPrefix } } }';
 const DELETE = 'mutation ($id: UUID!) { deleteWorker(id: $id) }';
-const SET_WORKER = `mutation ($workspaceId: UUID!, $workerId: UUID) {
-  setWorkspaceWorker(workspaceId: $workspaceId, workerId: $workerId) { id workerId worker { name } }
+const SET_WORKERS = `mutation ($workspaceId: UUID!, $workerIds: [UUID!]!) {
+  setWorkspaceWorkers(workspaceId: $workspaceId, workerIds: $workerIds) { id workers { worker { name } } }
 }`;
 const COPY = `mutation ($fromWorkspaceId: UUID!) {
-  copyWorkspace(fromWorkspaceId: $fromWorkspaceId, slug: "copy", name: "Copy") { workerId }
-}`;
-const UPDATE_WORKSPACE = `mutation ($id: UUID!, $workerId: UUID) {
-  updateWorkspace(where: { id: { eq: $id } }, set: { workerId: $workerId }) { id }
+  copyWorkspace(fromWorkspaceId: $fromWorkspaceId, slug: "copy", name: "Copy") { workers { worker { name } } }
 }`;
 /** Everything a person can read about workers, to scan for a key. */
 const EVERYTHING = `{
-  workers { id name keyPrefix keySet createdAt lastSeenAt host version creator { email } workspaces { slug } runs { id } }
-  workspaces { slug workerId worker { name keyPrefix keySet } }
+  workers { id name keyPrefix keySet createdAt lastSeenAt host version creator { email } workspaces { workspace { slug } } runs { id } }
+  workspaces { slug workers { worker { name keyPrefix keySet } } }
   runs { id worker { name keyPrefix } }
 }`;
 
@@ -131,7 +128,7 @@ describe('createWorker', () => {
   it('never serves the key or its hash', async () => {
     const { id, secret } = await addWorker();
     await db.insert(runs).values({ workspaceName: 'min-agent', agentName: 'a', stream: false, workerId: id });
-    await client.expectOk(SET_WORKER, { workspaceId, workerId: id });
+    await client.expectOk(SET_WORKERS, { workspaceId, workerIds: [id] });
     const answer = JSON.stringify(await client.expectOk(EVERYTHING));
     expect(answer).not.toContain(secret);
     expect(answer).not.toContain(hashKey(secret));
@@ -180,7 +177,7 @@ describe('deleteWorker', () => {
 
   it('is refused while a workspace runs on it', async () => {
     const { id } = await addWorker();
-    await client.expectOk(SET_WORKER, { workspaceId, workerId: id });
+    await client.expectOk(SET_WORKERS, { workspaceId, workerIds: [id] });
     const { code, message } = await client.expectError(DELETE, { id });
     expect(code).toBe(ErrorCode.Conflict);
     expect(message).toContain('min-agent');
@@ -201,43 +198,78 @@ describe('deleteWorker, with a run on it', () => {
   });
 });
 
-describe("a workspace's worker", () => {
-  it('is local until one is set, and goes into the snapshot', async () => {
-    const { id } = await addWorker();
+describe("a workspace's workers", () => {
+  /**
+   * Sets the workspace's workers.
+   *
+   * @param workerIds - The workers.
+   * @returns Their names as stored.
+   */
+  const setWorkers = async (workerIds: string[]): Promise<string[]> => {
+    const { setWorkspaceWorkers } = await client.expectOk(SET_WORKERS, { workspaceId, workerIds });
+    return setWorkspaceWorkers.workers.map((row: { worker: { name: string } }) => row.worker.name).sort();
+  };
+  /** The workers the workspace's runs may go to, as the snapshot has them. */
+  const routed = () => client.snapshot.current().workspaces.get(workspaceId)?.workerIds;
+
+  it('are local until some are set, and go into the snapshot by name', async () => {
+    const pi = await addWorker('pi');
+    const box = await addWorker('box');
     await client.snapshot.rebuild();
-    expect(client.snapshot.current().workspaces.get(workspaceId)?.workerId).toBeNull();
-    const { setWorkspaceWorker } = await client.expectOk(SET_WORKER, { workspaceId, workerId: id });
-    expect(setWorkspaceWorker).toEqual({ id: workspaceId, workerId: id, worker: { name: 'gpu-box' } });
-    expect(client.snapshot.current().workspaces.get(workspaceId)?.workerId).toBe(id);
+    expect(routed()).toEqual([null]);
+    expect(await setWorkers([pi.id, localId, box.id])).toEqual(['box', 'local', 'pi']);
+    expect(routed()).toEqual([box.id, null, pi.id]);
+    // A set replaces the one before.
+    expect(await setWorkers([pi.id])).toEqual(['pi']);
+    expect(routed()).toEqual([pi.id]);
   });
 
-  it('is stored as none for local, named or left out', async () => {
+  it('are stored as none for local alone, named or left out', async () => {
     const { id } = await addWorker();
-    for (const workerId of [localId, null]) {
-      await client.expectOk(SET_WORKER, { workspaceId, workerId: id });
-      const { setWorkspaceWorker } = await client.expectOk(SET_WORKER, { workspaceId, workerId });
-      expect(setWorkspaceWorker).toMatchObject({ workerId: null, worker: null });
+    for (const workerIds of [[localId], []]) {
+      await setWorkers([id]);
+      expect(await setWorkers(workerIds)).toEqual([]);
+      expect(routed()).toEqual([null]);
     }
   });
 
-  it('answers NOT_FOUND for an unknown worker or workspace', async () => {
-    const unknownWorker = await client.expectError(SET_WORKER, { workspaceId, workerId: crypto.randomUUID() });
+  it('are each kept once', async () => {
+    const { id } = await addWorker();
+    expect(await setWorkers([id, id])).toEqual(['gpu-box']);
+  });
+
+  it('answer NOT_FOUND for an unknown worker or workspace, changing nothing', async () => {
+    const { id } = await addWorker();
+    await setWorkers([id]);
+    const unknownWorker = await client.expectError(SET_WORKERS, { workspaceId, workerIds: [crypto.randomUUID()] });
     expect(unknownWorker.code).toBe(ErrorCode.NotFound);
-    const unknownWorkspace = await client.expectError(SET_WORKER, { workspaceId: crypto.randomUUID() });
+    expect(routed()).toEqual([id]);
+    const unknownWorkspace = await client.expectError(SET_WORKERS, { workspaceId: crypto.randomUUID(), workerIds: [] });
     expect(unknownWorkspace.code).toBe(ErrorCode.NotFound);
   });
 
-  it('is set only by setWorkspaceWorker, never by a generated write', async () => {
-    const { id } = await addWorker();
-    const { code } = await client.expectError(UPDATE_WORKSPACE, { id: workspaceId, workerId: id });
-    expect(code).toBe(ErrorCode.BadUserInput);
+  it('have no generated writes', async () => {
+    const create = 'mutation { createWorkspaceWorker(values: {}) { id } }';
+    expect((await client.expectError(create)).message).toContain('Cannot query field');
+    const update = 'mutation { deleteWorkspaceWorker(where: {}) { id } }';
+    expect((await client.expectError(update)).message).toContain('Cannot query field');
   });
 
-  it('is copied with the workspace', async () => {
+  it('are copied with the workspace', async () => {
     const { id } = await addWorker();
-    await client.expectOk(SET_WORKER, { workspaceId, workerId: id });
+    await setWorkers([id, localId]);
     const { copyWorkspace } = await client.expectOk(COPY, { fromWorkspaceId: workspaceId });
-    expect(copyWorkspace).toEqual({ workerId: id });
+    const names = copyWorkspace.workers.map((row: { worker: { name: string } }) => row.worker.name).sort();
+    expect(names).toEqual(['gpu-box', 'local']);
+  });
+
+  it('go with the workspace when it is deleted', async () => {
+    const { id } = await addWorker();
+    await setWorkers([id]);
+    await client.expectOk('mutation ($id: UUID!) { deleteWorkspace(where: { id: { eq: $id } }) { id } }', {
+      id: workspaceId,
+    });
+    expect(await client.expectOk(DELETE, { id })).toEqual({ deleteWorker: true });
   });
 });
 
@@ -259,7 +291,8 @@ describe('who reaches workers', () => {
       [CREATE, { name: 'mine' }],
       [ROTATE, { id }],
       [DELETE, { id }],
-      [SET_WORKER, { workspaceId, workerId: id }],
+      [SET_WORKERS, { workspaceId, workerIds: [id] }],
+      ['{ workspaceWorkers { id } }', {}],
     ];
     await db
       .insert(runs)

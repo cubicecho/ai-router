@@ -8,6 +8,7 @@ import { parseOrThrow } from '../core/validation.ts';
 import type { Transaction } from '../db/client.ts';
 import { GOING, runs } from '../db/tables/runs.ts';
 import { LOCAL_WORKER_NAME, type WorkerRow, workers } from '../db/tables/workers.ts';
+import { workspaceWorkers } from '../db/tables/workspace-workers.ts';
 import { workspaces } from '../db/tables/workspaces.ts';
 import { objectType } from '../graphql/object-type.ts';
 import { selectedId } from '../graphql/selected-id.ts';
@@ -131,11 +132,12 @@ export function applyWorkersExtension(schema: GraphQLSchema): GraphQLSchema {
       }
       const [placed] = await tx
         .select({ slug: workspaces.slug })
-        .from(workspaces)
-        .where(eq(workspaces.workerId, args.id))
+        .from(workspaceWorkers)
+        .innerJoin(workspaces, eq(workspaces.id, workspaceWorkers.workspaceId))
+        .where(eq(workspaceWorkers.workerId, args.id))
         .limit(1);
       if (placed !== undefined) {
-        throw conflict(`Workspace "${placed.slug}" runs on this worker. Move it to another worker first.`);
+        throw conflict(`Workspace "${placed.slug}" runs on this worker. Take the worker out of it first.`);
       }
       // Its runs stay and name no worker, so a waiting one would carry on inside the router.
       const [going] = await tx

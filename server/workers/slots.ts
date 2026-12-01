@@ -20,6 +20,13 @@ export interface RunSlots {
    * @returns How many.
    */
   inUse(workerId: string): number;
+  /**
+   * Says when a place was last taken on a worker, as the order of every place taken.
+   *
+   * @param workerId - The worker.
+   * @returns A number that grows with each place taken on any worker, or 0 for a worker with none yet.
+   */
+  lastTakenAt(workerId: string): number;
 }
 
 /**
@@ -29,10 +36,15 @@ export interface RunSlots {
  */
 export function createRunSlots(): RunSlots {
   const held = new Map<string, number>();
+  const lastTaken = new Map<string, number>();
+  let taken = 0;
   const inUse = (workerId: string): number => held.get(workerId) ?? 0;
   return {
     inUse,
+    lastTakenAt: (workerId) => lastTaken.get(workerId) ?? 0,
     take(workerId) {
+      taken += 1;
+      lastTaken.set(workerId, taken);
       held.set(workerId, inUse(workerId) + 1);
       let isHeld = true;
       return {

@@ -13,6 +13,7 @@ import { workspaceAgentDisabledTools } from '../db/tables/workspace-agent-disabl
 import { workspaceAgents } from '../db/tables/workspace-agents.ts';
 import { workspaceKeys } from '../db/tables/workspace-keys.ts';
 import { workspaceServers } from '../db/tables/workspace-servers.ts';
+import { workspaceWorkers } from '../db/tables/workspace-workers.ts';
 import { workspaces } from '../db/tables/workspaces.ts';
 import { objectType } from '../graphql/object-type.ts';
 import { keyInput, toolNameInput, workspaceInput } from './input.ts';
@@ -76,10 +77,10 @@ const WORKSPACES_SDL = parse(`
       description: String
     ): Workspace!
     """
-    Sets the worker a workspace's agent loops run on, from its next run. Null, or the local worker, runs them inside
-    the router.
+    Sets the workers a workspace's agent loops run on, from its next run. Each run goes to the least busy of them, and
+    to the local worker only when no other can take it. None, or the local worker alone, runs them inside the router.
     """
-    setWorkspaceWorker(workspaceId: UUID!, workerId: UUID): Workspace!
+    setWorkspaceWorkers(workspaceId: UUID!, workerIds: [UUID!]!): Workspace!
   }
 `);
 
@@ -106,10 +107,10 @@ interface SetAgentToolEnabledArgs extends SetAgentServerEnabledArgs {
   tool: string;
 }
 
-/** What `setWorkspaceWorker` is given. */
-interface SetWorkspaceWorkerArgs {
+/** What `setWorkspaceWorkers` is given. */
+interface SetWorkspaceWorkersArgs {
   workspaceId: string;
-  workerId?: string | null;
+  workerIds: string[];
 }
 
 /** What `createWorkspaceKey` is given. */
@@ -142,27 +143,26 @@ async function requireAgentAndServer(tx: Transaction, workspaceAgentId: string, 
 }
 
 /**
- * Reads the worker a workspace is set to run on, as `workspaces.worker_id` stores it.
+ * Reads the workers a workspace is set to run on, as `workspace_workers` stores them.
  *
  * @param tx - The change's transaction.
- * @param workerId - The worker asked for, or null for `local`.
- * @returns The worker's id, or null for `local`, which is stored as none.
+ * @param workerIds - The workers asked for.
+ * @returns Their ids, each once. None for `local` alone, so running inside the router has one spelling.
  * @throws NOT_FOUND for a worker that doesn't exist.
  */
-async function storedWorkerId(tx: Transaction, workerId: string | null): Promise<string | null> {
-  if (workerId === null) {
-    return null;
-  }
-  const [worker] = await tx.select({ name: workers.name }).from(workers).where(eq(workers.id, workerId));
-  if (worker === undefined) {
+async function storedWorkerIds(tx: Transaction, workerIds: readonly string[]): Promise<string[]> {
+  const asked = [...new Set(workerIds)];
+  const found = await tx.select({ id: workers.id, name: workers.name }).from(workers).where(inArray(workers.id, asked));
+  if (found.length < asked.length) {
     throw notFound('Worker not found.');
   }
-  return worker.name === LOCAL_WORKER_NAME ? null : workerId;
+  const isLocalAlone = found.every((worker) => worker.name === LOCAL_WORKER_NAME);
+  return isLocalAlone ? [] : found.map((worker) => worker.id);
 }
 
 /**
  * Adds the workspace fields CRUD can't express: making and revoking keys, turning a workspace's servers, or single
- * tools of them, off for one of its agents, copying a workspace into a new one, and setting its worker.
+ * tools of them, off for one of its agents, copying a workspace into a new one, and setting its workers.
  *
  * @param schema - Schema to extend.
  * @returns The extended schema.
@@ -257,7 +257,7 @@ export function applyWorkspacesExtension(schema: GraphQLSchema): GraphQLSchema {
     const values = parseOrThrow(newWorkspaceInput, { ...args, description: args.description ?? '' });
     const workspace = await ctx.db.transaction(async (tx) => {
       const [source] = await tx
-        .select({ id: workspaces.id, workerId: workspaces.workerId })
+        .select({ id: workspaces.id })
         .from(workspaces)
         .where(eq(workspaces.id, args.fromWorkspaceId));
       if (source === undefined) {
@@ -267,13 +267,17 @@ export function applyWorkspacesExtension(schema: GraphQLSchema): GraphQLSchema {
       if (taken !== undefined) {
         throw badInput('A workspace with that slug already exists.');
       }
-      // The worker is placement, not a secret: the copy's runs go where the original's do.
-      const [created] = await tx
-        .insert(workspaces)
-        .values({ ...values, workerId: source.workerId })
-        .returning();
+      const [created] = await tx.insert(workspaces).values(values).returning();
       if (created === undefined) {
         throw new Error('The workspace insert returned no row.');
+      }
+      // Where runs go is placement, not a secret: the copy's go where the original's do.
+      const placed = await tx
+        .select({ workerId: workspaceWorkers.workerId })
+        .from(workspaceWorkers)
+        .where(eq(workspaceWorkers.workspaceId, source.id));
+      if (placed.length > 0) {
+        await tx.insert(workspaceWorkers).values(placed.map(({ workerId }) => ({ workspaceId: created.id, workerId })));
       }
       const entries = await tx
         .select({ id: workspaceAgents.id, agentId: workspaceAgents.agentId })
@@ -354,21 +358,23 @@ export function applyWorkspacesExtension(schema: GraphQLSchema): GraphQLSchema {
     return workspace;
   };
 
-  mutations.setWorkspaceWorker.resolve = async (_parent: unknown, args: SetWorkspaceWorkerArgs, ctx: Context) => {
+  mutations.setWorkspaceWorkers.resolve = async (_parent: unknown, args: SetWorkspaceWorkersArgs, ctx: Context) => {
     requireUser(ctx.caller);
+    const { workspaceId } = args;
     const workspace = await ctx.db.transaction(async (tx) => {
-      const workerId = await storedWorkerId(tx, args.workerId ?? null);
-      const [updated] = await tx
-        .update(workspaces)
-        .set({ workerId })
-        .where(eq(workspaces.id, args.workspaceId))
-        .returning();
-      if (updated === undefined) {
+      // Locked, so two changes at once can't mix their sets.
+      const [found] = await tx.select().from(workspaces).where(eq(workspaces.id, workspaceId)).for('update');
+      if (found === undefined) {
         throw notFound('Workspace not found.');
       }
-      return updated;
+      const workerIds = await storedWorkerIds(tx, args.workerIds);
+      await tx.delete(workspaceWorkers).where(eq(workspaceWorkers.workspaceId, workspaceId));
+      if (workerIds.length > 0) {
+        await tx.insert(workspaceWorkers).values(workerIds.map((workerId) => ({ workspaceId, workerId })));
+      }
+      return found;
     });
-    // Before answering, so the workspace's next run goes to the worker set.
+    // Before answering, so the workspace's next run goes to one of the workers set.
     await ctx.snapshot.rebuild();
     return workspace;
   };

@@ -45,7 +45,7 @@ const EVERYTHING = `{
   serverSecrets { id kind name }
   workspaceServers { env args url server { name env } }
   registries { name url }
-  workers { name keyPrefix keySet workspaces { slug } }
+  workers { name keyPrefix keySet workspaces { workspace { slug } } }
 }`;
 
 let db: TestDb;
