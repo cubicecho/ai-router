@@ -1,3 +1,16 @@
+# [0.23.0](https://github.com/cubicecho/ai-router/compare/v0.22.0...v0.23.0) (2026-12-01)
+
+### Features
+
+* require Postgres 18 ([fa8b96e](https://github.com/cubicecho/ai-router/commit/fa8b96e9637b02d978bd3ee8b115ab02b4a6c2d6))
+
+### BREAKING CHANGES
+
+* the router needs Postgres 18 or later. 18 can't read 17's
+  files and its image mounts the volume at /var/lib/postgresql, so upgrade
+  the volume before starting the new compose file: see "Upgrading from
+  Postgres 17" in the README.
+
 # [0.22.0](https://github.com/cubicecho/ai-router/compare/v0.21.2...v0.22.0) (2026-12-01)
 
 ### Features
