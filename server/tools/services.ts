@@ -148,8 +148,9 @@ async function nextChildUid(db: DB): Promise<number> {
   } catch (error) {
     throw conflict(`No server user ids are left to hand out: ${errorMessage(error)}`);
   }
-  const rows = isRecord(answer) && Array.isArray(answer.rows) ? answer.rows : [];
-  const [first]: unknown[] = rows;
+  // postgres-js answers with the rows, and PGlite with an object holding them.
+  const rows = isRecord(answer) ? answer.rows : answer;
+  const [first]: unknown[] = Array.isArray(rows) ? rows : [];
   if (isRecord(first) && typeof first.uid === 'number') {
     return first.uid;
   }

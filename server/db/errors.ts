@@ -6,7 +6,10 @@ const PG_CHECK_VIOLATION = '23514';
 /** The parts of a driver error this reads. */
 interface PgErrorFields {
   code?: unknown;
+  /** The constraint's name, as PGlite has it. */
   constraint?: unknown;
+  /** The constraint's name, as postgres-js has it. */
+  constraint_name?: unknown;
 }
 
 /**
@@ -17,7 +20,7 @@ interface PgErrorFields {
  */
 function pgErrorOf(error: unknown): PgErrorFields | null {
   for (let current: unknown = error; typeof current === 'object' && current !== null; ) {
-    if ('constraint' in current) {
+    if ('constraint' in current || 'constraint_name' in current) {
       return current;
     }
     current = 'cause' in current ? current.cause : 'originalError' in current ? current.originalError : null;
@@ -54,6 +57,6 @@ export function violatedCheck(error: unknown): string | null {
  */
 function violated(error: unknown, code: string): string | null {
   const pgError = pgErrorOf(error);
-  const isViolation = pgError?.code === code && typeof pgError.constraint === 'string';
-  return isViolation ? String(pgError?.constraint) : null;
+  const name = pgError?.constraint_name ?? pgError?.constraint;
+  return pgError?.code === code && typeof name === 'string' ? name : null;
 }

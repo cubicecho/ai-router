@@ -2,14 +2,14 @@ import { createServer, type Socket } from 'node:net';
 import { PGlite } from '@electric-sql/pglite';
 import { portOf } from './helpers.ts';
 
-// PGlite behind a socket, so node-postgres itself is under test: its pool, its clients, and how each takes a drop.
+// PGlite behind a socket, so postgres-js itself is under test: its pool, the lock's client, and how each takes a drop.
 
 /** Bytes of a message's length field, which counts itself. */
 const LENGTH_BYTES = 4;
 /** Bytes before a message's body once a session is open: its type and its length. */
 const HEADER_BYTES = 5;
-/** The messages that end a request, so everything sent up to one is answered together: Query and Sync. */
-const REQUEST_ENDS: readonly string[] = ['Q', 'S'];
+/** The messages that end a request, so everything sent up to one is answered together: Query, Sync and Flush. */
+const REQUEST_ENDS: readonly string[] = ['Q', 'S', 'H'];
 /** The message a client closes its session with. */
 const TERMINATE = 'X';
 /** AuthenticationOk, then ReadyForQuery while idle. */
@@ -144,6 +144,8 @@ export async function startWirePostgres(): Promise<WirePostgres> {
     for (const session of [...sessions].filter(isDropped)) {
       session.socket.end(terminated());
     }
+    // As Postgres does for a session that ends. Every connection shares PGlite's one session, so this is the only one's.
+    void db.exec('ROLLBACK');
   };
   return {
     url: `postgres://router:router@127.0.0.1:${portOf(server)}/router`,

@@ -1,6 +1,5 @@
-import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
-import { claimAdvisoryLock, type LockSession } from '../../server/db/lock.ts';
+import { claimAdvisoryLock, type LockSession, type OpenLockSession } from '../../server/db/lock.ts';
 
 /** What Postgres says to a connection it closes. */
 const TERMINATED = 'terminating connection due to administrator command';
@@ -10,52 +9,63 @@ interface FakePostgres {
   holder: FakeSession | null;
 }
 
-/** A connection to the fake server: node-postgres's `Client` as `claimAdvisoryLock` uses it. */
-class FakeSession extends EventEmitter implements LockSession {
-  isOpen = false;
+/** A connection to the fake server: the lock's client as `claimAdvisoryLock` uses it. */
+class FakeSession implements LockSession {
+  isOpen = true;
   private readonly server: FakePostgres;
+  private readonly onClose: () => void;
 
   /**
-   * Makes a connection that is not yet open.
+   * Opens a connection.
    *
    * @param server - The server it connects to.
+   * @param onClose - Called when it closes.
    */
-  constructor(server: FakePostgres) {
-    super();
+  constructor(server: FakePostgres, onClose: () => void) {
     this.server = server;
+    this.onClose = onClose;
   }
 
-  connect = async (): Promise<void> => {
-    this.isOpen = true;
-  };
-
-  query = async (): Promise<{ rows: Record<string, unknown>[] }> => {
+  tryLock = async (): Promise<boolean> => {
     const isFree = this.server.holder === null;
     if (isFree) {
       this.server.holder = this;
     }
-    return { rows: [{ locked: isFree }] };
+    return isFree;
   };
 
-  end = async (): Promise<void> => {
-    this.letGo();
-    this.emit('end');
-  };
+  end = async (): Promise<void> => this.drop();
 
-  /** Drops the connection as a Postgres restart would: the lock goes with it. */
+  /** Closes the connection, as a Postgres restart would: the lock goes with it. */
   drop(): void {
-    this.letGo();
-    this.emit('error', new Error(TERMINATED));
-    this.emit('end');
-  }
-
-  /** Ends the session's hold on the server. */
-  private letGo(): void {
     this.isOpen = false;
     if (this.server.holder === this) {
       this.server.holder = null;
     }
+    this.onClose();
   }
+}
+
+/** Opens sessions on one server, and keeps them. */
+interface Opener {
+  open: OpenLockSession;
+  sessions: FakeSession[];
+}
+
+/**
+ * Builds what opens sessions on a server.
+ *
+ * @param server - The server.
+ * @returns The opener.
+ */
+function openerOn(server: FakePostgres): Opener {
+  const sessions: FakeSession[] = [];
+  const open: OpenLockSession = (onClose) => {
+    const session = new FakeSession(server, onClose);
+    sessions.push(session);
+    return session;
+  };
+  return { open, sessions };
 }
 
 describe('claimAdvisoryLock', () => {
@@ -65,54 +75,61 @@ describe('claimAdvisoryLock', () => {
 
   it('takes a free lock, and lets it go on release so another process may take it', async () => {
     const server: FakePostgres = { holder: null };
-    const first = new FakeSession(server);
-    const claim = await claimAdvisoryLock(first, neverLost);
-    expect(server.holder).toBe(first);
+    const { open, sessions } = openerOn(server);
+    const claim = await claimAdvisoryLock(open, neverLost);
+    expect(server.holder).toBe(sessions[0]);
 
     await claim.release();
-    const second = new FakeSession(server);
-    await claimAdvisoryLock(second, neverLost);
-    expect(server.holder).toBe(second);
+    await claimAdvisoryLock(open, neverLost);
+    expect(server.holder).toBe(sessions[1]);
     await claim.release();
-    expect(server.holder).toBe(second);
+    expect(server.holder).toBe(sessions[1]);
   });
 
   it('refuses a second process, and closes its connection', async () => {
     const server: FakePostgres = { holder: null };
-    const first = new FakeSession(server);
-    await claimAdvisoryLock(first, neverLost);
-    const second = new FakeSession(server);
-    await expect(claimAdvisoryLock(second, neverLost)).rejects.toThrow('Another ai-router is already using');
-    expect(second.isOpen).toBe(false);
-    expect(server.holder).toBe(first);
+    const { open, sessions } = openerOn(server);
+    await claimAdvisoryLock(open, neverLost);
+    await expect(claimAdvisoryLock(open, neverLost)).rejects.toThrow('Another ai-router is already using');
+    expect(sessions[1]?.isOpen).toBe(false);
+    expect(server.holder).toBe(sessions[0]);
   });
 
-  it('reports the lock lost once when its connection drops, and leaves it free to take', async () => {
-    const server: FakePostgres = { holder: null };
+  it('reports the lock lost once when its connection closes, and leaves it free to take', async () => {
+    const { open, sessions } = openerOn({ holder: null });
     const onLost = vi.fn<(error: Error) => void>();
-    const dropped = new FakeSession(server);
-    await claimAdvisoryLock(dropped, onLost);
-    dropped.drop();
+    await claimAdvisoryLock(open, onLost);
+    sessions[0]?.drop();
+    sessions[0]?.drop();
     expect(onLost).toHaveBeenCalledOnce();
-    expect(onLost.mock.calls[0]?.[0].message).toContain(TERMINATED);
-    await claimAdvisoryLock(new FakeSession(server), neverLost);
-  });
-
-  it('reports the lock lost when its connection ends without an error', async () => {
-    const onLost = vi.fn<(error: Error) => void>();
-    const session = new FakeSession({ holder: null });
-    await claimAdvisoryLock(session, onLost);
-    session.emit('end');
-    expect(onLost).toHaveBeenCalledOnce();
+    expect(onLost.mock.calls[0]?.[0].message).toContain('The database lock was lost');
+    await claimAdvisoryLock(open, neverLost);
   });
 
   it('rejects when the connection drops before the lock is held, and reports nothing lost', async () => {
-    const session = new FakeSession({ holder: null });
-    session.query = () => {
-      session.drop();
-      return Promise.reject(new Error(TERMINATED));
+    const { open, sessions } = openerOn({ holder: null });
+    const failing: OpenLockSession = (onClose) => {
+      const session = open(onClose);
+      session.tryLock = () => {
+        sessions[0]?.drop();
+        return Promise.reject(new Error(TERMINATED));
+      };
+      return session;
     };
-    await expect(claimAdvisoryLock(session, neverLost)).rejects.toThrow(TERMINATED);
-    expect(session.isOpen).toBe(false);
+    await expect(claimAdvisoryLock(failing, neverLost)).rejects.toThrow(TERMINATED);
+    expect(sessions[0]?.isOpen).toBe(false);
+  });
+
+  it('rejects when the connection closes as the lock is answered', async () => {
+    const { open, sessions } = openerOn({ holder: null });
+    const closing: OpenLockSession = (onClose) => {
+      const session = open(onClose);
+      session.tryLock = async () => {
+        sessions[0]?.drop();
+        return true;
+      };
+      return session;
+    };
+    await expect(claimAdvisoryLock(closing, neverLost)).rejects.toThrow('The database lock was lost');
   });
 });

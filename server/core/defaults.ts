@@ -16,11 +16,21 @@ export const LISTEN_DEFAULTS: Readonly<ListenSettings> = Object.freeze({
 /** Settings for holding the database lock. Reaching Postgres is server-kit's `DATABASE_DEFAULTS`. */
 export interface LockSettings {
   /** How long the connection holding the lock may sit idle before TCP keepalive probes it. */
-  keepAliveDelayMs: number;
+  keepAliveSeconds: number;
 }
 
 export const LOCK_DEFAULTS: Readonly<LockSettings> = Object.freeze({
-  keepAliveDelayMs: 10_000,
+  keepAliveSeconds: 10,
+});
+
+/** Settings for leaving Postgres. */
+export interface PoolSettings {
+  /** How long running queries get at shutdown before they are cancelled. */
+  closeTimeoutSeconds: number;
+}
+
+export const POOL_DEFAULTS: Readonly<PoolSettings> = Object.freeze({
+  closeTimeoutSeconds: 2,
 });
 
 /** The sign-in throttle. */
