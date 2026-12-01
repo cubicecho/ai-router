@@ -28,12 +28,16 @@ export interface SnapshotWorkspace {
   name: string;
   /** The workers its agent loops may run on, by name, null for `local`, inside the router. Never empty. */
   workerIds: readonly (string | null)[];
+  /** The most of its runs that may run at once. null for no limit. */
+  maxConcurrentRuns: number | null;
 }
 
 /** A worker as the gateways see it. */
 export interface SnapshotWorker {
   id: string;
   name: string;
+  /** The most runs it may run at once, as a person set it. null when nobody has. */
+  maxConcurrentRuns: number | null;
 }
 
 /** A worker key as the worker doors see it, found by its hash. */
@@ -282,7 +286,14 @@ export async function loadSnapshot(db: DB): Promise<Snapshot> {
     disabledToolRows,
     [settingsRow],
   ] = await Promise.all([
-    db.select({ id: workspaces.id, slug: workspaces.slug, name: workspaces.name }).from(workspaces),
+    db
+      .select({
+        id: workspaces.id,
+        slug: workspaces.slug,
+        name: workspaces.name,
+        maxConcurrentRuns: workspaces.maxConcurrentRuns,
+      })
+      .from(workspaces),
     db
       .select({
         keyId: workspaceKeys.id,
@@ -291,7 +302,14 @@ export async function loadSnapshot(db: DB): Promise<Snapshot> {
         expiresAt: workspaceKeys.expiresAt,
       })
       .from(workspaceKeys),
-    db.select({ id: workers.id, name: workers.name, keyHash: workers.keyHash }).from(workers),
+    db
+      .select({
+        id: workers.id,
+        name: workers.name,
+        keyHash: workers.keyHash,
+        maxConcurrentRuns: workers.maxConcurrentRuns,
+      })
+      .from(workers),
     db
       .select({ workspaceId: workspaceWorkers.workspaceId, workerId: workers.id, name: workers.name })
       .from(workspaceWorkers)
@@ -396,7 +414,7 @@ export async function loadSnapshot(db: DB): Promise<Snapshot> {
     ),
     workspaces: new Map(workspaceRows.map((row) => [row.id, { ...row, workerIds: workerIdsOf(row.id) }])),
     keys: new Map(keyRows.map(({ hash, ...key }) => [hash, key])),
-    workers: new Map(workerRows.map(({ id, name }) => [id, { id, name }])),
+    workers: new Map(workerRows.map(({ keyHash: _keyHash, ...worker }) => [worker.id, worker])),
     workerKeys: new Map(
       workerRows.flatMap(({ id, keyHash }) => (keyHash === null ? [] : [[keyHash, { workerId: id }] as const])),
     ),

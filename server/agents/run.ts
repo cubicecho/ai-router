@@ -49,11 +49,12 @@ import {
 } from '../runner/assignment.ts';
 import type { ToolElicit, ToolServices } from '../tools/api.ts';
 import { isToolError, toolResultContent, toolResultText } from '../tools/tool-result.ts';
+import { concurrentRunLimit, workerOf } from '../workers/limits.ts';
 import { createLocalWorker } from '../workers/local.ts';
 import { PlacementRefusal, type PlacementWorkers, placeRun } from '../workers/placement.ts';
 import { createWorkerRegistry } from '../workers/registry.ts';
 import { createRemoteWorkers, type RemoteWorkers } from '../workers/remote.ts';
-import type { RunSlot } from '../workers/slots.ts';
+import { createRunSlots, type RunSlot } from '../workers/slots.ts';
 import type { RunWorker } from '../workers/worker.ts';
 import { type PrunedAppTool, pruneAppTools } from './app-tools.ts';
 import {
@@ -414,8 +415,8 @@ interface RunTools {
 interface Place {
   /** The remote worker. Null for `local`. */
   workerId: string | null;
-  /** What it holds there. Null on `local`, which has no cap. */
-  slot: RunSlot | null;
+  /** What it holds there, and in its workspace. */
+  slot: RunSlot;
 }
 
 /** One stretch of a run: from its start or a resume, to its answer or its next wait. */
@@ -439,8 +440,8 @@ interface Segment {
   layers: Pick<RunResume, 'systemText' | 'appParts' | 'servers' | 'sampling'>;
   /** The remote worker it runs on. Null for `local`. */
   workerId: string | null;
-  /** Its place on that worker, released when the stretch ends. Null for `local`, which has no cap. */
-  slot: RunSlot | null;
+  /** Its place on that worker and in its workspace, released when the stretch ends. */
+  slot: RunSlot;
 }
 
 /**
@@ -680,28 +681,63 @@ export function createRunService({
     });
   };
 
-  /** What placing a run reads about the workers, now. `local` has no cap. */
+  /** The runs each workspace has going, on every worker together, by the workspace's id. */
+  const workspaceSlots = createRunSlots();
+
+  /**
+   * Whether a worker may take one more run.
+   *
+   * @param workerId - The worker, or null for `local`.
+   * @returns True while it is below its limit.
+   */
+  const hasRoom = (workerId: string | null): boolean => {
+    const known = workerOf(snapshot.current(), workerId);
+    const limit = known === undefined ? null : concurrentRunLimit(known, workers.registry, workers.settings);
+    return limit === null || workers.slots.inUse(workerId) < limit;
+  };
+
+  /** What placing a run reads about the workers, now. */
   const placementWorkers: PlacementWorkers = {
     isOnline: (workerId) => workers.registry.isOnline(workerId),
-    hasRoom: (workerId) => workerId === null || workers.slots.inUse(workerId) < workers.settings.maxRunsAtOnce,
+    hasRoom,
     inUse: (workerId) => workers.slots.inUse(workerId),
     lastTakenAt: (workerId) => workers.slots.lastTakenAt(workerId),
   };
 
   /**
-   * Chooses the worker a run goes to and holds its place there, or refuses it: each worker it may go to is offline, or
-   * running as many runs as it may. It never waits, so runs that come at once are spread and stay within each cap.
+   * Chooses the worker a run goes to and holds its place there and in its workspace, or refuses it: its workspace runs
+   * as many runs as it may, or each worker it may go to is offline or does. It never waits, so runs that come at once
+   * are spread and stay within each limit.
    *
+   * @param workspace - Its workspace.
    * @param candidates - The workers it may go to, null for `local`.
    * @param preferred - The remote worker it goes to if that is one of them and can take it, or null.
    * @returns The worker, and its place there.
-   * @throws {@link RunConflict} When no worker can take it.
+   * @throws {@link RunConflict} When its workspace is full, or no worker can take it.
    */
-  const takePlace = (candidates: readonly (string | null)[], preferred: string | null): Place => {
+  const takePlace = (
+    workspace: SnapshotWorkspace,
+    candidates: readonly (string | null)[],
+    preferred: string | null,
+  ): Place => {
+    const { maxConcurrentRuns } = workspace;
+    const isFull = maxConcurrentRuns !== null && workspaceSlots.inUse(workspace.id) >= maxConcurrentRuns;
+    if (isFull) {
+      throw new RunConflict(
+        ModelFailure.WorkspaceBusy,
+        `Workspace ${workspace.slug} is at its limit of concurrent runs (${maxConcurrentRuns}). Try again when one ends.`,
+      );
+    }
     const placement = placeRun(candidates, placementWorkers, preferred);
     if (placement.ok) {
       const { workerId } = placement;
-      return { workerId, slot: workerId === null ? null : workers.slots.take(workerId) };
+      const inWorkspace = workspaceSlots.take(workspace.id);
+      const onWorker = workers.slots.take(workerId);
+      const release = (): void => {
+        inWorkspace.release();
+        onWorker.release();
+      };
+      return { workerId, slot: { release } };
     }
     const named = candidates
       .map((workerId) =>
@@ -716,7 +752,7 @@ export function createRunService({
     }
     throw new RunConflict(
       ModelFailure.WorkerBusy,
-      `Every worker this run may go to is offline or running as many runs as it may at once (${named}). Try again when a run ends.`,
+      `Every worker this run may go to is offline or at its limit of concurrent runs (${named}). Try again when a run ends.`,
     );
   };
 
@@ -724,18 +760,20 @@ export function createRunService({
    * Makes a run ready while it holds its place on a worker, and frees the place unless the run started.
    *
    * @typeParam Made - What making it ready gives: the run, or the one its key already started.
+   * @param workspace - Its workspace.
    * @param candidates - The workers it may go to, null for `local`.
    * @param preferred - The remote worker it goes to if that is one of them and can take it, or null.
    * @param make - Makes it ready. A run it starts releases the place itself.
    * @returns What `make` gave.
-   * @throws {@link RunConflict} When no worker can take it, and whatever `make` throws.
+   * @throws {@link RunConflict} When its workspace is full or no worker can take it, and whatever `make` throws.
    */
   const withPlace = async <Made extends StartedRun | RepeatedRun>(
+    workspace: SnapshotWorkspace,
     candidates: readonly (string | null)[],
     preferred: string | null,
     make: (place: Place) => Promise<Made>,
   ): Promise<Made> => {
-    const place = takePlace(candidates, preferred);
+    const place = takePlace(workspace, candidates, preferred);
     let isStarted = false;
     try {
       const made = await make(place);
@@ -743,7 +781,7 @@ export function createRunService({
       return made;
     } finally {
       if (isStarted === false) {
-        place.slot?.release();
+        place.slot.release();
       }
     }
   };
@@ -1258,13 +1296,13 @@ export function createRunService({
         run(segment, hearing, cancel.signal).then(
           (finished) => {
             // Before anyone hears it ended, so the request that follows finds the place free.
-            segment.slot?.release();
+            segment.slot.release();
             settle(finished);
             live.delete(segment.runId);
             hearing.endStretch(finished);
           },
           (error: unknown) => {
-            segment.slot?.release();
+            segment.slot.release();
             hearing.failStretch(error);
           },
         );
@@ -1367,7 +1405,7 @@ export function createRunService({
     }
     // A conversation goes back to the machine its files are on, when it can.
     const preferred = conversation === null ? null : await lastWorker(db, conversation.id);
-    return withPlace(workspace.workerIds, preferred, (place) => beginOn(input, place));
+    return withPlace(workspace, workspace.workerIds, preferred, (place) => beginOn(input, place));
   };
 
   /**
@@ -1585,7 +1623,7 @@ export function createRunService({
       return resumeParked(input, waiting);
     }
     // It carries on where it ran, not where its workspace's runs go now: its files there are part of it.
-    return withPlace([waiting.workerId], null, (place) => resumeOn(input, waiting, place));
+    return withPlace(input.workspace, [waiting.workerId], null, (place) => resumeOn(input, waiting, place));
   };
 
   /**

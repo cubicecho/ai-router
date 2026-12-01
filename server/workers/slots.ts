@@ -9,24 +9,24 @@ export interface RunSlots {
   /**
    * Holds a place on a worker. It never waits, so two requests at once can't both take the last one.
    *
-   * @param workerId - The worker.
+   * @param workerId - The worker, or null for `local`.
    * @returns The place, to release once the run's stretch has ended or it turned out not to start.
    */
-  take(workerId: string): RunSlot;
+  take(workerId: string | null): RunSlot;
   /**
    * Counts the places held on a worker.
    *
-   * @param workerId - The worker.
+   * @param workerId - The worker, or null for `local`.
    * @returns How many.
    */
-  inUse(workerId: string): number;
+  inUse(workerId: string | null): number;
   /**
    * Says when a place was last taken on a worker, as the order of every place taken.
    *
-   * @param workerId - The worker.
+   * @param workerId - The worker, or null for `local`.
    * @returns A number that grows with each place taken on any worker, or 0 for a worker with none yet.
    */
-  lastTakenAt(workerId: string): number;
+  lastTakenAt(workerId: string | null): number;
 }
 
 /**
@@ -35,10 +35,10 @@ export interface RunSlots {
  * @returns The slots.
  */
 export function createRunSlots(): RunSlots {
-  const held = new Map<string, number>();
-  const lastTaken = new Map<string, number>();
+  const held = new Map<string | null, number>();
+  const lastTaken = new Map<string | null, number>();
   let taken = 0;
-  const inUse = (workerId: string): number => held.get(workerId) ?? 0;
+  const inUse = (workerId: string | null): number => held.get(workerId) ?? 0;
   return {
     inUse,
     lastTakenAt: (workerId) => lastTaken.get(workerId) ?? 0,

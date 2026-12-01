@@ -67,7 +67,7 @@ Dependencies point one way:
 
 | Actor | Is | Reaches the system through | May change |
 |---|---|---|---|
-| User | a person who signs in through OIDC, or is signed in automatically as the admin on a trusted network. Every user sees the same router | a session, in the UI or its calls; never a key | everything except secrets, settings and roles. Creates and revokes workspace keys, adds servers to a workspace and turns them off for its agents, and promotes revisions. Makes a workspace as a copy of another (`copyWorkspace`). Makes and deletes workers, rotates their keys, and sets a workspace's workers |
+| User | a person who signs in through OIDC, or is signed in automatically as the admin on a trusted network. Every user sees the same router | a session, in the UI or its calls; never a key | everything except secrets, settings and roles. Creates and revokes workspace keys, adds servers to a workspace and turns them off for its agents, and promotes revisions. Makes a workspace as a copy of another (`copyWorkspace`). Makes and deletes workers, rotates their keys, and sets a workspace's workers and the limits of concurrent runs, a worker's or a workspace's |
 | Admin | a user with the admin role. The first user to sign in becomes one | as a user | everything |
 | App | a program using the router: `min-agent`, `task_server`, telos, any OpenAI-compatible client, any MCP client | `/v1`, `/runs` and `/mcp`, with a workspace key | nothing stored but its own conversations' history, through its runs, and cancelling its own workspace's runs. It may run its workspace's agents, set their model's request fields and narrow their servers |
 | Worker | a process on another machine that runs a workspace's agent loops, away from the router | the worker doors under `/workers`, with its worker key: its channel, its hello, and the doors of each run executing on it | nothing stored but when it was last seen and the host and version its hello names. For a run the router assigned it, only while it executes there: that run's model calls, the router tools the run's assignment names, its events and its outcome. Its key is refused on every door for apps and people, and on every other worker's runs |
@@ -114,7 +114,7 @@ saved --auto-promote on--> live
 
 ```
 received --resolve--> refused (4xx, not recorded)
-received --each of its workspace's workers is offline or busy--> refused (503, not recorded)
+received --its workspace is at its limit, or each of its workers is offline or at its own--> refused (503, not recorded)
 received --resolve--> running --model answers--> completed
                       running --its remote worker stays away past the grace--> failed
                       running --error, or past the run timeout--> failed
@@ -123,7 +123,7 @@ received --resolve--> running --model answers--> completed
                       running --cancel (the app's key, or a user)--> cancelled
                       running --model calls an app tool--> waiting (finish_reason: tool_calls)
                       waiting --app answers every handed-back call--> running
-                      waiting --app answers, while the worker it ran on is offline or busy--> waiting (503)
+                      waiting --app answers, while its workspace or the worker it ran on is full, or that worker is offline--> waiting (503)
                       waiting --no answer before the wait timeout--> expired
                       waiting --cancel (the app's key, or a user)--> cancelled
                       waiting --the router stops or restarts--> waiting
@@ -235,8 +235,8 @@ created with its key (shown once) --> in use --rotate (the new key shown once)--
 in use: offline --opens its channel--> online --its channel closes, or a newer one replaces it--> offline
 ```
 
-- **Who manages workers:** any user makes, rotates and deletes them, from a session, never with a
-  key. `local` has no key to rotate and is never deleted.
+- **Who manages workers:** any user makes, rotates and deletes them and sets their limits, from a session,
+  never with a key. `local` has no key to rotate and is never deleted.
 - **Online:** a remote worker is online while its channel is open, and takes runs only then; `local` always is.
   Which workers are online, and what each said in its hello, is kept in memory only, beside the snapshot.
 
@@ -279,7 +279,8 @@ in use: offline --opens its channel--> online --its channel closes, or a newer o
 | A run door answers only the worker its run is executing on, and only while it executes there, as the router's memory says, never the database. Any other run is a 404 with code `run_not_found`, the same as one that never was. The channel and the hello take only a worker key, refusing anything else with 401 | `workers/routes`, `workers/remote` `running` |
 | The worker key is never forwarded. The model door passes on a model call's body, content type and `accept` only, with the run's id as its session; the provider's key is added where the router forwards it. An assignment carries no provider key, server secret or key of any kind | `workers/routes`, `models/forward`; a test scans an assignment |
 | A worker calls only the router tools its run's assignment names, through the run's workspace instances, as a run on `local` does; any other is answered as a tool error | `workers/routes` (the tools door) |
-| A new run goes to the least busy of its workspace's remote workers that is online and has room, and to `local`, where that is one of several, only when none can take it; the worker is recorded on it (null for `local`). A conversation's next run goes back to the remote worker its last one was on, where its files are, while that one is among them and can take it. Only the conversation decides this, never the session's label. A resume carries on on the worker the run ran on, and no other, whatever its workspace names now. A run no worker can take is refused with 503 before anything is recorded (`worker_offline` when none is online, else `worker_busy`), and a resume is refused the same way and stays waiting. A run holds its place on its worker from the choice until its stretch ends, so runs that come at once are spread and never pass a worker's cap (`WORKER_DEFAULTS.maxRunsAtOnce`) | `workers/placement` `placeRun`; `agents/conversation` `lastWorker`; `agents/run` `takePlace`, `withPlace`, `begin`, `resume`; `workers/slots` |
+| A new run goes to the least busy of its workspace's remote workers that is online and has room, and to `local`, where that is one of several, only when none can take it; the worker is recorded on it (null for `local`). A conversation's next run goes back to the remote worker its last one was on, where its files are, while that one is among them and can take it. Only the conversation decides this, never the session's label. A resume carries on on the worker the run ran on, and no other, whatever its workspace names now. A run past its workspace's limit (`workspace_busy`), or that no worker can take (`worker_offline` when none is online, else `worker_busy`), is refused with 503 before anything is recorded, and a resume is refused the same way and stays waiting. A run holds its place on its worker and in its workspace from the choice until its stretch ends, so runs that come at once are spread and never pass a limit. One waiting on app tools holds none, and one parked on a server's question keeps its own | `workers/placement` `placeRun`; `agents/conversation` `lastWorker`; `agents/run` `takePlace`, `withPlace`, `begin`, `resume`; `workers/slots` |
+| A worker's limit of concurrent runs is what a person set, else `WORKER_DEFAULTS.maxConcurrentRuns` for a remote worker and none for `local`. A remote worker's own machine may hold it lower, never higher: its hello says its own limit, null for none, and one older than the field is held to 8. A workspace's limit counts its runs on every worker together, and is none unless set. Both are 1 or more, take effect from the next run, and stop none already going. Only a person sets them: no admin-server role reaches either. A copy of a workspace has the same limit | `workers/limits` `concurrentRunLimit`; `ck_workers_max_concurrent_runs`, `ck_workspaces_max_concurrent_runs`; `core/concurrent-runs`; `workers/resolvers` `setWorkerMaxConcurrentRuns`, `graphql/permissions` (`isUser`; not in `FIELD_GRANTS`) |
 | A worker's local servers reach only runs placed on it, beside the workspace's servers, named by the same rule. One whose name breaks the router's name rule, or is one of the run's router servers, is left out with a notice, and `agent_core.servers` narrows them too. The per-agent switches don't reach them: the router knows them only by what the worker says | `agents/run` `localTools`, `reachedTools` |
 | A run whose remote worker's channel drops gets `reconnectGraceMs` for the worker to dial in again, and then fails, "worker <name> went away". A worker that comes back is sent nothing again, and its hello names the runs it holds: a run sent on an earlier channel that it doesn't name fails at once, "worker <name> restarted, and lost the run" (a hello without `runs`, from an older worker, keeps them). A cancel is sent down the channel, and a worker that doesn't finish the run within `cancelGraceMs` is no longer waited for | `workers/remote` |
 | Roles are held only by a workspace's entry for the admin server: each one from the role vocabulary, none twice. That entry takes no env, arguments, address or secrets, and every other entry's roles stay empty | `tools/input` `rolesInput`, `ck_workspace_servers_roles`; `tools/hooks` `afterEntryWrite` |
@@ -449,11 +450,12 @@ Everything about the code comes after `Owner:`.
 
 - **Worker:** where a workspace's agent loops run: `local`, inside the router, or a process on
   another machine that dials in with its worker key and takes runs. It says, when it dials in,
-  the machine it runs on, its version and its local servers. A run on a remote worker starts with a
+  the machine it runs on, its version, its local servers and its own limit of concurrent runs. A run on a remote worker starts with a
   notice naming it and its machine. Owner: `workers/`; the `workers` table (`last_seen_at`, `host`,
   `version`, written on its hello), `Snapshot.workers`; `workers/registry` (who is online),
   `workers/remote` (the runs on them), `workers/resolvers` (`createWorker`, `rotateWorkerKey`,
-  `deleteWorker`, `Worker.online`, `Worker.localServers`); `WORKER_DEFAULTS`.
+  `deleteWorker`, `setWorkerMaxConcurrentRuns`, `Worker.online`, `Worker.localServers`,
+  `Worker.concurrentRuns`, `Worker.concurrentRunLimit`); `WORKER_DEFAULTS`.
 - **Worker channel:** the one stream a remote worker holds open to the router, which carries what the
   router asks of it: a stretch of a run to execute (an assignment), a run to cancel, and a ping now and then.
   A new channel replaces the old one, which is closed. Owner: `workers/routes` `GET /workers/channel`,
@@ -469,7 +471,7 @@ Everything about the code comes after `Owner:`.
   the channel open (dialling again with a doubling wait), and says hello each time the channel opens and whenever a
   local server's tools change. It runs each assignment's loop with `executeRun`, sends its events in order and then
   its finish, and stops a run on its cancel (finished failed, with the reason) or when a run door answers
-  `run_not_found` (sending nothing more). Past `maxRunsAtOnce`, or while stopping, it finishes an assignment at once
+  `run_not_found` (sending nothing more). Past its own limit of concurrent runs, if it has one, or while stopping, it finishes an assignment at once
   as failed. Owner: `worker/` (`config`, `channel`, `run`, `servers`, `worker`; `index.ts` boots it);
   `WORKER_DEFAULTS`, `WORKER_PROGRAM_DEFAULTS`.
 - **Local server:** a server a remote worker runs on its own machine and offers the runs placed on it, beside the
@@ -500,6 +502,11 @@ Everything about the code comes after `Owner:`.
   `workspace_workers`, set by `workspaces/resolvers` `setWorkspaceWorkers`;
   `SnapshotWorkspace.workerIds`, null for `local`; `runs.worker_id`, null for `local` and once its
   worker is deleted, served as `Run.worker`; `workers/placement` `placeRun`; `agents/run` `takePlace`.
+
+- **Limit of concurrent runs (max concurrent runs):** the most runs that may run at once on a worker, or for a
+  workspace on all its workers together. A run past it goes to another of its workspace's workers, or is refused
+  at once. Owner: `workers.max_concurrent_runs`, `workspaces.max_concurrent_runs`; `workers/limits`,
+  `workers/slots` (the runs holding a place).
 
 ### Models
 

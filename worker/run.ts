@@ -24,7 +24,7 @@ import type { LocalServers } from './servers.ts';
 
 /** Why a run ended when a door answered 404: the router no longer runs it on this worker. */
 export const RUN_DROPPED = 'the router dropped this run';
-/** How an assignment past `maxRunsAtOnce` is finished. */
+/** How an assignment past the worker's own limit is finished. A router that reads the limit from the hello sends none. */
 export const WORKER_BUSY = 'this worker is busy';
 /** How a stopping worker's runs, and an assignment it gets while stopping, are finished. */
 export const WORKER_STOPPING = 'the worker is stopping';
@@ -71,12 +71,18 @@ export interface RunHostOptions {
    * @defaultValue `globalThis.fetch`
    */
   fetch?: typeof globalThis.fetch;
+  /**
+   * The most runs it runs at once.
+   *
+   * @defaultValue null, for no limit
+   */
+  maxConcurrentRuns?: number | null;
 }
 
 /** The runs this worker holds. */
 export interface RunHost {
   /**
-   * Starts a stretch of a run. One past the cap, a run already held, or one that comes while stopping, is finished at
+   * Starts a stretch of a run. One past the worker's own limit, a run already held, or one that comes while stopping, is finished at
    * once as failed, or ignored when held.
    *
    * @param assignment - The stretch.
@@ -116,6 +122,8 @@ interface HeldRun {
   stoppedFor: string | undefined;
   /** Whether a door answered 404, so nothing more is sent for it. */
   dropped: boolean;
+  /** Whether its loop has ended, with its finish still to send. */
+  ended: boolean;
   /** Resolves once its finish is sent, or given up. */
   done: Promise<void>;
 }
@@ -138,7 +146,7 @@ export function createRunHost(
   options: RunHostOptions,
   overrides: Partial<WorkerSettings & WorkerProgramSettings> = {},
 ): RunHost {
-  const { url, key, local, runtime, fetch = globalThis.fetch } = options;
+  const { url, key, local, runtime, fetch = globalThis.fetch, maxConcurrentRuns = null } = options;
   const settings = { ...WORKER_DEFAULTS, ...WORKER_PROGRAM_DEFAULTS, ...overrides };
   const authorization = `Bearer ${key}`;
   const runs = new Map<string, HeldRun>();
@@ -304,6 +312,7 @@ export function createRunHost(
     };
     const events = eventQueue(runId, held, drop);
     const outcome = await executeRun(assignment, portsFor(runId, held, events, drop), runtime);
+    held.ended = true;
     await events.drain();
     if (held.dropped) {
       return;
@@ -326,9 +335,11 @@ export function createRunHost(
         failAtOnce(runId, WORKER_STOPPING);
         return;
       }
-      const isFull = runs.size >= settings.maxRunsAtOnce;
+      // A run whose loop has ended is over here, though the router hasn't answered its finish yet.
+      const going = [...runs.values()].filter((held) => held.ended === false).length;
+      const isFull = maxConcurrentRuns !== null && going >= maxConcurrentRuns;
       if (isFull) {
-        console.warn(`[worker] turning down run ${runId}: ${settings.maxRunsAtOnce} runs are going already`);
+        console.warn(`[worker] turning down run ${runId}: ${maxConcurrentRuns} runs are going already`);
         failAtOnce(runId, WORKER_BUSY);
         return;
       }
@@ -336,6 +347,7 @@ export function createRunHost(
         controller: new AbortController(),
         stoppedFor: undefined,
         dropped: false,
+        ended: false,
         done: Promise.resolve(),
       };
       runs.set(runId, held);

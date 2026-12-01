@@ -3,6 +3,7 @@ fragment WorkspaceFields on Workspace {
   slug
   name
   description
+  maxConcurrentRuns
   createdAt
 }
 
@@ -72,8 +73,11 @@ mutation CopyWorkspace($fromWorkspaceId: UUID!, $slug: String!, $name: String!, 
   }
 }
 
-mutation UpdateWorkspace($id: UUID!, $slug: String!, $name: String!, $description: String!) {
-  updateWorkspace(where: { id: { eq: $id } }, set: { slug: $slug, name: $name, description: $description }) {
+mutation UpdateWorkspace($id: UUID!, $slug: String!, $name: String!, $description: String!, $maxConcurrentRuns: Int) {
+  updateWorkspace(
+    where: { id: { eq: $id } }
+    set: { slug: $slug, name: $name, description: $description, maxConcurrentRuns: $maxConcurrentRuns }
+  ) {
     ...WorkspaceFields
   }
 }

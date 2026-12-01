@@ -13,15 +13,15 @@ import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
-import { RowMeta } from '@/components/row-meta';
 import { Button } from '@/components/ui/button';
 import { Plus } from '@/components/ui/icons';
-import { formatAgo, formatCount, formatDate } from '@/lib/format';
+import { formatAgo, formatCount, formatDate, joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
-import { isLocalWorker, localFirst } from '@/workers/shapes';
+import { concurrentRunsOf, isLocalWorker, localFirst } from '@/workers/shapes';
 import { WorkerCommand } from '@/workers/worker-command';
 import { WorkerDialog } from '@/workers/worker-dialog';
 import { WorkerKeyDialog } from '@/workers/worker-key-dialog';
+import { WorkerLimitDialog } from '@/workers/worker-limit-dialog';
 import { WorkerStatusBadge } from '@/workers/worker-status-badge';
 
 /** One row of the workers list, as its query answers it. */
@@ -49,30 +49,23 @@ function madeOf(worker: WorkerRow): string {
 }
 
 /**
- * The facts at a worker's far end: the machine and version it said, when it last dialled in, its key's start and the
- * workspaces that run on it.
+ * A worker's line: what it runs and may run, the machine and version it said, when it last dialled in, its servers, its
+ * key's start, and how it was made. In one line, since so many facts at the row's far end leave its name no room.
  *
  * @param worker - The row.
  * @param now - The time ages are counted from, in milliseconds since the epoch.
- * @returns The row's far end.
+ * @returns The row's description, what matters most first.
  */
-function metaOf(worker: WorkerRow, now: number) {
-  return (
-    <RowMeta
-      facts={[
-        worker.host,
-        worker.version === null ? null : `v${worker.version}`,
-        worker.lastSeenAt === null ? null : `Seen ${formatAgo(worker.lastSeenAt, now)}`,
-        worker.keyPrefix === null ? null : (
-          <span key="key" className="font-mono">
-            {worker.keyPrefix}…
-          </span>
-        ),
-        formatCount(worker.workspacesAggregate.count, 'workspace', 'workspaces'),
-        worker.localServers.length === 0 ? null : `Local servers: ${worker.localServers.join(', ')}`,
-      ]}
-      badgesSlot={<WorkerStatusBadge worker={worker} />}
-    />
+function descriptionOf(worker: WorkerRow, now: number): string {
+  return joinStats(
+    concurrentRunsOf(worker),
+    formatCount(worker.workspacesAggregate.count, 'workspace', 'workspaces'),
+    worker.localServers.length === 0 ? null : `Local servers: ${worker.localServers.join(', ')}`,
+    worker.host,
+    worker.version === null ? null : `v${worker.version}`,
+    worker.lastSeenAt === null ? null : `Seen ${formatAgo(worker.lastSeenAt, now)}`,
+    worker.keyPrefix === null ? null : `${worker.keyPrefix}…`,
+    madeOf(worker),
   );
 }
 
@@ -101,6 +94,7 @@ function deleteDescriptionOf(worker: WorkerRow): string {
 export function WorkersRoute() {
   const queryClient = useQueryClient();
   const [isCreating, setIsCreating] = useState(false);
+  const [limiting, setLimiting] = useState<WorkerRow | null>(null);
   const [rotated, setRotated] = useState<Rotated | null>(null);
   const workers = useQuery({ queryKey: ['workers'], queryFn: () => request(WorkersDocument) });
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['workers'] });
@@ -144,31 +138,39 @@ export function WorkersRoute() {
                       key={worker.id}
                       title={worker.name}
                       titleClassName="font-mono"
-                      description={madeOf(worker)}
-                      meta={metaOf(worker, now)}
+                      description={descriptionOf(worker, now)}
+                      meta={<WorkerStatusBadge worker={worker} />}
                       actionSlot={
-                        isLocalWorker(worker) ? undefined : (
-                          <>
-                            <ConfirmButton
-                              size="sm"
-                              title={`Rotate ${worker.name}'s key?`}
-                              description="Its current key stops working at once, so the worker is refused until it is restarted with the new one."
-                              confirmLabel="Rotate key"
-                              loading={rotate.isPending && rotate.variables === worker.id}
-                              onConfirm={() => rotate.mutate(worker.id)}
-                              content="Rotate key"
-                            />
-                            <ConfirmButton
-                              size="sm"
-                              title={`Delete ${worker.name}?`}
-                              description={deleteDescriptionOf(worker)}
-                              confirmLabel="Delete worker"
-                              loading={remove.isPending && remove.variables === worker.id}
-                              onConfirm={() => remove.mutate(worker.id)}
-                              content="Delete"
-                            />
-                          </>
-                        )
+                        <>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setLimiting(worker)}
+                            content="Change limit"
+                          />
+                          {isLocalWorker(worker) ? null : (
+                            <>
+                              <ConfirmButton
+                                size="sm"
+                                title={`Rotate ${worker.name}'s key?`}
+                                description="Its current key stops working at once, so the worker is refused until it is restarted with the new one."
+                                confirmLabel="Rotate key"
+                                loading={rotate.isPending && rotate.variables === worker.id}
+                                onConfirm={() => rotate.mutate(worker.id)}
+                                content="Rotate key"
+                              />
+                              <ConfirmButton
+                                size="sm"
+                                title={`Delete ${worker.name}?`}
+                                description={deleteDescriptionOf(worker)}
+                                confirmLabel="Delete worker"
+                                loading={remove.isPending && remove.variables === worker.id}
+                                onConfirm={() => remove.mutate(worker.id)}
+                                content="Delete"
+                              />
+                            </>
+                          )}
+                        </>
                       }
                     />
                   ))}
@@ -193,6 +195,14 @@ export function WorkersRoute() {
             />
           ) : null}
           <WorkerDialog open={isCreating} onOpenChange={setIsCreating} />
+          {limiting === null ? null : (
+            <WorkerLimitDialog
+              key={limiting.id}
+              open
+              onOpenChange={(open) => setLimiting(open ? limiting : null)}
+              worker={limiting}
+            />
+          )}
           {rotated === null ? null : (
             <WorkerKeyDialog
               open

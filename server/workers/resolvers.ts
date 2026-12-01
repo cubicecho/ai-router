@@ -12,7 +12,8 @@ import { workspaceWorkers } from '../db/tables/workspace-workers.ts';
 import { workspaces } from '../db/tables/workspaces.ts';
 import { objectType } from '../graphql/object-type.ts';
 import { selectedId } from '../graphql/selected-id.ts';
-import { workerInput } from './input.ts';
+import { workerInput, workerLimitInput } from './input.ts';
+import { concurrentRunLimit } from './limits.ts';
 
 const WORKERS_SDL = parse(`
   "A worker with a new key. The secret is in this answer and nowhere else, so show it to the person now."
@@ -27,6 +28,13 @@ const WORKERS_SDL = parse(`
     online: Boolean!
     "The servers it offers its runs on its own machine, as it last said. None for local, or offline. Select id with it."
     localServers: [String!]!
+    "The runs it is running now. Select id with it."
+    concurrentRuns: Int!
+    """
+    The most runs it may run at once: the limit set, or the router's default, or less where its own machine holds it
+    lower. Null for no limit, as local with none set. Select id with it.
+    """
+    concurrentRunLimit: Int
   }
 
   extend type Mutation {
@@ -34,6 +42,11 @@ const WORKERS_SDL = parse(`
     createWorker(name: String!): CreatedWorkerKey!
     "Gives a worker a new key. The old one stops working at once. The local worker has no key."
     rotateWorkerKey(id: UUID!): CreatedWorkerKey!
+    """
+    Sets how many runs a worker may run at once. Null for the router's default, or for no limit on the local worker.
+    Runs already going carry on.
+    """
+    setWorkerMaxConcurrentRuns(id: UUID!, maxConcurrentRuns: Int): Worker!
     """
     Removes a worker. Refused while a workspace runs on it, while a run is running or waiting on it, and for the
     local worker. Its runs stay, naming none.
@@ -63,8 +76,8 @@ async function remoteWorker(tx: Transaction, id: string): Promise<WorkerRow | un
 }
 
 /**
- * Adds the worker fields CRUD can't express: whether a worker is online and the servers it offers, making a worker
- * with its key, rotating the key, and removing a worker. Workers have no generated writes, so `local` is never renamed
+ * Adds the worker fields CRUD can't express: whether a worker is online, the servers it offers and its runs, setting
+ * its limit, making a worker with its key, rotating the key, and removing a worker. Workers have no generated writes, so `local` is never renamed
  * or deleted.
  *
  * @param schema - Schema to extend.
@@ -82,6 +95,33 @@ export function applyWorkersExtension(schema: GraphQLSchema): GraphQLSchema {
   };
   workerFields.localServers.resolve = (parent: { id?: string }, _args: unknown, ctx: Context): string[] =>
     ctx.runs.workers.registry.localServers(selectedId(parent, 'worker', 'localServers')).map((server) => server.name);
+
+  workerFields.concurrentRuns.resolve = (parent: { id?: string }, _args: unknown, ctx: Context): number => {
+    const id = selectedId(parent, 'worker', 'concurrentRuns');
+    const isLocal = ctx.snapshot.current().workers.get(id)?.name === LOCAL_WORKER_NAME;
+    return ctx.runs.workers.slots.inUse(isLocal ? null : id);
+  };
+  workerFields.concurrentRunLimit.resolve = (parent: { id?: string }, _args: unknown, ctx: Context): number | null => {
+    const worker = ctx.snapshot.current().workers.get(selectedId(parent, 'worker', 'concurrentRunLimit'));
+    const { registry, settings } = ctx.runs.workers;
+    return worker === undefined ? null : concurrentRunLimit(worker, registry, settings);
+  };
+
+  mutations.setWorkerMaxConcurrentRuns.resolve = async (
+    _parent: unknown,
+    args: { id: string; maxConcurrentRuns?: number | null },
+    ctx: Context,
+  ) => {
+    requireUser(ctx.caller);
+    const { maxConcurrentRuns = null } = parseOrThrow(workerLimitInput, args);
+    const [worker] = await ctx.db.update(workers).set({ maxConcurrentRuns }).where(eq(workers.id, args.id)).returning();
+    if (worker === undefined) {
+      throw notFound('Worker not found.');
+    }
+    // Before answering, so the next run is placed by it.
+    await ctx.snapshot.rebuild();
+    return worker;
+  };
 
   mutations.createWorker.resolve = async (_parent: unknown, args: { name: string }, ctx: Context) => {
     const { userId } = requireUser(ctx.caller);

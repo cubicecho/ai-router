@@ -7,6 +7,8 @@ import { errorMessage } from '../server/core/errors.ts';
 
 /** Where the work root is when `WORKER_ROOT` is unset, under the worker user's home. */
 const DEFAULT_ROOT_FOLDER = 'ai-router-work';
+/** A whole number of 1 or more, or nothing. */
+const WHOLE_NUMBER_OR_EMPTY = /^([1-9]\d*)?$/;
 /** What a path starting with the home folder starts with. */
 const HOME_PREFIX = '~/';
 /** A lone `~`: the home folder itself. */
@@ -47,6 +49,10 @@ const workerEnvSchema = z.object({
   WORKER_ROOT: z.string().optional(),
   WORKER_CONFIG: z.string().optional(),
   WORKER_HOST: z.string().optional(),
+  WORKER_MAX_CONCURRENT_RUNS: z
+    .string()
+    .regex(WHOLE_NUMBER_OR_EMPTY, 'WORKER_MAX_CONCURRENT_RUNS must be a whole number, 1 or more.')
+    .optional(),
 });
 
 /** What the worker program runs with. */
@@ -59,6 +65,8 @@ export interface WorkerConfig {
   root: string;
   /** The machine it says it runs on. */
   host: string;
+  /** The most runs it runs at once, whatever the router's limit. Null for no limit of its own. */
+  maxConcurrentRuns: number | null;
   /** Its own servers, by name, with each command server's `cwd` made absolute. */
   servers: Record<string, LocalServerConfig>;
 }
@@ -150,7 +158,8 @@ export function readWorkerConfig(env: NodeJS.ProcessEnv, cwd: string = process.c
   if (parsed.success === false) {
     throw new WorkerConfigError(describeIssues(parsed.error));
   }
-  const { AI_ROUTER_URL, AI_ROUTER_WORKER_KEY, WORKER_ROOT, WORKER_CONFIG, WORKER_HOST } = parsed.data;
+  const { AI_ROUTER_URL, AI_ROUTER_WORKER_KEY, WORKER_ROOT, WORKER_CONFIG, WORKER_HOST, WORKER_MAX_CONCURRENT_RUNS } =
+    parsed.data;
   const root = absolutePath(WORKER_ROOT || join(homedir(), DEFAULT_ROOT_FOLDER), cwd);
   try {
     mkdirSync(root, { recursive: true });
@@ -163,6 +172,7 @@ export function readWorkerConfig(env: NodeJS.ProcessEnv, cwd: string = process.c
     key: AI_ROUTER_WORKER_KEY,
     root,
     host: WORKER_HOST || hostname(),
+    maxConcurrentRuns: WORKER_MAX_CONCURRENT_RUNS ? Number(WORKER_MAX_CONCURRENT_RUNS) : null,
     servers,
   };
 }

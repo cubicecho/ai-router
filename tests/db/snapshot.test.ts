@@ -33,6 +33,7 @@ describe('the snapshot', () => {
       slug: 'min-agent',
       name: 'min-agent',
       workerIds: [null],
+      maxConcurrentRuns: null,
     });
     expect(snapshot.keys.get(hashKey(secret))).toEqual({ keyId, workspaceId, expiresAt: null });
   });
@@ -41,7 +42,7 @@ describe('the snapshot', () => {
     const { workerId, secret } = await createWorkerWithKey(db, 'gpu-box');
     const snapshot = await loadSnapshot(db);
     expect([...snapshot.workers.values()].map((worker) => worker.name).sort()).toEqual(['gpu-box', LOCAL_WORKER_NAME]);
-    expect(snapshot.workers.get(workerId)).toEqual({ id: workerId, name: 'gpu-box' });
+    expect(snapshot.workers.get(workerId)).toEqual({ id: workerId, name: 'gpu-box', maxConcurrentRuns: null });
     expect([...snapshot.workerKeys]).toEqual([[hashKey(secret), { workerId }]]);
   });
 

@@ -72,7 +72,15 @@ let worker: RunningWorker | undefined;
  * @returns The worker.
  */
 async function start(overrides: { config?: Partial<WorkerConfig>; deps?: WorkerDeps } = {}): Promise<RunningWorker> {
-  const config: WorkerConfig = { url: router.url, key: KEY, root, host: 'test-host', servers: {}, ...overrides.config };
+  const config: WorkerConfig = {
+    url: router.url,
+    key: KEY,
+    root,
+    host: 'test-host',
+    maxConcurrentRuns: null,
+    servers: {},
+    ...overrides.config,
+  };
   const deps = overrides.deps ?? {};
   worker = await startWorker(config, { ...deps, settings: { ...FAST, ...deps.settings } });
   await vi.waitFor(() => expect(router.hellos.length).toBeGreaterThan(0));
@@ -202,9 +210,17 @@ describe('the worker program', () => {
     expect(router.finishes.has('run-4b')).toBe(false);
   });
 
-  it('finishes an assignment past its cap at once, as busy', async () => {
+  it('says its own limit in its hello, and has none unless it is set', async () => {
+    await start();
+    expect(router.hellos[0]?.maxConcurrentRuns).toBeNull();
+    await worker?.stop();
+    await start({ config: { maxConcurrentRuns: 3 } });
+    await vi.waitFor(() => expect(router.hellos.at(-1)?.maxConcurrentRuns).toBe(3));
+  });
+
+  it('finishes an assignment past its own limit at once, as busy', async () => {
     router.replies.push(HANG);
-    await start({ deps: { settings: { maxRunsAtOnce: 1 } } });
+    await start({ config: { maxConcurrentRuns: 1 } });
     router.send(ChannelMessageType.Assign, { assignment: assignment('run-5') });
     await vi.waitFor(() => expect(router.modelCalls.length).toBe(1));
     router.send(ChannelMessageType.Assign, { assignment: assignment('run-6') });
