@@ -82,6 +82,7 @@ Who a request is from is read once, from its credential (`auth/caller`):
 | --- | --- | --- |
 | A workspace key, as `Authorization: Bearer` or `x-api-key` | An app, as its workspace | `/v1`, `/mcp`, `/runs`. A session token sent there is refused |
 | A session cookie or token | A user, or an admin | `/graphql` and the UI. Under `SECURE_LOCAL_NET`, whoever opens the UI is the admin |
+| A person's API key (`aiu_…`), as `Authorization: Bearer` or `x-api-key` | Its owner, with their role | `/graphql`, but not keys, sessions or pairing a provider |
 | None: handed over in process | A run, as `RunCaller` | The admin server's tools, as far as its workspace's roles reach |
 
 ## What a workspace decides
@@ -699,6 +700,6 @@ flowchart LR
 - **One process owns a database**: a Postgres advisory lock taken at boot, so a second router refuses to start. It is
   held on a connection of its own, and a router that loses that connection exits with code 1, since another could now
   claim the database. Any other connection that drops fails only what was running on it.
-- **Boot** waits for Postgres, takes the lock, runs the migrations, upgrades stored documents and waiting runs
+- **Boot** waits for Postgres, refuses one older than 18, takes the lock, runs the migrations, upgrades stored documents and waiting runs
   once (`agents/upgrade`), checks that children are walled off, then marks the runs a stop cut short as failed
   and starts the timers: usage, pool health, activity, and run retention and expiry.

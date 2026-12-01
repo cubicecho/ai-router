@@ -89,6 +89,19 @@ afterAll(async () => {
 });
 
 describe('app', () => {
+  it('takes a user key as a bearer on /graphql alone, until it is revoked', async () => {
+    const session = { authorization: `Bearer ${token}` };
+    const made = await ask('mutation { createUserKey(name: "laptop") { secret key { id } } }', session);
+    const { secret, key } = made.data.createUserKey;
+    const asKey = { authorization: `Bearer ${secret}` };
+    expect((await ask('{ me { email } }', asKey)).data.me.email).toBe('ada@example.com');
+    for (const door of ['/v1/models', '/mcp', '/runs/x', '/workers/channel']) {
+      expect((await fetch(`${base}${door}`, { headers: asKey })).status).toBe(HttpStatus.Unauthorized);
+    }
+    await ask(`mutation { revokeUserKey(id: "${key.id}") }`, session);
+    expect((await ask('{ me { email } }', asKey)).errors[0].extensions.code).toBe(ErrorCode.Unauthenticated);
+  });
+
   it('answers /healthz with the version and how children run', async () => {
     const response = await fetch(`${base}/healthz`);
     expect(response.status).toBe(HttpStatus.Ok);

@@ -4,6 +4,7 @@ import { requireUser } from '../auth/caller.ts';
 import { mintKey } from '../auth/keys.ts';
 import type { Context } from '../core/context.ts';
 import { badInput, notFound } from '../core/errors.ts';
+import { keyInput } from '../core/key-input.ts';
 import { parseOrThrow } from '../core/validation.ts';
 import { MS_PER_DAY } from '../core/wire.ts';
 import type { Transaction } from '../db/client.ts';
@@ -16,7 +17,7 @@ import { workspaceServers } from '../db/tables/workspace-servers.ts';
 import { workspaceWorkers } from '../db/tables/workspace-workers.ts';
 import { workspaces } from '../db/tables/workspaces.ts';
 import { objectType } from '../graphql/object-type.ts';
-import { keyInput, toolNameInput, workspaceInput } from './input.ts';
+import { toolNameInput, workspaceInput } from './input.ts';
 
 const WORKSPACES_SDL = parse(`
   "A workspace key as it is made. The secret is in this answer and nowhere else, so show it to the person now."

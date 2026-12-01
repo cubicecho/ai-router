@@ -3,6 +3,7 @@ export * from './tables/accounts.ts';
 export * from './tables/activity.ts';
 export * from './tables/agent-revisions.ts';
 export * from './tables/agents.ts';
+export * from './tables/api-keys.ts';
 export * from './tables/conversations.ts';
 export * from './tables/model-prices.ts';
 export * from './tables/oidc-settings.ts';

@@ -13,7 +13,7 @@ import type { AdminRole } from './admin-roles.ts';
 /** What `Context.ip` holds when the socket reports no address. One shared budget, not none. */
 export const UNKNOWN_IP = 'unknown';
 
-/** A person, on a session. */
+/** A person, on a session or one of their API keys. */
 export const CALLER_USER = 'user' as const;
 /** An app, on a workspace key. */
 export const CALLER_WORKSPACE = 'workspace' as const;
@@ -22,11 +22,13 @@ export const CALLER_RUN = 'run' as const;
 /** A remote worker, on a worker key. */
 export const CALLER_WORKER = 'worker' as const;
 
-/** A person signed in to the UI. Sees everything enabled; only an admin sees secrets, settings and roles. */
+/** A person. Sees everything enabled; only an admin sees secrets, settings and roles. */
 export interface UserCaller {
   kind: typeof CALLER_USER;
   userId: string;
   role: Role;
+  /** The API key they called with, or null on a session. A key makes no keys and reaches no sessions. */
+  keyId: string | null;
 }
 
 /** An app calling with a workspace key. Sees what its workspace grants, and never /graphql. */

@@ -9,8 +9,8 @@ import {
 } from '../core/context.ts';
 import { forbidden, unauthenticated } from '../core/errors.ts';
 import type { Snapshot } from '../db/snapshot.ts';
-import { type Auth, sessionUser } from './better-auth.ts';
-import { findKey, findWorkerKey, isWorkerKey } from './keys.ts';
+import { type Auth, keyUser, sessionUser } from './better-auth.ts';
+import { findKey, findWorkerKey, isUserKey, isWorkerKey } from './keys.ts';
 
 /** The header an app may send its key in, beside or instead of `Authorization: Bearer`. */
 export const API_KEY_HEADER = 'x-api-key';
@@ -28,9 +28,9 @@ export class ConflictingKeysError extends Error {
 
 /** The credentials a request presents. */
 interface Presented {
-  /** From `Authorization: Bearer`: a workspace or worker key, or a person's session token. */
+  /** From `Authorization: Bearer`: a key of any kind, or a person's session token. */
   bearer: string | null;
-  /** From `x-api-key`: only ever a workspace or worker key. */
+  /** From `x-api-key`: only ever a key. */
   apiKey: string | null;
 }
 
@@ -68,12 +68,13 @@ export interface CallerSources {
  *
  * @param sources - The auth instance, the snapshot and the time.
  * @param headers - The request's headers.
- * @returns A workspace for a live key, a user for a live session, or null for nobody.
+ * @returns A workspace for a live workspace key, a user for a live session or their API key, or null for nobody.
  * @throws {@link ConflictingKeysError} When the request sends two different keys.
  *
  * @remarks
  * `x-api-key` is only ever a key, and one that does not hold is nobody, never a fall through to a session.
- * A bearer is tried as a workspace key first, then as a session token. A worker key is nobody here.
+ * A bearer is tried as a workspace key first, then as a person's API key, then as a session token. A worker key is
+ * nobody here.
  */
 export async function readCaller({ auth, snapshot, now }: CallerSources, headers: Headers): Promise<Caller | null> {
   const workspace = readWorkspaceCaller(snapshot, headers, now);
@@ -81,11 +82,16 @@ export async function readCaller({ auth, snapshot, now }: CallerSources, headers
     return workspace;
   }
   const { bearer, apiKey } = presented(headers);
+  const candidate = apiKey ?? bearer;
+  if (candidate !== null && isUserKey(candidate)) {
+    const owner = await keyUser(auth, candidate);
+    return owner === null ? null : { kind: CALLER_USER, ...owner };
+  }
   if (apiKey !== null || bearer === null || isWorkerKey(bearer)) {
     return null;
   }
   const user = await sessionUser(auth, headers);
-  return user === null ? null : { kind: CALLER_USER, ...user };
+  return user === null ? null : { kind: CALLER_USER, ...user, keyId: null };
 }
 
 /**

@@ -2,6 +2,7 @@ import './core/preflight.ts';
 
 import path from 'node:path';
 import { createAdvertiser } from '@cubicecho/mcp-discovery/mdns';
+import { requirePostgres } from '@cubicecho/server-kit/db';
 import { upgradeStored } from './agents/upgrade.ts';
 import { createAuthHost } from './auth/auth-host.ts';
 import {
@@ -31,6 +32,8 @@ const database = openDatabase();
 console.log(`[db] ${database.location}`);
 try {
   await waitForDatabase(database.db, { connectTimeoutMs: dbConnectTimeoutMs() });
+  // Refuses a server older than 18, whose uuidv7() the ids default to, with nothing changed.
+  await requirePostgres(database.db);
   // Before migrating: a second router on the same database must stop here, not race this one.
   await database.claim();
   // At boot, so `docker compose up` on a fresh volume is the whole install.

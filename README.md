@@ -264,6 +264,25 @@ services:
     ports: ["127.0.0.1:5432:5432"]
 ```
 
+## Upgrading from Postgres 17
+
+The router needs Postgres 18 or later, and refuses to start on an older one before it changes anything. 18 can't read
+17's files, and its image mounts the volume at `/var/lib/postgresql`. So upgrade the volume **before** starting the new
+compose file, and keep the volume's name:
+
+```bash
+docker compose down
+# The way back: a copy of the volume.
+docker run --rm -v ai-router_ai_router_pgdata:/from -v ai-router_pgdata_17:/to alpine cp -a /from/. /to/
+docker run --rm -e PGAUTO_ONESHOT=yes -e POSTGRES_USER=router \
+  -v ai-router_ai_router_pgdata:/var/lib/postgresql pgautoupgrade/pgautoupgrade:18-alpine
+docker compose up --wait
+```
+
+If the upgrade fails, don't start 18, since the half-made folder looks like an empty database. Put the copy back. The
+development volume is `ai-router-dev_ai_router_dev_pgdata`: upgrade it the same way, or start it empty with
+`docker compose -f docker-compose.dev.yml down -v`, which deletes its data.
+
 ## Development
 
 ```bash

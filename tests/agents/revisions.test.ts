@@ -4,7 +4,7 @@ import { AdminRole } from '../../server/core/admin-roles.ts';
 import { CALLER_RUN, CALLER_USER, CALLER_WORKSPACE, type Caller } from '../../server/core/context.ts';
 import { Role } from '../../server/db/tables/users.ts';
 
-const person: Caller = { kind: CALLER_USER, userId: 'user-1', role: Role.User };
+const person: Caller = { kind: CALLER_USER, userId: 'user-1', role: Role.User, keyId: null };
 const run: Caller = {
   kind: CALLER_RUN,
   runId: 'run-1',
