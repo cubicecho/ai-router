@@ -1,3 +1,17 @@
+# [0.21.0](https://github.com/cubicecho/ai-router/compare/v0.20.0...v0.21.0) (2026-12-01)
+
+### Bug Fixes
+
+* **web:** keep a worker's name readable beside its facts ([a655727](https://github.com/cubicecho/ai-router/commit/a655727b7c0de6a14176c9420166da330c41a6d8))
+* **workers:** keep runs that come at once within a worker's cap ([2d9f774](https://github.com/cubicecho/ai-router/commit/2d9f774f1de30f0e4abd1ff207a5c5830a73bbbe))
+* **workers:** refuse to delete a worker with a run going on it ([78fbac6](https://github.com/cubicecho/ai-router/commit/78fbac61e5b3d244bc8de0f24556c7ede69c1a84))
+
+### Features
+
+* **workers:** limits of concurrent runs, per worker and per workspace ([1109385](https://github.com/cubicecho/ai-router/commit/11093858edcc9e0ee6e078d71e7a59a3ccab1f3a))
+* **workers:** run a workspace on a set of workers, by load ([5ed927f](https://github.com/cubicecho/ai-router/commit/5ed927f072cc734808b395d40778708b83d6fe73))
+* **workers:** send a conversation back to the worker it last ran on ([7b4a4c9](https://github.com/cubicecho/ai-router/commit/7b4a4c9edc0f1c45b7984061578a5dd056bdbc46))
+
 # [0.20.0](https://github.com/cubicecho/ai-router/compare/v0.19.0...v0.20.0) (2026-11-28)
 
 ### Features
