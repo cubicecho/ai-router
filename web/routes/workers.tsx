@@ -13,10 +13,9 @@ import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
-import { RowMeta } from '@/components/row-meta';
 import { Button } from '@/components/ui/button';
 import { Plus } from '@/components/ui/icons';
-import { formatAgo, formatCount, formatDate } from '@/lib/format';
+import { formatAgo, formatCount, formatDate, joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { concurrentRunsOf, isLocalWorker, localFirst } from '@/workers/shapes';
 import { WorkerCommand } from '@/workers/worker-command';
@@ -50,31 +49,23 @@ function madeOf(worker: WorkerRow): string {
 }
 
 /**
- * The facts at a worker's far end: the machine and version it said, when it last dialled in, its key's start and the
- * workspaces that run on it.
+ * A worker's line: what it runs and may run, the machine and version it said, when it last dialled in, its servers, its
+ * key's start, and how it was made. In one line, since so many facts at the row's far end leave its name no room.
  *
  * @param worker - The row.
  * @param now - The time ages are counted from, in milliseconds since the epoch.
- * @returns The row's far end.
+ * @returns The row's description, what matters most first.
  */
-function metaOf(worker: WorkerRow, now: number) {
-  return (
-    <RowMeta
-      facts={[
-        worker.host,
-        worker.version === null ? null : `v${worker.version}`,
-        worker.lastSeenAt === null ? null : `Seen ${formatAgo(worker.lastSeenAt, now)}`,
-        worker.keyPrefix === null ? null : (
-          <span key="key" className="font-mono">
-            {worker.keyPrefix}…
-          </span>
-        ),
-        concurrentRunsOf(worker),
-        formatCount(worker.workspacesAggregate.count, 'workspace', 'workspaces'),
-        worker.localServers.length === 0 ? null : `Local servers: ${worker.localServers.join(', ')}`,
-      ]}
-      badgesSlot={<WorkerStatusBadge worker={worker} />}
-    />
+function descriptionOf(worker: WorkerRow, now: number): string {
+  return joinStats(
+    concurrentRunsOf(worker),
+    formatCount(worker.workspacesAggregate.count, 'workspace', 'workspaces'),
+    worker.localServers.length === 0 ? null : `Local servers: ${worker.localServers.join(', ')}`,
+    worker.host,
+    worker.version === null ? null : `v${worker.version}`,
+    worker.lastSeenAt === null ? null : `Seen ${formatAgo(worker.lastSeenAt, now)}`,
+    worker.keyPrefix === null ? null : `${worker.keyPrefix}…`,
+    madeOf(worker),
   );
 }
 
@@ -147,8 +138,8 @@ export function WorkersRoute() {
                       key={worker.id}
                       title={worker.name}
                       titleClassName="font-mono"
-                      description={madeOf(worker)}
-                      meta={metaOf(worker, now)}
+                      description={descriptionOf(worker, now)}
+                      meta={<WorkerStatusBadge worker={worker} />}
                       actionSlot={
                         <>
                           <Button
