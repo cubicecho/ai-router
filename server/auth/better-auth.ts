@@ -1,13 +1,15 @@
+import { apiKey } from '@better-auth/api-key';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { bearer, genericOAuth, oneTimeToken } from 'better-auth/plugins';
 import { appUrl, authSecret, OIDC_PROVIDER_ID, type OidcConfig, oidcConfig, serverUrl } from '../core/config.ts';
-import { AUTH_DEFAULTS } from '../core/defaults.ts';
+import { AUTH_DEFAULTS, KEY_DEFAULTS } from '../core/defaults.ts';
 import { SECONDS_PER_DAY } from '../core/wire.ts';
 import type { DB } from '../db/client.ts';
-import { accounts, sessions, users, verifications } from '../db/schema.ts';
+import { accounts, apikeys, sessions, users, verifications } from '../db/schema.ts';
 import { Role } from '../db/tables/users.ts';
 import { claimFirstAdmin } from './admin.ts';
+import { USER_KEY_PREFIX } from './keys.ts';
 
 /** Overrides for tests. Production uses the defaults. */
 export interface AuthOptions {
@@ -29,7 +31,7 @@ export function createAuth(db: DB, { secret = authSecret(), oidc = oidcConfig() 
     // The rc drizzle instance is keyed by relations, so the adapter cannot discover tables itself.
     database: drizzleAdapter(db, {
       provider: 'pg',
-      schema: { user: users, session: sessions, account: accounts, verification: verifications },
+      schema: { user: users, session: sessions, account: accounts, verification: verifications, apikey: apikeys },
     }),
     secret,
     // The OIDC callback is served here (http/sso.ts), which in development is not the UI's origin.
@@ -48,6 +50,15 @@ export function createAuth(db: DB, { secret = authSecret(), oidc = oidcConfig() 
     plugins: [
       // The UI sends its session back as `Authorization: Bearer`.
       bearer(),
+      // People's API keys. Read by keyUser alone: never enableSessionForAPIKeys, which would let a key list its
+      // owner's session tokens and make more keys.
+      apiKey({
+        defaultPrefix: USER_KEY_PREFIX,
+        maximumNameLength: KEY_DEFAULTS.maxNameLength,
+        keyExpiration: { maxExpiresIn: KEY_DEFAULTS.maxExpiryDays },
+        startingCharactersConfig: { charactersLength: USER_KEY_PREFIX.length + KEY_DEFAULTS.visibleChars },
+        rateLimit: { enabled: false },
+      }),
       // How an OIDC sign-in reaches the UI: the callback mints one, and /auth/sso spends it over GraphQL.
       oneTimeToken({
         expiresIn: AUTH_DEFAULTS.oneTimeTokenTtlMinutes,
@@ -105,6 +116,16 @@ function stringClaim(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined;
 }
 
+/**
+ * Reads a user's role, as better-auth hands the user over.
+ *
+ * @param user - The user.
+ * @returns Admin only when it says so.
+ */
+function roleOf(user: object): Role {
+  return 'role' in user && user.role === Role.Admin ? Role.Admin : Role.User;
+}
+
 /** Who a live session belongs to. */
 export interface SessionUser {
   userId: string;
@@ -123,6 +144,28 @@ export async function sessionUser(auth: Auth, headers: Headers): Promise<Session
   if (session === null) {
     return null;
   }
-  const role = session.user.role === Role.Admin ? Role.Admin : Role.User;
-  return { userId: session.user.id, role };
+  return { userId: session.user.id, role: roleOf(session.user) };
+}
+
+/** Who a live API key belongs to. */
+export interface KeyUser extends SessionUser {
+  keyId: string;
+}
+
+/**
+ * Reads whose a person's API key is.
+ *
+ * @param auth - The auth instance.
+ * @param secret - The whole key.
+ * @returns Its owner, their role now and the key's id, or null for a key that is unknown, revoked or expired.
+ */
+export async function keyUser(auth: Auth, secret: string): Promise<KeyUser | null> {
+  const { valid, key } = await auth.api.verifyApiKey({ body: { key: secret } });
+  const isRejected = valid === false || key === null;
+  if (isRejected) {
+    return null;
+  }
+  const { internalAdapter } = await auth.$context;
+  const user = await internalAdapter.findUserById(key.referenceId);
+  return user === null ? null : { userId: user.id, role: roleOf(user), keyId: key.id };
 }

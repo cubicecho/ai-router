@@ -160,6 +160,7 @@ describe('readCaller', () => {
       kind: CALLER_USER,
       userId: user.userId,
       role: Role.Admin,
+      keyId: null,
     });
   });
 

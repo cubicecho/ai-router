@@ -146,6 +146,12 @@ const serverRoute = createRoute({
   component: lazyRouteComponent(() => import('@/routes/server'), 'ServerRoute'),
 });
 
+const apiKeysRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/api-keys',
+  component: lazyRouteComponent(() => import('@/routes/api-keys'), 'ApiKeysRoute'),
+});
+
 const usersRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/users',
@@ -177,6 +183,7 @@ export const router = createRouter({
       poolRoute,
       serversRoute,
       serverRoute,
+      apiKeysRoute,
       usersRoute,
       settingsRoute,
     ]),

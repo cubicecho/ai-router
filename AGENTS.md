@@ -43,7 +43,7 @@ roles:
   automatically, and nothing else changes.
 - Workspace keys are the router's own `workspace_keys` table, and worker keys a column of
   `workers`, not better-auth's api-key plugin: only each key's SHA-256 is stored, and keys are
-  checked against the snapshot.
+  checked against the snapshot. A person's user keys are that plugin's, in `apikeys`.
 - zod and Vitest.
 - Postgres, always: `DATABASE_URL` is required. PGlite runs only in the tests. `npm run db:up`
   starts a local Postgres for development (`docker-compose.dev.yml`).
@@ -96,12 +96,17 @@ non-negotiables apply on top of these.
 - **The key decides the scope, never the URL.** A request carries one key, and a workspace key
   belongs to one workspace. A user's session, as the UI uses it, sees every agent. There are no
   `/w/<slug>` routes.
-- **Workspace keys for apps, worker keys for workers; people never use keys.** Keys come from
+- **Workspace keys for apps, worker keys for workers, user keys for a person's own tools.** Keys come from
   `Authorization: Bearer` or `x-api-key`, and if both are sent and differ, the request is
-  refused. A Bearer value is tried as a workspace key first, then as a user's session token.
-  Keys are managed only from a session, by any user. A workspace key is `air_…`, a worker key
-  `aiw_…`, and each door reads only its own: `/v1`, `/mcp`, `/runs` and `/graphql` refuse a
-  worker key, and only `readWorkerCaller` accepts one.
+  refused. A Bearer value is tried as a workspace key first, then as a user key, then as a user's
+  session token. Keys are managed only from a session, by any user. A workspace key is `air_…`, a
+  worker key `aiw_…`, a user key `aiu_…`, and each door reads only its own: `/v1`, `/mcp`, `/runs`
+  and `/graphql` refuse a worker key, and only `readWorkerCaller` accepts one.
+- **A user key is its owner, with their role, admin included** (decided 2026-12-01; the backend
+  skill gives keys no admin rights). It works on `/graphql` alone, and never makes or revokes a key,
+  reaches a session or pairs a provider: those are `isSession` in `graphql/permissions`. better-auth's
+  api-key plugin makes and checks it, the one use of that plugin. Never turn on its
+  `enableSessionForAPIKeys`: a key could then list its owner's session tokens.
 - **Sign-in is whoever the OIDC provider allows.** Don't add an allow list here; heautou's groups
   decide.
 - **Admin-only:** secrets, settings and roles. The first user to sign in becomes admin, and the

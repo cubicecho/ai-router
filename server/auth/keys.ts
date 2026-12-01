@@ -7,6 +7,9 @@ export const KEY_PREFIX = 'air_';
 /** What every worker key starts with, so no door for apps or people mistakes one for theirs. */
 export const WORKER_KEY_PREFIX = 'aiw_';
 
+/** What every person's API key starts with. better-auth mints and checks them. */
+export const USER_KEY_PREFIX = 'aiu_';
+
 /** A key as it is made: the secret, which is shown once, and what is stored about it. */
 export interface MintedKey {
   /** The whole key, for the app. Never stored or logged. */
@@ -47,6 +50,16 @@ export function mintKey(prefix: string = KEY_PREFIX): MintedKey {
  */
 export function isWorkerKey(secret: string): boolean {
   return secret.startsWith(WORKER_KEY_PREFIX);
+}
+
+/**
+ * Whether a secret is shaped as a person's API key.
+ *
+ * @param secret - The key as a request sent it.
+ * @returns true when it starts with {@link USER_KEY_PREFIX}.
+ */
+export function isUserKey(secret: string): boolean {
+  return secret.startsWith(USER_KEY_PREFIX);
 }
 
 /**

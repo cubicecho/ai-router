@@ -67,7 +67,7 @@ Dependencies point one way:
 
 | Actor | Is | Reaches the system through | May change |
 |---|---|---|---|
-| User | a person who signs in through OIDC, or is signed in automatically as the admin on a trusted network. Every user sees the same router | a session, in the UI or its calls; never a key | everything except secrets, settings and roles. Creates and revokes workspace keys, adds servers to a workspace and turns them off for its agents, and promotes revisions. Makes a workspace as a copy of another (`copyWorkspace`). Makes and deletes workers, rotates their keys, and sets a workspace's workers and the limits of concurrent runs, a worker's or a workspace's |
+| User | a person who signs in through OIDC, or is signed in automatically as the admin on a trusted network. Every user sees the same router | a session, in the UI or its calls, or one of their own API keys, on `/graphql` alone | everything except secrets, settings and roles. Creates and revokes workspace keys, adds servers to a workspace and turns them off for its agents, and promotes revisions. Makes a workspace as a copy of another (`copyWorkspace`). Makes and deletes workers, rotates their keys, and sets a workspace's workers and the limits of concurrent runs, a worker's or a workspace's |
 | Admin | a user with the admin role. The first user to sign in becomes one | as a user | everything |
 | App | a program using the router: `min-agent`, `task_server`, telos, any OpenAI-compatible client, any MCP client | `/v1`, `/runs` and `/mcp`, with a workspace key | nothing stored but its own conversations' history, through its runs, and cancelling its own workspace's runs. It may run its workspace's agents, set their model's request fields and narrow their servers |
 | Worker | a process on another machine that runs a workspace's agent loops, away from the router | the worker doors under `/workers`, with its worker key: its channel, its hello, and the doors of each run executing on it | nothing stored but when it was last seen and the host and version its hello names. For a run the router assigned it, only while it executes there: that run's model calls, the router tools the run's assignment names, its events and its outcome. Its key is refused on every door for apps and people, and on every other worker's runs |
@@ -226,6 +226,13 @@ created (shown once) --> in use --revoke--> deleted
 
 - **Who manages keys:** any user creates and revokes them, from a session, never with a key.
 
+### User key
+
+```
+created (shown once) --> in use --revoke, or its owner deleted--> deleted
+                         in use --expires (if given an expiry)--> expired
+```
+
 ### Worker
 
 ```
@@ -244,17 +251,18 @@ in use: offline --opens its channel--> online --its channel closes, or a newer o
 
 | Invariant | Will be enforced by |
 |---|---|
-| Workspace keys are for apps and worker keys for workers. People never use keys: they use sessions. A request carries one key: a workspace key belongs to one workspace, a worker key to one worker. A worker key is nobody on every door for apps and people (`/v1`, `/mcp`, `/runs`, `/graphql`), and only the worker reader takes one, never a workspace key or a session | `auth/caller` (`readWorkspaceCaller`, `readCaller`, `readWorkerCaller`), `auth/keys` (`air_`, `aiw_`, `findKey`, `findWorkerKey`) |
+| Workspace keys are for apps and worker keys for workers. A person uses a session, or an API key of their own, which is read as them, with their role now. A request carries one key: a workspace key belongs to one workspace, a worker key to one worker. A worker key is nobody on every door for apps and people (`/v1`, `/mcp`, `/runs`, `/graphql`), and only the worker reader takes one, never a workspace key or a session. A user key is nobody on `/v1`, `/mcp`, `/runs` and the worker doors | `auth/caller` (`readWorkspaceCaller`, `readCaller`, `readWorkerCaller`), `auth/keys` (`air_`, `aiw_`, `aiu_`, `findKey`, `findWorkerKey`) |
 | What a request can reach is decided by its credential, never by its URL or by a header the app chooses | `auth/caller`, `workspaces/` |
 | A key is read from `Authorization: Bearer` or `x-api-key`. If both are sent and differ, the request is refused | `auth/caller` |
-| Keys, workspace and worker ones alike, are created, rotated, listed and revoked only from a session, never with a key. Any user may do it | `graphql/permissions` |
+| Keys of every kind are created, rotated and revoked only from a session, never with a key, so a leaked key can't make its successor. Nor can a user key reach its owner's sessions or pair a provider. Any user makes workspace and worker keys, and their own user keys | `graphql/permissions` (`isSession`, `notAKey`), `auth/endpoints`; `auth/better-auth` leaves `enableSessionForAPIKeys` off |
+| A user key belongs to one person and goes when they do. It has their role, admin included, read on each request. Only they list and revoke it, or an admin, and another person's key is NOT_FOUND to revoke | `auth/user-keys`, `auth/better-auth` `keyUser`, `apikeys.reference_id` |
 | Anyone the paired OIDC provider lets through may sign in. The router keeps no allow list of its own | `auth/` |
 | A trusted network changes only how people sign in: they are signed in automatically as the admin. It never lets a request without a key reach `/v1` or `/runs` | `auth/caller` |
 | `/v1` reads only workspace keys. A session token sent there is refused, never tried as a person | `auth/caller` `readWorkspaceCaller`, `agents/routes` |
 | Only an admin sets secrets and settings, and grants or removes the admin role. A server's extra groups count as a setting: a group can open a host folder or socket to the server's code. Headers a server is added with are secrets too, so `installServer` takes them only from an admin | `graphql/permissions`; `checkServerUpdate` in `tools/hooks`; `installServer` in `tools/resolvers` |
 | The first user to sign in becomes admin, and the last admin can be neither demoted nor deleted | `auth/admin` |
 | The router's settings are router-wide, one set for every app. Only an admin changes them, each within its range, and a change applies from the next request on. Every user reads them; a workspace key or an agent run reaches neither the read nor the change. A setting nobody set, or a saved value that no longer passes its rules, follows its default | `graphql/permissions` (`updateRouterSettings`: admin; not in `FIELD_GRANTS`), `core/settings`, `settings/resolvers` (rebuilds the snapshot before answering) |
-| None of the router's stored secrets appear in any answer: provider keys, secret server env, server headers, server login tokens or keys, and workspace and worker keys, of which only the hash is kept. What a tool itself returns is that server's business | `exclude.columns` in `graphql/schema`, write-only mutations, plus a test that plants each secret and scans every answer |
+| None of the router's stored secrets appear in any answer: provider keys, secret server env, server headers, server login tokens or keys, and workspace, worker and user keys, of which only the hash is kept. What a tool itself returns is that server's business | `exclude.columns` in `graphql/schema`, write-only mutations, plus a test that plants each secret and scans every answer |
 | A copy of a workspace never carries its keys or secrets: it has the same agents, servers with their env, arguments, address and roles, worker, and servers and tools turned off per agent, so each agent reaches what it does in the original and runs where it does, but no key until one is made and no secret override until one is set. Each of its server entries gets a child user id of its own, so its workspace instances are its own. Only a person copies, since a copy widens what the new workspace's runs reach | `workspaces/resolvers` `copyWorkspace`; `graphql/permissions` (`isUser`; not in `FIELD_GRANTS`) |
 | An MCP child process cannot read the database, its files, the router's environment, or another server's install folder or environment. Each server runs as its own user id from the child range, never root or the router's, with no capabilities and no way to gain any. Its install scripts run as that user too | `tools/instance` and `tools/installer`, through the `run-as-child` helper; checked at boot by preflight |
 | Each workspace instance runs as a user id of its own, never handed out twice, with its server's group, so it can read its server's install folder but not write it, and no other instance of that server, base or workspace, can read its environment, HOME or signal it | `workspace_servers.child_uid` from `child_uid_seq`; `tools/resolve`, `tools/install-folder`; `scripts/check-children.sh` |
@@ -445,6 +453,10 @@ Everything about the code comes after `Owner:`.
   is shown once when created, can be given an expiry, and can be revoked. Owner: `auth/keys`
   (`air_`); a row in `workspace_keys`, which keeps only the key's SHA-256 and is checked against
   the snapshot.
+- **User key (API key):** a secret a person's own tools send to act as them on `/graphql`, with
+  their role. It is shown once when created, can be given an expiry, and can be revoked. Owner:
+  better-auth's api-key plugin (`aiu_`), through `auth/user-keys` and `auth/better-auth`
+  `keyUser`; a row in `apikeys`, which keeps only the key's hash.
 
 ### Workers
 
@@ -767,7 +779,7 @@ Everything about the code comes after `Owner:`.
 
 ### Internals
 
-- **Caller:** who a request is from: an admin or another user (by session), an app (by
+- **Caller:** who a request is from: an admin or another user (by session or user key), an app (by
   workspace key), or an agent run calling the admin server. It is read from the credential once per
   request, and a run's is handed over in process. A remote worker (by worker key) is read only by
   the worker doors, and is no caller anywhere else. Owner: `auth/caller`; `Context.caller`,

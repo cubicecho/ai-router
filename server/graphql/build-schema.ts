@@ -7,6 +7,7 @@ import { applyAgentsExtension } from '../agents/resolvers.ts';
 import { applyRunsExtension } from '../agents/run-resolvers.ts';
 import { applyBetterAuthExtension } from '../auth/endpoints.ts';
 import { applyAuthExtension } from '../auth/resolvers.ts';
+import { applyUserKeysExtension } from '../auth/user-keys.ts';
 import { CALLER_RUN, type Context } from '../core/context.ts';
 import { OPERATION_LIMIT_DEFAULTS } from '../core/defaults.ts';
 import { forbidden } from '../core/errors.ts';
@@ -25,7 +26,7 @@ import { mapDatabaseError } from './database-errors.ts';
 import { permissions } from './permissions.ts';
 
 /** better-auth's tables, and the pairing's secrets. Never served: every read of them goes through the server. */
-const SERVER_TABLES = ['sessions', 'accounts', 'verifications', 'oidcSettings'];
+const SERVER_TABLES = ['sessions', 'accounts', 'verifications', 'apikeys', 'oidcSettings'];
 
 /**
  * Tables served only through hand-written fields: a run's events are `Run.events`, in the subscription's shape, and
@@ -144,7 +145,9 @@ export function createSchema(db: DB): GraphQLSchema {
     onError: mapDatabaseError,
   });
 
-  const withAuth = applySsoExtension(applyBetterAuthExtension(applyAuthExtension(withMutationRoot(generated)), db));
+  const withAuth = applySsoExtension(
+    applyUserKeysExtension(applyBetterAuthExtension(applyAuthExtension(withMutationRoot(generated)), db)),
+  );
   const extended = applyDiscoveryExtension(
     applySettingsExtension(
       applyRunsExtension(

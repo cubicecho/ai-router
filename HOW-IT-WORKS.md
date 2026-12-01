@@ -82,6 +82,7 @@ Who a request is from is read once, from its credential (`auth/caller`):
 | --- | --- | --- |
 | A workspace key, as `Authorization: Bearer` or `x-api-key` | An app, as its workspace | `/v1`, `/mcp`, `/runs`. A session token sent there is refused |
 | A session cookie or token | A user, or an admin | `/graphql` and the UI. Under `SECURE_LOCAL_NET`, whoever opens the UI is the admin |
+| A person's API key (`aiu_…`), as `Authorization: Bearer` or `x-api-key` | Its owner, with their role | `/graphql`, but not keys, sessions or pairing a provider |
 | None: handed over in process | A run, as `RunCaller` | The admin server's tools, as far as its workspace's roles reach |
 
 ## What a workspace decides

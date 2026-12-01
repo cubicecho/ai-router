@@ -114,17 +114,23 @@ export const AUTH_DEFAULTS: Readonly<AuthSettings> = Object.freeze({
   oidcPairingTimeoutMs: 10_000,
 });
 
-/** Workspace keys and worker keys. */
+/** Workspace keys, worker keys and people's API keys. */
 export interface KeySettings {
   /** Random bytes in a new key, before encoding. */
   secretBytes: number;
   /** How many characters of a key, after its prefix, are kept in the clear so a list can tell keys apart. */
   visibleChars: number;
+  /** Longest key name, in characters. */
+  maxNameLength: number;
+  /** Longest key lifetime a person may choose, in days. */
+  maxExpiryDays: number;
 }
 
 export const KEY_DEFAULTS: Readonly<KeySettings> = Object.freeze({
   secretBytes: 32,
   visibleChars: 6,
+  maxNameLength: 120,
+  maxExpiryDays: 3_650,
 });
 
 /** Router names: workspace slugs, providers, pools, and later servers and agents. */
@@ -143,10 +149,6 @@ export interface WorkspaceSettings {
   maxNameLength: number;
   /** Longest description, in characters. */
   maxDescriptionLength: number;
-  /** Longest key name, in characters. */
-  maxKeyNameLength: number;
-  /** Longest key lifetime a person may choose, in days. */
-  maxKeyExpiryDays: number;
   /** Longest tool name that may be turned off for an agent, in characters: MCP asks for at most 128. */
   maxToolNameLength: number;
 }
@@ -154,8 +156,6 @@ export interface WorkspaceSettings {
 export const WORKSPACE_DEFAULTS: Readonly<WorkspaceSettings> = Object.freeze({
   maxNameLength: 120,
   maxDescriptionLength: 2_000,
-  maxKeyNameLength: 120,
-  maxKeyExpiryDays: 3_650,
   maxToolNameLength: 128,
 });
 

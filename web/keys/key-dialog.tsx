@@ -1,6 +1,5 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { CreateWorkspaceKeyDocument } from '@/__generated__/graphql';
 import { InputField, NumberField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { Alert } from '@/components/ui/alert';
@@ -9,27 +8,35 @@ import { Code, CodeBlock } from '@/components/ui/code';
 import { CopyButton } from '@/components/ui/copy-button';
 import { FormElement } from '@/components/ui/form-element';
 import { KeyRound } from '@/components/ui/icons';
-import { request } from '@/lib/gql';
+
+/** What a person states about a new key. */
+export interface NewKey {
+  name: string;
+  /** null for a key that never expires. */
+  expiresInDays: number | null;
+}
 
 /** What the key dialog is given. */
 export interface KeyDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  workspaceId: string;
+  /** What the dialog says one key is for. */
+  description: string;
+  /** What the name field says to enter. */
+  nameDescription: string;
+  /** Who sends the key, to start "… send it as". */
+  sender: string;
+  /** Makes the key and answers its secret. */
+  createKey: (key: NewKey) => Promise<string>;
 }
 
-/** Makes a key for one of a workspace's apps, then shows it once. */
-export function KeyDialog({ open, onOpenChange, workspaceId }: KeyDialogProps) {
-  const queryClient = useQueryClient();
+/** Makes a key, then shows it once. */
+export function KeyDialog({ open, onOpenChange, description, nameDescription, sender, createKey }: KeyDialogProps) {
   // The key exists in this answer and nowhere else, so it lives only as long as the dialog.
   const [secret, setSecret] = useState<string | null>(null);
   const create = useMutation({
-    mutationFn: (values: { name: string; expiresInDays: number | null }) =>
-      request(CreateWorkspaceKeyDocument, { workspaceId, ...values }),
-    onSuccess: ({ createWorkspaceKey }) => {
-      setSecret(createWorkspaceKey.secret);
-      void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
-    },
+    mutationFn: createKey,
+    onSuccess: setSecret,
   });
   const form = useAppForm({
     defaultValues: { name: '', expiresInDays: null as number | null },
@@ -59,7 +66,7 @@ export function KeyDialog({ open, onOpenChange, workspaceId }: KeyDialogProps) {
             />
             <CodeBlock content={secret} wrap actionSlot={<CopyButton value={secret} label="Copy key" />} />
             <p className="text-foreground/60 text-sm">
-              Apps send it as <Code>Authorization: Bearer</Code> or <Code>x-api-key</Code>.
+              {sender} send it as <Code>Authorization: Bearer</Code> or <Code>x-api-key</Code>.
             </p>
           </>
         }
@@ -73,7 +80,7 @@ export function KeyDialog({ open, onOpenChange, workspaceId }: KeyDialogProps) {
       open={open}
       onOpenChange={close}
       title="New key"
-      description="One key for each app or device, so each can be revoked on its own."
+      description={description}
       hasUnsavedChanges={() => form.state.isDefaultValue === false}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
@@ -88,7 +95,7 @@ export function KeyDialog({ open, onOpenChange, workspaceId }: KeyDialogProps) {
             form={form}
             name="name"
             label="Name"
-            description="What the app is, such as phone or desktop."
+            description={nameDescription}
             required
             validators={{ onChange: ({ value }) => (value.trim() === '' ? 'Give the key a name.' : undefined) }}
           />

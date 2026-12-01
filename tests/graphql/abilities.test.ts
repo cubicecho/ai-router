@@ -35,7 +35,7 @@ describe('abilityFor', () => {
   const NO_WORKSPACE = 'w';
 
   it('lets a person do everything, and a workspace key or nobody nothing', () => {
-    const user: UserCaller = { kind: 'user', userId: 'u', role: Role.User };
+    const user: UserCaller = { kind: 'user', userId: 'u', role: Role.User, keyId: null };
     for (const subject of Object.values(Subject)) {
       expect(abilityFor(user).can(remove, subject)).toBe(true);
       expect(abilityFor(null).can(read, subject)).toBe(false);
