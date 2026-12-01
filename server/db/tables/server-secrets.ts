@@ -1,4 +1,5 @@
-import { index, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { id, moment } from '@cubicecho/server-kit/columns';
+import { index, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
 import { servers } from './servers.ts';
 import { workspaces } from './workspaces.ts';
 
@@ -18,7 +19,7 @@ export type SecretKind = (typeof SecretKind)[keyof typeof SecretKind];
 export const serverSecrets = pgTable(
   'server_secrets',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: id(),
     serverId: uuid('server_id')
       .notNull()
       .references(() => servers.id, { onDelete: 'cascade' }),
@@ -29,7 +30,7 @@ export const serverSecrets = pgTable(
     name: text('name').notNull(),
     /** A secret: never served. */
     value: text('value').notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
+    updatedAt: moment('updated_at')
       .notNull()
       .defaultNow()
       .$onUpdate(() => new Date()),

@@ -1,5 +1,6 @@
+import { id, timestamps } from '@cubicecho/server-kit/columns';
 import { sql } from 'drizzle-orm';
-import { check, doublePrecision, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, doublePrecision, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { providers } from './providers.ts';
 
 /**
@@ -9,7 +10,7 @@ import { providers } from './providers.ts';
 export const modelPrices = pgTable(
   'model_prices',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: id(),
     providerId: uuid('provider_id')
       .notNull()
       .references(() => providers.id, { onDelete: 'cascade' }),
@@ -17,11 +18,7 @@ export const modelPrices = pgTable(
     model: text('model').notNull(),
     inputPerMillion: doublePrecision('input_per_million').notNull(),
     outputPerMillion: doublePrecision('output_per_million').notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    ...timestamps(),
   },
   (table) => [
     // Leads with provider_id, so it is that foreign key's index too.

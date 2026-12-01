@@ -1,5 +1,6 @@
 import type { RunEvent } from '@cubicecho/agent-core';
-import { integer, jsonb, pgTable, primaryKey, text, uuid } from 'drizzle-orm/pg-core';
+import { id } from '@cubicecho/server-kit/columns';
+import { integer, jsonb, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { runs } from './runs.ts';
 
 /**
@@ -9,6 +10,7 @@ import { runs } from './runs.ts';
 export const runEvents = pgTable(
   'run_events',
   {
+    id: id(),
     runId: uuid('run_id')
       .notNull()
       .references(() => runs.id, { onDelete: 'cascade' }),
@@ -24,7 +26,7 @@ export const runEvents = pgTable(
      */
     textEnds: integer('text_ends').array(),
   },
-  (table) => [primaryKey({ name: 'pk_run_events', columns: [table.runId, table.seq] })],
+  (table) => [uniqueIndex('uq_run_events_run_id_seq').on(table.runId, table.seq)],
 );
 
 /** A run event row as read. */

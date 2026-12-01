@@ -1,9 +1,9 @@
+import { parseOrThrow } from '@cubicecho/server-kit/graphql';
 import { and, eq, inArray } from 'drizzle-orm';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
 import type { Context } from '../core/context.ts';
 import { MODEL_CONFIG_DEFAULTS } from '../core/defaults.ts';
 import { badInput, notFound, upstreamFailed } from '../core/errors.ts';
-import { parseOrThrow } from '../core/validation.ts';
 import type { Snapshot, SnapshotProvider } from '../db/snapshot.ts';
 import { modelPrices } from '../db/tables/model-prices.ts';
 import { EQUAL_WEIGHT, poolTargets } from '../db/tables/pool-targets.ts';

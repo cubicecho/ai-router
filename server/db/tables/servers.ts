@@ -1,3 +1,4 @@
+import { id, timestamps } from '@cubicecho/server-kit/columns';
 import { type SQL, sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
@@ -8,9 +9,7 @@ import {
   pgSequence,
   pgTable,
   text,
-  timestamp,
   uniqueIndex,
-  uuid,
 } from 'drizzle-orm/pg-core';
 import { CHILD_DEFAULTS } from '../../core/defaults.ts';
 import type { EnvVarMeta, ServerOAuth, ServerSource, ServerTransport } from '../../tools/shapes.ts';
@@ -58,7 +57,7 @@ export const childUidSequence = pgSequence('child_uid_seq', {
 export const servers = pgTable(
   'servers',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: id(),
     /** The router name a run's tools carry: `<name>__<tool>`. `ai-router` is the admin server's, and nobody else's. */
     name: text('name').notNull(),
     displayName: text('display_name'),
@@ -90,11 +89,7 @@ export const servers = pgTable(
     oauth: jsonb('oauth').$type<ServerOAuth>(),
     /** Whether the router holds a login for it: what the API serves in place of `oauth`. Kept by Postgres. */
     signedIn: boolean('signed_in').notNull().generatedAlwaysAs(sql`oauth is not null and oauth ? 'tokens'`),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    ...timestamps(),
   },
   (table) => [
     uniqueIndex('uq_servers_name').on(table.name),

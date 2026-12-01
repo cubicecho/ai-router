@@ -1,11 +1,11 @@
 import { fold, type RunEvent } from '@cubicecho/agent-core';
+import { parseOrThrow } from '@cubicecho/server-kit/graphql';
 import { eq } from 'drizzle-orm';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
 import { z } from 'zod';
 import { CALLER_USER, type Context } from '../core/context.ts';
 import { RUN_DEFAULTS } from '../core/defaults.ts';
 import { badInput, notFound } from '../core/errors.ts';
-import { parseOrThrow } from '../core/validation.ts';
 import { runs } from '../db/tables/runs.ts';
 import { users } from '../db/tables/users.ts';
 import { objectType } from '../graphql/object-type.ts';

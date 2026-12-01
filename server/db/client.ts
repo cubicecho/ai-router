@@ -1,12 +1,12 @@
 import path from 'node:path';
+import { requiresSsl } from '@cubicecho/server-kit/db';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import type { PgAsyncDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import pg from 'pg';
 import { databaseUrl, isProduction, ROOT } from '../core/config.ts';
-import { DATABASE_DEFAULTS } from '../core/defaults.ts';
+import { LOCK_DEFAULTS } from '../core/defaults.ts';
 import { errorMessage } from '../core/errors.ts';
-import { requiresSsl } from '../core/hosts.ts';
 import { type Claim, claimAdvisoryLock } from './lock.ts';
 import { relations } from './relations.ts';
 
@@ -75,7 +75,7 @@ export function openDatabase(
       const session = new pg.Client({
         ...connection,
         keepAlive: true,
-        keepAliveInitialDelayMillis: DATABASE_DEFAULTS.lockKeepAliveDelayMs,
+        keepAliveInitialDelayMillis: LOCK_DEFAULTS.keepAliveDelayMs,
       });
       claim = await claimAdvisoryLock(session, onLockLost);
     },

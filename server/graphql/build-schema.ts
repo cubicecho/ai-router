@@ -1,3 +1,4 @@
+import { OPERATION_LIMIT_DEFAULTS } from '@cubicecho/server-kit/graphql';
 import { buildSchema } from '@vantreeseba/drizzle-graphql';
 import { applyPermissions } from '@vantreeseba/graphql-casl';
 import { type AnyColumn, eq } from 'drizzle-orm';
@@ -9,7 +10,6 @@ import { applyBetterAuthExtension } from '../auth/endpoints.ts';
 import { applyAuthExtension } from '../auth/resolvers.ts';
 import { applyUserKeysExtension } from '../auth/user-keys.ts';
 import { CALLER_RUN, type Context } from '../core/context.ts';
-import { OPERATION_LIMIT_DEFAULTS } from '../core/defaults.ts';
 import { forbidden } from '../core/errors.ts';
 import type { DB } from '../db/client.ts';
 import { applyDiscoveryExtension } from '../discovery/resolvers.ts';

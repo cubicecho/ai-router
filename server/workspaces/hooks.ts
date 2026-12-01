@@ -1,6 +1,6 @@
+import { parseOrThrow } from '@cubicecho/server-kit/graphql';
 import type { OnWriteConfig, WriteHookPayload } from '@vantreeseba/drizzle-graphql';
 import type { Context } from '../core/context.ts';
-import { parseOrThrow } from '../core/validation.ts';
 import { rebuildAfterCommit, writtenRows } from '../graphql/write-guards.ts';
 import type { DeletedEntry } from '../tools/api.ts';
 import { workspaceInput } from './input.ts';

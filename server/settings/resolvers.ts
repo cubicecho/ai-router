@@ -1,3 +1,4 @@
+import { parseOrThrow } from '@cubicecho/server-kit/graphql';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
 import type { Context } from '../core/context.ts';
 import { ROUTER_CONFIG_DEFAULTS, ROUTER_DEFAULTS } from '../core/defaults.ts';
@@ -9,7 +10,6 @@ import {
   savedSettingsFrom,
   settingsChangeSchema,
 } from '../core/settings.ts';
-import { parseOrThrow } from '../core/validation.ts';
 import type { DB, Transaction } from '../db/client.ts';
 import { settings } from '../db/tables/settings.ts';
 import { objectType } from '../graphql/object-type.ts';
@@ -150,7 +150,7 @@ export function applySettingsExtension(schema: GraphQLSchema): GraphQLSchema {
       await tx
         .insert(settings)
         .values({ values: next })
-        .onConflictDoUpdate({ target: settings.id, set: { values: next, updatedAt: new Date() } });
+        .onConflictDoUpdate({ target: settings.singleton, set: { values: next, updatedAt: new Date() } });
       return next;
     });
     // Before answering, so the app's next request is checked against the new settings.

@@ -1,5 +1,6 @@
+import { id, timestamps } from '@cubicecho/server-kit/columns';
 import { sql } from 'drizzle-orm';
-import { check, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, index, integer, jsonb, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { ADMIN_ROLES, type AdminRole } from '../../core/admin-roles.ts';
 import { childUidInRange, servers } from './servers.ts';
 import { workspaces } from './workspaces.ts';
@@ -13,7 +14,7 @@ import { workspaces } from './workspaces.ts';
 export const workspaceServers = pgTable(
   'workspace_servers',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: id(),
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
@@ -35,11 +36,7 @@ export const workspaceServers = pgTable(
     installDir: text('install_dir'),
     /** For the admin server `ai-router` only: what the workspace's agent runs may do through it. Empty grants nothing. */
     roles: text('roles').$type<AdminRole>().array().notNull().default([]),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    ...timestamps(),
   },
   (table) => [
     uniqueIndex('uq_workspace_servers_workspace_id_server_id').on(table.workspaceId, table.serverId),

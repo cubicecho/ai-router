@@ -1,7 +1,7 @@
 import { Socket } from 'node:net';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { DATABASE_DEFAULTS } from '../../server/core/defaults.ts';
+import { LOCK_DEFAULTS } from '../../server/core/defaults.ts';
 import { type Database, openDatabase } from '../../server/db/client.ts';
 import { startWirePostgres, type WirePostgres } from '../wire-postgres.ts';
 
@@ -93,7 +93,7 @@ describe('the database, when a connection drops', () => {
     const database = await claimed();
     await database.db.execute(sql`select 1`);
     expect(postgres.connections()).toBe(2);
-    expect(setKeepAlive).toHaveBeenCalledExactlyOnceWith(true, DATABASE_DEFAULTS.lockKeepAliveDelayMs);
+    expect(setKeepAlive).toHaveBeenCalledExactlyOnceWith(true, LOCK_DEFAULTS.keepAliveDelayMs);
   });
 
   it('says nothing of a lock it lets go of itself', async () => {

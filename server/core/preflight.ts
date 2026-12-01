@@ -1,5 +1,6 @@
 // Checks that must pass before anything opens a connection or signs a token. The first import of
 // index.ts, so a misconfigured router fails with a sentence rather than a stack trace.
+import { isPrivateHost } from '@cubicecho/server-kit/db';
 import {
   allowsPublicLocalNet,
   appUrl,
@@ -11,7 +12,6 @@ import {
   OIDC_CLIENT_AUTH_METHODS,
   secureLocalNet,
 } from './config.ts';
-import { isPrivateHost } from './hosts.ts';
 
 /**
  * Reports a configuration fault and exits with status 1.

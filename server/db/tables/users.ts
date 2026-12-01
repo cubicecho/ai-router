@@ -1,5 +1,6 @@
+import { id, timestamps } from '@cubicecho/server-kit/columns';
 import { sql } from 'drizzle-orm';
-import { boolean, check, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /** What a user may do. An admin may also set secrets and settings, and grant or remove the admin role. */
 export const Role = { Admin: 'admin', User: 'user' } as const;
@@ -9,7 +10,7 @@ export type Role = (typeof Role)[keyof typeof Role];
 export const users = pgTable(
   'users',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: id(),
     email: text('email').notNull(),
     name: text('name'),
     /** Whether the OIDC provider vouched for the address. better-auth reads and writes it. */
@@ -20,11 +21,7 @@ export const users = pgTable(
     role: text('role', { enum: [Role.Admin, Role.User] })
       .notNull()
       .default(Role.User),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    ...timestamps(),
   },
   (table) => [
     uniqueIndex('uq_users_email').on(table.email),

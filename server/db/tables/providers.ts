@@ -1,11 +1,12 @@
+import { id, timestamps } from '@cubicecho/server-kit/columns';
 import { sql } from 'drizzle-orm';
-import { boolean, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /** A model server the router's agents call: OpenAI, Ollama, llama.cpp, anything OpenAI-compatible. */
 export const providers = pgTable(
   'providers',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: id(),
     /** The router name agents put before a model's id: `<name>/<model>`. */
     name: text('name').notNull(),
     displayName: text('display_name'),
@@ -20,11 +21,7 @@ export const providers = pgTable(
     apiKeySet: boolean('api_key_set').notNull().generatedAlwaysAs(sql`api_key is not null and api_key <> ''`),
     /** Sent with every call, after the key, so one here wins. Not secret, for now. */
     headers: jsonb('headers').$type<Record<string, string>>().notNull().default({}),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    ...timestamps(),
   },
   (table) => [uniqueIndex('uq_providers_name').on(table.name)],
 );

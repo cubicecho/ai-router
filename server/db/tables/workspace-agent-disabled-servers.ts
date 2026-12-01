@@ -1,4 +1,5 @@
-import { index, pgTable, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { id, moment } from '@cubicecho/server-kit/columns';
+import { index, pgTable, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { servers } from './servers.ts';
 import { workspaceAgents } from './workspace-agents.ts';
 
@@ -10,14 +11,14 @@ import { workspaceAgents } from './workspace-agents.ts';
 export const workspaceAgentDisabledServers = pgTable(
   'workspace_agent_disabled_servers',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: id(),
     workspaceAgentId: uuid('workspace_agent_id')
       .notNull()
       .references(() => workspaceAgents.id, { onDelete: 'cascade' }),
     serverId: uuid('server_id')
       .notNull()
       .references(() => servers.id, { onDelete: 'cascade' }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: moment('created_at').notNull().defaultNow(),
   },
   (table) => [
     uniqueIndex('uq_workspace_agent_disabled_servers_workspace_agent_id_server_id').on(

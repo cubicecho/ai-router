@@ -1,15 +1,6 @@
+import { id, timestamps } from '@cubicecho/server-kit/columns';
 import { sql } from 'drizzle-orm';
-import {
-  boolean,
-  check,
-  doublePrecision,
-  pgTable,
-  real,
-  text,
-  timestamp,
-  uniqueIndex,
-  uuid,
-} from 'drizzle-orm/pg-core';
+import { boolean, check, doublePrecision, pgTable, real, text, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /** How a pool picks a target when affinity doesn't decide. */
 export const PoolStrategy = { LeastBusy: 'least-busy', RoundRobin: 'round-robin', Random: 'random' } as const;
@@ -26,7 +17,7 @@ export type PoolAffinity = typeof AFFINITY_STICKY | typeof AFFINITY_NONE;
 export const pools = pgTable(
   'pools',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: id(),
     /** What an agent names as its model. Never holds `/`, so it can't be read as `<provider>/<model>`. */
     name: text('name').notNull(),
     displayName: text('display_name'),
@@ -47,11 +38,7 @@ export const pools = pgTable(
     inputPricePerMillion: doublePrecision('input_price_per_million'),
     /** What a call through the pool costs per million tokens out. Null, with the input price, for none. */
     outputPricePerMillion: doublePrecision('output_price_per_million'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    ...timestamps(),
   },
   (table) => [
     uniqueIndex('uq_pools_name').on(table.name),

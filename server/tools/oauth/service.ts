@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { parseOrThrow } from '@cubicecho/server-kit/graphql';
 import { auth, extractWWWAuthenticateParams, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js';
 import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { LATEST_PROTOCOL_VERSION } from '@modelcontextprotocol/sdk/types.js';
@@ -6,7 +7,6 @@ import { z } from 'zod';
 import { version } from '../../core/config.ts';
 import { SERVER_LOGIN_DEFAULTS, type ServerLoginSettings } from '../../core/defaults.ts';
 import { badInput, errorMessage, notFound, upstreamFailed } from '../../core/errors.ts';
-import { parseOrThrow } from '../../core/validation.ts';
 import { HttpStatus, MS_PER_SECOND, SECONDS_PER_MINUTE } from '../../core/wire.ts';
 import { type ServerOAuth, TRANSPORT_SSE } from '../shapes.ts';
 import {

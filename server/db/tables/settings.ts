@@ -1,5 +1,5 @@
-import { sql } from 'drizzle-orm';
-import { check, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { id, moment, singleton, singletonRules } from '@cubicecho/server-kit/columns';
+import { jsonb, pgTable } from 'drizzle-orm/pg-core';
 import type { SavedSettings } from '../../core/settings.ts';
 
 /**
@@ -10,14 +10,15 @@ import type { SavedSettings } from '../../core/settings.ts';
 export const settings = pgTable(
   'settings',
   {
-    id: text('id').primaryKey().default('router'),
+    id: id(),
+    singleton: singleton(),
     values: jsonb('values').$type<SavedSettings>().notNull().default({}),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
+    updatedAt: moment('updated_at')
       .notNull()
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
-  (table) => [check('ck_settings_singleton', sql`${table.id} = 'router'`)],
+  (table) => singletonRules('settings', table.singleton),
 );
 
 /** The settings row as read. */

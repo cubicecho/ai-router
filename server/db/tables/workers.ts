@@ -1,5 +1,6 @@
+import { id, moment } from '@cubicecho/server-kit/columns';
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { users } from './users.ts';
 
 /** The built-in worker's name, kept for it: the agent loops that run inside the router process. */
@@ -12,7 +13,7 @@ export const LOCAL_WORKER_NAME = 'local';
 export const workers = pgTable(
   'workers',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: id(),
     /** A router name, for people. `local` is the built-in worker's, and nobody else's. */
     name: text('name').notNull(),
     /** SHA-256 of the whole key, in hex. Null for `local` alone, which dials nothing. */
@@ -23,9 +24,9 @@ export const workers = pgTable(
     keySet: boolean('key_set').notNull().generatedAlwaysAs(sql`key_hash is not null`),
     /** Who made it. Null for `local`, and once that user is deleted. */
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: moment('created_at').notNull().defaultNow(),
     /** When it last dialled in. Null until it has. */
-    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+    lastSeenAt: moment('last_seen_at'),
     /** The machine it said it runs on, when it last dialled in. */
     host: text('host'),
     /** The worker's version, when it last dialled in. */

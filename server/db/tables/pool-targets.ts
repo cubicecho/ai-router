@@ -1,3 +1,4 @@
+import { id } from '@cubicecho/server-kit/columns';
 import { sql } from 'drizzle-orm';
 import { check, index, integer, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { pools } from './pools.ts';
@@ -10,7 +11,7 @@ export const EQUAL_WEIGHT = 1;
 export const poolTargets = pgTable(
   'pool_targets',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: id(),
     poolId: uuid('pool_id')
       .notNull()
       .references(() => pools.id, { onDelete: 'cascade' }),

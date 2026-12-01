@@ -1,9 +1,9 @@
+import { parseOrThrow } from '@cubicecho/server-kit/graphql';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { INSTANCE_DEFAULTS } from '../core/defaults.ts';
 import { badInput, conflict, errorMessage, notFound, upstreamFailed } from '../core/errors.ts';
 import { isRecord } from '../core/is-record.ts';
-import { parseOrThrow } from '../core/validation.ts';
 import { AGENT_DEPTH_META_KEY } from '../core/wire.ts';
 import type { DB } from '../db/client.ts';
 import type { SnapshotHost, SnapshotServer, SnapshotServerEntry } from '../db/snapshot.ts';

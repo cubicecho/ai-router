@@ -1,10 +1,10 @@
+import { parseOrThrow } from '@cubicecho/server-kit/graphql';
 import { and, count, eq, isNull } from 'drizzle-orm';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
 import { CALLER_RUN, CALLER_USER, type Context, type RunCaller } from '../core/context.ts';
 import { INSTANCE_DEFAULTS } from '../core/defaults.ts';
 import { badInput, forbidden, notFound } from '../core/errors.ts';
 import { isRecord } from '../core/is-record.ts';
-import { parseOrThrow } from '../core/validation.ts';
 import type { SnapshotServer } from '../db/snapshot.ts';
 import { runs } from '../db/tables/runs.ts';
 import { serverSecrets } from '../db/tables/server-secrets.ts';
