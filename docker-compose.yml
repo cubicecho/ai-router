@@ -25,11 +25,11 @@ services:
     # The MCP servers' installs, from phase 3. A named volume: a bind mount keeps the host folder's owner.
     volumes: [ai_router_data:/data]
   postgres:
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     environment: { POSTGRES_USER: router, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-router}", POSTGRES_DB: router }
     # No `ports`. The database is for the router beside it.
-    volumes: [ai_router_pgdata:/var/lib/postgresql/data]
+    volumes: [ai_router_pgdata:/var/lib/postgresql]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U router -d router"]
       interval: 5s

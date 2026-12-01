@@ -59,6 +59,7 @@
     "graphql-scalars": "^2.0.1",
     "graphql-yoga": "^6.1.1",
     "pg": "^8.23.1",
+    "postgres": "^3.4.10",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "undici": "^7.30.2",
