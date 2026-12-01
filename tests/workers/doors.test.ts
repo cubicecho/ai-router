@@ -1,6 +1,6 @@
 import { createRuntime, type RunEvent, type RunEventInput, RunEventKind } from '@cubicecho/agent-core';
 import { count, desc, eq } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { WorkerSettings } from '../../server/core/defaults.ts';
 import { ErrorCode } from '../../server/core/errors.ts';
 import { HttpStatus, MODELS_BASE_URL } from '../../server/core/wire.ts';
@@ -39,6 +39,13 @@ const CREATE_WORKER = 'mutation ($name: String!) { createWorker(name: $name) { s
 const SET_WORKERS = `mutation ($workspaceId: UUID!, $workerIds: [UUID!]!) {
   setWorkspaceWorkers(workspaceId: $workspaceId, workerIds: $workerIds) { id }
 }`;
+const SET_WORKER_LIMIT = `mutation ($id: UUID!, $maxConcurrentRuns: Int) {
+  setWorkerMaxConcurrentRuns(id: $id, maxConcurrentRuns: $maxConcurrentRuns) { id }
+}`;
+const SET_WORKSPACE_LIMIT = `mutation ($id: UUID!, $maxConcurrentRuns: Int) {
+  updateWorkspace(where: { id: { eq: $id } }, set: { maxConcurrentRuns: $maxConcurrentRuns }) { id }
+}`;
+const LIMITS = '{ workers { id name concurrentRuns concurrentRunLimit } }';
 const WORKERS = '{ workers { id name online localServers } }';
 const SET_SECRET = `mutation ($serverId: UUID!, $kind: String!, $name: String!, $value: String) {
   setServerSecret(serverId: $serverId, kind: $kind, name: $name, value: $value) { id }
@@ -103,15 +110,17 @@ class FakeWorker {
    *
    * @param servers - The local servers it offers.
    * @param [runs] - The runs its hello says it holds. Left out, the hello doesn't say, as an older worker's.
+   * @param [maxConcurrentRuns] - Its own limit, null for none. Left out, the hello doesn't say, as an older worker's.
    */
-  async dialIn(servers: LocalServer[] = [LOCAL], runs?: string[]): Promise<void> {
+  async dialIn(servers: LocalServer[] = [LOCAL], runs?: string[], maxConcurrentRuns?: number | null): Promise<void> {
     const response = await fetch(`${this.base}${WORKERS_PATH}${WorkerDoor.Channel}`, {
       headers: { authorization: `Bearer ${this.secret}` },
       signal: this.channel.signal,
     });
     expect(response.status).toBe(HttpStatus.Ok);
     void this.read(response);
-    const hello = await this.door(WorkerDoor.Hello, { host: HOST, version: '0.0.0-test', servers, runs });
+    const said = { host: HOST, version: '0.0.0-test', servers, runs, maxConcurrentRuns };
+    const hello = await this.door(WorkerDoor.Hello, said);
     expect(hello.status).toBe(HttpStatus.Ok);
   }
 
@@ -379,7 +388,7 @@ describe('the worker doors', () => {
 
   it('refuses a run past the worker’s runs at once with 503 worker_busy', async () => {
     const worker = await placeOnWorker();
-    const base = await startWithWorkers({ maxRunsAtOnce: 1 });
+    const base = await startWithWorkers({ maxConcurrentRuns: 1 });
     const fake = new FakeWorker(base, worker.secret);
     fake.onAssign = () => {};
     await fake.dialIn();
@@ -394,7 +403,7 @@ describe('the worker doors', () => {
 
   it('refuses the runs past the cap when they come at once, recording none of them', async () => {
     const worker = await placeOnWorker();
-    const base = await startWithWorkers({ maxRunsAtOnce: 1 });
+    const base = await startWithWorkers({ maxConcurrentRuns: 1 });
     const fake = new FakeWorker(base, worker.secret);
     fake.onAssign = () => {};
     await fake.dialIn();
@@ -418,7 +427,7 @@ describe('the worker doors', () => {
 
   it('frees the slot of a run that ended or was cancelled, and of a repeated key', async () => {
     const worker = await placeOnWorker();
-    const base = await startWithWorkers({ maxRunsAtOnce: 1 });
+    const base = await startWithWorkers({ maxConcurrentRuns: 1 });
     const fake = new FakeWorker(base, worker.secret);
     await fake.dialIn();
     h.script = () => ({ content: 'done' });
@@ -444,7 +453,7 @@ describe('the worker doors', () => {
   it('spreads runs that come at once over the workspace workers, evenly and within their caps', async () => {
     const [box, pi] = [await makeWorker('box'), await makeWorker('pi')];
     await runOn(box.id, pi.id);
-    const base = await startWithWorkers({ maxRunsAtOnce: 2 });
+    const base = await startWithWorkers({ maxConcurrentRuns: 2 });
     const fakes = [new FakeWorker(base, box.secret), new FakeWorker(base, pi.secret)];
     for (const fake of fakes) {
       fake.onAssign = () => {};
@@ -544,6 +553,133 @@ describe('the worker doors', () => {
 
     expect((await response.json()).choices[0].message.content).toBe('thanks');
     expect(fakes.map((fake) => fake.assignments.length)).toEqual([2, 0]);
+  });
+
+  it('holds a worker to the limit set for it, and local to its own', async () => {
+    const box = await makeWorker('box');
+    const [local] = await h.db.select({ id: workers.id }).from(workers).where(eq(workers.name, 'local'));
+    const localId = local?.id ?? '';
+    await runOn(box.id, localId);
+    await h.asUser.expectOk(SET_WORKER_LIMIT, { id: box.id, maxConcurrentRuns: 1 });
+    await h.asUser.expectOk(SET_WORKER_LIMIT, { id: localId, maxConcurrentRuns: 1 });
+    const base = await startWithWorkers();
+    const fake = new FakeWorker(base, box.secret);
+    fake.onAssign = () => {};
+    await fake.dialIn();
+    const body = { model: 'helper', messages: [QUESTION] };
+    inBackground(base, body);
+    await fake.heard(ChannelMessageType.Assign);
+    // The second goes to local, and is held there by its tool call.
+    let letGo = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve;
+    });
+    const listing = h.tools.callTool;
+    vi.spyOn(h.tools, 'callTool').mockImplementation(async (...args) => {
+      await held;
+      return listing.apply(h.tools, args);
+    });
+    inBackground(base, body);
+    await until(async () => (await h.db.select().from(runs)).length === 2, 'the run on local');
+
+    const response = await h.complete(base, body);
+
+    expect((await response.json()).error.code).toBe('worker_busy');
+    const [router] = h.started;
+    const asUser = createClient(h.db, h.user, { snapshot: h.snapshot, tools: h.tools, runs: router?.runs });
+    expect((await asUser.expectOk(LIMITS)).workers).toEqual(
+      expect.arrayContaining([
+        { id: box.id, name: 'box', concurrentRuns: 1, concurrentRunLimit: 1 },
+        { id: localId, name: 'local', concurrentRuns: 1, concurrentRunLimit: 1 },
+      ]),
+    );
+    letGo();
+    vi.restoreAllMocks();
+  });
+
+  it("holds a worker to its own machine's limit where that is lower, and an older worker to 8", async () => {
+    const box = await placeOnWorker('box');
+    const base = await startWithWorkers();
+    const [router] = h.started;
+    const asUser = createClient(h.db, h.user, { snapshot: h.snapshot, tools: h.tools, runs: router?.runs });
+    const limit = async (): Promise<number | null> => {
+      const { workers: listed } = await asUser.expectOk(LIMITS);
+      return listed.find((row: { id: string }) => row.id === box.id).concurrentRunLimit;
+    };
+    expect(await limit()).toBe(8);
+    await h.asUser.expectOk(SET_WORKER_LIMIT, { id: box.id, maxConcurrentRuns: 12 });
+    // Never seen: the limit set is all there is.
+    expect(await limit()).toBe(12);
+    await new FakeWorker(base, box.secret).dialIn();
+    expect(await limit()).toBe(8);
+    await new FakeWorker(base, box.secret).dialIn([LOCAL], [], null);
+    expect(await limit()).toBe(12);
+    await new FakeWorker(base, box.secret).dialIn([LOCAL], [], 2);
+    expect(await limit()).toBe(2);
+  });
+
+  it('refuses a run past its workspace limit with 503 workspace_busy, on whichever worker, recording nothing', async () => {
+    const [box, pi] = [await makeWorker('box'), await makeWorker('pi')];
+    await runOn(box.id, pi.id);
+    await h.asUser.expectOk(SET_WORKSPACE_LIMIT, { id: h.workspaceId, maxConcurrentRuns: 1 });
+    const base = await startWithWorkers();
+    const fakes = [new FakeWorker(base, box.secret), new FakeWorker(base, pi.secret)];
+    for (const fake of fakes) {
+      fake.onAssign = () => {};
+      await fake.dialIn();
+    }
+    const refusals: { status: number; code: string }[] = [];
+    const ask = async (): Promise<void> => {
+      const response = await h.complete(base, { model: 'helper', messages: [QUESTION] });
+      refusals.push({ status: response.status, code: (await response.json()).error.code });
+    };
+
+    for (let asked = 0; asked < 3; asked += 1) {
+      ask().catch(() => {});
+    }
+
+    await until(() => refusals.length === 2, 'two refusals');
+    const refused = { status: HttpStatus.ServiceUnavailable, code: 'workspace_busy' };
+    expect(refusals).toEqual([refused, refused]);
+    await until(() => fakes.some((fake) => fake.assignments.length === 1), 'the run');
+    expect(await h.db.select({ value: count() }).from(runs)).toEqual([{ value: 1 }]);
+    // Raised, it lets the next one in at once.
+    await h.asUser.expectOk(SET_WORKSPACE_LIMIT, { id: h.workspaceId, maxConcurrentRuns: null });
+    ask().catch(() => {});
+    await until(() => fakes.every((fake) => fake.assignments.length === 1), 'a run on the other worker');
+  });
+
+  it('keeps a waiting run out of the count, and refuses its resume at the limit, leaving it waiting', async () => {
+    const box = await placeOnWorker('box');
+    await h.asUser.expectOk(SET_WORKSPACE_LIMIT, { id: h.workspaceId, maxConcurrentRuns: 1 });
+    const base = await startWithWorkers();
+    const fake = new FakeWorker(base, box.secret);
+    await fake.dialIn();
+    const tool = { type: 'function', function: { name: 'ask', parameters: { type: 'object', properties: {} } } };
+    h.script = (body) =>
+      lastMessage(body).role === 'tool' ? { content: 'thanks' } : { call: { name: 'ask', args: {} } };
+    const first = await (await h.complete(base, { model: 'helper', messages: [QUESTION], tools: [tool] })).json();
+    const [call] = first.choices[0].message.tool_calls;
+    const answer = {
+      model: 'helper',
+      tools: [tool],
+      messages: [QUESTION, first.choices[0].message, { role: 'tool', tool_call_id: call.id, content: 'an answer' }],
+    };
+    const [waiting] = await h.db.select().from(runs);
+    fake.onAssign = () => {};
+    inBackground(base, { model: 'helper', messages: [QUESTION] });
+    await until(() => fake.assignments.length === 2, 'another run');
+
+    const refused = await h.complete(base, answer);
+
+    expect((await refused.json()).error.code).toBe('workspace_busy');
+    expect(await h.runReaches(waiting?.id ?? '', RunStatus.Waiting)).toBeDefined();
+    fake.onAssign = (assignment) => void fake.run(assignment);
+    await fetch(`${base}/runs/${fake.assignments[1]?.runId}/cancel`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${h.keySecret}` },
+    });
+    expect((await (await h.complete(base, answer)).json()).choices[0].message.content).toBe('thanks');
   });
 
   it("answers a worker's door for another worker's run, or none, with 404", async () => {

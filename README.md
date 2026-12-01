@@ -130,7 +130,8 @@ router sends it. Its model calls, and calls to the router's own servers, still g
 router.
 
 1. Make a worker in the router's UI and copy its key, which starts `aiw_` and is shown once.
-2. Point a workspace at it, so its runs go there.
+2. Point a workspace at it, so its runs go there. A workspace may have several: each run goes to the
+   least busy. A worker's or a workspace's limit of concurrent runs is set in the UI too.
 3. On the machine, run its image:
 
 ```bash
@@ -199,6 +200,7 @@ WantedBy=multi-user.target
 | `WORKER_ROOT` | where its work directories go. Default `~/ai-router-work`, made if missing; `/work` in the image |
 | `WORKER_CONFIG` | a JSON file naming its own MCP servers. Optional |
 | `WORKER_HOST` | the machine's name, as the router shows it. Default the hostname |
+| `WORKER_MAX_CONCURRENT_RUNS` | the most runs it runs at once, where that is less than the router's limit for it. Default no limit of its own |
 
 ```json
 {

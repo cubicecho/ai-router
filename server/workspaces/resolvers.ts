@@ -257,7 +257,7 @@ export function applyWorkspacesExtension(schema: GraphQLSchema): GraphQLSchema {
     const values = parseOrThrow(newWorkspaceInput, { ...args, description: args.description ?? '' });
     const workspace = await ctx.db.transaction(async (tx) => {
       const [source] = await tx
-        .select({ id: workspaces.id })
+        .select({ id: workspaces.id, maxConcurrentRuns: workspaces.maxConcurrentRuns })
         .from(workspaces)
         .where(eq(workspaces.id, args.fromWorkspaceId));
       if (source === undefined) {
@@ -267,7 +267,10 @@ export function applyWorkspacesExtension(schema: GraphQLSchema): GraphQLSchema {
       if (taken !== undefined) {
         throw badInput('A workspace with that slug already exists.');
       }
-      const [created] = await tx.insert(workspaces).values(values).returning();
+      const [created] = await tx
+        .insert(workspaces)
+        .values({ ...values, maxConcurrentRuns: source.maxConcurrentRuns })
+        .returning();
       if (created === undefined) {
         throw new Error('The workspace insert returned no row.');
       }

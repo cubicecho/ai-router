@@ -68,13 +68,19 @@ export interface RunningWorker {
  * @returns The running worker.
  */
 export async function startWorker(config: WorkerConfig, deps: WorkerDeps = {}): Promise<RunningWorker> {
-  const { url, key, root, host, servers } = config;
+  const { url, key, root, host, servers, maxConcurrentRuns } = config;
   const { fetch = globalThis.fetch, runtime = { runAgentLoop }, baseEnv, git, settings = {}, workdir } = deps;
   let channel: Channel | undefined;
 
   const sayHello = async (): Promise<void> => {
     // Its runs, so a router that sent it runs before it restarted ends those it no longer has.
-    const hello: WorkerHello = { host, version: workerVersion(), servers: local.listing(), runs: runs.ids() };
+    const hello: WorkerHello = {
+      host,
+      version: workerVersion(),
+      servers: local.listing(),
+      runs: runs.ids(),
+      maxConcurrentRuns,
+    };
     const response = await fetch(`${url}${WORKERS_PATH}${WorkerDoor.Hello}`, {
       method: 'POST',
       headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
@@ -102,7 +108,7 @@ export async function startWorker(config: WorkerConfig, deps: WorkerDeps = {}): 
     },
     settings,
   );
-  const runs = createRunHost({ url, key, local, runtime, fetch }, settings);
+  const runs = createRunHost({ url, key, local, runtime, fetch, maxConcurrentRuns }, settings);
   const onMessage = (message: ChannelMessage): void => {
     if (message.type === ChannelMessageType.Assign) {
       runs.assign(message.assignment);

@@ -29,6 +29,7 @@ export const ModelFailure = {
   Unavailable: { status: HttpStatus.ServiceUnavailable, type: API_ERROR, code: 'unavailable' },
   WorkerOffline: { status: HttpStatus.ServiceUnavailable, type: API_ERROR, code: 'worker_offline' },
   WorkerBusy: { status: HttpStatus.ServiceUnavailable, type: API_ERROR, code: 'worker_busy' },
+  WorkspaceBusy: { status: HttpStatus.ServiceUnavailable, type: API_ERROR, code: 'workspace_busy' },
   UpstreamTimeout: { status: HttpStatus.GatewayTimeout, type: API_ERROR, code: 'upstream_timeout' },
 } as const;
 export type ModelFailure = (typeof ModelFailure)[keyof typeof ModelFailure];

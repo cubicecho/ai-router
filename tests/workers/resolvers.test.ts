@@ -273,6 +273,46 @@ describe("a workspace's workers", () => {
   });
 });
 
+describe('the limits of concurrent runs', () => {
+  const LIMIT_WORKER = `mutation ($id: UUID!, $max: Int) {
+    setWorkerMaxConcurrentRuns(id: $id, maxConcurrentRuns: $max) { id maxConcurrentRuns }
+  }`;
+  const LIMIT_WORKSPACE = `mutation ($id: UUID!, $max: Int) {
+    updateWorkspace(where: { id: { eq: $id } }, set: { maxConcurrentRuns: $max }) { maxConcurrentRuns }
+  }`;
+
+  it('are set and cleared on a worker, local included, and go into the snapshot', async () => {
+    const { id } = await addWorker();
+    for (const workerId of [id, localId]) {
+      const { setWorkerMaxConcurrentRuns } = await client.expectOk(LIMIT_WORKER, { id: workerId, max: 3 });
+      expect(setWorkerMaxConcurrentRuns.maxConcurrentRuns).toBe(3);
+      expect(client.snapshot.current().workers.get(workerId)?.maxConcurrentRuns).toBe(3);
+      await client.expectOk(LIMIT_WORKER, { id: workerId, max: null });
+      expect(client.snapshot.current().workers.get(workerId)?.maxConcurrentRuns).toBeNull();
+    }
+  });
+
+  it('are set on a workspace, go into the snapshot, and are copied with it', async () => {
+    const { updateWorkspace } = await client.expectOk(LIMIT_WORKSPACE, { id: workspaceId, max: 2 });
+    expect(updateWorkspace.maxConcurrentRuns).toBe(2);
+    expect(client.snapshot.current().workspaces.get(workspaceId)?.maxConcurrentRuns).toBe(2);
+    const copy = `mutation ($id: UUID!) {
+      copyWorkspace(fromWorkspaceId: $id, slug: "copy", name: "Copy") { maxConcurrentRuns }
+    }`;
+    expect((await client.expectOk(copy, { id: workspaceId })).copyWorkspace.maxConcurrentRuns).toBe(2);
+  });
+
+  it.each([0, -1])('refuse %d', async (max) => {
+    const { id } = await addWorker();
+    expect((await client.expectError(LIMIT_WORKER, { id, max })).code).toBe(ErrorCode.BadUserInput);
+    expect((await client.expectError(LIMIT_WORKSPACE, { id: workspaceId, max })).code).toBe(ErrorCode.BadUserInput);
+  });
+
+  it('answer NOT_FOUND for a worker that does not exist', async () => {
+    expect((await client.expectError(LIMIT_WORKER, { id: crypto.randomUUID(), max: 1 })).code).toBe(ErrorCode.NotFound);
+  });
+});
+
 describe('who reaches workers', () => {
   it('is people only: a workspace key and an agent run with every role are refused', async () => {
     const { id } = await addWorker();
@@ -293,6 +333,11 @@ describe('who reaches workers', () => {
       [DELETE, { id }],
       [SET_WORKERS, { workspaceId, workerIds: [id] }],
       ['{ workspaceWorkers { id } }', {}],
+      ['mutation ($id: UUID!) { setWorkerMaxConcurrentRuns(id: $id, maxConcurrentRuns: 1) { id } }', { id }],
+      [
+        'mutation ($id: UUID!) { updateWorkspace(where: { id: { eq: $id } }, set: { maxConcurrentRuns: 9 }) { id } }',
+        { id: workspaceId },
+      ],
     ];
     await db
       .insert(runs)

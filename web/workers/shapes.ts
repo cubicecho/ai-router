@@ -75,6 +75,30 @@ export function offerDifferentServers(
   return new Set(offers).size > 1;
 }
 
+/**
+ * Checks a limit of concurrent runs as the server will.
+ *
+ * @param value - The limit as typed, or null for none.
+ * @returns What is wrong with it, or undefined.
+ */
+export function concurrentRunsError(value: number | null): string | undefined {
+  const isWrong = value !== null && (Number.isInteger(value) === false || value < 1);
+  return isWrong ? 'Enter a whole number, 1 or more.' : undefined;
+}
+
+/**
+ * Says how many runs a worker has going, and how many it may.
+ *
+ * @param worker - The worker.
+ * @returns Such as "2 of 8 concurrent runs", or "2 concurrent runs, no limit".
+ */
+export function concurrentRunsOf(worker: Pick<WorkerFieldsFragment, 'concurrentRuns' | 'concurrentRunLimit'>): string {
+  const { concurrentRuns, concurrentRunLimit } = worker;
+  return concurrentRunLimit === null
+    ? `${concurrentRuns} concurrent runs, no limit`
+    : `${concurrentRuns} of ${concurrentRunLimit} concurrent runs`;
+}
+
 /** What a worker's status badge says, and the colour that repeats it. */
 export const WorkerStatus = {
   /** The router itself: always there. */

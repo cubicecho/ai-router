@@ -37,9 +37,20 @@ describe('the worker config', () => {
       key: 'aiw_abc',
       root: join(folder, 'work'),
       host: 'desk',
+      maxConcurrentRuns: null,
       servers: {},
     });
     expect((await stat(config.root)).isDirectory()).toBe(true);
+  });
+
+  it('reads its own limit of concurrent runs, empty for none', () => {
+    const limit = (text: string) =>
+      readWorkerConfig(env({ WORKER_MAX_CONCURRENT_RUNS: text }), folder).maxConcurrentRuns;
+    expect(limit('2')).toBe(2);
+    expect(limit('')).toBeNull();
+    for (const wrong of ['0', '-1', '1.5', 'many']) {
+      expect(() => limit(wrong)).toThrow('WORKER_MAX_CONCURRENT_RUNS');
+    }
   });
 
   it('refuses a missing router address and a key that is not a worker key', () => {

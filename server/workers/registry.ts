@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { errorMessage } from '../core/errors.ts';
 import type { DB } from '../db/client.ts';
 import { workers } from '../db/tables/workers.ts';
-import type { ChannelMessage, LocalServer, WorkerHello } from '../runner/protocol.ts';
+import { type ChannelMessage, type LocalServer, OLDER_WORKER_RUN_LIMIT, type WorkerHello } from '../runner/protocol.ts';
 
 /** The router's end of a worker's channel. */
 export interface WorkerChannel {
@@ -62,6 +62,13 @@ export interface WorkerRegistry {
    * @returns Its host, or null for one that hasn't said.
    */
   host(workerId: string): string | null;
+  /**
+   * The most runs a worker's own machine lets it run at once, as its last hello said.
+   *
+   * @param workerId - The worker.
+   * @returns The limit, or null for one with none, or that hasn't said hello.
+   */
+  ownRunLimit(workerId: string): number | null;
   /**
    * Sends a worker one message down its channel.
    *
@@ -139,6 +146,11 @@ export function createWorkerRegistry(db: DB): WorkerRegistry {
     isOnline: (workerId) => channels.has(workerId),
     localServers: (workerId) => (channels.has(workerId) ? (hellos.get(workerId)?.servers ?? []) : []),
     host: (workerId) => hellos.get(workerId)?.host ?? null,
+    ownRunLimit(workerId) {
+      const hello = hellos.get(workerId);
+      const { maxConcurrentRuns = OLDER_WORKER_RUN_LIMIT } = hello ?? { maxConcurrentRuns: null };
+      return maxConcurrentRuns;
+    },
     send(workerId, message) {
       const channel = channels.get(workerId);
       if (channel === undefined) {

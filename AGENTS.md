@@ -130,10 +130,15 @@ non-negotiables apply on top of these.
   `runs.worker_id`, null for `local`), and a resume carries on there, never elsewhere. `local`
   beside other workers takes a run only when none of them can, and a conversation's next run prefers
   the remote worker its last one was on (never by `session_key`). With none online it is refused with
-  503 `worker_offline`, and with those online at `WORKER_DEFAULTS.maxRunsAtOnce` with 503
-  `worker_busy`, before anything is recorded. A run holds its place there (`workers/slots`) from the
+  503 `worker_offline`, with those online at their limit with 503 `worker_busy`, and with its
+  workspace at its own limit with 503 `workspace_busy`, before anything is recorded. A run holds its place there (`workers/slots`) from the
   choice until its stretch ends; never count runs any other way, and never await between choosing a
   worker and taking its place, since a run is sent to its worker only later.
+- **A limit is of concurrent runs, set only by a person** (`setWorkerMaxConcurrentRuns`, and
+  `maxConcurrentRuns` on `updateWorkspace`; no run or key). Unset, a remote worker has
+  `WORKER_DEFAULTS.maxConcurrentRuns`, `local` and a workspace none. A worker's own machine may hold
+  it lower with `WORKER_MAX_CONCURRENT_RUNS`, said in its hello, and never raise it
+  (`workers/limits`). A run past a limit is refused at once: nothing is queued.
 - **The wire protocol is `runner/protocol.ts`, shared with the worker program.** Implement it
   exactly; a change there changes both ends. The worker holds one SSE channel (`assign`,
   `cancel`, `ping`), and says everything else as requests: its hello, then each run's model,

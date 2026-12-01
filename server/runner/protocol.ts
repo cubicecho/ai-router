@@ -95,6 +95,9 @@ export const localServerSchema = z.object({
 });
 export type LocalServer = z.infer<typeof localServerSchema>;
 
+/** The most runs a worker older than {@link WorkerHello}'s `maxConcurrentRuns` runs at once. */
+export const OLDER_WORKER_RUN_LIMIT = 8;
+
 /** What a worker says when its channel opens, and again whenever its servers or tools change. */
 export const workerHelloSchema = z.object({
   /** The machine it runs on, as its owner would recognise it. */
@@ -108,6 +111,11 @@ export const workerHelloSchema = z.object({
    * a worker that restarted holds none. Absent, from a worker older than the field, the router keeps them.
    */
   runs: z.array(z.string().min(1)).optional(),
+  /**
+   * The most runs its machine's owner lets it run at once, or null for no limit of its own. Absent, from a worker older
+   * than the field, it is {@link OLDER_WORKER_RUN_LIMIT}, past which such a worker fails a run it is sent.
+   */
+  maxConcurrentRuns: z.number().int().positive().nullable().optional(),
 });
 export type WorkerHello = z.infer<typeof workerHelloSchema>;
 

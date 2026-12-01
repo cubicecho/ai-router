@@ -8,6 +8,9 @@ fragment WorkerFields on Worker {
   lastSeenAt
   online
   localServers
+  maxConcurrentRuns
+  concurrentRuns
+  concurrentRunLimit
   createdAt
   creator {
     name
@@ -46,6 +49,12 @@ mutation RotateWorkerKey($id: UUID!) {
     worker {
       ...WorkerFields
     }
+  }
+}
+
+mutation SetWorkerMaxConcurrentRuns($id: UUID!, $maxConcurrentRuns: Int) {
+  setWorkerMaxConcurrentRuns(id: $id, maxConcurrentRuns: $maxConcurrentRuns) {
+    ...WorkerFields
   }
 }
 

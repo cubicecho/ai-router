@@ -161,6 +161,7 @@ export const permissions: PermissionsMap = {
     rotateWorkerKey: isUser,
     deleteWorker: isUser,
     setWorkspaceWorkers: isUser,
+    setWorkerMaxConcurrentRuns: isUser,
     setProviderApiKey: isAdmin,
     setModelPrice: isUser,
     setServerSecret: isAdmin,

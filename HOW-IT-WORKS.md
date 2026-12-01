@@ -390,7 +390,8 @@ sequenceDiagram
   Doors->>Reg: keep it; last_seen_at, host, version on the row
   Note over Svc: an app's request on /v1 or /mcp
   Svc->>Reg: which of the workspace's workers are online? (none: 503 worker_offline)
-  Svc->>Rem: take a place on the least busy, below maxRunsAtOnce (none: 503 worker_busy)
+  Svc->>Svc: is the workspace below its limit? (no: 503 workspace_busy)
+  Svc->>Rem: take a place on the least busy below its limit (none: 503 worker_busy)
   Svc->>Svc: reachedTools: the workspace's servers plus the worker's local servers
   Svc->>Svc: insert running row with worker_id
   Svc->>Bus: notice: Running on worker name (host)

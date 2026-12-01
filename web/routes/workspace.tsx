@@ -182,6 +182,10 @@ export function WorkspaceRoute() {
                         />
                       }
                     />
+                    <PropertyRow
+                      label="Max concurrent runs"
+                      value={record.maxConcurrentRuns === null ? 'No limit' : String(record.maxConcurrentRuns)}
+                    />
                     <PropertyRow label="Created" value={formatDate(record.createdAt)} />
                   </>
                 }
