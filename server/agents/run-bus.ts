@@ -4,10 +4,8 @@ import { RUN_DEFAULTS, type RunSettings } from '../core/defaults.ts';
 import { errorMessage } from '../core/errors.ts';
 import type { DB } from '../db/client.ts';
 import { type NewRunEventRow, type RunEventRow, runEvents } from '../db/tables/run-events.ts';
-import { RunStatus, runs } from '../db/tables/runs.ts';
+import { GOING, runs } from '../db/tables/runs.ts';
 
-/** The statuses of a run that may still say something. */
-const GOING: RunStatus[] = [RunStatus.Running, RunStatus.Waiting];
 /** The kinds whose stretches `fold` joins: streamed text, one event per delta. */
 const STREAMED: ReadonlySet<string> = new Set([RunEventKind.Thinking, RunEventKind.Output]);
 

@@ -28,6 +28,7 @@ import { violatedUniqueIndex } from '../db/errors.ts';
 import type { SnapshotAgent, SnapshotHost, SnapshotWorkspace } from '../db/snapshot.ts';
 import { agentRevisions } from '../db/tables/agent-revisions.ts';
 import {
+  GOING,
   type HandedBackCall,
   type RunAnswer,
   type RunResume,
@@ -78,8 +79,6 @@ const FINISH_TOOL_CALLS = 'tool_calls';
 const RESTARTED = 'The router restarted while the run was going.';
 /** The unique index that keeps a conversation to one run at a time. */
 const ONE_RUN_PER_CONVERSATION = 'uq_runs_conversation_id_going';
-/** The statuses of a run that is not over. */
-const GOING: RunStatus[] = [RunStatus.Running, RunStatus.Waiting];
 /**
  * How many times a cancel looks at a run again: a waiting run a request resumes meanwhile is running when it looks
  * again, and a run stopping at an app tool is waiting.

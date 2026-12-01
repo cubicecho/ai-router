@@ -4,15 +4,13 @@ import { MS_PER_HOUR } from '../core/wire.ts';
 import type { DB } from '../db/client.ts';
 import type { SnapshotAgent } from '../db/snapshot.ts';
 import { conversations } from '../db/tables/conversations.ts';
-import { RunStatus, runs } from '../db/tables/runs.ts';
+import { GOING, type RunStatus, runs } from '../db/tables/runs.ts';
 import { type ChatMessage, RequestRefusal, type RunRequest } from './request.ts';
 
 /** The header an app names a conversation in. */
 export const CONVERSATION_HEADER = 'X-Conversation-Id';
 /** What an `X-Conversation-Id` may hold: printable ASCII, no spaces. */
 const KEY_PATTERN = /^[\x21-\x7e]+$/;
-/** The statuses of a run a conversation is busy with. */
-const GOING: RunStatus[] = [RunStatus.Running, RunStatus.Waiting];
 
 /** A conversation as a request uses it. */
 export interface Conversation {
