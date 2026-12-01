@@ -12,12 +12,13 @@ import { providers } from './tables/providers.ts';
 import { SecretKind, serverSecrets } from './tables/server-secrets.ts';
 import { servers } from './tables/servers.ts';
 import { settings } from './tables/settings.ts';
-import { workers } from './tables/workers.ts';
+import { LOCAL_WORKER_NAME, workers } from './tables/workers.ts';
 import { workspaceAgentDisabledServers } from './tables/workspace-agent-disabled-servers.ts';
 import { workspaceAgentDisabledTools } from './tables/workspace-agent-disabled-tools.ts';
 import { workspaceAgents } from './tables/workspace-agents.ts';
 import { workspaceKeys } from './tables/workspace-keys.ts';
 import { workspaceServers } from './tables/workspace-servers.ts';
+import { workspaceWorkers } from './tables/workspace-workers.ts';
 import { workspaces } from './tables/workspaces.ts';
 
 /** A workspace as the gateways see it. */
@@ -25,8 +26,8 @@ export interface SnapshotWorkspace {
   id: string;
   slug: string;
   name: string;
-  /** The worker its agent loops run on. null for `local`, inside the router. */
-  workerId: string | null;
+  /** The workers its agent loops may run on, by name, null for `local`, inside the router. Never empty. */
+  workerIds: readonly (string | null)[];
 }
 
 /** A worker as the gateways see it. */
@@ -268,6 +269,7 @@ export async function loadSnapshot(db: DB): Promise<Snapshot> {
     workspaceRows,
     keyRows,
     workerRows,
+    workspaceWorkerRows,
     providerRows,
     poolRows,
     targetRows,
@@ -280,9 +282,7 @@ export async function loadSnapshot(db: DB): Promise<Snapshot> {
     disabledToolRows,
     [settingsRow],
   ] = await Promise.all([
-    db
-      .select({ id: workspaces.id, slug: workspaces.slug, name: workspaces.name, workerId: workspaces.workerId })
-      .from(workspaces),
+    db.select({ id: workspaces.id, slug: workspaces.slug, name: workspaces.name }).from(workspaces),
     db
       .select({
         keyId: workspaceKeys.id,
@@ -292,6 +292,11 @@ export async function loadSnapshot(db: DB): Promise<Snapshot> {
       })
       .from(workspaceKeys),
     db.select({ id: workers.id, name: workers.name, keyHash: workers.keyHash }).from(workers),
+    db
+      .select({ workspaceId: workspaceWorkers.workspaceId, workerId: workers.id, name: workers.name })
+      .from(workspaceWorkers)
+      .innerJoin(workers, eq(workers.id, workspaceWorkers.workerId))
+      .orderBy(asc(workers.name)),
     db
       .select({
         id: providers.id,
@@ -357,6 +362,13 @@ export async function loadSnapshot(db: DB): Promise<Snapshot> {
     }
     return byServer;
   };
+  /** The workers a workspace's runs may go to: those it names, or `local` when it names none. */
+  const workerIdsOf = (workspaceId: string): (string | null)[] => {
+    const named = workspaceWorkerRows
+      .filter((row) => row.workspaceId === workspaceId)
+      .map((row) => (row.name === LOCAL_WORKER_NAME ? null : row.workerId));
+    return named.length === 0 ? [null] : named;
+  };
   const providerNames = new Map(providerRows.map((row) => [row.id, row.name]));
   const targetsByPool = new Map<string, SnapshotTarget[]>();
   for (const { poolId, providerId, model, weight } of targetRows) {
@@ -382,7 +394,7 @@ export async function loadSnapshot(db: DB): Promise<Snapshot> {
         return [row.name, agent] as const;
       }),
     ),
-    workspaces: new Map(workspaceRows.map((row) => [row.id, row])),
+    workspaces: new Map(workspaceRows.map((row) => [row.id, { ...row, workerIds: workerIdsOf(row.id) }])),
     keys: new Map(keyRows.map(({ hash, ...key }) => [hash, key])),
     workers: new Map(workerRows.map(({ id, name }) => [id, { id, name }])),
     workerKeys: new Map(

@@ -11,12 +11,16 @@ export const relations = defineRelations(schema, (relate) => ({
     agents: relate.many.workspaceAgents(),
     runs: relate.many.runs(),
     conversations: relate.many.conversations(),
-    worker: relate.one.workers({ from: relate.workspaces.workerId, to: relate.workers.id }),
+    workers: relate.many.workspaceWorkers(),
   },
   workers: {
-    workspaces: relate.many.workspaces(),
+    workspaces: relate.many.workspaceWorkers(),
     runs: relate.many.runs(),
     creator: relate.one.users({ from: relate.workers.createdBy, to: relate.users.id }),
+  },
+  workspaceWorkers: {
+    workspace: relate.one.workspaces({ from: relate.workspaceWorkers.workspaceId, to: relate.workspaces.id }),
+    worker: relate.one.workers({ from: relate.workspaceWorkers.workerId, to: relate.workers.id }),
   },
   workspaceKeys: {
     workspace: relate.one.workspaces({ from: relate.workspaceKeys.workspaceId, to: relate.workspaces.id }),

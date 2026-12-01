@@ -160,7 +160,7 @@ export const permissions: PermissionsMap = {
     createWorker: isUser,
     rotateWorkerKey: isUser,
     deleteWorker: isUser,
-    setWorkspaceWorker: isUser,
+    setWorkspaceWorkers: isUser,
     setProviderApiKey: isAdmin,
     setModelPrice: isUser,
     setServerSecret: isAdmin,
@@ -210,4 +210,5 @@ export const permissions: PermissionsMap = {
   WorkspaceAgentDisabledTool: isUser,
   WorkspaceKey: isUser,
   WorkspaceServer: isUser,
+  WorkspaceWorker: isUser,
 };

@@ -41,7 +41,7 @@ interface Rotated {
  */
 function madeOf(worker: WorkerRow): string {
   if (isLocalWorker(worker)) {
-    return 'The router itself. A workspace with no worker set runs here.';
+    return 'The router itself. A workspace with no workers set runs here.';
   }
   const by = worker.creator?.name ?? worker.creator?.email;
   const made = `Made ${formatDate(worker.createdAt)}`;
@@ -68,7 +68,7 @@ function metaOf(worker: WorkerRow, now: number) {
             {worker.keyPrefix}…
           </span>
         ),
-        formatCount(worker.workspaces.length, 'workspace', 'workspaces'),
+        formatCount(worker.workspacesAggregate.count, 'workspace', 'workspaces'),
         worker.localServers.length === 0 ? null : `Local servers: ${worker.localServers.join(', ')}`,
       ]}
       badgesSlot={<WorkerStatusBadge worker={worker} />}
@@ -83,15 +83,18 @@ function metaOf(worker: WorkerRow, now: number) {
  * @returns The confirm's description.
  */
 function deleteDescriptionOf(worker: WorkerRow): string {
-  const names = worker.workspaces.map((workspace) => workspace.name);
+  const names = worker.workspaces.flatMap((row) => row.workspace?.name ?? []).sort();
   const [first] = names;
   if (first === undefined) {
     return 'Its key stops working at once. The runs it ran stay, naming no worker.';
   }
-  if (names.length === 1) {
-    return `${first} runs on it. Move that workspace to another worker first, or the delete is refused.`;
+  const { count } = worker.workspacesAggregate;
+  if (count === 1) {
+    return `${first} runs on it. Take it out of that workspace first, or the delete is refused.`;
   }
-  return `${names.join(', ')} run on it. Move them to another worker first, or the delete is refused.`;
+  const unnamed = count - names.length;
+  const all = unnamed > 0 ? `${names.join(', ')} and ${unnamed} more` : names.join(', ');
+  return `${all} run on it. Take it out of them first, or the delete is refused.`;
 }
 
 /** Every worker, `local` first: where each workspace's agent loops run. */

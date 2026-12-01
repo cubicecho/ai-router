@@ -65,7 +65,7 @@ One package: `server/`, `web/` (Vite, cubeui, GraphQL codegen), `tests/` (the sa
 | `workers/` | where a run's loop executes: the built-in `local` worker, in process, and remote workers: who is online, the runs on them, the worker doors, and workers' and their keys' mutations | `core`, `db`, `auth`, `runner`, `graphql/object-type`, `graphql/selected-id`, `agents/routes` (for express's body error words) |
 | `agents/` | revisions, layers, reach, runs, conversations, the `/v1` agents endpoint, `/runs`, the `/mcp` door (phases 5–7, 10) | the above and `models`, `tools` |
 | `discovery/` | the discovery documents and the mDNS announcement's name, and the servers found on the network | `core`, `db`, `tools`, `graphql/object-type` |
-| `workspaces/` | workspaces, their keys' mutations, server entries, their worker, and what each request may reach | all of the above |
+| `workspaces/` | workspaces, their keys' mutations, server entries, their workers, and what each request may reach | all of the above |
 | `graphql/` | schema assembly, permissions, operation limits, the Yoga handler | everything |
 | `http/` | `createApp`, the OIDC redirects, static files, shutdown, health | everything |
 | `admin/` | the built-in admin server, the only way to the router's management tools | everything |
@@ -117,7 +117,7 @@ non-negotiables apply on top of these.
   each is set by its own write-only mutation. Reads answer `apiKeySet: boolean` (a worker's
   `keySet` and `keyPrefix`). A test plants each secret and scans every answer.
 - **A copied workspace carries no keys and no secrets.** `copyWorkspace` (people-only) copies the
-  agents, the server entries' env, args, URL and roles, its worker, and what is turned off per
+  agents, the server entries' env, args, URL and roles, its workers, and what is turned off per
   agent, mapping each old workspace agent to its new one. Each entry gets a fresh `childUid` and
   no `installDir`, so the copy has instances of its own. `workspace_keys` and `server_secrets`
   are never read.
@@ -125,12 +125,15 @@ non-negotiables apply on top of these.
 ### Workers
 
 - **A worker is where a workspace's agent loops run.** `local` is the router process itself;
-  any other is a process elsewhere that dials in with its worker key. A run goes to its
-  workspace's worker when it starts (`runs.worker_id`, null for `local`), and a resume carries on
-  there. An offline remote worker refuses it with 503 `worker_offline`, and one at
-  `WORKER_DEFAULTS.maxRunsAtOnce` with 503 `worker_busy`, before anything is recorded. A run holds
-  its place there (`workers/slots`) from that check until its stretch ends; never count runs any
-  other way, since a run is sent to its worker only after the check.
+  any other is a process elsewhere that dials in with its worker key. A run goes to the
+  least busy of its workspace's workers when it starts (`workers/placement`, recorded as
+  `runs.worker_id`, null for `local`), and a resume carries on there, never elsewhere. `local`
+  beside other workers takes a run only when none of them can, and a conversation's next run prefers
+  the remote worker its last one was on (never by `session_key`). With none online it is refused with
+  503 `worker_offline`, and with those online at `WORKER_DEFAULTS.maxRunsAtOnce` with 503
+  `worker_busy`, before anything is recorded. A run holds its place there (`workers/slots`) from the
+  choice until its stretch ends; never count runs any other way, and never await between choosing a
+  worker and taking its place, since a run is sent to its worker only later.
 - **The wire protocol is `runner/protocol.ts`, shared with the worker program.** Implement it
   exactly; a change there changes both ends. The worker holds one SSE channel (`assign`,
   `cancel`, `ping`), and says everything else as requests: its hello, then each run's model,
@@ -154,10 +157,10 @@ non-negotiables apply on top of these.
 - **`local` is a row the migration adds, with no key.** `ck_workers_local_keyless` makes it the
   one keyless worker; `workers` has no generated writes, and `deleteWorker` and
   `rotateWorkerKey` refuse it, so nothing renames, deletes or keys it.
-- **A workspace names its worker, and null is `local`.** Only a person sets it, with
-  `setWorkspaceWorker`, which stores `local` as null; a generated workspace write naming one is
-  refused. A worker a workspace names, or a run is running or waiting on, can't be deleted. No admin-server role reaches a worker,
-  its key or a workspace's worker.
+- **A workspace names its workers, and none is `local`.** Only a person sets them, with
+  `setWorkspaceWorkers`, which stores `local` alone as none; `workspace_workers` has no generated
+  writes. A worker a workspace names, or a run is running or waiting on, can't be deleted. No admin-server role reaches a worker,
+  its key or a workspace's workers.
 
 ### Endpoints and names
 

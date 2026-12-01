@@ -49,6 +49,32 @@ export function workerLabelOf(worker: Pick<WorkerFieldsFragment, 'name' | 'host'
   return worker.host === null ? worker.name : `${worker.name} (${worker.host})`;
 }
 
+/**
+ * Names the workers a workspace runs on.
+ *
+ * @param workers - Them, none for `local` alone.
+ * @returns Such as "build-box, pi", sorted, or "local".
+ */
+export function workerNamesOf(workers: readonly Pick<WorkerFieldsFragment, 'name'>[]): string {
+  const names = workers.map((worker) => worker.name).sort();
+  return names.length === 0 ? LOCAL_WORKER_NAME : names.join(', ');
+}
+
+/**
+ * Whether a run's tools would depend on which of some workers it lands on.
+ *
+ * @param workers - The workers.
+ * @returns true when two that are online offer different servers. One that is offline hasn't said.
+ */
+export function offerDifferentServers(
+  workers: readonly Pick<WorkerFieldsFragment, 'name' | 'online' | 'localServers'>[],
+): boolean {
+  const offers = workers
+    .filter((worker) => worker.online && isLocalWorker(worker) === false)
+    .map((worker) => [...worker.localServers].sort().join('\n'));
+  return new Set(offers).size > 1;
+}
+
 /** What a worker's status badge says, and the colour that repeats it. */
 export const WorkerStatus = {
   /** The router itself: always there. */

@@ -25,4 +25,5 @@ export * from './tables/workspace-agent-disabled-tools.ts';
 export * from './tables/workspace-agents.ts';
 export * from './tables/workspace-keys.ts';
 export * from './tables/workspace-servers.ts';
+export * from './tables/workspace-workers.ts';
 export * from './tables/workspaces.ts';

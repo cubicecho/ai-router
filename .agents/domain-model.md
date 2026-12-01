@@ -13,8 +13,8 @@ table, `Idempotency-Key`, `X-Run-Id` and the `runEvents` subscription). **So is 
 runs, progress events, stored run events and the run records at `/runs`, and conversations. **Of phase 9:** the
 roles a run calls the admin server with, drafts, discarding a draft, auto-promote and who saved a revision, though
 the admin server itself is not built yet. **Of the workers plan, its data and the router's side:** workers,
-worker keys, the `local` worker and a workspace's worker are stored and served, and a workspace's runs go to its
-worker: `local`, or a remote worker through the worker doors. Every other entry
+worker keys, the `local` worker and a workspace's workers are stored and served, and each run goes to one of its
+workspace's: `local`, or a remote worker through the worker doors. Every other entry
 is the agreed design, and its `Owner:` is where that concept will live. From
 the commit that builds a concept, its entry describes the code, and a proposed change becomes an
 `M` item in `.agents/coding-standards-todos.md` before it is written in here.
@@ -67,7 +67,7 @@ Dependencies point one way:
 
 | Actor | Is | Reaches the system through | May change |
 |---|---|---|---|
-| User | a person who signs in through OIDC, or is signed in automatically as the admin on a trusted network. Every user sees the same router | a session, in the UI or its calls; never a key | everything except secrets, settings and roles. Creates and revokes workspace keys, adds servers to a workspace and turns them off for its agents, and promotes revisions. Makes a workspace as a copy of another (`copyWorkspace`). Makes and deletes workers, rotates their keys, and sets a workspace's worker |
+| User | a person who signs in through OIDC, or is signed in automatically as the admin on a trusted network. Every user sees the same router | a session, in the UI or its calls; never a key | everything except secrets, settings and roles. Creates and revokes workspace keys, adds servers to a workspace and turns them off for its agents, and promotes revisions. Makes a workspace as a copy of another (`copyWorkspace`). Makes and deletes workers, rotates their keys, and sets a workspace's workers |
 | Admin | a user with the admin role. The first user to sign in becomes one | as a user | everything |
 | App | a program using the router: `min-agent`, `task_server`, telos, any OpenAI-compatible client, any MCP client | `/v1`, `/runs` and `/mcp`, with a workspace key | nothing stored but its own conversations' history, through its runs, and cancelling its own workspace's runs. It may run its workspace's agents, set their model's request fields and narrow their servers |
 | Worker | a process on another machine that runs a workspace's agent loops, away from the router | the worker doors under `/workers`, with its worker key: its channel, its hello, and the doors of each run executing on it | nothing stored but when it was last seen and the host and version its hello names. For a run the router assigned it, only while it executes there: that run's model calls, the router tools the run's assignment names, its events and its outcome. Its key is refused on every door for apps and people, and on every other worker's runs |
@@ -114,7 +114,7 @@ saved --auto-promote on--> live
 
 ```
 received --resolve--> refused (4xx, not recorded)
-received --its workspace's worker is offline or busy--> refused (503, not recorded)
+received --each of its workspace's workers is offline or busy--> refused (503, not recorded)
 received --resolve--> running --model answers--> completed
                       running --its remote worker stays away past the grace--> failed
                       running --error, or past the run timeout--> failed
@@ -275,11 +275,11 @@ in use: offline --opens its channel--> online --its channel closes, or a newer o
 | The admin server's listing fits `MCP_DEFAULTS`: each tool's schema and the whole `tools/list`. Relation filters and orders, a column filter's rarer operators, and the aggregate and group-by tools are left out of it, never out of the schema | `admin/server` (`isOwnColumnFilter`, `UNLISTED_FIELDS`), a test |
 | `ai-router` is the admin server, the one server with the built-in transport and source. A migration adds it, and nobody adds another, renames or deletes it, or gives it a transport, env, arguments, secrets or a login. Only whether it is on, its display name and its description change | `tools/shapes` `serverNameSchema` and `installSourceSchema`, the checks `ck_servers_name_reserved` and `ck_servers_builtin_source`; `tools/builtin` `refuseIfBuiltin`, from `tools/hooks`, `tools/services` and `tools/resolvers` |
 | `local` is the built-in worker, the router process itself, and the one worker with no key. A migration adds it, and nobody renames or deletes it or gives it a key | `ck_workers_local_keyless`, `ck_workers_key_prefix`; no generated writes on `workers`; `workers/input` `workerInput`, `workers/resolvers` `remoteWorker` |
-| A workspace's runs belong on one worker, and none named is `local`: naming `local` stores none, so it has one spelling. Only a person sets it, with `setWorkspaceWorker`; a generated workspace write that names a worker is refused. A worker a workspace names, or a run is running or waiting on, can't be deleted. No admin-server role reaches a worker, its key or a workspace's worker, so a run never moves its own workspace. A copy of a workspace runs on the same worker | `workspaces/resolvers` (`setWorkspaceWorker`, `copyWorkspace`), `workspaces/hooks` `checkWorkspace`, `workers/resolvers` `deleteWorker`, the restricting foreign key `workspaces.worker_id`; `graphql/permissions` (`isUser`; not in `FIELD_GRANTS`) |
+| A workspace's runs belong on the workers it names, and none named is `local`: naming `local` alone stores none, so it has one spelling. Only a person sets them, with `setWorkspaceWorkers`, and there are no generated writes. A worker a workspace names, or a run is running or waiting on, can't be deleted. No admin-server role reaches a worker, its key or a workspace's workers, so a run never moves its own workspace. A copy of a workspace runs on the same workers | `workspaces/resolvers` (`setWorkspaceWorkers`, `copyWorkspace`), `graphql/build-schema` `WRITES_RESERVED`, `workers/resolvers` `deleteWorker`, the restricting foreign key `workspace_workers.worker_id`; `graphql/permissions` (`isUser`; not in `FIELD_GRANTS`) |
 | A run door answers only the worker its run is executing on, and only while it executes there, as the router's memory says, never the database. Any other run is a 404 with code `run_not_found`, the same as one that never was. The channel and the hello take only a worker key, refusing anything else with 401 | `workers/routes`, `workers/remote` `running` |
 | The worker key is never forwarded. The model door passes on a model call's body, content type and `accept` only, with the run's id as its session; the provider's key is added where the router forwards it. An assignment carries no provider key, server secret or key of any kind | `workers/routes`, `models/forward`; a test scans an assignment |
 | A worker calls only the router tools its run's assignment names, through the run's workspace instances, as a run on `local` does; any other is answered as a tool error | `workers/routes` (the tools door) |
-| A run goes to the worker its workspace names when it starts, and that worker is recorded on it (null for `local`); a resume carries on on the worker the run ran on. A run whose remote worker is offline, or already running `WORKER_DEFAULTS.maxRunsAtOnce`, is refused with 503 (`worker_offline`, `worker_busy`) before anything is recorded, and a resume is refused the same way and stays waiting. A run holds its place on its worker from that check until its stretch ends, so runs that come at once never pass the cap | `agents/run` `takeSlot`, `withSlot`, `begin`, `resume`; `workers/slots` |
+| A new run goes to the least busy of its workspace's remote workers that is online and has room, and to `local`, where that is one of several, only when none can take it; the worker is recorded on it (null for `local`). A conversation's next run goes back to the remote worker its last one was on, where its files are, while that one is among them and can take it. Only the conversation decides this, never the session's label. A resume carries on on the worker the run ran on, and no other, whatever its workspace names now. A run no worker can take is refused with 503 before anything is recorded (`worker_offline` when none is online, else `worker_busy`), and a resume is refused the same way and stays waiting. A run holds its place on its worker from the choice until its stretch ends, so runs that come at once are spread and never pass a worker's cap (`WORKER_DEFAULTS.maxRunsAtOnce`) | `workers/placement` `placeRun`; `agents/conversation` `lastWorker`; `agents/run` `takePlace`, `withPlace`, `begin`, `resume`; `workers/slots` |
 | A worker's local servers reach only runs placed on it, beside the workspace's servers, named by the same rule. One whose name breaks the router's name rule, or is one of the run's router servers, is left out with a notice, and `agent_core.servers` narrows them too. The per-agent switches don't reach them: the router knows them only by what the worker says | `agents/run` `localTools`, `reachedTools` |
 | A run whose remote worker's channel drops gets `reconnectGraceMs` for the worker to dial in again, and then fails, "worker <name> went away". A worker that comes back is sent nothing again, and its hello names the runs it holds: a run sent on an earlier channel that it doesn't name fails at once, "worker <name> restarted, and lost the run" (a hello without `runs`, from an older worker, keeps them). A cancel is sent down the channel, and a worker that doesn't finish the run within `cancelGraceMs` is no longer waited for | `workers/remote` |
 | Roles are held only by a workspace's entry for the admin server: each one from the role vocabulary, none twice. That entry takes no env, arguments, address or secrets, and every other entry's roles stay empty | `tools/input` `rolesInput`, `ck_workspace_servers_roles`; `tools/hooks` `afterEntryWrite` |
@@ -438,7 +438,7 @@ Everything about the code comes after `Owner:`.
   `workspace_agent_disabled_servers` table. The snapshot reads the workspace's servers less these
   into `SnapshotAgent.workspaces`.
 - **Workspace copy:** a new workspace that starts like an existing one: its agents, its server
-  entries without their secrets, what is turned off for each agent there, and its worker. Never
+  entries without their secrets, what is turned off for each agent there, and its workers. Never
   its keys or secret overrides. Owner: `workspaces/resolvers` `copyWorkspace`.
 - **Workspace key (key):** a secret an app sends with every request. It belongs to one workspace,
   is shown once when created, can be given an expiry, and can be revoked. Owner: `auth/keys`
@@ -491,12 +491,15 @@ Everything about the code comes after `Owner:`.
   person's session does. Owner: `auth/keys` (`aiw_`, `findWorkerKey`), `auth/caller`
   `readWorkerCaller`; `workers.key_hash` (SHA-256 only) and `key_prefix`, served as `keyPrefix`
   and `keySet`; `Snapshot.workerKeys`.
-- **A workspace's worker (placement):** the worker a workspace's runs go to, set by a person; none
-  set is `local`. A run records the worker it started on and carries on there when it resumes. A
-  remote worker that is offline refuses the run as `worker_offline`, and one running as many runs as
-  it may as `worker_busy`, both 503. Owner: `workspaces.worker_id`, null for `local`, set by
-  `workspaces/resolvers` `setWorkspaceWorker`; `SnapshotWorkspace.workerId`; `runs.worker_id`, null for
-  `local` and once its worker is deleted, served as `Run.worker`; `agents/run` `takeSlot`.
+- **A workspace's workers (placement):** the workers a workspace's runs may go to, set by a person;
+  none set is `local`. Each run goes to the least busy one that is online and has room, and to
+  `local`, when it is one of several, only if no other can take it. A conversation prefers the
+  remote worker its last run was on. A run records the worker it
+  started on and carries on there when it resumes. With every worker offline the run is refused as
+  `worker_offline`, and with none of those online free as `worker_busy`, both 503. Owner:
+  `workspace_workers`, set by `workspaces/resolvers` `setWorkspaceWorkers`;
+  `SnapshotWorkspace.workerIds`, null for `local`; `runs.worker_id`, null for `local` and once its
+  worker is deleted, served as `Run.worker`; `workers/placement` `placeRun`; `agents/run` `takePlace`.
 
 ### Models
 

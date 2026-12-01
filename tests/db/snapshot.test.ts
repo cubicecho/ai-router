@@ -32,7 +32,7 @@ describe('the snapshot', () => {
       id: workspaceId,
       slug: 'min-agent',
       name: 'min-agent',
-      workerId: null,
+      workerIds: [null],
     });
     expect(snapshot.keys.get(hashKey(secret))).toEqual({ keyId, workspaceId, expiresAt: null });
   });

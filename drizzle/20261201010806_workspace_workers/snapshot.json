@@ -1,0 +1,300 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "a619eb0c-ef8b-4d86-a19b-ae7eb13597f9",
+  "prevIds": [
+    "ab4e92d4-595d-4378-b132-450c4150d3ac"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "workspace_workers"
+      ],
+      "writes": [
+        "s|tbl|public.workspace_workers",
+        "n|tbl|public.workspace_workers",
+        "e|tbl|public.workspace_workers",
+        "n|rel|public.workspace_workers",
+        "n|type|public.workspace_workers",
+        "n|rel|public.workspace_workers_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "workspace_workers",
+        "uq_workspace_workers_workspace_id_worker_id"
+      ],
+      "writes": [
+        "s|idx|public.uq_workspace_workers_workspace_id_worker_id",
+        "n|idx|public.uq_workspace_workers_workspace_id_worker_id",
+        "e|idx|public.uq_workspace_workers_workspace_id_worker_id",
+        "n|rel|public.uq_workspace_workers_workspace_id_worker_id"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_workers",
+        "n|sch|public",
+        "n|col|public.workspace_workers.workspace_id",
+        "n|col|public.workspace_workers.worker_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "workspace_workers",
+        "idx_workspace_workers_worker_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_workspace_workers_worker_id",
+        "n|idx|public.idx_workspace_workers_worker_id",
+        "e|idx|public.idx_workspace_workers_worker_id",
+        "n|rel|public.idx_workspace_workers_worker_id"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_workers",
+        "n|sch|public",
+        "n|col|public.workspace_workers.worker_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "workspace_workers"
+      ],
+      "writes": [
+        "s|fk|public.workspace_workers.workspace_workers_workspace_id_workspaces_id_fkey",
+        "n|fk|public.workspace_workers.workspace_workers_workspace_id_workspaces_id_fkey",
+        "e|fk|public.workspace_workers.workspace_workers_workspace_id_workspaces_id_fkey",
+        "n|con|public.workspace_workers.workspace_workers_workspace_id_workspaces_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_workers",
+        "n|sch|public",
+        "n|tbl|public.workspaces",
+        "n|sch|public",
+        "n|col|public.workspace_workers.workspace_id",
+        "n|col|public.workspaces.id",
+        "e|uniqueness|public.workspaces.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "workspace_workers"
+      ],
+      "writes": [
+        "s|fk|public.workspace_workers.workspace_workers_worker_id_workers_id_fkey",
+        "n|fk|public.workspace_workers.workspace_workers_worker_id_workers_id_fkey",
+        "e|fk|public.workspace_workers.workspace_workers_worker_id_workers_id_fkey",
+        "n|con|public.workspace_workers.workspace_workers_worker_id_workers_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_workers",
+        "n|sch|public",
+        "n|tbl|public.workers",
+        "n|sch|public",
+        "n|col|public.workspace_workers.worker_id",
+        "n|col|public.workers.id",
+        "e|uniqueness|public.workers.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "workspace_workers",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_workers",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_workers",
+        "name": "workspace_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_workers",
+        "name": "worker_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_workers",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_workers",
+        "name": "uq_workspace_workers_workspace_id_worker_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "worker_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_workers",
+        "name": "idx_workspace_workers_worker_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "worker_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_workers",
+        "name": "workspace_workers_workspace_id_workspaces_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspace_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "workspaces",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_workers",
+        "name": "workspace_workers_worker_id_workers_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "worker_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "workers",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_workers",
+        "name": "workspace_workers_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}
