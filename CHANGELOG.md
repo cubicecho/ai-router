@@ -1,3 +1,9 @@
+## [0.21.1](https://github.com/cubicecho/ai-router/compare/v0.21.0...v0.21.1) (2026-12-01)
+
+### Bug Fixes
+
+* **web:** move the Workers page off the worker doors' path ([6da127b](https://github.com/cubicecho/ai-router/commit/6da127b33af3c74af56ad56c2e04d9b0d7d913ea))
+
 # [0.21.0](https://github.com/cubicecho/ai-router/compare/v0.20.0...v0.21.0) (2026-12-01)
 
 ### Bug Fixes
