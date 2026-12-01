@@ -1,3 +1,9 @@
+# [0.22.0](https://github.com/cubicecho/ai-router/compare/v0.21.2...v0.22.0) (2026-12-01)
+
+### Features
+
+* API keys a person's own tools call the admin API with ([4e69b92](https://github.com/cubicecho/ai-router/commit/4e69b92b5ce5bfe0891cfb7dfc43ae1bb91c5787))
+
 ## [0.21.2](https://github.com/cubicecho/ai-router/compare/v0.21.1...v0.21.2) (2026-12-01)
 
 ### Bug Fixes
