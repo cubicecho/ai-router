@@ -2,6 +2,7 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkMcpBudget } from '@cubicecho/server-kit/testing';
 import { eq } from 'drizzle-orm';
 import { graphql } from 'graphql';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -10,7 +11,6 @@ import { fixedAuthHost } from '../../server/auth/auth-host.ts';
 import { createRateLimiter } from '../../server/auth/rate-limit.ts';
 import { AdminRole } from '../../server/core/admin-roles.ts';
 import { CALLER_RUN, type ContextDeps, type UserCaller } from '../../server/core/context.ts';
-import { MCP_DEFAULTS } from '../../server/core/defaults.ts';
 import { ErrorCode } from '../../server/core/errors.ts';
 import { createSnapshotHost, type SnapshotHost } from '../../server/db/snapshot.ts';
 import { activity } from '../../server/db/tables/activity.ts';
@@ -167,13 +167,7 @@ describe('the tools a run is listed', () => {
     }
   });
 
-  it('fit the size budgets', async () => {
-    const every = await tools.instances.listTools(resolveServer(snapshotServer(), null, INSTANCE_TIMEOUTS));
-    for (const tool of every) {
-      expect(JSON.stringify(tool).length, tool.name).toBeLessThanOrEqual(MCP_DEFAULTS.maxToolSchemaBytes);
-    }
-    expect(JSON.stringify({ tools: every }).length).toBeLessThanOrEqual(MCP_DEFAULTS.maxToolListBytes);
-  });
+  checkMcpBudget(() => tools.instances.listTools(resolveServer(snapshotServer(), null, INSTANCE_TIMEOUTS)));
 });
 
 /** Timeouts for resolving the admin server by hand. */

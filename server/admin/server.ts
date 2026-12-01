@@ -1,17 +1,11 @@
-import {
-  connectServer,
-  createServerFactory,
-  MutationHints,
-  NullBranches,
-  OperationKind,
-  type ServerFactory,
-} from '@cubicecho/graphql-mcp';
+import { connectServer, createServerFactory, OperationKind, type ServerFactory } from '@cubicecho/graphql-mcp';
+import { toolOptions } from '@cubicecho/server-kit/mcp';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { type GraphQLInputField, type GraphQLInputObjectType, type GraphQLSchema, getNamedType } from 'graphql';
+import type { GraphQLInputField, GraphQLInputObjectType, GraphQLSchema } from 'graphql';
 import type { AdminRole } from '../core/admin-roles.ts';
 import { version } from '../core/config.ts';
 import { CALLER_RUN, type RunCaller } from '../core/context.ts';
-import { MCP_DEFAULTS } from '../core/defaults.ts';
+import { ADMIN_SERVER_DEFAULTS } from '../core/defaults.ts';
 import { forbidden } from '../core/errors.ts';
 import { isRecord } from '../core/is-record.ts';
 import { abilityForRoles, canReachField } from '../graphql/abilities.ts';
@@ -21,7 +15,7 @@ import { RESERVED_SERVER_NAME, type ResolvedServer, TRANSPORT_BUILTIN } from '..
 
 /**
  * Root fields a role reaches but the listing leaves out: the aggregate and group-by forms of each table, which the list
- * tools' filters answer for an agent, and which would put the listing past `MCP_DEFAULTS.maxToolListBytes`.
+ * tools' filters answer for an agent, and which would put the listing past the kit's `MCP_DEFAULTS.maxToolListChars`.
  */
 export const UNLISTED_FIELDS: readonly string[] = Object.freeze(['*Aggregate', '*GroupBy']);
 
@@ -55,11 +49,8 @@ const HINTS: Readonly<Record<string, string>> = {
   pools: 'Every pool: one model name served by several targets, and how it picks one.',
 };
 
-/** How a generated table's filter and order names end: `RunFilters`, `RunOrderBy`. */
-const TABLE_INPUTS = ['Filters', 'OrderBy'];
-/** How a generated column filter's name ends: `StringFilter`, and a to-many relation's `RunListRelationFilter`. */
+/** How a generated column filter's name ends: `StringFilter`. */
 const COLUMN_FILTER = 'Filter';
-const LIST_RELATION_FILTER = 'ListRelationFilter';
 /** The operators a column filter keeps. The pattern and negated forms, and its own `AND`, `OR` and `NOT`, go. */
 const COLUMN_OPERATORS: ReadonlySet<string> = new Set([
   'eq',
@@ -75,34 +66,21 @@ const COLUMN_OPERATORS: ReadonlySet<string> = new Set([
   'has',
 ]);
 
+/** What every generated schema's tools share: the depth, the hints and descriptions, and no other table's filters. */
+const SHARED_OPTIONS = toolOptions({ hints: HINTS });
+
 /**
  * Says whether an input field stays in a tool's schema, which the full filters would put far past the size budgets.
  *
  * @param field - A field of a generated input type.
  * @param parent - The input type it is a field of.
- * @returns false for relation filters and orders, to-one and to-many, which pull every related table's types in
- * recursively, and for a column filter's rarer operators. A table filter's own `AND`, `OR` and `NOT` stay.
+ * @returns false for a column filter's rarer operators, and for what the kit drops: filters and orders on other tables.
  */
-function isOwnColumnFilter(field: GraphQLInputField, parent: GraphQLInputObjectType): boolean {
+function isListedInput(field: GraphQLInputField, parent: GraphQLInputObjectType): boolean {
   if (parent.name.endsWith(COLUMN_FILTER)) {
     return COLUMN_OPERATORS.has(field.name);
   }
-  const { name } = getNamedType(field.type);
-  const isOtherTable = TABLE_INPUTS.some((suffix) => name.endsWith(suffix)) && name !== parent.name;
-  const isRelation = isOtherTable || name.endsWith(LIST_RELATION_FILTER);
-  return isRelation === false;
-}
-
-/**
- * Puts the hand-written hint, when a tool has one, above its generated description.
- *
- * @param name - The tool's name.
- * @param description - The generated description.
- * @returns The description an agent reads.
- */
-function describeTool(name: string, description: string): string {
-  const hint = HINTS[name] ?? '';
-  return hint === '' ? description : `${hint}\n\n${description}`;
+  return SHARED_OPTIONS.inputField(field, parent);
 }
 
 /**
@@ -115,19 +93,15 @@ function describeTool(name: string, description: string): string {
 function factoryForRoles(schema: GraphQLSchema, roles: readonly AdminRole[]): ServerFactory {
   const ability = abilityForRoles(roles);
   return createServerFactory({
+    ...SHARED_OPTIONS,
     schema,
     name: RESERVED_SERVER_NAME,
     version: version(),
     // A listing, not a lock: the permissions on the schema refuse whatever the roles don't reach.
     filter: (field, kind) => canReachField(ability, kind === OperationKind.query ? 'Query' : 'Mutation', field.name),
     exclude: [...UNLISTED_FIELDS],
-    selectionDepth: MCP_DEFAULTS.selectionDepth,
-    maxChars: MCP_DEFAULTS.maxResultChars,
-    mutationHints: MutationHints.byName,
-    // An explicit null on a write is how a model says "clear". On a filter it means nothing and costs bytes.
-    nullBranches: (_field, kind) => (kind === OperationKind.query ? NullBranches.never : NullBranches.always),
-    inputField: isOwnColumnFilter,
-    decorate: (tool) => ({ description: describeTool(tool.name, tool.description) }),
+    maxChars: ADMIN_SERVER_DEFAULTS.maxResultChars,
+    inputField: isListedInput,
   });
 }
 
