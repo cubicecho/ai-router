@@ -40,7 +40,7 @@ const PLACE_GROUPS: readonly { label: string; places: readonly Place[] }[] = [
     places: [
       { to: '/agents', label: 'Agents', icon: Bot },
       { to: '/workspaces', label: 'Workspaces', icon: KeyRound },
-      { to: '/workers', label: 'Workers', icon: Monitor },
+      { to: '/agent-workers', label: 'Workers', icon: Monitor },
     ],
   },
   {

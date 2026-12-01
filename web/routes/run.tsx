@@ -142,7 +142,7 @@ function RunFacts({ run, now }: { run: RunRecord; now: number }) {
             <PropertyRow
               label="Worker"
               value={
-                <Link to="/workers" className={LINK_CLASS}>
+                <Link to="/agent-workers" className={LINK_CLASS}>
                   {workerLabelOf(run.worker)}
                 </Link>
               }
