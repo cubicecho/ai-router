@@ -201,7 +201,7 @@ non-negotiables apply on top of these.
   Its tools come from the same permissioned schema `/graphql` serves, executed with the run's
   `RunCaller`, whose roles are read from the snapshot. A call names its run in `_meta`, set by the
   dispatch and never sent to another server, which is told only the call's depth. A run never changes or restarts `ai-router`. The
-  listing must fit `MCP_DEFAULTS`; prune it in `admin/server`, never in the schema.
+  listing must fit server-kit's `MCP_DEFAULTS`; prune it in `admin/server`, never in the schema.
 - **Discovery names only the endpoint.** `discoveryMiddleware` serves the AI Catalog and `/mcp`'s
   Server Card ahead of every guard, and the card says only that it needs a workspace key, never
   an agent, a workspace or a key: the agents are listed to a key, by `tools/list`. mDNS is off
