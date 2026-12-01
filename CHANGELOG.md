@@ -1,3 +1,13 @@
+# [0.24.0](https://github.com/cubicecho/ai-router/compare/v0.23.0...v0.24.0) (2026-12-01)
+
+### Bug Fixes
+
+* **db:** survive a dropped Postgres connection, and stop when the lock's drops ([01ac998](https://github.com/cubicecho/ai-router/commit/01ac99835e43cead72d7c0caa0cbe101f7df61f3))
+
+### Features
+
+* let people introspect the admin API in production ([d77e419](https://github.com/cubicecho/ai-router/commit/d77e419145032d80d6e9ad21c450576b1ac52e75))
+
 # [0.23.0](https://github.com/cubicecho/ai-router/compare/v0.22.0...v0.23.0) (2026-12-01)
 
 ### Features
