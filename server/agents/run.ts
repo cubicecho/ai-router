@@ -23,6 +23,7 @@ import { errorMessage } from '../core/errors.ts';
 import { isRecord } from '../core/is-record.ts';
 import { nameSchema } from '../core/names.ts';
 import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE } from '../core/wire.ts';
+import { appendJson } from '../db/append-json.ts';
 import type { DB } from '../db/client.ts';
 import { violatedUniqueIndex } from '../db/errors.ts';
 import type { SnapshotAgent, SnapshotHost, SnapshotWorkspace } from '../db/snapshot.ts';
@@ -1578,7 +1579,7 @@ export function createRunService({
         pendingCallIds: [],
         resume: null,
         // Each resume's answers follow what the run was given before.
-        input: sql`${runs.input} || ${JSON.stringify(request.input)}::jsonb`,
+        input: appendJson(runs.input, request.input),
         // The run answers to the key of its latest request, which is the one a retry repeats.
         idempotencyKey: idempotency?.key ?? null,
         requestHash: idempotency?.hash ?? null,

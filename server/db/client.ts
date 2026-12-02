@@ -1,19 +1,18 @@
 import path from 'node:path';
-import { requiresSsl } from '@cubicecho/server-kit/db';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { connectionOptions, type OpenAdmin } from '@cubicecho/server-kit/db';
 import type { PgAsyncDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
-import pg from 'pg';
+import { drizzle } from 'drizzle-orm/postgres-js';
+import { migrate } from 'drizzle-orm/postgres-js/migrator';
+import postgres from 'postgres';
 import { databaseUrl, isProduction, ROOT } from '../core/config.ts';
-import { LOCK_DEFAULTS } from '../core/defaults.ts';
-import { errorMessage } from '../core/errors.ts';
-import { type Claim, claimAdvisoryLock } from './lock.ts';
+import { LOCK_DEFAULTS, POOL_DEFAULTS } from '../core/defaults.ts';
+import { ADVISORY_LOCK_NAME, type Claim, claimAdvisoryLock, type OpenLockSession } from './lock.ts';
 import { relations } from './relations.ts';
 
 /** Where drizzle-kit writes the migrations, committed. */
 const MIGRATIONS_FOLDER = path.join(ROOT, 'drizzle');
 
-/** The Drizzle client. node-postgres in the router; tests pass PGlite, which runs the same SQL. */
+/** The Drizzle client. postgres-js in the router; tests pass PGlite, which runs the same SQL. */
 export type DB = PgAsyncDatabase<PgQueryResultHKT, typeof relations>;
 /** The transaction a write and its checks run in. */
 export type Transaction = Parameters<Parameters<DB['transaction']>[0]>[0];
@@ -47,22 +46,71 @@ function exitOnLockLost(error: Error): never {
 }
 
 /**
+ * Reads the options every connection is opened with.
+ *
+ * @param url - The connection string.
+ * @returns server-kit's options, but a forced TLS checks the server's certificate, as it always has here.
+ */
+function clientOptions(url: string): postgres.Options<Record<string, never>> {
+  const { ssl, ...options } = connectionOptions(url, isProduction());
+  return { ...options, ...(ssl === undefined ? {} : { ssl: true }) };
+}
+
+/**
+ * Opens the maintenance connection boot creates a missing database on.
+ *
+ * @param url - The maintenance database's connection string.
+ * @returns A client the caller ends.
+ */
+export const openAdmin: OpenAdmin = (url) => postgres(url, { max: 1, ...clientOptions(url) });
+
+/**
+ * Says how to open the connection that holds the lock.
+ *
+ * @param url - The connection string.
+ * @returns What opens it.
+ */
+function lockSessionOn(url: string): OpenLockSession {
+  return (onClose) => {
+    const client = postgres(url, {
+      ...clientOptions(url),
+      max: 1,
+      // Neither may be left to a default or to the connection string: closing an old or idle connection drops the lock.
+      idle_timeout: 0,
+      max_lifetime: 0,
+      keep_alive: LOCK_DEFAULTS.keepAliveSeconds,
+      // Nothing but the lock's own query runs on it.
+      fetch_types: false,
+      onclose: onClose,
+    });
+    return {
+      tryLock: async () => {
+        const [row] = await client<{ locked: boolean }[]>`
+          select pg_try_advisory_lock(hashtext(${ADVISORY_LOCK_NAME})) as locked`;
+        return row?.locked === true;
+      },
+      end: () => client.end({ timeout: POOL_DEFAULTS.closeTimeoutSeconds }),
+    };
+  };
+}
+
+/**
  * Opens the router's Postgres. Nothing connects until the first query.
  *
  * @param [connectionString] - A postgres:// URL; preflight has checked `DATABASE_URL` is one.
- * @param [onLockLost] - Called once if the claim's connection drops: from then on another router may claim it.
+ * @param [onLockLost] - Called once if the claim's connection closes: from then on another router may claim it.
  * @returns The database, not yet claimed or migrated.
+ *
+ * @remarks
+ * The pool needs no listener for a connection that drops: postgres-js fails what was running on it and opens another
+ * for the next query.
  */
 export function openDatabase(
   connectionString = databaseUrl(),
   onLockLost: (error: Error) => void = exitOnLockLost,
 ): Database {
-  const mustForceSsl = isProduction() && requiresSsl(connectionString);
-  const connection = { connectionString, ...(mustForceSsl ? { ssl: true } : {}) };
-  const pool = new pg.Pool(connection);
-  // The pool has already let go of a connection that drops while idle, and opens another for the next query.
-  pool.on('error', (error) => console.warn(`[db] an idle connection dropped: ${errorMessage(error)}`));
-  const db = drizzle({ client: pool, relations });
+  const client = postgres(connectionString, clientOptions(connectionString));
+  const db = drizzle({ client, relations });
   const url = new URL(connectionString);
   let claim: Claim | null = null;
   return {
@@ -72,16 +120,11 @@ export function openDatabase(
       await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
     },
     claim: async () => {
-      const session = new pg.Client({
-        ...connection,
-        keepAlive: true,
-        keepAliveInitialDelayMillis: LOCK_DEFAULTS.keepAliveDelayMs,
-      });
-      claim = await claimAdvisoryLock(session, onLockLost);
+      claim = await claimAdvisoryLock(lockSessionOn(connectionString), onLockLost);
     },
     close: async () => {
       // The pool first, so the last write is in before another router may claim the database.
-      await pool.end();
+      await client.end({ timeout: POOL_DEFAULTS.closeTimeoutSeconds });
       await claim?.release();
     },
   };

@@ -44,6 +44,9 @@ roles:
 - Workspace keys are the router's own `workspace_keys` table, and worker keys a column of
   `workers`, not better-auth's api-key plugin: only each key's SHA-256 is stored, and keys are
   checked against the snapshot. A person's user keys are that plugin's, in `apikeys`.
+- postgres-js 4 (`postgres`) is the driver. 3.x crashes the process when a connection drops mid-transaction, and gets no
+  more fixes. A jsonb
+  parameter goes as text with `::text::jsonb` (`db/append-json`): postgres-js would store a string as a string.
 - `@cubicecho/server-kit` for what every cubicecho server shares: preparing Postgres, the id and timestamp columns,
   operation limits, errors, `parseOrThrow`, shutdown, static files and health. Never copy it here; change the kit.
   Not its `/auth`: the router has its own sign-in and pairing, and a throttle that gives back an attempt that
@@ -239,7 +242,8 @@ non-negotiables apply on top of these.
   settings are read from it, never from the database per request. Every
   mutation that changes routing rebuilds the snapshot after its transaction commits. One process
   owns a database: a Postgres advisory lock taken at boot, so a second
-  router refuses to start. It is held on a `pg.Client` of its own, and losing that connection exits
+  router refuses to start. It is held on a client of its own, whose connection is
+  never recycled (`max_lifetime: 0`), and losing that connection exits
   the process (`db/lock`), never going on without the lock.
 
 ### Agents

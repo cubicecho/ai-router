@@ -19,7 +19,7 @@ import {
   secureLocalNet,
 } from './core/config.ts';
 import { errorMessage } from './core/errors.ts';
-import { openDatabase } from './db/client.ts';
+import { openAdmin, openDatabase } from './db/client.ts';
 import { createSnapshotHost } from './db/snapshot.ts';
 import { AGENTS_MCP_PATH, mdnsInstanceName } from './discovery/endpoints.ts';
 import { createLanServers } from './discovery/lan-servers.ts';
@@ -37,6 +37,7 @@ try {
     url: databaseUrl(),
     isProduction: isProduction(),
     connectTimeoutMs: dbConnectTimeoutMs(),
+    open: openAdmin,
   });
   // Before migrating: a second router on the same database must stop here, not race this one.
   await database.claim();
