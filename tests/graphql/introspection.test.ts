@@ -122,6 +122,11 @@ describe('introspection in production', () => {
     expectRefused(await ask('query { ...Peek } fragment Peek on Query { hidden: __schema { queryType { name } } }'));
   });
 
+  it('gives nobody a hint that names a field', async () => {
+    const body = await ask('{ workspacez { id } }');
+    expect(body.errors[0].message).toBe('Cannot query field "workspacez" on type "Query".');
+  });
+
   it('leaves __typename to everyone', async () => {
     expect((await ask('{ __typename }')).data.__typename).toBe('Query');
   });
