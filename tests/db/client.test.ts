@@ -87,7 +87,7 @@ describe('the database, when a connection drops', () => {
     await database.db.execute(sql`select 1`);
     expect(onLockLost).toHaveBeenCalledOnce();
     expect(onLockLost.mock.calls[0]?.[0].message).toBe(
-      'The database lock was lost (its connection closed), so another ai-router could now use this database. Stopping rather than go on without it; starting again takes the lock again.',
+      'The database lock was lost (its connection dropped: the connection ended), so another ai-router could now use this database. Stopping rather than go on without it; starting again takes the lock again.',
     );
   });
 

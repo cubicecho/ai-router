@@ -1,12 +1,13 @@
 import path from 'node:path';
 import { connectionOptions, type OpenAdmin } from '@cubicecho/server-kit/db';
+import { holdPostgresLock, type LockSession, type ReleaseLock } from '@cubicecho/server-kit/lock';
 import type { PgAsyncDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { databaseUrl, isProduction, ROOT } from '../core/config.ts';
 import { LOCK_DEFAULTS, POOL_DEFAULTS } from '../core/defaults.ts';
-import { ADVISORY_LOCK_NAME, type Claim, claimAdvisoryLock, type OpenLockSession } from './lock.ts';
+import { ADVISORY_LOCK_KEY, postgresJsLockSession } from './lock.ts';
 import { relations } from './relations.ts';
 
 /** Where drizzle-kit writes the migrations, committed. */
@@ -65,33 +66,25 @@ function clientOptions(url: string): postgres.Options<Record<string, never>> {
 export const openAdmin: OpenAdmin = (url) => postgres(url, { max: 1, ...clientOptions(url) });
 
 /**
- * Says how to open the connection that holds the lock.
+ * Opens the connection that holds the lock.
  *
  * @param url - The connection string.
- * @returns What opens it.
+ * @returns The session, not yet connected.
  */
-function lockSessionOn(url: string): OpenLockSession {
-  return (onClose) => {
-    const client = postgres(url, {
+function lockSessionOn(url: string): LockSession {
+  const open = (onClose: () => void) =>
+    postgres(url, {
       ...clientOptions(url),
       max: 1,
       // Neither may be left to a default or to the connection string: closing an old or idle connection drops the lock.
       idle_timeout: 0,
       max_lifetime: 0,
       keep_alive: LOCK_DEFAULTS.keepAliveSeconds,
-      // Nothing but the lock's own query runs on it.
+      // Nothing but the lock's own queries run on it.
       fetch_types: false,
       onclose: onClose,
     });
-    return {
-      tryLock: async () => {
-        const [row] = await client<{ locked: boolean }[]>`
-          select pg_try_advisory_lock(hashtext(${ADVISORY_LOCK_NAME})) as locked`;
-        return row?.locked === true;
-      },
-      end: () => client.end({ timeout: POOL_DEFAULTS.closeTimeoutSeconds }),
-    };
-  };
+  return postgresJsLockSession(open, POOL_DEFAULTS.closeTimeoutSeconds);
 }
 
 /**
@@ -112,7 +105,7 @@ export function openDatabase(
   const client = postgres(connectionString, clientOptions(connectionString));
   const db = drizzle({ client, relations });
   const url = new URL(connectionString);
-  let claim: Claim | null = null;
+  let release: ReleaseLock | null = null;
   return {
     db,
     location: `postgres ${url.hostname}${url.pathname}`,
@@ -120,12 +113,17 @@ export function openDatabase(
       await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
     },
     claim: async () => {
-      claim = await claimAdvisoryLock(lockSessionOn(connectionString), onLockLost);
+      release = await holdPostgresLock(lockSessionOn(connectionString), {
+        app: 'ai-router',
+        key: ADVISORY_LOCK_KEY,
+        advice: 'Two routers on one database would route from different snapshots. Stop the other one first.',
+        onLost: onLockLost,
+      });
     },
     close: async () => {
       // The pool first, so the last write is in before another router may claim the database.
       await client.end({ timeout: POOL_DEFAULTS.closeTimeoutSeconds });
-      await claim?.release();
+      await release?.();
     },
   };
 }
