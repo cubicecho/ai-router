@@ -48,7 +48,8 @@ roles:
   more fixes. A jsonb
   parameter goes as text with `::text::jsonb` (`db/append-json`): postgres-js would store a string as a string.
 - `@cubicecho/server-kit` for what every cubicecho server shares: preparing Postgres, the id and timestamp columns,
-  operation limits, errors, `parseOrThrow`, shutdown, static files and health. Never copy it here; change the kit.
+  operation limits, errors, `parseOrThrow`, shutdown, static files, health and the database lock. Never copy it here;
+  change the kit.
   Not its `/auth`: the router has its own sign-in and pairing, and a throttle that gives back an attempt that
   succeeded. `core/error-message.ts` is the one copy, since the worker package must not carry Yoga.
 - zod and Vitest.
@@ -241,10 +242,10 @@ non-negotiables apply on top of these.
 - **Requests route from the snapshot.** Keys, workers, agents, providers, servers and the router's
   settings are read from it, never from the database per request. Every
   mutation that changes routing rebuilds the snapshot after its transaction commits. One process
-  owns a database: a Postgres advisory lock taken at boot, so a second
-  router refuses to start. It is held on a client of its own, whose connection is
-  never recycled (`max_lifetime: 0`), and losing that connection exits
-  the process (`db/lock`), never going on without the lock.
+  owns a database: server-kit's `holdPostgresLock`, taken at boot, so a second router waits up to 15 s,
+  then refuses to start. It is held on a postgres-js client of its own (`db/lock` adapts it to the kit's
+  `pg.Client` shape), whose connection is never recycled (`idle_timeout` and `max_lifetime` 0), and losing
+  that connection exits the process, never going on without the lock. Its key, `ai-router`, never changes.
 
 ### Agents
 

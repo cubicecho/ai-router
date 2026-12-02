@@ -697,7 +697,8 @@ flowchart LR
 ```
 
 - **A request reads the snapshot once** and routes by that copy to its end.
-- **One process owns a database**: a Postgres advisory lock taken at boot, so a second router refuses to start. It is
+- **One process owns a database**: a Postgres advisory lock taken at boot (server-kit's `holdPostgresLock`), so a second
+  router waits up to 15 s for the first to stop, then refuses to start, naming the holder. It is
   held on a connection of its own, and a router that loses that connection exits with code 1, since another could now
   claim the database. Any other connection that drops fails only what was running on it.
 - **Boot** waits for Postgres, creates a missing database, refuses a server older than 18, takes the lock, runs the migrations, upgrades stored documents and waiting runs
