@@ -1,3 +1,9 @@
+# [0.27.0](https://github.com/cubicecho/ai-router/compare/v0.26.0...v0.27.0) (2026-12-02)
+
+### Features
+
+* hold the database lock with server-kit's holdPostgresLock ([f6d371c](https://github.com/cubicecho/ai-router/commit/f6d371c6a0acadcb4bebfcfadac6d35a052f1639))
+
 # [0.26.0](https://github.com/cubicecho/ai-router/compare/v0.25.0...v0.26.0) (2026-12-02)
 
 ### Features
