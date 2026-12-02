@@ -45,7 +45,7 @@ roles:
   `workers`, not better-auth's api-key plugin: only each key's SHA-256 is stored, and keys are
   checked against the snapshot. A person's user keys are that plugin's, in `apikeys`.
 - postgres-js 4 (`postgres`) is the driver. 3.x crashes the process when a connection drops mid-transaction, and gets no
-  more fixes; server-kit's peer still says `^3.4`, so `overrides` hands it ours until the kit moves. A jsonb
+  more fixes. A jsonb
   parameter goes as text with `::text::jsonb` (`db/append-json`): postgres-js would store a string as a string.
 - `@cubicecho/server-kit` for what every cubicecho server shares: preparing Postgres, the id and timestamp columns,
   operation limits, errors, `parseOrThrow`, shutdown, static files and health. Never copy it here; change the kit.

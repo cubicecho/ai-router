@@ -31,10 +31,7 @@
   },
   "overrides": {
     "graphql": "$graphql",
-    "drizzle-orm": "$drizzle-orm",
-    "@cubicecho/server-kit": {
-      "postgres": "$postgres"
-    }
+    "drizzle-orm": "$drizzle-orm"
   },
   "dependencies": {
     "@better-auth/api-key": "^1.7.29",
@@ -43,7 +40,7 @@
     "@cubicecho/graphql-better-auth": "^1.1.0",
     "@cubicecho/graphql-mcp": "^3.1.0",
     "@cubicecho/mcp-discovery": "^0.7.0",
-    "@cubicecho/server-kit": "^0.8.0",
+    "@cubicecho/server-kit": "^0.8.1",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@radix-ui/react-slot": "^1.5.0",
     "@vantreeseba/drizzle-graphql": "^19.0.0",
