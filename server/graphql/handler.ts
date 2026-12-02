@@ -1,7 +1,7 @@
-import { graphqlLogger, REQUEST_ID, useOperationLimits } from '@cubicecho/server-kit/graphql';
+import { graphqlLogger, REQUEST_ID, useIntrospectionGate, useOperationLimits } from '@cubicecho/server-kit/graphql';
 import type { Request } from 'express';
-import { type GraphQLSchema, NoSchemaIntrospectionCustomRule } from 'graphql';
-import { createYoga, type Plugin } from 'graphql-yoga';
+import type { GraphQLSchema } from 'graphql';
+import { createYoga } from 'graphql-yoga';
 import { ConflictingKeysError, readCaller } from '../auth/caller.ts';
 import { isProduction } from '../core/config.ts';
 import { CALLER_USER, type Context, type ContextDeps, type RunCaller, UNKNOWN_IP } from '../core/context.ts';
@@ -47,43 +47,25 @@ interface ServerContext {
   req?: Request;
 }
 
-/** A document that could introspect. A field name can't be escaped, so this text is in every one that does. */
-const INTROSPECTION = /\b__(?:schema|type)\b/;
-
 /**
- * Refuses introspection but to a person, so a production router does not hand its schema to whoever asks.
+ * Answers whether a request comes from a person, by session or user key: the only callers that introspect in
+ * production.
  *
  * @param contextFor - Builds a request's context, for its caller.
- * @returns The plugin, for `createYoga({ plugins })`.
- *
- * @remarks
- * Validation is synchronous and reading a caller is not, so the caller is read while the request's parameters are.
- * Only a document that could introspect pays for it. Whoever was not let in is refused.
+ * @returns The check, for `useIntrospectionGate({ allow })`.
  */
-function usePersonIntrospection(contextFor: ContextFactory): Plugin<object, ServerContext> {
-  const isLetIn = new WeakSet<globalThis.Request>();
-  return {
-    onParams: async ({ params, request, context }) => {
-      if (INTROSPECTION.test(params.query ?? '') === false) {
-        return;
+function isPerson(contextFor: ContextFactory) {
+  return async (request: globalThis.Request, { req }: ServerContext): Promise<boolean> => {
+    try {
+      const { caller } = await contextFor(request.headers, req?.ip);
+      return caller?.kind === CALLER_USER;
+    } catch (error) {
+      // Two different keys is nobody. Anything else is the router's failure.
+      if (error instanceof ConflictingKeysError) {
+        return false;
       }
-      try {
-        const { caller } = await contextFor(request.headers, context.req?.ip);
-        if (caller?.kind === CALLER_USER) {
-          isLetIn.add(request);
-        }
-      } catch (error) {
-        // Two different keys is nobody, refused below. Anything else is the router's failure.
-        if (error instanceof ConflictingKeysError === false) {
-          throw error;
-        }
-      }
-    },
-    onValidate: ({ context, addValidationRule }) => {
-      if (isLetIn.has(context.request) === false) {
-        addValidationRule(NoSchemaIntrospectionCustomRule);
-      }
-    },
+      throw error;
+    }
   };
 }
 
@@ -102,7 +84,10 @@ export function createGraphQLHandler(schema: GraphQLSchema, contextFor: ContextF
     // Masked errors are logged here with their real cause.
     logging: graphqlLogger,
     requestId: REQUEST_ID,
-    plugins: [useOperationLimits(), ...(isProduction() ? [usePersonIntrospection(contextFor)] : [])],
+    plugins: [
+      useOperationLimits(),
+      ...(isProduction() ? [useIntrospectionGate<ServerContext>({ allow: isPerson(contextFor) })] : []),
+    ],
     context: async ({ request, req }) => {
       try {
         // Express's view of the client, which honours TRUST_PROXY.
