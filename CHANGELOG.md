@@ -1,3 +1,9 @@
+# [0.26.0](https://github.com/cubicecho/ai-router/compare/v0.25.0...v0.26.0) (2026-12-02)
+
+### Features
+
+* move from pg to postgres-js 4 ([ef37c08](https://github.com/cubicecho/ai-router/commit/ef37c0823fc0438ba7f200c5a21a1091b6ab1492))
+
 # [0.25.0](https://github.com/cubicecho/ai-router/compare/v0.24.0...v0.25.0) (2026-12-01)
 
 ### Features
