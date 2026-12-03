@@ -81,7 +81,7 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
         run: gh release upload "v$VERSION" cubicecho-ai-router-worker-"$VERSION".tgz --clobber
       # The worker image is also built for arm64, for workers on a Pi; the router's stays amd64.
-      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-qemu-action@v4
         if: steps.release.outputs.released == 'true'
         with:
           platforms: arm64
