@@ -1,3 +1,9 @@
+## [0.27.1](https://github.com/cubicecho/ai-router/compare/v0.27.0...v0.27.1) (2026-12-04)
+
+### Bug Fixes
+
+* **agents:** take an app tool named record_artifact ([6a5c1bf](https://github.com/cubicecho/ai-router/commit/6a5c1bf0c3a03cbc9753b0265fd5aaed42e974e2))
+
 # [0.27.0](https://github.com/cubicecho/ai-router/compare/v0.26.0...v0.27.0) (2026-12-02)
 
 ### Features
