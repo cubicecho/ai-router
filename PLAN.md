@@ -507,7 +507,7 @@ The acceptance check for the first release.
     - **Discovery** (built, but for A2A Agent Cards): LAN announce (`MDNS_ADVERTISE`), one mDNS
       instance per MCP endpoint naming only the endpoint and the header it needs, and discovery
       (`MDNS_DISCOVER`), each endpoint asked what it is over MCP and offered to people to add, never
-      added by the router. The AI Catalog and Server Cards are gone (mcp-discovery 1.0). A2A Agent Cards, listed only to a key for its workspace, are still to come.
+      added by the router. The AI Catalog and Server Cards are gone (mcp-discovery 0.9). A2A Agent Cards, listed only to a key for its workspace, are still to come.
     - Importers for Claude Code subagents, Copilot `.agent.md` and cagent YAML.
     - An agent editor in the UI.
     - **Raw model and tool endpoints**, only if retiring llm-router and mcp-router becomes a
