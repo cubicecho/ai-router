@@ -36,7 +36,7 @@
   "dependencies": {
     "@better-auth/api-key": "^1.7.29",
     "@casl/ability": "^7.1.3",
-    "@cubicecho/agent-core": "^7.4.0",
+    "@cubicecho/agent-core": "^9.0.0",
     "@cubicecho/graphql-better-auth": "^1.1.0",
     "@cubicecho/graphql-mcp": "^3.1.0",
     "@cubicecho/mcp-discovery": "^0.7.0",
