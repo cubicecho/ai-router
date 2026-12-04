@@ -1,5 +1,5 @@
 import type { Server } from 'node:http';
-import { DiscoveryMethod, DocumentFetchError, discoverServer } from '@cubicecho/mcp-discovery';
+import { DiscoveryMethod, discoverServer, isCredentialsRefusal } from '@cubicecho/mcp-discovery';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fixedAuthHost } from '../../server/auth/auth-host.ts';
 import { version } from '../../server/core/config.ts';
@@ -44,9 +44,8 @@ describe('announcedEndpoints', () => {
 
 describe('the agents door, as a client that found it sees it', () => {
   it('wants a key before it says what it is', async () => {
-    const asking = discoverServer(`${base}${AGENTS_MCP_PATH}`);
-    await expect(asking).rejects.toBeInstanceOf(DocumentFetchError);
-    await expect(asking).rejects.toMatchObject({ status: HttpStatus.Unauthorized });
+    const refusal = await discoverServer(`${base}${AGENTS_MCP_PATH}`).catch((error: unknown) => error);
+    expect(isCredentialsRefusal(refusal)).toBe(true);
   });
 
   it('says what it is to a workspace key, through initialize, naming no workspace', async () => {

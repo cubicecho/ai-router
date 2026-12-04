@@ -1,3 +1,4 @@
+import { isSameEndpoint } from '@cubicecho/mcp-discovery';
 import { createServerFinder, type ServerFinder, type ServerFinderDeps } from '@cubicecho/mcp-discovery/mdns';
 import type { SnapshotServer } from '../db/snapshot.ts';
 import { suggestServerName } from '../tools/installer.ts';
@@ -8,9 +9,6 @@ const FALLBACK_NAME = 'server';
 
 /** The first number a taken name is suffixed with: `skills`, then `skills-2`. */
 const FIRST_SUFFIX = 2;
-
-/** One or more slashes at the end of a path. */
-const TRAILING_SLASHES = /\/+$/;
 
 /** A server found on the local network, offered to a person to add. Never added by the router itself. */
 export interface LanServerSuggestion {
@@ -63,22 +61,6 @@ function freeName(raw: string, taken: ReadonlySet<string>): string {
 }
 
 /**
- * One spelling of an endpoint URL.
- *
- * @param url - A URL.
- * @returns It without a trailing slash or fragment, with the host lower-cased and a default port dropped; as given
- * when it does not parse.
- */
-function normalizedUrl(url: string): string {
-  const isUnparsable = URL.canParse(url) === false;
-  if (isUnparsable) {
-    return url;
-  }
-  const { origin, pathname, search } = new URL(url);
-  return `${origin}${pathname.replace(TRAILING_SLASHES, '')}${search}`;
-}
-
-/**
  * Builds the LAN watch; nothing is watched until the first `sync`.
  *
  * @param deps - The switch, the router's own instance names, its servers, and the network watch.
@@ -100,8 +82,9 @@ export function createLanServers({ servers, ownInstanceNames, ...deps }: LanServ
       const known = [...servers()];
       const taken = new Set(known.map((server) => server.name));
       return finder.servers().map(({ key, discovered, connection }): LanServerSuggestion => {
-        const url = normalizedUrl(connection.url);
-        const added = known.find(({ transport }) => isHttpTransport(transport) && normalizedUrl(transport.url) === url);
+        const added = known.find(
+          ({ transport }) => isHttpTransport(transport) && isSameEndpoint(transport.url, connection.url),
+        );
         const serverInfo = discovered?.serverInfo ?? null;
         return {
           key,
