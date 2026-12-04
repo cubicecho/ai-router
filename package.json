@@ -39,7 +39,7 @@
     "@cubicecho/agent-core": "^9.0.0",
     "@cubicecho/graphql-better-auth": "^1.1.0",
     "@cubicecho/graphql-mcp": "^3.1.0",
-    "@cubicecho/mcp-discovery": "^0.7.0",
+    "@cubicecho/mcp-discovery": "^0.9.0",
     "@cubicecho/server-kit": "^0.10.0",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@radix-ui/react-slot": "^1.5.0",

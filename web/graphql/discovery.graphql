@@ -3,13 +3,12 @@ query LanServers {
     watching
     servers {
       key
-      cardName
+      serverName
       title
-      description
       version
-      host
       url
       requiredHeaders
+      needsCredentials
       suggestedName
       addedAs
     }

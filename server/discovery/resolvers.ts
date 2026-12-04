@@ -4,24 +4,24 @@ import { objectType } from '../graphql/object-type.ts';
 
 const DISCOVERY_SDL = parse(`
   """
-  An MCP server found on the local network. Only a suggestion: anything on the network can advertise, so a person
-  adds it with installServer, as a streamable-http server at its url, and gives the headers it needs.
+  An MCP server found on the local network. Only a suggestion: anything on the network can advertise, and what a
+  server says of itself is unauthenticated, so a person adds it with installServer, as a streamable-http server at
+  its url, and gives the headers it needs.
   """
   type LanServer {
-    "Unique on the network: the host's mDNS name and the card's name."
+    "Unique on the network: the mDNS instance name it is announced under, such as MCP Skills on nas."
     key: String!
-    "The name on its Server Card, such as io.github.cubicecho.mcp-skills.nas/skills."
-    cardName: String!
+    "The name it gives itself over MCP, such as mcp-skills. Null when it wants credentials before saying."
+    serverName: String
     title: String
-    description: String!
-    version: String!
-    "The host's mDNS name, such as MCP Skills on nas."
-    host: String!
+    version: String
     "Its streamable-HTTP endpoint."
     url: String!
-    "Headers its card says a client must send, such as Authorization. A person gives their values."
+    "Headers its announcement says a client must send, such as Authorization. A person gives their values."
     requiredHeaders: [String!]!
-    "A name no server uses yet, made from its card's name."
+    "Whether it wants credentials before it says what it is: it answered 401 or 403."
+    needsCredentials: Boolean!
+    "A name no server uses yet, made from the name it gives itself, else its instance name."
     suggestedName: String!
     "The server already at its url, or null when none is."
     addedAs: String

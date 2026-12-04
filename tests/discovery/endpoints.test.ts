@@ -1,36 +1,35 @@
-import { IncomingMessage, type Server } from 'node:http';
-import { Socket } from 'node:net';
-import {
-  AI_CATALOG_WELL_KNOWN_PATH,
-  cardConnection,
-  discover,
-  hostSlug,
-  parseAiCatalog,
-  parseServerCard,
-  SERVER_CARD_SCHEMA_URL,
-} from '@cubicecho/mcp-discovery';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import type { Server } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DiscoveryMethod, discoverServer, isCredentialsRefusal } from '@cubicecho/mcp-discovery';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fixedAuthHost } from '../../server/auth/auth-host.ts';
 import { version } from '../../server/core/config.ts';
 import { HttpStatus } from '../../server/core/wire.ts';
-import { AGENTS_MCP_PATH, discoveryEndpoints, mdnsInstanceName } from '../../server/discovery/endpoints.ts';
+import { AGENTS_MCP_PATH, announcedEndpoints, mdnsInstanceName } from '../../server/discovery/endpoints.ts';
 import { createApp } from '../../server/http/app.ts';
 import { closeTestDb, createTestAuth, createTestDb, createWorkspaceWithKey, portOf, type TestDb } from '../helpers.ts';
 
-// The router's discovery documents, served by the app production runs over a real socket: they answer before the
-// agents door's key check, and name the endpoint and nothing behind it.
+// What the router announces, and what a client that finds the announcement learns from the agents door, served by
+// the app production runs over a real socket.
 
-/** A workspace whose name must never show up in a public document. */
+/** A workspace whose name must never show up in what the door says of itself. */
 const WORKSPACE = 'secret-team';
 
 let db: TestDb;
 let server: Server;
 let base: string;
+let secret: string;
+/** A built UI, so a path that is not the router's would answer its page, as in production. */
+let staticDir: string;
 
 beforeAll(async () => {
   db = await createTestDb();
-  await createWorkspaceWithKey(db, WORKSPACE);
-  const { app } = await createApp({ db, authHost: fixedAuthHost(createTestAuth(db)) });
+  ({ secret } = await createWorkspaceWithKey(db, WORKSPACE));
+  staticDir = mkdtempSync(join(tmpdir(), 'ai-router-discovery-'));
+  writeFileSync(join(staticDir, 'index.html'), '<!doctype html><title>ai-router</title>');
+  const { app } = await createApp({ db, authHost: fixedAuthHost(createTestAuth(db)), staticDir });
   server = app.listen(0);
   await new Promise<void>((resolve) => server.once('listening', resolve));
   base = `http://127.0.0.1:${portOf(server)}`;
@@ -39,65 +38,43 @@ beforeAll(async () => {
 afterAll(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
   await closeTestDb(db);
+  rmSync(staticDir, { recursive: true, force: true });
 });
 
-describe('discoveryEndpoints', () => {
-  it('names the agents door after the host, and asks for a key without carrying one', async () => {
-    const [endpoint] = discoveryEndpoints({ version: '1.2.3', host: 'NAS.lan' });
-    const card = await endpoint.card({
-      endpointUrl: 'http://nas:3000/mcp',
-      request: new IncomingMessage(new Socket()),
-    });
-    expect(endpoint.path).toBe(AGENTS_MCP_PATH);
-    expect(endpoint.identifier).toBe(`urn:air:${hostSlug('NAS.lan')}.ai-router:mcp:agents`);
-    expect(card).toMatchObject({
-      name: `io.github.cubicecho.ai-router.${hostSlug('NAS.lan')}/agents`,
-      version: '1.2.3',
-      title: 'AI Router on NAS.lan',
-    });
-    expect(card.remotes?.[0]?.headers).toEqual([expect.objectContaining({ name: 'Authorization', isRequired: true })]);
-    expect(cardConnection(card)).toEqual({ url: 'http://nas:3000/mcp', requiredHeaders: ['Authorization'] });
-    // An input with a `value` would carry the key itself.
-    expect(card.remotes?.[0]?.headers?.[0]).not.toHaveProperty('value');
-  });
-
-  it('announces over mDNS under a name of its own host', () => {
+describe('announcedEndpoints', () => {
+  it('announces the agents door under a name of its own host, naming the header it needs and not its value', () => {
+    expect(announcedEndpoints('nas')).toEqual([
+      { name: 'AI Router on nas', path: AGENTS_MCP_PATH, requiredHeaders: ['X-Api-Key'] },
+    ]);
     expect(mdnsInstanceName('nas')).toBe('AI Router on nas');
   });
+
+  it('announces a dotted hostname with its dots as dashes, as they go on the wire', () => {
+    expect(announcedEndpoints('nas.lan')[0].name).toBe('AI Router on nas-lan');
+  });
 });
 
-describe('the discovery documents', () => {
-  it('serve the AI Catalog to anyone, pointing at the agents door card', async () => {
-    const url = `${base}${AI_CATALOG_WELL_KNOWN_PATH}`;
-    const response = await fetch(url);
-    expect(response.status).toBe(HttpStatus.Ok);
-    expect(response.headers.get('access-control-allow-origin')).toBe('*');
-    const catalog = parseAiCatalog(await response.json(), url);
-    expect(catalog.entries).toEqual([expect.objectContaining({ url: `${base}${AGENTS_MCP_PATH}/server-card` })]);
+describe('the agents door, as a client that found it sees it', () => {
+  it('wants a key before it says what it is', async () => {
+    const refusal = await discoverServer(`${base}${AGENTS_MCP_PATH}`).catch((error: unknown) => error);
+    expect(isCredentialsRefusal(refusal)).toBe(true);
   });
 
-  it('serve the agents door card before its key check, with the URL the client reached', async () => {
-    const url = `${base}${AGENTS_MCP_PATH}/server-card`;
-    const response = await fetch(url);
-    expect(response.status).toBe(HttpStatus.Ok);
-    const text = await response.text();
-    const card = parseServerCard(JSON.parse(text), url);
-    expect(card.$schema).toBe(SERVER_CARD_SCHEMA_URL);
-    expect(card.version).toBe(version());
-    expect(cardConnection(card)).toEqual({ url: `${base}${AGENTS_MCP_PATH}`, requiredHeaders: ['Authorization'] });
-    expect(text).not.toContain(WORKSPACE);
+  it('says what it is to a workspace key in the header it announces, through initialize, naming no workspace', async () => {
+    const [{ requiredHeaders }] = announcedEndpoints('nas');
+    const headers = Object.fromEntries(requiredHeaders.map((header) => [header, secret]));
+    const discovered = await discoverServer(`${base}${AGENTS_MCP_PATH}`, {}, { headers });
+    expect(discovered).toMatchObject({
+      method: DiscoveryMethod.Initialize,
+      serverInfo: { name: 'ai-router-agents', version: version() },
+    });
+    expect(JSON.stringify(discovered)).not.toContain(WORKSPACE);
   });
 
-  it('leave the agents door itself behind its key check', async () => {
-    const response = await fetch(`${base}${AGENTS_MCP_PATH}`, { method: 'POST' });
-    expect(response.status).toBe(HttpStatus.Unauthorized);
-  });
-
-  it('are what a client discovering the host reads', async () => {
-    const { servers, failures } = await discover(base);
-    expect(failures).toEqual([]);
-    expect(servers.map((found) => found.card.name)).toEqual([
-      expect.stringMatching(/^io\.github\.cubicecho\.ai-router\./),
-    ]);
+  it('serves no Server Card or AI Catalog any more', async () => {
+    const card = await fetch(`${base}${AGENTS_MCP_PATH}/server-card`);
+    const catalog = await fetch(`${base}/.well-known/ai-catalog.json`);
+    expect(card.status).toBe(HttpStatus.Unauthorized);
+    expect(catalog.status).toBe(HttpStatus.NotFound);
   });
 });
