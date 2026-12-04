@@ -1,7 +1,14 @@
 import { type DiscoveredServer, DiscoveryMethod } from '@cubicecho/mcp-discovery';
-import { buildTxtRecord, type LanServer, type ServerWatchHandlers, toMcpEndpoint } from '@cubicecho/mcp-discovery/mdns';
+import {
+  assertInstanceName,
+  buildTxtRecord,
+  type LanServer,
+  type ServerWatchHandlers,
+  toMcpEndpoint,
+} from '@cubicecho/mcp-discovery/mdns';
 import { describe, expect, it, vi } from 'vitest';
 import type { SnapshotServer } from '../../server/db/snapshot.ts';
+import { announcedEndpoints } from '../../server/discovery/endpoints.ts';
 import { createLanServers, idleLanServers } from '../../server/discovery/lan-servers.ts';
 import { TRANSPORT_STDIO, TRANSPORT_STREAMABLE_HTTP } from '../../server/tools/shapes.ts';
 
@@ -46,8 +53,13 @@ function lanServer(
   };
 }
 
-/** A LAN watch over a fake network, with the switch and the router's servers under the test's control. */
-function setup() {
+/**
+ * A LAN watch over a fake network, with the switch and the router's servers under the test's control.
+ *
+ * @param [ownInstanceNames] - The router's own mDNS names.
+ * @returns The watch and its controls.
+ */
+function setup(ownInstanceNames: readonly string[] = OWN_NAMES) {
   const state = { wanted: true, servers: [] as KnownServer[] };
   let handlers: ServerWatchHandlers | undefined;
   const stop = vi.fn(async () => undefined);
@@ -58,7 +70,7 @@ function setup() {
   const log = vi.fn();
   const lan = createLanServers({
     isWanted: () => state.wanted,
-    ownInstanceNames: OWN_NAMES,
+    ownInstanceNames,
     servers: () => state.servers,
     log,
     watch,
@@ -112,7 +124,20 @@ describe('createLanServers', () => {
   it('never offers its own announcements', async () => {
     const { lan, announce } = setup();
     await lan.sync();
-    announce(lanServer(OWN_NAMES[0], null, ['Authorization']));
+    announce(lanServer(OWN_NAMES[0], null, ['X-Api-Key']));
+    expect(lan.list()).toEqual([]);
+  });
+
+  it.each([
+    ['a long hostname', 'h'.repeat(60)],
+    ['a dotted hostname', 'nas.lan'],
+  ])('announces under a name fit for the wire, and knows it as its own, for %s', async (_, host) => {
+    const endpoints = announcedEndpoints(host);
+    const [{ name }] = endpoints;
+    expect(() => assertInstanceName(name)).not.toThrow();
+    const { lan, announce } = setup(endpoints.map((endpoint) => endpoint.name));
+    await lan.sync();
+    announce(lanServer(name, null, ['X-Api-Key']));
     expect(lan.list()).toEqual([]);
   });
 

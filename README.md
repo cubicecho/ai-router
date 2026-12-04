@@ -235,7 +235,7 @@ Two switches use the local network, over mDNS (`_mcp._tcp`, one announcement per
 
 | Variable | |
 | --- | --- |
-| `MDNS_ADVERTISE` | announce the router's agents door, `/mcp`, as `AI Router on <host>`, saying it needs an `Authorization` header (a workspace key as `Bearer`; never the key itself), so MCP clients and other routers find it. Default false |
+| `MDNS_ADVERTISE` | announce the router's agents door, `/mcp`, as `AI Router on <host>` (a dot in the host becomes `-`, and a long name is cut to 63 bytes), saying it needs an `X-Api-Key` header (a workspace key, as it is; never the key itself), so MCP clients and other routers find it. Default false |
 | `MDNS_DISCOVER` | watch for MCP endpoints other hosts announce, ask each what it is (MCP's `server/discover`, or `initialize` on an older server), and list them under **MCP Servers → On your network**, each with an **Add** button that opens the add dialog filled in. Default false |
 
 An announcement names the endpoint and nothing behind it. A client learns what `/mcp` is over MCP

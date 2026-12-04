@@ -414,11 +414,13 @@ Everything about the code comes after `Owner:`.
   `agents/mcp`.
 - **Announcement:** what tells a client on the local network that the router has an MCP endpoint,
   before it holds a key. With `MDNS_ADVERTISE`, each MCP endpoint the router serves is announced as
-  its own `_mcp._tcp` instance, today only the agents door, `/mcp`, as `AI Router on <host>`, with
-  the header it needs (`Authorization`) named in its TXT record and never its value. It names no
+  its own `_mcp._tcp` instance, today only the agents door, `/mcp`, as `AI Router on <host>` (fitted to
+  one DNS label: a dot becomes `-`, and a long name is cut), with the header it needs (`X-Api-Key`, which
+  takes the bare key) named in its TXT record and never its value. It names no
   agent or workspace. A client then asks the endpoint what it is over MCP (`server/discover`, or
   `initialize` on this SDK 1 server); `/mcp` answers only to a workspace key, and 401 otherwise.
-  It is announced after the router listens, and says goodbye on shutdown. Owner:
+  One advertiser keeps every endpoint's announcement, after the router listens, and says goodbye on
+  shutdown. Owner:
   `discovery/endpoints`, `@cubicecho/mcp-discovery`; announced in `index.ts`.
 - **Run records:** where an app reads a run of its own workspace, and its events, after the answer
   or while it runs. Another workspace's run is as missing as one that never was. Owner:

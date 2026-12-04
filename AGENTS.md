@@ -219,7 +219,10 @@ non-negotiables apply on top of these.
   listing must fit server-kit's `MCP_DEFAULTS`; prune it in `admin/server`, never in the schema.
 - **Discovery names only the endpoint.** mDNS announces each MCP endpoint as its own `_mcp._tcp`
   instance (`discovery/endpoints` `announcedEndpoints`; today only `/mcp`), naming the header it
-  needs and never a value, an agent or a workspace. A client asks the endpoint what it is over MCP;
+  needs (`X-Api-Key`, since `Authorization` is read only as `Bearer <key>` and a client fills the
+  header with the bare key) and never a value, an agent or a workspace. Its name goes through
+  `fitInstanceName` there, so the names the watch skips as the router's own are the ones on the wire.
+  One `createAdvertiser` in `index.ts` keeps every endpoint's announcement. A client asks the endpoint what it is over MCP;
   `/mcp` answers that only behind its key check, so the agents are listed to a key, by
   `tools/list`. The router serves no Server Card or AI Catalog. mDNS is off unless
   `MDNS_ADVERTISE` (announce) or `MDNS_DISCOVER` (watch) is set; in Docker it needs

@@ -61,18 +61,15 @@ if (children.mode === ChildMode.Shared) {
 const authHost = await createAuthHost(database.db);
 const snapshot = await createSnapshotHost(database.db);
 // Both off unless asked for: multicast needs the host's network, and a found server is only ever a suggestion.
-const endpoints = announcedEndpoints();
-// One announcement per MCP endpoint, each under its own instance name.
-const advertisers = endpoints.map((endpoint) =>
-  createAdvertiser({
-    isWanted: mdnsAdvertise,
-    options: () => ({ ...endpoint, port: port() }),
-    log: (message) => console.log(`[discovery] ${message}`),
-  }),
-);
+// One announcement per MCP endpoint, each under its own instance name, kept in step on every sync.
+const advertiser = createAdvertiser({
+  isWanted: mdnsAdvertise,
+  endpoints: () => announcedEndpoints().map((endpoint) => ({ ...endpoint, port: port() })),
+  log: (message) => console.log(`[discovery] ${message}`),
+});
 const lanServers = createLanServers({
   isWanted: mdnsDiscover,
-  ownInstanceNames: endpoints.map((endpoint) => endpoint.name),
+  ownInstanceNames: announcedEndpoints().map((endpoint) => endpoint.name),
   servers: () => snapshot.current().servers.values(),
   log: (message) => console.log(`[discovery] ${message}`),
 });
@@ -111,16 +108,14 @@ const server = app.listen(port(), LISTEN_HOST, () => {
     );
   }
   // After listen, so a watcher that finds an announcement can already ask the endpoint what it is.
-  for (const advertiser of advertisers) {
-    void advertiser.sync();
-  }
+  void advertiser.sync();
   void lanServers.sync();
 });
 
 stopOnSignals(server, {
   // The goodbye goes out while the router still answers, so browsers drop it at once.
   before: async () => {
-    await Promise.all(advertisers.map((advertiser) => advertiser.close()));
+    await advertiser.close();
     await lanServers.close();
   },
   after: async () => {

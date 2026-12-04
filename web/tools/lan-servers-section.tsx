@@ -16,6 +16,12 @@ import { InstallDialog } from './install-dialog';
 /** One server found on the local network. */
 type LanServer = LanServersQuery['lanServers']['servers'][number];
 
+/**
+ * The header row the add dialog offers for a server that wants credentials but names no header: the one most MCP
+ * servers, the router's own door among them, take a bare key in.
+ */
+const GUESSED_KEY_HEADER = 'X-Api-Key';
+
 /** How often the list is read again while the page is open: servers come and go on the network, in milliseconds. */
 const REFRESH_MS = 15_000;
 
@@ -34,6 +40,29 @@ function credentialsBadge(server: LanServer) {
     return <Badge variant="outline">Needs credentials</Badge>;
   }
   return null;
+}
+
+/**
+ * The header names the add dialog opens with, each an empty row.
+ *
+ * @param server - The found server.
+ * @returns The headers it announces; when it announces none but wants credentials, one row for a key.
+ */
+function headerNamesToFill(server: LanServer): readonly string[] {
+  if (server.requiredHeaders.length === 0 && server.needsCredentials) {
+    return [GUESSED_KEY_HEADER];
+  }
+  return server.requiredHeaders;
+}
+
+/**
+ * The name a found server is listed under.
+ *
+ * @param server - The found server.
+ * @returns What it says it is, or its mDNS instance name when it says nothing.
+ */
+function titleOf(server: LanServer): string {
+  return server.title ?? server.serverName ?? server.key;
 }
 
 /**
@@ -71,10 +100,14 @@ export function LanServersSection() {
             contentSlot={rows.map((server) => (
               <ListItem
                 key={server.key}
-                title={server.title ?? server.serverName ?? server.key}
+                title={titleOf(server)}
                 meta={
                   <RowMeta
-                    facts={[server.key, server.version === null ? null : `v${server.version}`, server.url]}
+                    facts={[
+                      titleOf(server) === server.key ? null : server.key,
+                      server.version === null ? null : `v${server.version}`,
+                      server.url,
+                    ]}
                     badgesSlot={credentialsBadge(server)}
                   />
                 }
@@ -99,7 +132,7 @@ export function LanServersSection() {
               key={adding.key}
               open
               onOpenChange={(open) => (open ? undefined : setAdding(null))}
-              prefill={{ name: adding.suggestedName, url: adding.url, headerNames: adding.requiredHeaders }}
+              prefill={{ name: adding.suggestedName, url: adding.url, headerNames: headerNamesToFill(adding) }}
             />
           )}
         </>

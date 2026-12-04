@@ -2,7 +2,18 @@ import { createStaticHandler, HttpStatus, type StaticHandler } from '@cubicecho/
 import { WORKERS_PATH } from '../runner/protocol.ts';
 
 /** Paths that belong to the router's endpoints, which never fall back to the UI's page, served yet or not. */
-const API_PREFIXES = ['/graphql', '/healthz', '/v1', '/mcp', '/runs', WORKERS_PATH, '/api', '/sso', '/oauth'];
+const API_PREFIXES = [
+  '/graphql',
+  '/healthz',
+  '/v1',
+  '/mcp',
+  '/runs',
+  WORKERS_PATH,
+  '/api',
+  '/sso',
+  '/oauth',
+  '/.well-known',
+];
 
 /**
  * Whether a path belongs to one of the router's endpoints.
