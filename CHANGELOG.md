@@ -1,3 +1,9 @@
+# [0.28.0](https://github.com/cubicecho/ai-router/compare/v0.27.1...v0.28.0) (2026-12-04)
+
+### Features
+
+* **agents:** pass the app's artifact tool to the run's loop ([8ddec72](https://github.com/cubicecho/ai-router/commit/8ddec722e6e5fd100d8eec67f23362a870400d05))
+
 ## [0.27.1](https://github.com/cubicecho/ai-router/compare/v0.27.0...v0.27.1) (2026-12-04)
 
 ### Bug Fixes
