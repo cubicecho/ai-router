@@ -170,6 +170,7 @@ unless the agent locks it (agent-core's `checkLockedFields`, against the agent r
 | `agent_core.prompt` | App parts | agent-core's `parseAppParts` can't read one |
 | `agent_core.servers` | Narrows the workspace's servers | |
 | `agent_core.progress` | Progress events in the answer | |
+| `agent_core.artifactTool` | The loop's `artifacts.tool`: the app tool the model records what it made with, told of and never called by the loop. Kept while the run waits | None of the request's `tools` |
 | `user` | Recorded on the run | |
 | `n` | | Above 1 |
 | `stream_options` keys but `include_usage` | | Refused, naming the key; under `unlistedFields: ignore`, dropped and named in `X-AI-Router-Ignored` |
