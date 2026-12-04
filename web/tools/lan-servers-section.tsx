@@ -20,6 +20,23 @@ type LanServer = LanServersQuery['lanServers']['servers'][number];
 const REFRESH_MS = 15_000;
 
 /**
+ * What a found server asks of whoever adds it.
+ *
+ * @param server - The found server.
+ * @returns A badge naming the headers it needs, or saying it needs credentials before it says what it is; null when
+ * it needs neither.
+ */
+function credentialsBadge(server: LanServer) {
+  if (server.requiredHeaders.length > 0) {
+    return <Badge variant="outline">Needs {server.requiredHeaders.join(', ')}</Badge>;
+  }
+  if (server.needsCredentials) {
+    return <Badge variant="outline">Needs credentials</Badge>;
+  }
+  return null;
+}
+
+/**
  * The MCP servers found on the local network, each offered to add as an HTTP server. Nothing is added until a person
  * adds it: anything on the network can advertise. Draws nothing while the router isn't watching (`MDNS_DISCOVER`).
  */
@@ -54,16 +71,11 @@ export function LanServersSection() {
             contentSlot={rows.map((server) => (
               <ListItem
                 key={server.key}
-                title={server.title ?? server.cardName}
-                description={server.description}
+                title={server.title ?? server.serverName ?? server.key}
                 meta={
                   <RowMeta
-                    facts={[server.host, server.url]}
-                    badgesSlot={
-                      server.requiredHeaders.length > 0 ? (
-                        <Badge variant="outline">Needs {server.requiredHeaders.join(', ')}</Badge>
-                      ) : null
-                    }
+                    facts={[server.key, server.version === null ? null : `v${server.version}`, server.url]}
+                    badgesSlot={credentialsBadge(server)}
                   />
                 }
                 actionSlot={

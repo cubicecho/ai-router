@@ -231,20 +231,20 @@ failed, and closes its servers.
 
 ## Finding and being found
 
-Every router serves an [AI Catalog](https://github.com/Agent-Card/ai-catalog) at
-`/.well-known/ai-catalog.json` and an [MCP Server Card](https://modelcontextprotocol.io/seps/2127-mcp-server-cards)
-for its agents door at `/mcp/server-card`, to anyone. They name the endpoint and say it needs a
-workspace key as `Authorization: Bearer`; they never name an agent, a workspace or a key.
-
-Two switches use the local network, over mDNS (`_mcp._tcp`):
+Two switches use the local network, over mDNS (`_mcp._tcp`, one announcement per MCP endpoint):
 
 | Variable | |
 | --- | --- |
-| `MDNS_ADVERTISE` | announce the router as `AI Router on <host>`, so MCP clients and other routers find its `/mcp`. Default false |
-| `MDNS_DISCOVER` | watch for MCP servers other hosts announce, and list them under **MCP Servers → On your network**, each with an **Add** button that opens the add dialog filled in. Default false |
+| `MDNS_ADVERTISE` | announce the router's agents door, `/mcp`, as `AI Router on <host>`, saying it needs an `Authorization` header (a workspace key as `Bearer`; never the key itself), so MCP clients and other routers find it. Default false |
+| `MDNS_DISCOVER` | watch for MCP endpoints other hosts announce, ask each what it is (MCP's `server/discover`, or `initialize` on an older server), and list them under **MCP Servers → On your network**, each with an **Add** button that opens the add dialog filled in. Default false |
 
-The router never adds a server it found: anything on the network can announce itself, and a
-card is unauthenticated, so a person adds it and types any header it needs.
+An announcement names the endpoint and nothing behind it. A client learns what `/mcp` is over MCP
+itself, and only with a workspace key: without one the door answers 401, which a watcher reads as
+"needs credentials".
+
+The router never adds a server it found: anything on the network can announce itself, and what a
+server says of itself is unauthenticated, so a person adds it and types any header it needs. One
+that wants credentials before it says what it is is offered all the same, under its announced name.
 
 Multicast does not cross Docker's default bridge network, so a container that announces or
 watches needs `network_mode: host`. The router then reaches its Postgres on the host's ports,

@@ -97,7 +97,7 @@ export interface InstallResult {
 }
 
 /**
- * Suggests a server name from a package, registry entry or Server Card name.
+ * Suggests a server name from a package, a registry entry, or the name a server found on the network gives itself.
  *
  * @param raw - Such as `@scope/pkg` or `io.github.owner/repo`.
  * @returns The last path segment, lower-cased, with each run of other characters as one dash; null when nothing
