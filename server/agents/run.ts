@@ -430,6 +430,8 @@ interface Segment {
   tools: RunTools;
   /** The app's tools as the request sent them, pruned ones included, kept for the run's next wait. */
   appTools: AppTool[];
+  /** The app tool the model records what it made with, kept for the run's next wait. Null when the app names none. */
+  artifactTool: string | null;
   /** The transcript the loop carries on from. */
   messages: ChatMessage[];
   loaded: string[];
@@ -1091,6 +1093,7 @@ export function createRunService({
         messages: [],
         handedBack: [call],
         appTools: segment.appTools,
+        artifactTool: segment.artifactTool,
         loaded: segment.loaded,
         ...segment.layers,
         parked: true,
@@ -1209,6 +1212,7 @@ export function createRunService({
         ]),
       ),
       appTools,
+      ...(segment.artifactTool === null ? {} : { artifactTool: segment.artifactTool }),
     };
     let finished: FinishedRun;
     try {
@@ -1240,6 +1244,7 @@ export function createRunService({
             messages: transcript,
             handedBack,
             appTools: segment.appTools,
+            artifactTool: segment.artifactTool,
             loaded: outcome.loaded,
             ...segment.layers,
           });
@@ -1386,6 +1391,7 @@ export function createRunService({
       conversationId: row.conversationId,
       tools: reached,
       appTools: request.appTools,
+      artifactTool: request.artifactTool,
       messages: request.messages,
       loaded: [],
       answered: [],
@@ -1570,7 +1576,10 @@ export function createRunService({
     const state = waiting.resume;
     // The app sends its tools again with every request, as any OpenAI client does. One that doesn't keeps them.
     // They are pruned again, by the same rules, against the agent's tools as they are now.
-    const appTools = request.appTools.length > 0 ? request.appTools : state.appTools;
+    const isNewTools = request.appTools.length > 0;
+    const appTools = isNewTools ? request.appTools : state.appTools;
+    // Its artifact tool goes with them: the request's when it sent its tools, otherwise the one kept with theirs.
+    const artifactTool = isNewTools ? request.artifactTool : (state.artifactTool ?? null);
     const reached = await reachedTools(input, appTools, { workerId, servers: state.servers });
     const [row] = await db
       .update(runs)
@@ -1602,6 +1611,7 @@ export function createRunService({
       conversationId: row.conversationId,
       tools: reached,
       appTools,
+      artifactTool,
       messages,
       loaded: state.loaded,
       answered: state.handedBack.map((call) => ({ call, content: answers.get(call.id) ?? '' })),
