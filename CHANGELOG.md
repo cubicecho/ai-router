@@ -1,3 +1,9 @@
+# [0.29.0](https://github.com/cubicecho/ai-router/compare/v0.28.0...v0.29.0) (2026-12-05)
+
+### Features
+
+* **agents:** keep an agent's calls to other agents in its session ([af376ca](https://github.com/cubicecho/ai-router/commit/af376caa077c1aea97dcb88a0f4141d238061b85)), closes [cubicecho/mcp#3](https://github.com/cubicecho/mcp/issues/3)
+
 # [0.28.0](https://github.com/cubicecho/ai-router/compare/v0.27.1...v0.28.0) (2026-12-04)
 
 ### Features
