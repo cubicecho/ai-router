@@ -48,6 +48,13 @@ export const AGENT_DEPTH_META_KEY = 'cubicecho.com/agent-depth';
 export const RUN_EVENT_META_KEY = 'cubicecho.com/run-event';
 
 /**
+ * The `_meta` key a tool call names the session it was made in under: the app's conversation that the calling run
+ * belongs to. `/mcp` files the run a call starts under it, so one session's runs group together however many agents
+ * they passed through. agent-core exports the same key as `SESSION_META_KEY`. A label only.
+ */
+export const SESSION_META_KEY = 'com.cubicecho/session';
+
+/**
  * The `_meta` key a tool call says its caller can answer a server's questions under. `/mcp` is stateless, so it can't
  * read that from the caller's `initialize`.
  */
