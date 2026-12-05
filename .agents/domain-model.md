@@ -317,7 +317,7 @@ in use: offline --opens its channel--> online --its channel closes, or a newer o
 | An app disconnecting cancels its run, unless it sent an `Idempotency-Key` or started the run as an MCP task: that run goes on, so the retry or the task's caller gets its answer. A run past the run timeout fails | `agents/run`, `agents/mcp`; `RUN_DEFAULTS.timeoutMinutes` |
 | A cancel ends only a run that is running or waiting, as `cancelled` with one last `done`; an ended run is answered unchanged. A key cancels only its own workspace's runs, and another workspace's run answers the same 404 as one that doesn't exist. `cancelRun` is for people: no admin-server role reaches it | `agents/run` `cancel`, `agents/run-records`; `graphql/permissions` |
 | `/mcp` lists exactly the agents `/v1/models` does for the same key, and a tool call is a run of the key's workspace, read like any request. It never hands calls back, so its runs never wait | `agents/mcp`, `agents/start` |
-| A run's tool call names the depth an agent it starts would be at (the run's own, plus one; an app's run is 0) in `_meta["cubicecho.com/agent-depth"]`, and the admin server's run marker carries it on to the calls it makes. `/mcp` refuses a call past `RUN_DEFAULTS.maxAgentDepth`, so agents calling each other stop. Only the number leaves the router, never a run's id | `tools/services` `callMeta`, `agents/mcp` `depthOf`, `agents/run` |
+| A run's tool call names the depth an agent it starts would be at (the run's own, plus one; an app's run is 0) in `_meta["cubicecho.com/agent-depth"]`, and the admin server's run marker carries it on to the calls it makes. `/mcp` refuses a call past `RUN_DEFAULTS.maxAgentDepth`, so agents calling each other stop. The call also names the run's session, if it has one, in `_meta["com.cubicecho/session"]`, so the run it starts joins that session. Only the number and the session leave the router, never a run's id | `tools/services` `callMeta`, `agents/mcp` `depthOf`, `agents/run` |
 | A tool whose listing says it may run as a task, on a server that takes tool calls as tasks, is called as one. The server's call timeout covers starting it and each quiet stretch after, when the router asks how the task stands; the run's own timeout covers the rest. A run cancelled or timed out cancels the task. A task asking for input fails the call | `tools/instance` `callTool` |
 | An MCP task is a run: its id is the run's, its status is read from the run's, and a key reaches only its own workspace's tasks, another workspace's answering as missing. Cancelling a task cancels the run, and an ended task can't be cancelled. A waiter on `tasks/result` gets each of the run's events, agent-core's `RunEvent` unchanged, as it happens | `agents/mcp-tasks` `serveTasks`, over the runs table and `agents/run-bus` |
 | A run's tools are those of the servers its agent reaches, each named for the model by a rule that is the same every time, and mapped back to its server and tool for that run alone | `agents/tool-names`, `agents/run` |
@@ -755,9 +755,11 @@ Everything about the code comes after `Owner:`.
 - **Run session:** the runs one workspace's app said belong together, such as every message of one
   chat or every step of one task, whichever agents ran them. Not a person's sign-in session. The
   app names it: a conversation's key,
-  else the `X-Session-Id` header, which agent-core sends with its loop's `session`. A label only:
+  else the `X-Session-Id` header, which agent-core sends with its loop's `session`; on `/mcp`, the
+  `conversation` argument, else `_meta["com.cubicecho/session"]`, which a run's own tool calls
+  carry, so an agent called through `/mcp` joins its caller's session. A label only:
   it changes nothing about a run, a resume keeps the run's, and a run sent with neither is in
-  none. Owner: `agents/session` (`readSessionKey`), `agents/run-sessions`; `runs.session_key`;
+  none. Owner: `agents/session` (`readSessionKey`, `readSessionMeta`), `agents/run-sessions`; `runs.session_key`;
   people list sessions with `runSessions`, and an app lists one session's runs with
   `GET /runs?session=`. The runs screen's Sessions tab groups by it. Everything a session says
   about itself is read from its runs, nothing stored: its title is its first user message with

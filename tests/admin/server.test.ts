@@ -66,6 +66,7 @@ const RUN: RunToolCall = {
   runId: 'run-1',
   workspaceId: 'workspace-1',
   depth: 1,
+  session: null,
 };
 
 let db: TestDb;
@@ -237,6 +238,7 @@ describe('a call to the admin server', () => {
       runId: run?.id ?? '',
       workspaceId,
       depth: 1,
+      session: null,
     };
     // On the base instance, as an agent trying a tool usually does: the activity still names the run's workspace.
     const result = await tools.callTool(
