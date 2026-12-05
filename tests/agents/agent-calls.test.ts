@@ -141,6 +141,26 @@ describe('an agent calling an agent', () => {
     );
   });
 
+  it("files the called agent's run under the caller's session", async () => {
+    const { base } = await h.startRouter();
+    await addAgentsServer(base);
+    h.script = callerScript(CALL_HELPER);
+    const response = await h.complete(
+      base,
+      { model: 'boss', messages: [{ role: 'user', content: 'hello there' }] },
+      { 'X-Session-Id': 'chat-7' },
+    );
+    await response.json();
+    const rows = await h.db
+      .select({ agentName: runs.agentName, sessionKey: runs.sessionKey })
+      .from(runs)
+      .orderBy(asc(runs.startedAt));
+    expect(rows).toEqual([
+      { agentName: 'boss', sessionKey: 'chat-7' },
+      { agentName: 'helper', sessionKey: 'chat-7' },
+    ]);
+  });
+
   it('checks a quiet task once a call timeout passes without a word, and waits on for its result', {
     timeout: 30_000,
   }, async () => {

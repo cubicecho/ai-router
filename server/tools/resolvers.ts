@@ -247,16 +247,21 @@ function instanceWorkspace(ctx: Context, requested: string | null | undefined): 
  *
  * @param ctx - The request's context.
  * @param caller - The run, as the admin server handed it over.
- * @returns The run, its agent and its workspace. The agent's name is the one the run recorded when it started.
+ * @returns The run, its agent, its workspace and its session. The agent's name is the one the run recorded when it
+ * started.
  */
 async function runCallOf(ctx: Context, caller: RunCaller): Promise<RunToolCall> {
-  const [row] = await ctx.db.select({ agentName: runs.agentName }).from(runs).where(eq(runs.id, caller.runId));
+  const [row] = await ctx.db
+    .select({ agentName: runs.agentName, sessionKey: runs.sessionKey })
+    .from(runs)
+    .where(eq(runs.id, caller.runId));
   return {
     runId: caller.runId,
     agentId: caller.agentId,
     agentName: row?.agentName ?? caller.agentId,
     workspaceId: caller.workspaceId,
     depth: caller.depth,
+    session: row?.sessionKey ?? null,
   };
 }
 

@@ -195,7 +195,8 @@ non-negotiables apply on top of these.
 - **An agent calls an agent through a router's `/mcp`, added as a server.** A run calls any tool
   that supports tasks as a task (`tools/instance`), and each call names its depth in
   `_meta["cubicecho.com/agent-depth"]`: `/mcp` refuses one past `RUN_DEFAULTS.maxAgentDepth`.
-  Never send a run's id to another server; the number, and whether the caller can answer questions, is all that leaves. The called run's events
+  It also names the run's session, if any, in `_meta["com.cubicecho/session"]`, so the called run groups with the caller's.
+  Never send a run's id to another server; the number, the session and whether the caller can answer questions are all that leaves. The called run's events
   come back in `_meta["cubicecho.com/run-event"]` and are filed under the call with `nestEvent`.
   Anything that acts on an event (ending a follower, reasoning text, counting) skips `isNested` ones.
 - **A model id splits at its first `/`, and a name with no `/` is a pool.** That's how an agent's
@@ -351,7 +352,8 @@ non-negotiables apply on top of these.
   get only the rest. Never number stored rows yourself, and never assume `seq + 1` is stored.
 - **A run session is a label, never routing.** `runs.session_key` is the conversation's key, else
   `X-Session-Id` (agent-core sends its loop's `session` there), read before the run starts and
-  refused like `X-Conversation-Id` when malformed. It groups runs per workspace across agents, and
+  refused like `X-Conversation-Id` when malformed. On `/mcp` it is the `conversation` argument, else
+  `_meta["com.cubicecho/session"]`, which is ignored, not refused, when malformed. It groups runs per workspace across agents, and
   nothing reads it to decide how a run goes. `runSessions` reads every workspace, so it is
   people-only.
 - **A run keeps its input, not as an event.** `runs.input` holds what each request added: the new

@@ -4,7 +4,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { INSTANCE_DEFAULTS } from '../core/defaults.ts';
 import { badInput, conflict, errorMessage, notFound, upstreamFailed } from '../core/errors.ts';
 import { isRecord } from '../core/is-record.ts';
-import { AGENT_DEPTH_META_KEY } from '../core/wire.ts';
+import { AGENT_DEPTH_META_KEY, SESSION_META_KEY } from '../core/wire.ts';
 import type { DB } from '../db/client.ts';
 import type { SnapshotHost, SnapshotServer, SnapshotServerEntry } from '../db/snapshot.ts';
 import { registries } from '../db/tables/registries.ts';
@@ -83,10 +83,15 @@ function asUpstream(error: unknown): unknown {
  *
  * @param server - The server called.
  * @param run - The run the call is for.
- * @returns The run, for the admin server; for any other, the depth an agent the call starts would be at.
+ * @returns The run, for the admin server; for any other, the depth an agent the call starts would be at, and the
+ * run's session where it has one.
  */
 function callMeta(server: ResolvedServer, run: RunToolCall): Record<string, unknown> {
-  return isBuiltin(server) ? runMeta(run) : { [AGENT_DEPTH_META_KEY]: run.depth };
+  if (isBuiltin(server)) {
+    return runMeta(run);
+  }
+  const session = run.session === null ? {} : { [SESSION_META_KEY]: run.session };
+  return { [AGENT_DEPTH_META_KEY]: run.depth, ...session };
 }
 
 /**
