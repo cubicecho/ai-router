@@ -21,7 +21,7 @@ import {
 import { errorMessage } from './core/errors.ts';
 import { openAdmin, openDatabase } from './db/client.ts';
 import { createSnapshotHost } from './db/snapshot.ts';
-import { AGENTS_MCP_PATH, mdnsInstanceName } from './discovery/endpoints.ts';
+import { mcpEndpoints } from './discovery/endpoints.ts';
 import { createLanServers } from './discovery/lan-servers.ts';
 import { createApp } from './http/app.ts';
 import { ChildMode, checkChildIsolation } from './tools/child-users.ts';
@@ -63,12 +63,14 @@ const snapshot = await createSnapshotHost(database.db);
 // Both off unless asked for: multicast needs the host's network, and a found server is only ever a suggestion.
 const advertiser = createAdvertiser({
   isWanted: mdnsAdvertise,
-  options: () => ({ name: mdnsInstanceName(), port: port(), path: AGENTS_MCP_PATH }),
+  endpoints: () => mcpEndpoints(port()),
   log: (message) => console.log(`[discovery] ${message}`),
 });
 const lanServers = createLanServers({
   isWanted: mdnsDiscover,
-  ownInstanceName: mdnsInstanceName(),
+  // Every name the router announces under, and its port, so it never offers itself.
+  ownInstanceNames: () => mcpEndpoints(port()).map((endpoint) => endpoint.name),
+  ownPort: port,
   servers: () => snapshot.current().servers.values(),
   log: (message) => console.log(`[discovery] ${message}`),
 });
@@ -106,7 +108,7 @@ const server = app.listen(port(), LISTEN_HOST, () => {
       '[auth] Nobody can sign in yet: set OIDC_ISSUER, pair a provider from the sign-in page, or set SECURE_LOCAL_NET on a private network.',
     );
   }
-  // After listen, so a watcher that finds the announcement can already read the catalog.
+  // After listen, so a watcher that finds the announcement can already reach the door.
   void advertiser.sync();
   void lanServers.sync();
 });

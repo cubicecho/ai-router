@@ -16,20 +16,20 @@ import {
 const LAN_SERVERS = `{
   lanServers {
     watching
-    servers { key cardName title description version host url requiredHeaders suggestedName addedAs }
+    servers { key name title version host url requiredHeaders needsCredentials suggestedName addedAs }
   }
 }`;
 
 /** One server found on the network. */
 const FOUND: LanServerSuggestion = {
-  key: 'MCP Skills on nas/io.github.cubicecho.mcp-skills.nas/skills',
-  cardName: 'io.github.cubicecho.mcp-skills.nas/skills',
+  key: 'MCP Skills on nas',
+  name: 'skills',
   title: 'Skills',
-  description: 'Skills for agents.',
   version: '4.0.0',
-  host: 'MCP Skills on nas',
+  host: 'nas.local',
   url: 'http://192.168.1.20:3000/mcp',
   requiredHeaders: ['Authorization'],
+  needsCredentials: false,
   suggestedName: 'skills',
   addedAs: null,
 };
