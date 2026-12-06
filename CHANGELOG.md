@@ -1,3 +1,16 @@
+# [0.30.0](https://github.com/cubicecho/ai-router/compare/v0.29.0...v0.30.0) (2026-12-06)
+
+### Features
+
+* **discovery:** announce each MCP endpoint and watch by endpoint ([7c9f661](https://github.com/cubicecho/ai-router/commit/7c9f661151b623d407842a06ec3d40c455edd388))
+
+### BREAKING CHANGES
+
+* **discovery:** /.well-known/ai-catalog.json and /mcp/server-card are no
+  longer served. The LanServer GraphQL type loses cardName and description,
+  gains name and needsCredentials, makes version nullable, and its key is
+  now the instance name and host the machine's mDNS host name.
+
 # [0.29.0](https://github.com/cubicecho/ai-router/compare/v0.28.0...v0.29.0) (2026-12-05)
 
 ### Features
