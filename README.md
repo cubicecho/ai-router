@@ -231,12 +231,13 @@ failed, and closes its servers.
 
 ## Finding and being found
 
-Two switches use the local network, over mDNS (`_mcp._tcp`), through
-[`@cubicecho/mcp-discovery`](https://github.com/cubicecho/mcp-discovery):
+Two switches use the local network, over mDNS (`_mcp._tcp` and `_llm._tcp`), through
+[`@cubicecho/mcp-discovery`](https://github.com/cubicecho/mcp-discovery) and
+[`@cubicecho/provider-discovery`](https://github.com/cubicecho/provider-discovery):
 
 | Variable | |
 | --- | --- |
-| `MDNS_ADVERTISE` | announce each MCP endpoint the router serves under its own name: its agents door `/mcp` as `AI Router on <host>`, so MCP clients and other routers find it. The announcement names the header a workspace key goes in (`Authorization`), never a key, an agent or a workspace. Default false |
+| `MDNS_ADVERTISE` | announce each MCP endpoint the router serves under its own name: its agents door `/mcp` as `AI Router on <host>`, so MCP clients and other routers find it, and its agents endpoint `/v1` as an `agents` provider (`_llm._tcp`), `AI Router agents on <host>`, so OpenAI-compatible clients find it. Each announcement names the header a workspace key goes in (`Authorization`), never a key, an agent or a workspace. Default false |
 | `MDNS_DISCOVER` | watch for MCP endpoints other hosts announce, ask each what it is (`server/discover`, or `initialize` on an older server), and list them under **MCP Servers → On your network**, each with an **Add** button that opens the add dialog filled in. One that wants a key before it says what it is shows as needing one. Default false |
 
 The router never adds a server it found: anything on the network can announce itself, and

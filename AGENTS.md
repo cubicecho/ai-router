@@ -222,7 +222,9 @@ non-negotiables apply on top of these.
   `_mcp._tcp` service under its own instance name (`discovery/endpoints` `mcpEndpoints`, passed
   through `fitInstanceName`), and its TXT record names the header a workspace key goes in, never
   a key, an agent or a workspace: the agents are listed to a key, by `tools/list`. The router
-  serves no Server Card or AI Catalog. mDNS is off unless `MDNS_ADVERTISE` (announce) or
+  serves no Server Card or AI Catalog. `/v1` is announced too, as an `agents` provider
+  (`_llm._tcp`, `providerEndpoints`, `@cubicecho/provider-discovery`), under a name of its own
+  and behind the same switch. mDNS is off unless `MDNS_ADVERTISE` (announce) or
   `MDNS_DISCOVER` (watch) is set; in Docker it needs `network_mode: host`.
 - **A server found on the network is never added by the router.** `lanServers` offers it to
   people only (no run, no key), skipping every one of the router's own instance names and its

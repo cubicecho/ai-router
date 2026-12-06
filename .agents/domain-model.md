@@ -418,8 +418,10 @@ Everything about the code comes after `Owner:`.
   workspace key goes in (`Authorization`), never a key, an agent or a workspace. It starts after
   the router listens, and says goodbye on shutdown. The router serves no discovery document: a
   client asks the door itself what it is, and `/mcp` answers that only to a key, so a watcher
-  finds it wanting the header it announces. Owner: `discovery/endpoints` (`mcpEndpoints`),
-  `@cubicecho/mcp-discovery`; announced in `index.ts`.
+  finds it wanting the header it announces. The agents endpoint `/v1` is announced beside it, as an
+  `agents` provider (`_llm._tcp`) under `AI Router agents on <host>`, naming the same header. Owner:
+  `discovery/endpoints` (`mcpEndpoints`, `providerEndpoints`), `@cubicecho/mcp-discovery`,
+  `@cubicecho/provider-discovery`; announced in `index.ts`.
 - **Run records:** where an app reads a run of its own workspace, and its events, after the answer
   or while it runs. Another workspace's run is as missing as one that never was. Owner:
   `agents/run-records`; `GET /runs` (its workspace's runs, newest first, `?session=` for one
