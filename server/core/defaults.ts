@@ -598,7 +598,7 @@ export const ADMIN_SERVER_DEFAULTS: Readonly<AdminServerSettings> = Object.freez
 
 /** Being found on the local network, and finding the MCP servers on it. The HTTP documents are always served. */
 export interface DiscoverySettings {
-  /** Whether the router announces itself over mDNS as `_mcp._tcp`. `MDNS_ADVERTISE` overrides it. */
+  /** Whether the router announces each MCP endpoint (`_mcp._tcp`) and `/v1` (`_llm._tcp`) over mDNS. `MDNS_ADVERTISE` overrides it. */
   advertise: boolean;
   /** Whether the router watches mDNS for MCP servers to offer people to add. `MDNS_DISCOVER` overrides it. */
   discover: boolean;

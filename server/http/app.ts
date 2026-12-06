@@ -1,4 +1,3 @@
-import { discoveryMiddleware } from '@cubicecho/mcp-discovery';
 import { checkHealth, HTTP_DEFAULTS } from '@cubicecho/server-kit/http';
 import express, { type Express } from 'express';
 import { createAdminServer } from '../admin/server.ts';
@@ -13,7 +12,6 @@ import type { ListenSettings } from '../core/defaults.ts';
 import { HttpStatus } from '../core/wire.ts';
 import type { DB } from '../db/client.ts';
 import { createSnapshotHost, type SnapshotHost } from '../db/snapshot.ts';
-import { discoveryEndpoints } from '../discovery/endpoints.ts';
 import { idleLanServers, type LanServers } from '../discovery/lan-servers.ts';
 import { createSchema } from '../graphql/build-schema.ts';
 import { createContextFactory, createGraphQLHandler, createRunContextFactory } from '../graphql/handler.ts';
@@ -93,7 +91,7 @@ export interface BuiltApp {
 }
 
 /**
- * Builds the Express app: the discovery documents, /graphql, the agents endpoint /v1 and its MCP door /mcp, the run
+ * Builds the Express app: /graphql, the agents endpoint /v1 and its MCP door /mcp, the run
  * records /runs, the worker doors /workers, /healthz, the OIDC redirects and the UI,
  * and hands the tools area the admin server, which has no endpoint.
  *
@@ -137,9 +135,6 @@ export async function createApp({
   const graphql = createGraphQLHandler(schema, createContextFactory(contextDeps));
   toolServices.instances.serveBuiltin(createAdminServer(schema, createRunContextFactory(contextDeps)));
 
-  // First, before any door's guard: the AI Catalog and the agents door's Server Card are public, and name no agent.
-  const endpoints = discoveryEndpoints({ version: version() });
-  app.use(discoveryMiddleware(() => endpoints));
   // Yoga reads a body Express already parsed, so the size cap goes here. Over it: 413.
   app.use(graphql.graphqlEndpoint, express.json({ limit: HTTP_DEFAULTS.bodyLimit }));
   // `all`, not `use`: a mounted `use` strips the path, and Yoga matches graphqlEndpoint itself.

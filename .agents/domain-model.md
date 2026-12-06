@@ -412,14 +412,16 @@ Everything about the code comes after `Owner:`.
   answer's `_meta.runId`. Each run is one agent deeper than its caller, and `/mcp` refuses a call
   past `RUN_DEFAULTS.maxAgentDepth`. Owner: `agents/run` (dispatch), `tools/instance`,
   `agents/mcp`.
-- **Discovery documents:** what tells a client the router is an MCP server, before it holds a
-  key: the AI Catalog at `/.well-known/ai-catalog.json` and the agents MCP door's Server Card at
-  `/mcp/server-card`, served to anyone, ahead of every door's key check. The card names the
-  endpoint, the router's version and that it needs a workspace key in `Authorization`, never the
-  key, an agent or a workspace. With `MDNS_ADVERTISE`, the router also announces itself on the
-  local network as `AI Router on <host>` (`_mcp._tcp`), after it listens, and says goodbye on
-  shutdown. Owner: `discovery/endpoints`, `@cubicecho/mcp-discovery`; mounted in `http/app`,
-  announced in `index.ts`.
+- **Announcement:** with `MDNS_ADVERTISE`, the router announces each MCP endpoint it serves on the
+  local network as its own `_mcp._tcp` service, under its own instance name: today only `/mcp`, as
+  `AI Router on <host>` (fitted to one DNS label). Its TXT record names the path and the header a
+  workspace key goes in (`Authorization`), never a key, an agent or a workspace. It starts after
+  the router listens, and says goodbye on shutdown. The router serves no discovery document: a
+  client asks the door itself what it is, and `/mcp` answers that only to a key, so a watcher
+  finds it wanting the header it announces. The agents endpoint `/v1` is announced beside it, as an
+  `agents` provider (`_llm._tcp`) under `AI Router agents on <host>`, naming the same header. Owner:
+  `discovery/endpoints` (`mcpEndpoints`, `providerEndpoints`), `@cubicecho/mcp-discovery`,
+  `@cubicecho/provider-discovery`; announced in `index.ts`.
 - **Run records:** where an app reads a run of its own workspace, and its events, after the answer
   or while it runs. Another workspace's run is as missing as one that never was. Owner:
   `agents/run-records`; `GET /runs` (its workspace's runs, newest first, `?session=` for one
@@ -566,11 +568,14 @@ Everything about the code comes after `Owner:`.
   `installServer` for the headers a server is added with, in the same transaction as its row, and
   served only by name. Headers go only to a server reached over HTTP.
 - **Server on the network:** an MCP server another host announces on the local network, which the
-  router finds with `MDNS_DISCOVER` and offers people to add: its card's name, its URL, the headers
-  it needs, a free name, and the server already at its URL, if any. Only a suggestion: cards are
+  router finds with `MDNS_DISCOVER` and offers people to add, one per announced endpoint, keyed by
+  its instance name: what it says it is when asked (`server/discover`, else `initialize`), or that
+  it wants a key first, its URL, the headers its announcement names, a free name, and the server
+  already at its URL, if any. Only a suggestion: mDNS and what a server says of itself are
   unauthenticated and anything on the network can announce, so the router never adds one itself,
   and a person adds it as a streamable-HTTP server with `installServer`, typing any header's value.
-  Its own announcement is left out. Read by people only, never a run. Owner: `discovery/lan-servers`
+  Its own endpoints are left out, by their instance names and by this machine announcing on its
+  port. Read by people only, never a run. Owner: `discovery/lan-servers`
   (held in memory, never stored); `lanServers`.
 - **Source:** where a server came from: a registry, npm, PyPI, added by hand by its address, or the
   router itself, for the admin server. Owner: `servers.source`; `builtin` for `ai-router` alone.

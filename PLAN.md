@@ -504,10 +504,11 @@ The acceptance check for the first release.
       local servers beside the workspace's. The worker program is the other end.
     - Agents offered as MCP tools, on `/mcp` (built: one tool per agent, stateless, no app tools).
     - `/v1/responses` for agents.
-    - **Discovery** (built, but for A2A Agent Cards): the AI Catalog at `/.well-known/ai-catalog.json`
-      and `/mcp`'s Server Card, naming only the endpoint; LAN announce (`MDNS_ADVERTISE`) and
-      discovery (`MDNS_DISCOVER`), servers found on the network offered to people to add, never
-      added by the router. A2A Agent Cards, listed only to a key for its workspace, are still to come.
+    - **Discovery** (built): LAN announce (`MDNS_ADVERTISE`), each MCP endpoint as its own
+      `_mcp._tcp` service naming only its path and key header, and discovery (`MDNS_DISCOVER`),
+      endpoints found on the network asked what they are with `server/discover` and offered to
+      people to add, never added by the router. The AI Catalog and Server Card went with
+      mcp-discovery 0.9. Answering `server/discover` without a key needs the MCP SDK 2 move.
     - Importers for Claude Code subagents, Copilot `.agent.md` and cagent YAML.
     - An agent editor in the UI.
     - **Raw model and tool endpoints**, only if retiring llm-router and mcp-router becomes a

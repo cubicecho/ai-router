@@ -16,6 +16,23 @@ import { InstallDialog } from './install-dialog';
 /** One server found on the local network. */
 type LanServer = LanServersQuery['lanServers']['servers'][number];
 
+/**
+ * What a found server needs before it can be used: the headers its announcement names, or a key when it named none
+ * but would not say what it is without one.
+ *
+ * @param server - The found server.
+ * @returns A badge, or null when it needs nothing.
+ */
+function needsBadge({ requiredHeaders, needsCredentials }: LanServer) {
+  if (requiredHeaders.length > 0) {
+    return <Badge variant="outline">Needs {requiredHeaders.join(', ')}</Badge>;
+  }
+  if (needsCredentials) {
+    return <Badge variant="outline">Needs a key</Badge>;
+  }
+  return null;
+}
+
 /** How often the list is read again while the page is open: servers come and go on the network, in milliseconds. */
 const REFRESH_MS = 15_000;
 
@@ -54,18 +71,9 @@ export function LanServersSection() {
             contentSlot={rows.map((server) => (
               <ListItem
                 key={server.key}
-                title={server.title ?? server.cardName}
-                description={server.description}
-                meta={
-                  <RowMeta
-                    facts={[server.host, server.url]}
-                    badgesSlot={
-                      server.requiredHeaders.length > 0 ? (
-                        <Badge variant="outline">Needs {server.requiredHeaders.join(', ')}</Badge>
-                      ) : null
-                    }
-                  />
-                }
+                title={server.title ?? server.name ?? server.key}
+                description={server.key}
+                meta={<RowMeta facts={[server.host, server.url]} badgesSlot={needsBadge(server)} />}
                 actionSlot={
                   server.addedAs === null ? (
                     <Button
