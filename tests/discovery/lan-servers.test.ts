@@ -1,5 +1,5 @@
-import { cardConnection, createServerCard, type ServerCard } from '@cubicecho/mcp-discovery';
-import { type LanServer, type ServerWatchHandlers, toMcpHost } from '@cubicecho/mcp-discovery/mdns';
+import type { DiscoveredServer } from '@cubicecho/mcp-discovery';
+import { type LanServer, type ServerWatchHandlers, toMcpEndpoint } from '@cubicecho/mcp-discovery/mdns';
 import { describe, expect, it, vi } from 'vitest';
 import type { SnapshotServer } from '../../server/db/snapshot.ts';
 import { createLanServers, idleLanServers } from '../../server/discovery/lan-servers.ts';
@@ -8,25 +8,60 @@ import { TRANSPORT_STDIO, TRANSPORT_STREAMABLE_HTTP } from '../../server/tools/s
 /** The router's own mDNS name in these tests. */
 const OWN_NAME = 'AI Router on box';
 
+/** The port the router listens on in these tests. */
+const OWN_PORT = 4000;
+
 /** A router server, as the list compares found servers with. */
 type KnownServer = Pick<SnapshotServer, 'name' | 'transport'>;
 
+/** What a found endpoint is announced with. */
+interface Announced {
+  host?: string;
+  address?: string;
+  port?: number;
+  path?: string;
+  headers?: string[];
+}
+
 /**
- * A server another host advertises, as `watchServers` reports it.
+ * An endpoint another host announces, as `watchServers` reports it.
  *
- * @param instance - The host's mDNS name.
- * @param card - The card's fields to set.
- * @param remotes - Its remotes.
+ * @param instance - Its mDNS instance name.
+ * @param serverInfo - What it says it is, or null when it answered 401.
+ * @param announced - Its host, address, port, path and required headers.
  * @returns The found server.
  */
 function lanServer(
   instance: string,
-  card: Partial<ServerCard> & { name: string },
-  remotes: ServerCard['remotes'] = [],
+  serverInfo: DiscoveredServer['serverInfo'] | null,
+  announced: Announced = {},
 ): LanServer {
-  const full = createServerCard({ version: '1.0.0', description: 'Something useful.', remotes, ...card });
-  const host = toMcpHost({ name: instance, host: 'nas.local', port: 3000, addresses: ['192.168.1.20'], txt: {} });
-  return { key: `${instance}/${full.name}`, host, card: full, cardUrl: null, connection: cardConnection(full) };
+  const { host = 'nas.local', address = '192.168.1.20', port = 3000, path = '/mcp', headers = [] } = announced;
+  const endpoint = toMcpEndpoint({
+    name: instance,
+    host,
+    port,
+    addresses: [address],
+    txt: { txtvers: '2', path, ...(headers.length > 0 ? { headers: headers.join(',') } : {}) },
+  });
+  const discovered: DiscoveredServer | null =
+    serverInfo === null
+      ? null
+      : {
+          url: endpoint.url,
+          method: 'server/discover',
+          protocolVersions: ['2026-07-28'],
+          serverInfo,
+          capabilities: {},
+          instructions: null,
+          ttlMs: null,
+        };
+  return {
+    key: instance,
+    endpoint,
+    discovered,
+    connection: { url: endpoint.url, requiredHeaders: endpoint.txt.requiredHeaders },
+  };
 }
 
 /** A LAN watch over a fake network, with the switch and the router's servers under the test's control. */
@@ -41,7 +76,8 @@ function setup() {
   const log = vi.fn();
   const lan = createLanServers({
     isWanted: () => state.wanted,
-    ownInstanceName: OWN_NAME,
+    ownInstanceNames: () => [OWN_NAME],
+    ownPort: () => OWN_PORT,
     servers: () => state.servers,
     log,
     watch,
@@ -53,13 +89,11 @@ function setup() {
 
 const SKILLS_URL = 'http://192.168.1.20:3000/mcp';
 
-const skills = lanServer('MCP Skills on nas', { name: 'io.github.cubicecho.mcp-skills.nas/skills', title: 'Skills' }, [
-  {
-    type: TRANSPORT_STREAMABLE_HTTP,
-    url: SKILLS_URL,
-    headers: [{ name: 'Authorization', isRequired: true, isSecret: true }],
-  },
-]);
+const skills = lanServer(
+  'MCP Skills on nas',
+  { name: 'skills', version: '1.0.0', title: 'Skills' },
+  { headers: ['Authorization'] },
+);
 
 describe('createLanServers', () => {
   it('offers a found server with a free name and the headers a person must give', async () => {
@@ -68,33 +102,42 @@ describe('createLanServers', () => {
     announce(skills);
     expect(lan.list()).toEqual([
       {
-        key: skills.key,
-        cardName: 'io.github.cubicecho.mcp-skills.nas/skills',
+        key: 'MCP Skills on nas',
+        name: 'skills',
         title: 'Skills',
-        description: 'Something useful.',
         version: '1.0.0',
-        host: 'MCP Skills on nas',
+        host: 'nas.local',
         url: SKILLS_URL,
         requiredHeaders: ['Authorization'],
+        needsCredentials: false,
         suggestedName: 'skills',
         addedAs: null,
       },
     ]);
   });
 
-  it('never offers its own card, or one with no URL it can use as it stands', async () => {
+  it('offers one that wants a key before it says what it is, named after its instance', async () => {
     const { lan, announce } = setup();
     await lan.sync();
-    announce(
-      lanServer(OWN_NAME, { name: 'io.github.cubicecho.ai-router.box/agents' }, [
-        { type: TRANSPORT_STREAMABLE_HTTP, url: 'http://10.0.0.1/mcp' },
-      ]),
-    );
-    announce(
-      lanServer('Templated on nas', { name: 'com.example/templated' }, [
-        { type: TRANSPORT_STREAMABLE_HTTP, url: 'http://{host}/mcp' },
-      ]),
-    );
+    announce(lanServer('Locked on nas', null, { headers: ['X-Api-Key'] }));
+    expect(lan.list()).toEqual([
+      expect.objectContaining({
+        key: 'Locked on nas',
+        name: null,
+        title: null,
+        version: null,
+        requiredHeaders: ['X-Api-Key'],
+        needsCredentials: true,
+        suggestedName: 'locked-on-nas',
+      }),
+    ]);
+  });
+
+  it('never offers its own endpoints, by name or by this machine announcing on its port', async () => {
+    const { lan, announce } = setup();
+    await lan.sync();
+    announce(lanServer(OWN_NAME, null, { host: 'elsewhere.local', address: '10.0.0.9' }));
+    announce(lanServer('Renamed router', null, { host: 'box.local', address: '127.0.0.1', port: OWN_PORT }));
     expect(lan.list()).toEqual([]);
   });
 
@@ -125,14 +168,6 @@ describe('createLanServers', () => {
     expect(lan.list()).toEqual([]);
   });
 
-  it('drops a server whose card no longer has a URL it can use', async () => {
-    const { lan, announce } = setup();
-    await lan.sync();
-    announce(skills);
-    announce({ ...skills, connection: null });
-    expect(lan.list()).toEqual([]);
-  });
-
   it('watches only while wanted, and forgets what it found when it stops', async () => {
     const { lan, state, watch, stop, announce } = setup();
     state.wanted = false;
@@ -156,7 +191,8 @@ describe('createLanServers', () => {
     const log = vi.fn();
     const lan = createLanServers({
       isWanted: () => true,
-      ownInstanceName: OWN_NAME,
+      ownInstanceNames: () => [OWN_NAME],
+      ownPort: () => OWN_PORT,
       servers: () => [],
       log,
       watch: async () => {
