@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
 import { ArrowLeft, Pencil } from '@/components/ui/icons';
+import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { formatDate } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { RecentRunsSection } from '@/runs/recent-runs-section';
@@ -49,11 +50,15 @@ export function WorkspaceRoute() {
   const remove = useMutation({
     mutationFn: () => request('agent-router', DeleteWorkspaceDocument, { id: workspaceId }),
     onSuccess: async () => {
+      const recordKey = ['agent-router', 'workspaces', workspaceId];
       // The agents list counts each agent's workspaces, and the workers list who is pinned to each worker.
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workers'] });
-      await queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
-      void navigate({ to: '/agent-router/workspaces' });
+      void invalidateAfterDelete(queryClient, recordKey, [
+        ['agent-router', 'workspaces'],
+        ['agent-router', 'agents'],
+        ['agent-router', 'workers'],
+      ]);
+      await navigate({ to: '/agent-router/workspaces' });
+      forgetDeleted(queryClient, recordKey);
     },
   });
   const record = workspace.data?.workspace ?? undefined;
@@ -113,6 +118,7 @@ export function WorkspaceRoute() {
               title={`Delete ${record.name}?`}
               description="Its keys stop working at once, and every app using them is refused."
               requireText={record.slug}
+              loading={remove.isPending}
               onConfirm={() => remove.mutate()}
               content="Delete"
             />

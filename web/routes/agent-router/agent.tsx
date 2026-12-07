@@ -18,6 +18,7 @@ import { PageTitle } from '@/components/page-title';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Pencil } from '@/components/ui/icons';
+import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { request } from '@/lib/gql';
 import { RecentRunsSection } from '@/runs/recent-runs-section';
 import { RUNS_PER_PAGE } from '@/runs/search';
@@ -36,9 +37,13 @@ export function AgentRoute() {
   const remove = useMutation({
     mutationFn: () => request('agent-router', DeleteAgentDocument, { id: agentId }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
-      void navigate({ to: '/agent-router/agents' });
+      const recordKey = ['agent-router', 'agents', agentId];
+      void invalidateAfterDelete(queryClient, recordKey, [
+        ['agent-router', 'agents'],
+        ['agent-router', 'workspaces'],
+      ]);
+      await navigate({ to: '/agent-router/agents' });
+      forgetDeleted(queryClient, recordKey);
     },
   });
   const { tab, showTab } = useDetailTab(AGENT_TABS);
@@ -107,6 +112,7 @@ export function AgentRoute() {
               title={`Delete ${record.name}?`}
               description="Every revision goes with it, and the workspaces offering it stop doing so. Apps that run it are refused from their next request."
               requireText={record.name}
+              loading={remove.isPending}
               onConfirm={() => remove.mutate()}
               content="Delete"
             />

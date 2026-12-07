@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
 import { ArrowLeft, Pencil } from '@/components/ui/icons';
+import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { request } from '@/lib/gql';
 import { ActivitySection } from '@/tools/activity-section';
 import { SCOPE_WORKSPACE } from '@/tools/capability-scope';
@@ -42,9 +43,13 @@ export function WorkspaceRoute() {
   const remove = useMutation({
     mutationFn: () => request('mcp-router', McpDeleteWorkspaceDocument, { id: workspaceId }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['mcp-router', 'workspaces'] });
-      void queryClient.invalidateQueries({ queryKey: ['mcp-router', 'servers'] });
-      void navigate({ to: '/mcp-router/workspaces' });
+      const recordKey = ['mcp-router', 'workspaces', workspaceId];
+      void invalidateAfterDelete(queryClient, recordKey, [
+        ['mcp-router', 'workspaces'],
+        ['mcp-router', 'servers'],
+      ]);
+      await navigate({ to: '/mcp-router/workspaces' });
+      forgetDeleted(queryClient, recordKey);
     },
   });
   const record = workspace.data?.workspace ?? undefined;

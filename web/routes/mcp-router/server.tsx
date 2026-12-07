@@ -25,6 +25,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
 import { ArrowLeft, Pencil, RefreshCw } from '@/components/ui/icons';
+import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { formatCount, formatDateTime } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { ActivitySection } from '@/tools/activity-section';
@@ -77,9 +78,13 @@ export function ServerRoute() {
   const remove = useMutation({
     mutationFn: () => request('mcp-router', McpDeleteServerDocument, { name }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['mcp-router', 'servers'] });
-      void queryClient.invalidateQueries({ queryKey: ['mcp-router', 'workspaces'] });
-      void navigate({ to: '/mcp-router/servers' });
+      const recordKey = ['mcp-router', 'servers', serverId];
+      void invalidateAfterDelete(queryClient, recordKey, [
+        ['mcp-router', 'servers'],
+        ['mcp-router', 'workspaces'],
+      ]);
+      await navigate({ to: '/mcp-router/servers' });
+      forgetDeleted(queryClient, recordKey);
     },
   });
   const restart = useMutation({

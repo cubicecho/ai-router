@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { DeleteProviderDocument, ProviderDocument } from '@/__generated__/llm-router';
@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
 import { ArrowLeft, KeyRound, Pencil, RefreshCw } from '@/components/ui/icons';
+import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { request } from '@/lib/gql';
 import { ApiKeyDialog } from '@/models/api-key-dialog';
 import { headersOf } from '@/models/headers';
@@ -91,7 +92,7 @@ function ProviderUsage({ name }: { name: string }) {
 export function ProviderRoute() {
   const { providerId } = useParams({ from: '/app/llm-router/providers/$providerId' });
   const navigate = useNavigate({ from: '/llm-router/providers/$providerId' });
-  const invalidate = useInvalidate();
+  const queryClient = useQueryClient();
   const [isEditing, setIsEditing] = useState(false);
   const [isSettingKey, setIsSettingKey] = useState(false);
   const provider = useQuery({
@@ -102,8 +103,9 @@ export function ProviderRoute() {
     mutationFn: () => request('llm-router', DeleteProviderDocument, { id: providerId }),
     onSuccess: async () => {
       // Its counts go with it.
-      await invalidate(...PROVIDER_CHANGE_KEYS, llmKeys.usage);
-      void navigate({ to: '/llm-router/providers' });
+      void invalidateAfterDelete(queryClient, llmKeys.provider(providerId), [...PROVIDER_CHANGE_KEYS, llmKeys.usage]);
+      await navigate({ to: '/llm-router/providers' });
+      forgetDeleted(queryClient, llmKeys.provider(providerId));
     },
   });
   const record = provider.data?.provider ?? undefined;

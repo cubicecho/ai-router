@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { DeleteWorkspaceDocument, WorkspaceDocument, WorkspaceModelsDocument } from '@/__generated__/llm-router';
@@ -12,8 +12,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
 import { ArrowLeft, Pencil } from '@/components/ui/icons';
+import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { request } from '@/lib/gql';
-import { useInvalidate } from '@/models/invalidate';
 import { ModelsSection } from '@/models/models-section';
 import { llmKeys, WORKSPACE_CHANGE_KEYS } from '@/models/query-keys';
 import { WORKSPACE_TABS, type WorkspaceTab } from '@/models/tabs';
@@ -76,7 +76,7 @@ function WorkspaceUsage({ slug }: { slug: string }) {
 export function WorkspaceRoute() {
   const { workspaceId } = useParams({ from: '/app/llm-router/workspaces/$workspaceId' });
   const navigate = useNavigate({ from: '/llm-router/workspaces/$workspaceId' });
-  const invalidate = useInvalidate();
+  const queryClient = useQueryClient();
   const [isEditing, setIsEditing] = useState(false);
   const workspace = useQuery({
     queryKey: llmKeys.workspace(workspaceId),
@@ -85,8 +85,12 @@ export function WorkspaceRoute() {
   const remove = useMutation({
     mutationFn: () => request('llm-router', DeleteWorkspaceDocument, { id: workspaceId }),
     onSuccess: async () => {
-      await invalidate(...WORKSPACE_CHANGE_KEYS, llmKeys.usage);
-      void navigate({ to: '/llm-router/workspaces' });
+      void invalidateAfterDelete(queryClient, llmKeys.workspace(workspaceId), [
+        ...WORKSPACE_CHANGE_KEYS,
+        llmKeys.usage,
+      ]);
+      await navigate({ to: '/llm-router/workspaces' });
+      forgetDeleted(queryClient, llmKeys.workspace(workspaceId));
     },
   });
   const record = workspace.data?.workspace ?? undefined;

@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { DeletePoolDocument, PoolDocument } from '@/__generated__/llm-router';
@@ -12,8 +12,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
 import { ArrowLeft, Pencil } from '@/components/ui/icons';
+import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { request } from '@/lib/gql';
-import { useInvalidate } from '@/models/invalidate';
 import { PoolDialog } from '@/models/pool-dialog';
 import { PoolTargetsSection } from '@/models/pool-targets-section';
 import { affinityLabel, strategyLabel } from '@/models/pool-text';
@@ -30,7 +30,7 @@ const TAB_LABELS = {
 export function PoolRoute() {
   const { poolId } = useParams({ from: '/app/llm-router/pools/$poolId' });
   const navigate = useNavigate({ from: '/llm-router/pools/$poolId' });
-  const invalidate = useInvalidate();
+  const queryClient = useQueryClient();
   const [isEditing, setIsEditing] = useState(false);
   const pool = useQuery({
     queryKey: llmKeys.pool(poolId),
@@ -39,8 +39,9 @@ export function PoolRoute() {
   const remove = useMutation({
     mutationFn: () => request('llm-router', DeletePoolDocument, { id: poolId }),
     onSuccess: async () => {
-      await invalidate(...POOL_CHANGE_KEYS);
-      void navigate({ to: '/llm-router/pools' });
+      void invalidateAfterDelete(queryClient, llmKeys.pool(poolId), POOL_CHANGE_KEYS);
+      await navigate({ to: '/llm-router/pools' });
+      forgetDeleted(queryClient, llmKeys.pool(poolId));
     },
   });
   const record = pool.data?.pool ?? undefined;
