@@ -12,7 +12,7 @@ import type { Config, OidcConfig } from './config.ts';
 import { MS_PER_SECOND, SECONDS_PER_DAY, SECONDS_PER_MINUTE } from './consts.ts';
 import { AUTH_DEFAULTS, type AuthSettings } from './defaults.ts';
 import { ErrorCode, errorBody } from './errors.ts';
-import { ExtraHttpStatus, MediaType, UrlProtocol } from './vocabulary.ts';
+import { ExtraHttpStatus, HttpMethod, MediaType, UrlProtocol } from './vocabulary.ts';
 
 /** The cookie holding a session. */
 export const SESSION_COOKIE = 'ai_router_session';
@@ -90,7 +90,7 @@ export interface Auth {
   /** Refuses a request with no person, as GraphQL, with {@link ErrorCode.Unauthenticated}. */
   requirePerson: (req: Request, res: Response, next: NextFunction) => Promise<void>;
   /** The request's person, or null. */
-  personOf: (req: Request) => Promise<Person | null>;
+  findPerson: (req: Request) => Promise<Person | null>;
 }
 
 /**
@@ -108,13 +108,13 @@ function decodeOnce(text: string): string | null {
 }
 
 /**
- * Reads one cookie.
+ * Finds one cookie.
  *
  * @param req - The request.
  * @param name - The cookie.
  * @returns Its value, or null, also when its escapes are malformed.
  */
-function cookieOf(req: Request, name: string): string | null {
+function findCookie(req: Request, name: string): string | null {
   for (const pair of (req.headers.cookie ?? '').split(';')) {
     const [key, ...rest] = pair.trim().split('=');
     if (key === name) {
@@ -253,12 +253,14 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
     }
   }
 
-  async function personOf(req: Request): Promise<Person | null> {
-    const claims = await verify(cookieOf(req, SESSION_COOKIE));
-    if (claims !== null && typeof claims.sub === 'string') {
+  async function findPerson(req: Request): Promise<Person | null> {
+    const claims = await verify(findCookie(req, SESSION_COOKIE));
+    const sub = claims?.sub;
+    const hasSession = claims !== null && typeof sub === 'string';
+    if (hasSession) {
       return {
-        id: claims.sub,
-        name: typeof claims.name === 'string' ? claims.name : claims.sub,
+        id: sub,
+        name: typeof claims.name === 'string' ? claims.name : sub,
         email: typeof claims.email === 'string' ? claims.email : null,
       };
     }
@@ -268,7 +270,7 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
   const router = express.Router();
 
   router.get('/auth/session', async (req, res) => {
-    const answer: SessionAnswer = { person: await personOf(req), providerName: config.oidc?.name ?? null };
+    const answer: SessionAnswer = { person: await findPerson(req), providerName: config.oidc?.name ?? null };
     res.set('cache-control', 'no-store').json(answer);
   });
 
@@ -305,24 +307,26 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
 
   router.get(CALLBACK_PATH, async (req, res) => {
     const oidc = config.oidc;
-    const pending = await verify(cookieOf(req, SIGN_IN_COOKIE));
+    const pending = await verify(findCookie(req, SIGN_IN_COOKIE));
     res.clearCookie(SIGN_IN_COOKIE, { path: COOKIE_PATH });
     const fail = (message: string) => res.redirect(HttpStatus.Found, loginErrorPath(message));
-    if (oidc === null || pending === null || typeof req.query.code !== 'string' || req.query.state !== pending.state) {
+    const { code, state } = req.query;
+    const isUnexpected = oidc === null || pending === null || typeof code !== 'string' || state !== pending.state;
+    if (isUnexpected) {
       fail('That sign-in expired or did not start here. Try again.');
       return;
     }
     try {
       const provider = await providerEndpoints(oidc);
       const tokenResponse = await send(provider.token_endpoint, {
-        method: 'POST',
+        method: HttpMethod.Post,
         headers: {
           'content-type': MediaType.FormUrlEncoded,
           authorization: `Basic ${Buffer.from(`${encodeURIComponent(oidc.clientId)}:${encodeURIComponent(oidc.clientSecret)}`).toString('base64')}`,
         },
         body: new URLSearchParams({
           grant_type: OAUTH_GRANT_TYPE,
-          code: req.query.code,
+          code,
           redirect_uri: redirectUri,
           code_verifier: String(pending.verifier),
         }),
@@ -341,16 +345,13 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
         audience: oidc.clientId,
         currentDate: new Date(now()),
       });
-      if (payload.nonce !== pending.nonce || typeof payload.sub !== 'string') {
+      const { nonce, sub, email } = payload;
+      const isOtherSignIn = nonce !== pending.nonce || typeof sub !== 'string';
+      if (isOtherSignIn) {
         throw new Error('the ID token does not match this sign-in');
       }
-      const name = [payload.name, payload.preferred_username, payload.email, payload.sub].find(
-        (value) => typeof value === 'string',
-      );
-      const session = await sign(
-        { sub: payload.sub, name, email: typeof payload.email === 'string' ? payload.email : null },
-        sessionSeconds,
-      );
+      const name = [payload.name, payload.preferred_username, email, sub].find((value) => typeof value === 'string');
+      const session = await sign({ sub, name, email: typeof email === 'string' ? email : null }, sessionSeconds);
       res.cookie(SESSION_COOKIE, session, cookieOptions(sessionSeconds));
       res.redirect(HttpStatus.Found, safeNext(pending.next));
     } catch (error) {
@@ -365,12 +366,13 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
   });
 
   async function requirePerson(req: Request, res: Response, next: NextFunction): Promise<void> {
-    if ((await personOf(req)) === null) {
+    const person = await findPerson(req);
+    if (person === null) {
       res.status(ExtraHttpStatus.Unauthorized).json(errorBody('Sign in first.', ErrorCode.Unauthenticated));
       return;
     }
     next();
   }
 
-  return { router, requirePerson, personOf };
+  return { router, requirePerson, findPerson };
 }

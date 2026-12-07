@@ -14,6 +14,7 @@ import { ErrorCode, errorBody } from './errors.ts';
 import type { OperationCatalogue } from './operations.ts';
 import { createProxy, type UpstreamDoor } from './proxy.ts';
 import { readUpstreamStatus } from './status.ts';
+import { HttpMethod } from './vocabulary.ts';
 
 /** Every path the server answers itself; the rest is the UI's. */
 const SERVER_PATHS = /^\/(api|auth|healthz)(\/|$)/;
@@ -37,6 +38,20 @@ const UNREADABLE_REQUESTS: Readonly<Record<string, { status: number; message: st
 });
 
 /**
+ * Reads the kind of failure Express's body parser marks its errors with.
+ *
+ * @param error - What a route or the body parser threw.
+ * @returns Its `type`, or null when it has none.
+ */
+function parserErrorType(error: unknown): string | null {
+  const hasType = typeof error === 'object' && error !== null && 'type' in error;
+  if (!hasType) {
+    return null;
+  }
+  return typeof error.type === 'string' ? error.type : null;
+}
+
+/**
  * Answers an error no route handled as GraphQL, in place of Express's HTML page.
  *
  * @param error - What a route or the body parser threw.
@@ -53,8 +68,8 @@ export function answerError(error: unknown, _req: Request, res: Response, next: 
     next(error);
     return;
   }
-  const type = typeof error === 'object' && error !== null && 'type' in error ? error.type : null;
-  const unreadable = typeof type === 'string' ? UNREADABLE_REQUESTS[type] : undefined;
+  const type = parserErrorType(error);
+  const unreadable = type === null ? undefined : UNREADABLE_REQUESTS[type];
   if (unreadable !== undefined) {
     res.status(unreadable.status).json(errorBody(unreadable.message, ErrorCode.BadRequest));
     return;
@@ -127,7 +142,8 @@ export function createApp({
   if (distDir !== undefined) {
     const serveUi = createStaticHandler(distDir);
     app.use((req, res, next) => {
-      if (req.method !== 'GET' || isServerPath(req.path)) {
+      const isForServer = req.method !== HttpMethod.Get || isServerPath(req.path);
+      if (isForServer) {
         next();
         return;
       }

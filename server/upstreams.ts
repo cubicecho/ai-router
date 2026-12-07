@@ -91,8 +91,43 @@ export function upstreamUrl(baseUrl: URL | string, path: string): URL {
  * @returns True for one of {@link UPSTREAM_IDS}.
  */
 export function isUpstreamId(value: string): value is UpstreamId {
-  return (UPSTREAM_IDS as readonly string[]).includes(value);
+  return UPSTREAM_IDS.some((id) => id === value);
 }
+
+/**
+ * Builds a value for every upstream.
+ *
+ * @typeParam T - What each upstream gets.
+ * @param buildFor - Builds one upstream's value.
+ * @returns The values, by id.
+ */
+export function byUpstream<T>(buildFor: (id: UpstreamId) => T): Readonly<Record<UpstreamId, T>> {
+  return Object.freeze({
+    'agent-router': buildFor('agent-router'),
+    'llm-router': buildFor('llm-router'),
+    'mcp-router': buildFor('mcp-router'),
+  });
+}
+
+/**
+ * Builds a value for every upstream from work that waits, all of it at once.
+ *
+ * @typeParam T - What each upstream gets.
+ * @param buildFor - Builds one upstream's value.
+ * @returns The values, by id. Rejects with the first failure.
+ */
+export async function byUpstreamAsync<T>(
+  buildFor: (id: UpstreamId) => Promise<T>,
+): Promise<Readonly<Record<UpstreamId, T>>> {
+  const values = await Promise.all(UPSTREAM_IDS.map(buildFor));
+  return byUpstream((id) => values[UPSTREAM_IDS.indexOf(id)]);
+}
+
+/** The headers each way of sending a credential puts it in. */
+const HEADERS_BY_CREDENTIAL_HEADER = {
+  [CredentialHeader.Bearer]: (credential) => ({ authorization: `Bearer ${credential}` }),
+  [CredentialHeader.ApiKey]: (credential) => ({ 'x-api-key': credential }),
+} satisfies Record<CredentialHeader, (credential: string) => Record<string, string>>;
 
 /**
  * The headers that carry an upstream's credential.
@@ -105,7 +140,5 @@ export function credentialHeaders(definition: UpstreamDefinition, credential: st
   if (credential === null) {
     return {};
   }
-  return definition.credentialHeader === CredentialHeader.Bearer
-    ? { authorization: `Bearer ${credential}` }
-    : { 'x-api-key': credential };
+  return HEADERS_BY_CREDENTIAL_HEADER[definition.credentialHeader](credential);
 }

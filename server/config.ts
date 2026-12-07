@@ -1,12 +1,14 @@
 // Everything the server reads from the environment, read once at boot. Nothing else reads `process.env`.
 import { AUTH_CONFIG_DEFAULTS, HTTP_DEFAULTS } from './defaults.ts';
-import { UPSTREAM_IDS, UPSTREAMS, type UpstreamId } from './upstreams.ts';
+import { byUpstream, UPSTREAMS, type UpstreamId } from './upstreams.ts';
 import { UrlProtocol } from './vocabulary.ts';
 
 /** The values, in any case, that turn a flag on. */
 const FLAG_ON_VALUES: readonly string[] = ['1', 'true', 'yes'];
 /** What `TRUST_PROXY` is set to to trust no proxy. */
 const TRUST_PROXY_OFF = 'false';
+/** A `TRUST_PROXY` that counts hops rather than naming addresses. */
+const HOP_COUNT = /^\d+$/;
 
 /** One upstream as this deployment reaches it. */
 export interface UpstreamTarget {
@@ -61,32 +63,34 @@ function isOn(value: string | undefined): boolean {
 }
 
 /**
- * Reads a variable, treating an empty one as unset.
+ * Finds a variable, treating an empty one as unset.
  *
  * @param env - The environment.
  * @param name - The variable.
  * @returns Its trimmed value, or null.
  */
-function read(env: NodeJS.ProcessEnv, name: string): string | null {
+function findVariable(env: NodeJS.ProcessEnv, name: string): string | null {
   const value = env[name]?.trim();
-  return value === undefined || value === '' ? null : value;
+  const isUnset = value === undefined || value === '';
+  return isUnset ? null : value;
 }
 
 /**
- * Reads a URL variable.
+ * Finds a URL variable.
  *
  * @param env - The environment.
  * @param name - The variable.
  * @returns The URL, or null when unset.
  * @throws {@link ConfigError} When it is set but not an http(s) URL.
  */
-function readUrl(env: NodeJS.ProcessEnv, name: string): URL | null {
-  const value = read(env, name);
+function findUrl(env: NodeJS.ProcessEnv, name: string): URL | null {
+  const value = findVariable(env, name);
   if (value === null) {
     return null;
   }
   const url = URL.parse(value);
-  if (url === null || (url.protocol !== UrlProtocol.Http && url.protocol !== UrlProtocol.Https)) {
+  const isHttp = url !== null && (url.protocol === UrlProtocol.Http || url.protocol === UrlProtocol.Https);
+  if (!isHttp) {
     throw new ConfigError(`${name} must be an http or https URL, not "${value}".`);
   }
   return url;
@@ -99,10 +103,12 @@ function readUrl(env: NodeJS.ProcessEnv, name: string): URL | null {
  * @returns False when unset, a hop count for a number, else the value as given.
  */
 function readTrustProxy(value: string | null): boolean | number | string {
-  if (value === null || value === TRUST_PROXY_OFF) {
+  const trustsNone = value === null || value === TRUST_PROXY_OFF;
+  if (trustsNone) {
     return false;
   }
-  return /^\d+$/.test(value) ? Number(value) : value;
+  const isHopCount = HOP_COUNT.test(value);
+  return isHopCount ? Number(value) : value;
 }
 
 /**
@@ -113,16 +119,33 @@ function readTrustProxy(value: string | null): boolean | number | string {
  * @throws {@link ConfigError} When only some are set.
  */
 function readOidc(env: NodeJS.ProcessEnv): OidcConfig | null {
-  const issuer = read(env, 'OIDC_ISSUER');
-  const clientId = read(env, 'OIDC_CLIENT_ID');
-  const clientSecret = read(env, 'OIDC_CLIENT_SECRET');
-  if (issuer === null && clientId === null && clientSecret === null) {
+  const issuer = findVariable(env, 'OIDC_ISSUER');
+  const clientId = findVariable(env, 'OIDC_CLIENT_ID');
+  const clientSecret = findVariable(env, 'OIDC_CLIENT_SECRET');
+  const isUnset = issuer === null && clientId === null && clientSecret === null;
+  if (isUnset) {
     return null;
   }
-  if (issuer === null || clientId === null || clientSecret === null) {
+  const isPartial = issuer === null || clientId === null || clientSecret === null;
+  if (isPartial) {
     throw new ConfigError('OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET are set together or not at all.');
   }
-  return { issuer, clientId, clientSecret, name: read(env, 'OIDC_NAME') ?? AUTH_CONFIG_DEFAULTS.providerName };
+  const name = findVariable(env, 'OIDC_NAME') ?? AUTH_CONFIG_DEFAULTS.providerName;
+  return { issuer, clientId, clientSecret, name };
+}
+
+/**
+ * Reads where each upstream runs, and its credential.
+ *
+ * @param env - The environment.
+ * @returns Each upstream as this deployment reaches it.
+ * @throws {@link ConfigError} When an upstream's URL is set but not an http(s) URL.
+ */
+export function readUpstreamTargets(env: NodeJS.ProcessEnv): Readonly<Record<UpstreamId, UpstreamTarget>> {
+  return byUpstream((id) => {
+    const { urlEnv, credentialEnv } = UPSTREAMS[id];
+    return { baseUrl: findUrl(env, urlEnv), credential: findVariable(env, credentialEnv) };
+  });
 }
 
 /**
@@ -133,37 +156,35 @@ function readOidc(env: NodeJS.ProcessEnv): OidcConfig | null {
  * @throws {@link ConfigError} For a value that can't be used, or a deployment nobody can sign in to.
  */
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const port = Number(read(env, 'PORT') ?? HTTP_DEFAULTS.port);
-  if (!Number.isInteger(port) || port <= 0) {
+  const port = Number(findVariable(env, 'PORT') ?? HTTP_DEFAULTS.port);
+  const isPortNumber = Number.isInteger(port) && port > 0;
+  if (!isPortNumber) {
     throw new ConfigError(`PORT must be a port number, not "${env.PORT}".`);
   }
   const isProduction = env.NODE_ENV === 'production';
   const secureLocalNet = isOn(env.SECURE_LOCAL_NET);
   const oidc = readOidc(env);
-  if (oidc === null && !secureLocalNet) {
+  const nobodyCanSignIn = oidc === null && !secureLocalNet;
+  if (nobodyCanSignIn) {
     throw new ConfigError(
       'Nobody could sign in: set OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET, or SECURE_LOCAL_NET=1.',
     );
   }
-  const sessionSecret = read(env, 'SESSION_SECRET') ?? '';
+  const sessionSecret = findVariable(env, 'SESSION_SECRET') ?? '';
   const { minSecretLength } = AUTH_CONFIG_DEFAULTS;
-  if (oidc !== null && sessionSecret.length < minSecretLength) {
+  const isSecretTooShort = oidc !== null && sessionSecret.length < minSecretLength;
+  if (isSecretTooShort) {
     throw new ConfigError(`SESSION_SECRET must be at least ${minSecretLength} characters: openssl rand -hex 32.`);
   }
-  const upstreams = Object.fromEntries(
-    UPSTREAM_IDS.map((id) => {
-      const definition = UPSTREAMS[id];
-      return [id, { baseUrl: readUrl(env, definition.urlEnv), credential: read(env, definition.credentialEnv) }];
-    }),
-  ) as Record<UpstreamId, UpstreamTarget>;
+  const upstreams = readUpstreamTargets(env);
   return {
     port,
     isProduction,
-    appUrl: readUrl(env, 'APP_URL') ?? new URL(`http://localhost:${port}`),
+    appUrl: findUrl(env, 'APP_URL') ?? new URL(`http://localhost:${port}`),
     sessionSecret,
     secureLocalNet,
     oidc,
-    trustProxy: readTrustProxy(read(env, 'TRUST_PROXY')),
-    upstreams: Object.freeze(upstreams),
+    trustProxy: readTrustProxy(findVariable(env, 'TRUST_PROXY')),
+    upstreams,
   };
 }

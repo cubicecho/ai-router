@@ -11,6 +11,12 @@ export const ExtraHttpStatus = {
 /** One of {@link ExtraHttpStatus}'s values. */
 export type ExtraHttpStatus = (typeof ExtraHttpStatus)[keyof typeof ExtraHttpStatus];
 
+/** The HTTP methods the server answers and sends with. */
+export const HttpMethod = { Get: 'GET', Post: 'POST' } as const;
+
+/** One of {@link HttpMethod}'s values. */
+export type HttpMethod = (typeof HttpMethod)[keyof typeof HttpMethod];
+
 /** The media types the server sends and asks for. */
 export const MediaType = {
   Json: 'application/json',

@@ -13,25 +13,28 @@ import {
   lexicographicSortSchema,
   printSchema,
 } from 'graphql';
+import { readUpstreamTargets } from '../server/config.ts';
 import { GRAPHQL_FILE_EXTENSION } from '../server/consts.ts';
 import { credentialHeaders, UPSTREAM_GRAPHQL_PATH, UPSTREAM_IDS, UPSTREAMS, upstreamUrl } from '../server/upstreams.ts';
-import { MediaType } from '../server/vocabulary.ts';
+import { HttpMethod, MediaType } from '../server/vocabulary.ts';
 
 /** Where the schemas are kept, relative to the repository's root. */
 const SCHEMA_DIR = new URL('../schemas/', import.meta.url);
 
+const targets = readUpstreamTargets(process.env);
+
 for (const id of UPSTREAM_IDS) {
   const definition = UPSTREAMS[id];
-  const baseUrl = process.env[definition.urlEnv];
-  if (baseUrl === undefined || baseUrl === '') {
+  const { baseUrl, credential } = targets[id];
+  if (baseUrl === null) {
     console.log(`${id}: ${definition.urlEnv} is unset, keeping schemas/${id}${GRAPHQL_FILE_EXTENSION}`);
     continue;
   }
   const response = await fetch(upstreamUrl(baseUrl, UPSTREAM_GRAPHQL_PATH), {
-    method: 'POST',
+    method: HttpMethod.Post,
     headers: {
       'content-type': MediaType.Json,
-      ...credentialHeaders(definition, process.env[definition.credentialEnv] || null),
+      ...credentialHeaders(definition, credential),
     },
     body: JSON.stringify({ query: getIntrospectionQuery({ descriptions: true, inputValueDeprecation: true }) }),
   });

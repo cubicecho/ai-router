@@ -5,23 +5,36 @@ import { stopOnSignals } from '@cubicecho/server-kit/http';
 import { createApp } from './app.ts';
 import { CALLBACK_PATH } from './auth.ts';
 import { ConfigError, readConfig } from './config.ts';
-import { readOperationCatalogue } from './operations.ts';
+import { OperationFileError, readOperationCatalogue } from './operations.ts';
 import { UPSTREAM_IDS, UPSTREAMS } from './upstreams.ts';
 
 const root = new URL('../', import.meta.url);
 
-let config: ReturnType<typeof readConfig>;
-try {
-  config = readConfig();
-} catch (error) {
-  if (error instanceof ConfigError) {
-    console.error(`[config] ${error.message}`);
-    process.exit(1);
+/**
+ * Runs one step of boot, and stops with its message when the setup it reads can't be used.
+ *
+ * @typeParam T - What the step gives.
+ * @param label - What the message is printed under, such as `config`.
+ * @param step - The step.
+ * @returns What the step gave.
+ */
+async function bootStep<T>(label: string, step: () => T | Promise<T>): Promise<T> {
+  try {
+    return await step();
+  } catch (error) {
+    const isSetupError = error instanceof ConfigError || error instanceof OperationFileError;
+    if (isSetupError) {
+      console.error(`[${label}] ${error.message}`);
+      process.exit(1);
+    }
+    throw error;
   }
-  throw error;
 }
 
-const operations = await readOperationCatalogue(fileURLToPath(new URL('web/graphql/', root)));
+const config = await bootStep('config', () => readConfig());
+const operations = await bootStep('operations', () =>
+  readOperationCatalogue(fileURLToPath(new URL('web/graphql/', root))),
+);
 const { version } = JSON.parse(await readFile(new URL('package.json', root), 'utf8')) as { version: string };
 const { app, proxy } = createApp({
   config,
