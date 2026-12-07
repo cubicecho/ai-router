@@ -12,8 +12,10 @@ import { request } from '@/lib/gql';
 import { httpUrlError } from '@/lib/http-url';
 import { useInvalidate } from '@/lib/invalidate';
 import { stringRecordOf } from '@/lib/json';
-import { formatKeyValueLines, parseKeyValueLines } from '@/lib/key-value';
+import { recordToRows } from '@/lib/key-value';
+import { KeyValueRowsField } from './key-value-rows-field';
 import { NAME_HINT, NAME_PATTERN } from './names';
+import { headerRowsError, headersOf } from './provider-headers';
 import { PROVIDER_CHANGE_KEYS } from './query-keys';
 
 /** What the provider dialog is given. */
@@ -63,7 +65,7 @@ export function ProviderDialog({ open, onOpenChange, provider, onSaved }: Provid
       baseUrl: provider?.baseUrl ?? '',
       description: provider?.description ?? '',
       enabled: provider?.enabled ?? true,
-      headers: provider === null ? '' : formatKeyValueLines(stringRecordOf(provider.headers)),
+      headers: recordToRows(provider === null ? {} : stringRecordOf(provider.headers)),
     },
     onSubmit: ({ value }) => {
       return save.mutateAsync({
@@ -72,7 +74,7 @@ export function ProviderDialog({ open, onOpenChange, provider, onSaved }: Provid
         baseUrl: value.baseUrl.trim(),
         description: value.description,
         enabled: value.enabled,
-        headers: parseKeyValueLines(value.headers).record,
+        headers: headersOf(value.headers),
       });
     },
   });
@@ -112,13 +114,17 @@ export function ProviderDialog({ open, onOpenChange, provider, onSaved }: Provid
               onChange: ({ value }) => httpUrlError(value),
             }}
           />
-          <TextareaField
+          <KeyValueRowsField
             form={form}
             name="headers"
             label="Extra headers"
-            description="One per line, as Name: value. They are shown here, so put a key in the API key instead."
-            rows={3}
-            validators={{ onChange: ({ value }) => parseKeyValueLines(value).errors[0]?.message }}
+            description="Sent with every call to it. They are shown here, so put a key in the API key instead."
+            keyLabel="Name"
+            valueLabel="Value"
+            addLabel="Add header"
+            removeLabel="Remove header"
+            emptyTitle="No extra headers."
+            validators={{ onChange: ({ value }) => headerRowsError(value) }}
           />
           <TextareaField form={form} name="description" label="Description" rows={2} />
           <SwitchField
