@@ -736,6 +736,7 @@ input CreateWorkspaceInput {
   createdAt: DateTime
   description: String
   id: UUID
+  maxConcurrentRuns: Int
   name: String!
   slug: String!
   updatedAt: DateTime
@@ -1012,6 +1013,36 @@ input JSONPathFilter {
 }
 
 """
+A worker with no key asking to join. Approve it with approveJoin, and the worker collects its key itself. Its join
+secret is never served.
+"""
+type JoinRequest {
+  """
+  The address the request came from, as the router read it. Null when it read none.
+  """
+  address: String
+
+  """
+  The code the worker logged when it asked, such as K7QF-3M2X. Compare it with the worker's log before approving.
+  """
+  code: String!
+
+  """When it stops waiting for an admin."""
+  expiresAt: DateTime!
+
+  """The machine it said it runs on."""
+  host: String!
+  id: UUID!
+  requestedAt: DateTime!
+
+  """The names of the servers it offers its runs."""
+  servers: [String!]!
+
+  """The worker program's version."""
+  version: String!
+}
+
+"""
 One thing a run did: agent-core's RunEvent, unchanged, from the subscription or from the run's stored events.
 """
 type LiveRunEvent {
@@ -1084,6 +1115,13 @@ type LiveRunEvent {
 }
 
 type Mutation {
+  """
+  Approves a worker's request to join: makes the worker as createWorker does, with this name, and the worker
+  collects its key itself, once, within 15 minutes. code is the join code the worker logged; the router may require
+  it, and refuses one that doesn't match.
+  """
+  approveJoin(code: String, id: UUID!, name: String!): Worker!
+
   """
   Gives a worker on the standard loop one of the host's providers or pools, by the name a model id starts with: its
   runs may call that one's models. A worker given none may call every one, so the first given narrows it to that.
@@ -1172,6 +1210,21 @@ type Mutation {
   promoteRevision(id: UUID!): Agent!
 
   """
+  Lists a workspace's MCP servers again, after one was added to or removed from the endpoint.
+  """
+  refreshWorkspaceMcp(workspaceId: UUID!): WorkspaceMcp!
+
+  """
+  Rejects a worker's request to join: the worker hears so and stops. True when such a request was waiting.
+  """
+  rejectJoin(id: UUID!): Boolean!
+
+  """
+  Removes a workspace's MCP link. Its agents stop reaching its servers. True when it had one.
+  """
+  removeWorkspaceMcp(workspaceId: UUID!): Boolean!
+
+  """
   Revokes a key. An app using it is refused from the next request. True when there was such a key.
   """
   revokeWorkspaceKey(id: UUID!): Boolean!
@@ -1208,6 +1261,13 @@ type Mutation {
   setWorkerEnabled(enabled: Boolean!, id: UUID!): Worker!
 
   """
+  Sets how many runs a worker may run at once: null for the router's default of 8, or for no limit on local. A worker
+  at its limit is passed over, and a run is refused with 503 worker_busy when every worker it may go to is. Runs
+  already going carry on.
+  """
+  setWorkerMaxConcurrentRuns(id: UUID!, maxConcurrentRuns: Int): Worker!
+
+  """
   Turns one of a workspace's servers on or off for one agent there. Every agent reaches every server of its
   workspace unless it is turned off for it. Takes effect from the next request, and answers whether it is on.
   """
@@ -1239,6 +1299,13 @@ type Mutation {
     """The workspace's entry for the agent."""
     workspaceAgentId: UUID!
   ): Boolean!
+
+  """
+  Links a workspace to an MCP endpoint, or changes its link, and lists the servers its tools name. Refused when the
+  endpoint can't be listed. key: left out keeps the key it has; an empty string removes it. Storing one needs
+  AGENT_ROUTER_SECRET_KEY. Sent as Authorization: Bearer.
+  """
+  setWorkspaceMcp(key: String, url: String!, workspaceId: UUID!): WorkspaceMcp!
 
   """
   Pins a workspace's runs to these workers, in the order to prefer them when they are as busy, from its next run. A
@@ -1337,6 +1404,15 @@ type ProviderModel {
   ref: String!
 }
 
+"""
+How `providers` sorts: by each column named, highest priority first, then by name.
+"""
+input ProviderOrderBy {
+  createdAt: InnerOrder
+  name: InnerOrder
+  updatedAt: InnerOrder
+}
+
 type Query {
   agent(offset: Int, orderBy: AgentOrderBy, where: AgentFilters): Agent
   agentRevision(offset: Int, orderBy: AgentRevisionOrderBy, where: AgentRevisionFilters): AgentRevision
@@ -1420,14 +1496,26 @@ type Query {
   ): [ConversationGroupBy!]!
 
   """
+  The workers waiting to join, oldest first. A request waits 15 minutes for an admin.
+  """
+  joinRequests: [JoinRequest!]!
+
+  """
   Every model a worker offers: the models its own loop serves, or for a worker on the standard loop, the models of
   the providers and pools it is given, or of every one when it is given none. A provider's models are listed only
   when the host can list them.
   """
   offeredModels: [OfferedModel!]!
 
-  """Every provider, by name."""
-  providers: [Provider!]!
+  """
+  The providers, by name unless orderBy says otherwise. 50 unless limit asks for more, up to 500.
+  """
+  providers(limit: Int, offset: Int, orderBy: ProviderOrderBy): [Provider!]!
+
+  """
+  Where workers and apps reach this router, from AGENT_ROUTER_PUBLIC_URL. Null when it is unset.
+  """
+  publicUrl: String
   run(offset: Int, orderBy: RunOrderBy, where: RunFilters): Run
 
   """
@@ -2321,6 +2409,7 @@ input UpdateWorkspaceInput {
   createdAt: DateTime
   description: String
   id: UUID
+  maxConcurrentRuns: Int
   name: String
   slug: String
   updatedAt: DateTime
@@ -2337,6 +2426,16 @@ input UpdateWorkspaceManyInput {
 }
 
 type Worker {
+  """
+  The most runs it may run at once: the limit set, or the router's default of 8, or less where its own machine holds
+  it lower. Null for no limit, as local with none set. Select id with it.
+  """
+  concurrentRunLimit: Int
+
+  """
+  The runs it is running now, in this router process. A run waiting on its app isn't counted. Select id with it.
+  """
+  concurrentRuns: Int!
   createdAt: DateTime!
   createdBy: UUID
 
@@ -2355,6 +2454,7 @@ type Worker {
   The servers it offers its runs on its own machine, as it last said. None for local, or offline. Select id with it.
   """
   localServers: [String!]!
+  maxConcurrentRuns: Int
   models: [String]!
   name: String!
 
@@ -2402,11 +2502,21 @@ type Worker {
 }
 
 type WorkerAggregate {
+  avg: WorkerAvgAggregate
   count: Int!
   countDistinct: WorkerCountDistinctAggregate
   countNonNull: WorkerCountNonNullAggregate
   max: WorkerMaxAggregate
   min: WorkerMinAggregate
+  sum: WorkerSumAggregate
+}
+
+type WorkerAvgAggregate {
+  maxConcurrentRuns: Float
+}
+
+input WorkerAvgHaving {
+  maxConcurrentRuns: AggregateNumberFilter
 }
 
 type WorkerCountDistinctAggregate {
@@ -2416,6 +2526,7 @@ type WorkerCountDistinctAggregate {
   id: Int!
   keyPrefix: Int!
   lastSeenAt: Int!
+  maxConcurrentRuns: Int!
   name: Int!
   version: Int!
 }
@@ -2427,6 +2538,7 @@ input WorkerCountDistinctHaving {
   id: AggregateNumberFilter
   keyPrefix: AggregateNumberFilter
   lastSeenAt: AggregateNumberFilter
+  maxConcurrentRuns: AggregateNumberFilter
   name: AggregateNumberFilter
   version: AggregateNumberFilter
 }
@@ -2440,6 +2552,7 @@ type WorkerCountNonNullAggregate {
   keyPrefix: Int!
   keySet: Int!
   lastSeenAt: Int!
+  maxConcurrentRuns: Int!
   models: Int!
   name: Int!
   version: Int!
@@ -2454,6 +2567,7 @@ input WorkerCountNonNullHaving {
   keyPrefix: AggregateNumberFilter
   keySet: AggregateNumberFilter
   lastSeenAt: AggregateNumberFilter
+  maxConcurrentRuns: AggregateNumberFilter
   models: AggregateNumberFilter
   name: AggregateNumberFilter
   version: AggregateNumberFilter
@@ -2469,6 +2583,7 @@ enum WorkerDistinctColumn {
   keyPrefix
   keySet
   lastSeenAt
+  maxConcurrentRuns
   models
   name
   version
@@ -2491,6 +2606,7 @@ input WorkerFilters {
   keyPrefix: StringFilter
   keySet: BooleanFilter
   lastSeenAt: DateTimeFilter
+  maxConcurrentRuns: IntFilter
   models: StringArrayFilter
   name: StringFilter
   providers: WorkerProviderListRelationFilter
@@ -2500,12 +2616,14 @@ input WorkerFilters {
 }
 
 type WorkerGroupBy {
+  avg: WorkerAvgAggregate
   count: Int!
   countDistinct: WorkerCountDistinctAggregate
   countNonNull: WorkerCountNonNullAggregate
   group: WorkerGroupKeys!
   max: WorkerMaxAggregate
   min: WorkerMinAggregate
+  sum: WorkerSumAggregate
 }
 
 """Columns of Worker that a query can group by"""
@@ -2518,6 +2636,7 @@ enum WorkerGroupByColumn {
   keyPrefix
   keySet
   lastSeenAt
+  maxConcurrentRuns
   name
   version
 }
@@ -2534,16 +2653,22 @@ type WorkerGroupKeys {
   keyPrefix: String
   keySet: Boolean
   lastSeenAt: DateTime
+  maxConcurrentRuns: Int
   name: String
   version: String
 }
 
 """Filters Worker groups by their aggregated values"""
 input WorkerHaving {
+  avg: WorkerAvgHaving
+
   """Filters groups by how many rows they contain"""
   count: AggregateNumberFilter
   countDistinct: WorkerCountDistinctHaving
   countNonNull: WorkerCountNonNullHaving
+  max: WorkerMaxHaving
+  min: WorkerMinHaving
+  sum: WorkerSumHaving
 }
 
 type WorkerMaxAggregate {
@@ -2551,8 +2676,13 @@ type WorkerMaxAggregate {
   host: String
   keyPrefix: String
   lastSeenAt: DateTime
+  maxConcurrentRuns: Int
   name: String
   version: String
+}
+
+input WorkerMaxHaving {
+  maxConcurrentRuns: AggregateNumberFilter
 }
 
 type WorkerMinAggregate {
@@ -2560,8 +2690,13 @@ type WorkerMinAggregate {
   host: String
   keyPrefix: String
   lastSeenAt: DateTime
+  maxConcurrentRuns: Int
   name: String
   version: String
+}
+
+input WorkerMinHaving {
+  maxConcurrentRuns: AggregateNumberFilter
 }
 
 input WorkerOrderBy {
@@ -2573,6 +2708,7 @@ input WorkerOrderBy {
   keyPrefix: InnerOrder
   keySet: InnerOrder
   lastSeenAt: InnerOrder
+  maxConcurrentRuns: InnerOrder
   models: InnerOrder
   name: InnerOrder
   version: InnerOrder
@@ -2719,6 +2855,14 @@ input WorkerProviderOrderBy {
   workerId: InnerOrder
 }
 
+type WorkerSumAggregate {
+  maxConcurrentRuns: Float
+}
+
+input WorkerSumHaving {
+  maxConcurrentRuns: AggregateNumberFilter
+}
+
 type Workspace {
   agents(
     """
@@ -2764,6 +2908,12 @@ type Workspace {
     where: WorkspaceKeyFilters
   ): [WorkspaceKey!]!
   keysAggregate(where: WorkspaceKeyFilters): WorkspaceKeyAggregate!
+  maxConcurrentRuns: Int
+
+  """
+  Its MCP link, whose servers its agents reach. Null for none: its runs reach only their worker's own servers.
+  """
+  mcp: WorkspaceMcp
   name: String!
   runs(
     """
@@ -3259,17 +3409,28 @@ input WorkspaceAgentOrderBy {
 }
 
 type WorkspaceAggregate {
+  avg: WorkspaceAvgAggregate
   count: Int!
   countDistinct: WorkspaceCountDistinctAggregate
   countNonNull: WorkspaceCountNonNullAggregate
   max: WorkspaceMaxAggregate
   min: WorkspaceMinAggregate
+  sum: WorkspaceSumAggregate
+}
+
+type WorkspaceAvgAggregate {
+  maxConcurrentRuns: Float
+}
+
+input WorkspaceAvgHaving {
+  maxConcurrentRuns: AggregateNumberFilter
 }
 
 type WorkspaceCountDistinctAggregate {
   createdAt: Int!
   description: Int!
   id: Int!
+  maxConcurrentRuns: Int!
   name: Int!
   slug: Int!
   updatedAt: Int!
@@ -3279,6 +3440,7 @@ input WorkspaceCountDistinctHaving {
   createdAt: AggregateNumberFilter
   description: AggregateNumberFilter
   id: AggregateNumberFilter
+  maxConcurrentRuns: AggregateNumberFilter
   name: AggregateNumberFilter
   slug: AggregateNumberFilter
   updatedAt: AggregateNumberFilter
@@ -3288,6 +3450,7 @@ type WorkspaceCountNonNullAggregate {
   createdAt: Int!
   description: Int!
   id: Int!
+  maxConcurrentRuns: Int!
   name: Int!
   slug: Int!
   updatedAt: Int!
@@ -3297,6 +3460,7 @@ input WorkspaceCountNonNullHaving {
   createdAt: AggregateNumberFilter
   description: AggregateNumberFilter
   id: AggregateNumberFilter
+  maxConcurrentRuns: AggregateNumberFilter
   name: AggregateNumberFilter
   slug: AggregateNumberFilter
   updatedAt: AggregateNumberFilter
@@ -3307,6 +3471,7 @@ enum WorkspaceDistinctColumn {
   createdAt
   description
   id
+  maxConcurrentRuns
   name
   slug
   updatedAt
@@ -3327,6 +3492,7 @@ input WorkspaceFilters {
   description: StringFilter
   id: IdFilter
   keys: WorkspaceKeyListRelationFilter
+  maxConcurrentRuns: IntFilter
   name: StringFilter
   runs: RunListRelationFilter
   slug: StringFilter
@@ -3335,12 +3501,14 @@ input WorkspaceFilters {
 }
 
 type WorkspaceGroupBy {
+  avg: WorkspaceAvgAggregate
   count: Int!
   countDistinct: WorkspaceCountDistinctAggregate
   countNonNull: WorkspaceCountNonNullAggregate
   group: WorkspaceGroupKeys!
   max: WorkspaceMaxAggregate
   min: WorkspaceMinAggregate
+  sum: WorkspaceSumAggregate
 }
 
 """Columns of Workspace that a query can group by"""
@@ -3348,6 +3516,7 @@ enum WorkspaceGroupByColumn {
   createdAt
   description
   id
+  maxConcurrentRuns
   name
   slug
   updatedAt
@@ -3360,6 +3529,7 @@ type WorkspaceGroupKeys {
   createdAt: DateTime
   description: String
   id: UUID
+  maxConcurrentRuns: Int
   name: String
   slug: String
   updatedAt: DateTime
@@ -3367,10 +3537,15 @@ type WorkspaceGroupKeys {
 
 """Filters Workspace groups by their aggregated values"""
 input WorkspaceHaving {
+  avg: WorkspaceAvgHaving
+
   """Filters groups by how many rows they contain"""
   count: AggregateNumberFilter
   countDistinct: WorkspaceCountDistinctHaving
   countNonNull: WorkspaceCountNonNullHaving
+  max: WorkspaceMaxHaving
+  min: WorkspaceMinHaving
+  sum: WorkspaceSumHaving
 }
 
 type WorkspaceKey {
@@ -3551,26 +3726,77 @@ input WorkspaceKeyOrderBy {
 type WorkspaceMaxAggregate {
   createdAt: DateTime
   description: String
+  maxConcurrentRuns: Int
   name: String
   slug: String
   updatedAt: DateTime
 }
 
+input WorkspaceMaxHaving {
+  maxConcurrentRuns: AggregateNumberFilter
+}
+
+"""
+A workspace's link to an MCP endpoint that merges servers, such as an mcp-router workspace's /mcp/w/<slug>.
+"""
+type WorkspaceMcp {
+  createdAt: DateTime!
+
+  """Whether a key is set. The key itself is never served."""
+  keySet: Boolean!
+
+  """
+  When its servers were last listed: by setWorkspaceMcp or refreshWorkspaceMcp.
+  """
+  listedAt: DateTime!
+
+  """
+  The servers its tools named when it was last listed: each tool <server>__<tool>. Every agent in the workspace
+  reaches each, unless setWorkspaceAgentServerEnabled turns it off, by this id.
+  """
+  servers: [WorkspaceMcpServer!]!
+  updatedAt: DateTime!
+
+  """The endpoint, such as http://mcp-router.lan:3000/mcp/w/agents."""
+  url: String!
+}
+
+"""One server a workspace's MCP link names."""
+type WorkspaceMcpServer {
+  """The same for one name in every workspace."""
+  id: UUID!
+  name: String!
+}
+
 type WorkspaceMinAggregate {
   createdAt: DateTime
   description: String
+  maxConcurrentRuns: Int
   name: String
   slug: String
   updatedAt: DateTime
+}
+
+input WorkspaceMinHaving {
+  maxConcurrentRuns: AggregateNumberFilter
 }
 
 input WorkspaceOrderBy {
   createdAt: InnerOrder
   description: InnerOrder
   id: InnerOrder
+  maxConcurrentRuns: InnerOrder
   name: InnerOrder
   slug: InnerOrder
   updatedAt: InnerOrder
+}
+
+type WorkspaceSumAggregate {
+  maxConcurrentRuns: Float
+}
+
+input WorkspaceSumHaving {
+  maxConcurrentRuns: AggregateNumberFilter
 }
 
 type WorkspaceWorker {
