@@ -94,6 +94,20 @@ export interface Auth {
 }
 
 /**
+ * Decodes percent escapes once.
+ *
+ * @param text - Text that may hold escapes.
+ * @returns The decoded text, or null when an escape is malformed.
+ */
+function decodeOnce(text: string): string | null {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Reads one cookie.
  *
  * @param req - The request.
@@ -130,14 +144,36 @@ async function challengeOf(verifier: string): Promise<string> {
   return Buffer.from(digest).toString('base64url');
 }
 
+/** An origin no path can name, to resolve a path against. */
+const PLACEHOLDER_ORIGIN = 'http://next.invalid';
+
+/**
+ * Whether a path, resolved as a browser would, stays on the page's origin.
+ *
+ * @param path - A path, possibly crafted.
+ * @returns True for a path starting `/` that resolves to the same origin.
+ */
+function staysOnOrigin(path: string): boolean {
+  return path.startsWith('/') && URL.parse(path, PLACEHOLDER_ORIGIN)?.origin === PLACEHOLDER_ORIGIN;
+}
+
 /**
  * Keeps a path on this origin, so a crafted link can't send a fresh session elsewhere.
  *
  * @param next - Where the UI asked to go after sign-in.
  * @returns The path, or `/`.
+ *
+ * @remarks
+ * The path is resolved by URL rules, so `//host`, `/\host` and `/<tab>/host` are refused, and it is checked again
+ * decoded once, for whatever decodes it on the way. The UI keeps the same rule in `web/lib/next-path.ts`.
  */
 export function safeNext(next: unknown): string {
-  return typeof next === 'string' && /^\/(?!\/)/.test(next) ? next : '/';
+  if (typeof next !== 'string') {
+    return '/';
+  }
+  const decoded = decodeOnce(next);
+  const isSafe = decoded !== null && staysOnOrigin(next) && staysOnOrigin(decoded);
+  return isSafe ? next : '/';
 }
 
 /**

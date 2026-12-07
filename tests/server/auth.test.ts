@@ -182,14 +182,16 @@ describe('sign-in', () => {
     expect(response.status).toBe(401);
   });
 
-  it('keeps sign-in on this origin after the provider', async () => {
-    const { url } = await startWithProvider();
-    const login = await fetch(`${url}/auth/login?next=//evil.test/x`, { redirect: 'manual' });
-    expect(login.status).toBe(302);
-    const { safeNext } = await import('../../server/auth.ts');
-    expect(safeNext('//evil.test/x')).toBe('/');
-    expect(safeNext('/agent-router/runs')).toBe('/agent-router/runs');
-  });
+  it.each(['//evil.test/x', '/\\evil.test/x', '/%5Cevil.test/x', '/%09/evil.test/x'])(
+    'sends a sign-in asked to go to %s home after the provider',
+    async (next) => {
+      const { url, rememberNonce } = await startWithProvider();
+
+      const callback = await signIn(url, rememberNonce, { next });
+
+      expect(callback.headers.get('location')).toBe('/');
+    },
+  );
 
   it('signs everyone in as the local network under SECURE_LOCAL_NET', async () => {
     const operations = await readOperationCatalogue(await operationDir({}));

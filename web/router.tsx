@@ -7,6 +7,7 @@ import {
   redirect,
 } from '@tanstack/react-router';
 import { AppShell } from '@/components/app-shell';
+import { nextPath } from '@/lib/next-path';
 import { agentRouterRoutes } from '@/routes/agent-router/routes';
 import { llmRouterRoutes } from '@/routes/llm-router/routes';
 import { mcpRouterRoutes } from '@/routes/mcp-router/routes';
@@ -19,8 +20,7 @@ const loginRoute = createRoute({
   path: '/login',
   validateSearch: (search: Record<string, unknown>): { error?: string; next?: string } => ({
     error: typeof search.error === 'string' ? search.error : undefined,
-    // Only a path on this origin, so a crafted link cannot send a fresh session elsewhere.
-    next: typeof search.next === 'string' && /^\/(?!\/)/.test(search.next) ? search.next : undefined,
+    next: nextPath(search.next),
   }),
   component: lazyRouteComponent(() => import('@/routes/login'), 'LoginRoute'),
 });
