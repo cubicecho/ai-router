@@ -8,7 +8,7 @@ import { HttpStatus } from '@cubicecho/server-kit/http';
 import type { Request, Response } from 'express';
 import type { Config } from './config.ts';
 import type { OperationCatalogue } from './operations.ts';
-import { credentialHeaders, isUpstreamId, UPSTREAM_GRAPHQL_PATH, UPSTREAMS } from './upstreams.ts';
+import { credentialHeaders, isUpstreamId, UPSTREAM_GRAPHQL_PATH, UPSTREAMS, upstreamUrl } from './upstreams.ts';
 
 /** The statuses this door sends that the kit's `HttpStatus` doesn't name. */
 const ProxyStatus = { BadGateway: 502, GatewayTimeout: 504 } as const;
@@ -142,7 +142,7 @@ export function createProxy({ config, operations, fetch: send = fetch, settings 
     res.on('close', () => controller.abort());
     let upstream: globalThis.Response;
     try {
-      upstream = await send(new URL(UPSTREAM_GRAPHQL_PATH, target.baseUrl), {
+      upstream = await send(upstreamUrl(target.baseUrl, UPSTREAM_GRAPHQL_PATH), {
         method: 'POST',
         headers: {
           'content-type': 'application/json',

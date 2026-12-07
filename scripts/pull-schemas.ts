@@ -13,7 +13,7 @@ import {
   lexicographicSortSchema,
   printSchema,
 } from 'graphql';
-import { credentialHeaders, UPSTREAM_GRAPHQL_PATH, UPSTREAM_IDS, UPSTREAMS } from '../server/upstreams.ts';
+import { credentialHeaders, UPSTREAM_GRAPHQL_PATH, UPSTREAM_IDS, UPSTREAMS, upstreamUrl } from '../server/upstreams.ts';
 
 /** Where the schemas are kept, relative to the repository's root. */
 const SCHEMA_DIR = new URL('../schemas/', import.meta.url);
@@ -25,7 +25,7 @@ for (const id of UPSTREAM_IDS) {
     console.log(`${id}: ${definition.urlEnv} is unset, keeping schemas/${id}.graphql`);
     continue;
   }
-  const response = await fetch(new URL(UPSTREAM_GRAPHQL_PATH, baseUrl), {
+  const response = await fetch(upstreamUrl(baseUrl, UPSTREAM_GRAPHQL_PATH), {
     method: 'POST',
     headers: {
       'content-type': 'application/json',

@@ -77,6 +77,20 @@ describe('the upstream door', () => {
     expect(body.query).not.toContain('secrets');
   });
 
+  it("keeps the path of an upstream's base URL", async () => {
+    const { url, sent } = await start(() => json({ data: {} }), { AGENT_ROUTER_URL: 'http://host.test/agents/' });
+
+    await post(url, 'agent-router', { operationName: 'Agents' });
+    await fetch(`${url}/api/upstreams`);
+
+    expect(sent.map((request) => request.url)).toEqual([
+      'http://host.test/agents/graphql',
+      'http://host.test/agents/healthz',
+      'http://models.test/healthz',
+      'http://tools.test/healthz',
+    ]);
+  });
+
   it("sends mcp-router's key as x-api-key, and nothing to llm-router when it has none", async () => {
     const { url, sent } = await start(() => json({ data: {} }));
     await post(url, 'mcp-router', { operationName: 'Servers' });

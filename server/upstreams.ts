@@ -72,6 +72,19 @@ export const UPSTREAMS: Readonly<Record<UpstreamId, UpstreamDefinition>> = Objec
 export const UPSTREAM_GRAPHQL_PATH = '/graphql';
 
 /**
+ * A path under an upstream's base URL, keeping any path the base already has.
+ *
+ * @param baseUrl - Where it runs, such as `http://host/agents`.
+ * @param path - A path starting `/`, such as {@link UPSTREAM_GRAPHQL_PATH}.
+ * @returns The joined URL: `http://host/agents/graphql`.
+ */
+export function upstreamUrl(baseUrl: URL | string, path: string): URL {
+  const url = new URL(baseUrl);
+  url.pathname = `${url.pathname.replace(/\/+$/, '')}${path}`;
+  return url;
+}
+
+/**
  * Whether a string names an upstream.
  *
  * @param value - A path segment, say.
