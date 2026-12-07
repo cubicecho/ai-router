@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Plus } from '@/components/ui/icons';
 import { formatDate } from '@/lib/format';
+import { useNow } from '@/runs/use-runs';
 import { KeyDialog, type KeyDialogProps } from './key-dialog';
 
 /** A key as a row shows it. */
@@ -40,7 +41,7 @@ export interface KeysCardProps {
 /** A list of keys, each revoked on its own, and the dialog that makes one. */
 export function KeysCard({ description, emptyTitle, revokeDescription, keys, onRevoke, dialog }: KeysCardProps) {
   const [isMakingKey, setIsMakingKey] = useState(false);
-  const now = Date.now();
+  const now = useNow(false);
   const hasExpired = (key: KeyRow) => key.expiresAt !== null && Date.parse(key.expiresAt) <= now;
   const makeKey = (
     <Button variant="info" size="sm" iconSlot={<Plus />} onClick={() => setIsMakingKey(true)} content="New key" />

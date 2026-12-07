@@ -37,8 +37,9 @@ export function KeyDialog({ open, onOpenChange, description, nameDescription, se
     mutationFn: createKey,
     onSuccess: setSecret,
   });
+  const defaultValues: NewKey = { name: '', expiresInDays: null };
   const form = useAppForm({
-    defaultValues: { name: '', expiresInDays: null as number | null },
+    defaultValues,
     onSubmit: ({ value }) => create.mutateAsync({ name: value.name.trim(), expiresInDays: value.expiresInDays }),
   });
   const close = (next: boolean) => {

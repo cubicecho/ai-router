@@ -171,12 +171,12 @@ export function RunsRoute() {
           footerSlot={
             matching > perPage ? (
               <Pager
-                page={page}
+                value={page}
                 perPage={perPage}
                 shown={shown}
                 total={matching}
                 what={isSessions ? 'sessions' : 'runs'}
-                onPage={toPage}
+                onValueChange={toPage}
               />
             ) : undefined
           }

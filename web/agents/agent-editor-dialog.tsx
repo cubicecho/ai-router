@@ -179,7 +179,8 @@ export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDial
       if (document === null) {
         return undefined;
       }
-      return save.mutateAsync({ document, message: value.message.trim() || null }).catch(() => undefined);
+      const message = value.message.trim();
+      return save.mutateAsync({ document, message: message === '' ? null : message }).catch(() => undefined);
     },
     listeners: {
       // What the server said was about the document before this edit.

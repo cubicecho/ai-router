@@ -56,6 +56,22 @@ export interface ServerLogLine {
   text: string;
 }
 
+/** What kind of entry a timeline row is: one event's own kind, or what several were gathered into. */
+export const EntryType = {
+  Exchange: 'exchange',
+  Decision: 'decision',
+  Turn: 'turn',
+  Thinking: 'thinking',
+  Output: 'output',
+  Tool: 'tool',
+  Note: 'note',
+  Input: 'input',
+  Artifact: 'artifact',
+  Log: 'log',
+  Usage: 'usage',
+  Done: 'done',
+} as const;
+
 /** What every timeline entry has. */
 interface EntryBase {
   /** Stable across updates: the `seq` of the event that started it. */
@@ -68,13 +84,13 @@ interface EntryBase {
 
 /** One entry of the timeline: a run of streamed text gathered into one, a call joined to its result. */
 export type TimelineEntry =
-  | (EntryBase & { type: 'exchange'; name: string; text: string })
-  | (EntryBase & { type: 'decision'; text: string })
-  | (EntryBase & { type: 'turn'; text: string })
-  | (EntryBase & { type: 'thinking'; text: string })
-  | (EntryBase & { type: 'output'; text: string })
+  | (EntryBase & { type: typeof EntryType.Exchange; name: string; text: string })
+  | (EntryBase & { type: typeof EntryType.Decision; text: string })
+  | (EntryBase & { type: typeof EntryType.Turn; text: string })
+  | (EntryBase & { type: typeof EntryType.Thinking; text: string })
+  | (EntryBase & { type: typeof EntryType.Output; text: string })
   | (EntryBase & {
-      type: 'tool';
+      type: typeof EntryType.Tool;
       name: string;
       callId: string | null;
       args: string;
@@ -89,15 +105,15 @@ export type TimelineEntry =
       /** What the agent this call ran did, as its own timeline's events. */
       nested: TimelineEvent[];
     })
-  | (EntryBase & { type: 'note'; kind: string; text: string })
-  | (EntryBase & { type: 'input'; text: string })
-  | (EntryBase & { type: 'artifact'; name: string; text: string; uri: string | null })
-  | (EntryBase & { type: 'log'; name: string; level: string; text: string })
-  | (EntryBase & { type: 'usage'; usage: UsageFigures })
-  | (EntryBase & { type: 'done'; ok: boolean; text: string; name: string });
+  | (EntryBase & { type: typeof EntryType.Note; kind: string; text: string })
+  | (EntryBase & { type: typeof EntryType.Input; text: string })
+  | (EntryBase & { type: typeof EntryType.Artifact; name: string; text: string; uri: string | null })
+  | (EntryBase & { type: typeof EntryType.Log; name: string; level: string; text: string })
+  | (EntryBase & { type: typeof EntryType.Usage; usage: UsageFigures })
+  | (EntryBase & { type: typeof EntryType.Done; ok: boolean; text: string; name: string });
 
 /** A tool entry. */
-type ToolEntry = Extract<TimelineEntry, { type: 'tool' }>;
+export type ToolEntry = Extract<TimelineEntry, { type: typeof EntryType.Tool }>;
 
 /** Where the router records a run: a called agent's notice links to its run there. */
 const RUN_RECORD_PATH = '/runs/';
@@ -148,7 +164,8 @@ function nestedHop(event: TimelineEvent): { callId: string; inner: TimelineEvent
   if (!Array.isArray(event.via)) {
     return null;
   }
-  const [hop, ...rest] = event.via as unknown[];
+  const via: unknown[] = event.via;
+  const [hop, ...rest] = via;
   if (!isRecord(hop) || typeof hop.callId !== 'string') {
     return null;
   }
@@ -216,7 +233,7 @@ export function timelineOf(events: readonly TimelineEvent[]): TimelineEntry[] {
     switch (event.kind) {
       case EventKind.Thinking:
       case EventKind.Output: {
-        const type = event.kind === EventKind.Thinking ? 'thinking' : 'output';
+        const type = event.kind === EventKind.Thinking ? EntryType.Thinking : EntryType.Output;
         if (last !== undefined && last.type === type && last.exchange === event.exchange) {
           last.text += event.text;
         } else if (event.text !== '') {
@@ -227,7 +244,7 @@ export function timelineOf(events: readonly TimelineEvent[]): TimelineEntry[] {
       case EventKind.ToolCall: {
         const call: ToolEntry = {
           ...base,
-          type: 'tool',
+          type: EntryType.Tool,
           name: event.name,
           callId: event.id ?? null,
           args: event.text,
@@ -245,7 +262,7 @@ export function timelineOf(events: readonly TimelineEvent[]): TimelineEntry[] {
       case EventKind.ToolResult: {
         const call = callFor(calls, event, true);
         if (call === undefined) {
-          entries.push({ ...base, type: 'note', kind: event.kind, text: `${event.name}: ${event.text}` });
+          entries.push({ ...base, type: EntryType.Note, kind: event.kind, text: `${event.name}: ${event.text}` });
         } else {
           call.result = event.text;
           call.ok = event.ok;
@@ -256,7 +273,7 @@ export function timelineOf(events: readonly TimelineEvent[]): TimelineEntry[] {
         const level = event.level ?? 'info';
         const call = callFor(calls, event, false);
         if (call === undefined) {
-          entries.push({ ...base, type: 'log', name: event.name, level, text: event.text });
+          entries.push({ ...base, type: EntryType.Log, name: event.name, level, text: event.text });
         } else {
           call.logs.push({ level, text: event.text });
         }
@@ -267,7 +284,7 @@ export function timelineOf(events: readonly TimelineEvent[]): TimelineEntry[] {
         const call = event.id === null || event.id === undefined ? undefined : callFor(calls, event, false);
         const uri = uriOf(event.link);
         if (call === undefined) {
-          entries.push({ ...base, type: 'note', kind: event.kind, text: event.text });
+          entries.push({ ...base, type: EntryType.Note, kind: event.kind, text: event.text });
         } else if (uri?.startsWith(RUN_RECORD_PATH)) {
           call.calledRunId = uri.slice(RUN_RECORD_PATH.length);
         } else {
@@ -281,7 +298,7 @@ export function timelineOf(events: readonly TimelineEvent[]): TimelineEntry[] {
         const line = event.kind === EventKind.Elicit ? `Asked: ${event.text}` : `Answered: ${event.text}${filled}`;
         const call = event.id === null || event.id === undefined ? undefined : callFor(calls, event, false);
         if (call === undefined) {
-          entries.push({ ...base, type: 'note', kind: event.kind, text: line });
+          entries.push({ ...base, type: EntryType.Note, kind: event.kind, text: line });
         } else {
           call.progress.push(line);
         }
@@ -290,30 +307,30 @@ export function timelineOf(events: readonly TimelineEvent[]): TimelineEntry[] {
       case EventKind.Usage: {
         const usage = usageOf(event.usage);
         if (usage !== null) {
-          entries.push({ ...base, type: 'usage', usage });
+          entries.push({ ...base, type: EntryType.Usage, usage });
         }
         break;
       }
       case EventKind.Exchange:
-        entries.push({ ...base, type: 'exchange', name: event.name, text: event.text });
+        entries.push({ ...base, type: EntryType.Exchange, name: event.name, text: event.text });
         break;
       case EventKind.Decision:
-        entries.push({ ...base, type: 'decision', text: event.text });
+        entries.push({ ...base, type: EntryType.Decision, text: event.text });
         break;
       case EventKind.Turn:
-        entries.push({ ...base, type: 'turn', text: event.text });
+        entries.push({ ...base, type: EntryType.Turn, text: event.text });
         break;
       case EventKind.Input:
-        entries.push({ ...base, type: 'input', text: event.text });
+        entries.push({ ...base, type: EntryType.Input, text: event.text });
         break;
       case EventKind.Artifact:
-        entries.push({ ...base, type: 'artifact', name: event.name, text: event.text, uri: uriOf(event.link) });
+        entries.push({ ...base, type: EntryType.Artifact, name: event.name, text: event.text, uri: uriOf(event.link) });
         break;
       case EventKind.Done:
-        entries.push({ ...base, type: 'done', ok: event.ok === true, text: event.text, name: event.name });
+        entries.push({ ...base, type: EntryType.Done, ok: event.ok === true, text: event.text, name: event.name });
         break;
       default:
-        entries.push({ ...base, type: 'note', kind: event.kind, text: event.text });
+        entries.push({ ...base, type: EntryType.Note, kind: event.kind, text: event.text });
     }
   }
   return entries;

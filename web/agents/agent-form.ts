@@ -132,8 +132,9 @@ export function isPromptEditable(document: Readonly<Record<string, unknown>>): b
  */
 function partValuesOf(part: Record<string, unknown>): PromptPartValues {
   const modes = Array.isArray(part.allowedModes) ? part.allowedModes : null;
+  const role = textOf(part.role);
   return {
-    role: textOf(part.role) || NEW_PART_ROLE,
+    role: role === '' ? NEW_PART_ROLE : role,
     name: textOf(part.name),
     content: textOf(part.content),
     appsExtend: modes === null || modes.includes(PromptMode.Extend),
