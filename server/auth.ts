@@ -4,7 +4,7 @@
 // Whoever the provider lets sign in may use the UI; its groups decide, not a list here.
 import { randomBytes } from 'node:crypto';
 import { HttpStatus } from '@cubicecho/server-kit/http';
-import type { NextFunction, Request, Response, Router } from 'express';
+import type { CookieOptions, NextFunction, Request, Response, Router } from 'express';
 import express from 'express';
 import { createRemoteJWKSet, customFetch, jwtVerify, SignJWT } from 'jose';
 import { z } from 'zod';
@@ -203,7 +203,12 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
   let endpoints: Promise<ProviderEndpoints> | null = null;
   let keys: ReturnType<typeof createRemoteJWKSet> | null = null;
 
-  /** Reads the provider's discovery document once, and again after a failure. */
+  /**
+   * Reads the provider's discovery document once, and again after a failure.
+   *
+   * @param oidc - The provider.
+   * @returns Its endpoints.
+   */
   function providerEndpoints(oidc: OidcConfig): Promise<ProviderEndpoints> {
     endpoints ??= (async () => {
       const url = `${oidc.issuer.replace(/\/$/, '')}/.well-known/openid-configuration`;
@@ -219,7 +224,13 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
     return endpoints;
   }
 
-  function cookieOptions(maxAgeSeconds: number) {
+  /**
+   * The options every cookie here is set with.
+   *
+   * @param maxAgeSeconds - How long the cookie lasts, in seconds.
+   * @returns Express's cookie options.
+   */
+  function cookieOptions(maxAgeSeconds: number): CookieOptions {
     return {
       httpOnly: true,
       sameSite: COOKIE_SAME_SITE,
@@ -229,6 +240,13 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
     };
   }
 
+  /**
+   * Signs claims with the session secret.
+   *
+   * @param claims - What the token holds.
+   * @param seconds - How long it is good for, in seconds.
+   * @returns The signed token.
+   */
   async function sign(claims: Record<string, unknown>, seconds: number): Promise<string> {
     const issuedAt = Math.floor(now() / MS_PER_SECOND);
     return new SignJWT(claims)
@@ -238,6 +256,12 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
       .sign(key);
   }
 
+  /**
+   * Checks a token this server signed.
+   *
+   * @param token - The token, or null for none.
+   * @returns Its claims, or null when there is none, or it is forged, malformed or expired.
+   */
   async function verify(token: string | null): Promise<Record<string, unknown> | null> {
     if (token === null) {
       return null;
@@ -253,6 +277,12 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
     }
   }
 
+  /**
+   * Finds who is making a request.
+   *
+   * @param req - The request.
+   * @returns The session's person, the local network's under SECURE_LOCAL_NET, or null.
+   */
   async function findPerson(req: Request): Promise<Person | null> {
     const claims = await verify(findCookie(req, SESSION_COOKIE));
     const sub = claims?.sub;
@@ -365,6 +395,13 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
     res.status(ExtraHttpStatus.NoContent).end();
   });
 
+  /**
+   * Lets a request with a person through, and refuses the rest with {@link ErrorCode.Unauthenticated}.
+   *
+   * @param req - The request.
+   * @param res - Its response.
+   * @param next - The next handler.
+   */
   async function requirePerson(req: Request, res: Response, next: NextFunction): Promise<void> {
     const person = await findPerson(req);
     if (person === null) {
