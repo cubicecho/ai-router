@@ -351,7 +351,7 @@ export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDial
         actionSlot={
           promptEditable ? (
             <Button
-              variant="positive"
+              variant="info"
               size="sm"
               iconSlot={<Plus />}
               onClick={() => form.pushFieldValue('prompt', { ...NEW_PART })}

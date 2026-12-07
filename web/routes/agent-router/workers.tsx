@@ -62,7 +62,7 @@ function descriptionOf(worker: WorkerRow, now: number): string {
     workerModelsOf(worker),
     worker.workspacesAggregate.count === 0
       ? null
-      : `Pinned by ${formatCount(worker.workspacesAggregate.count, 'workspace', 'workspaces')}`,
+      : `Pinned by ${formatCount(worker.workspacesAggregate.count, 'workspace')}`,
     worker.localServers.length === 0 ? null : `Local servers: ${worker.localServers.join(', ')}`,
     worker.host,
     worker.version === null ? null : `v${worker.version}`,
@@ -124,9 +124,7 @@ export function WorkersRoute() {
   const hasRemote = rows.some((worker) => !isLocalWorker(worker));
   // Ticks so each worker's "Seen … ago" keeps up.
   const now = useNow(true);
-  const create = (
-    <Button variant="positive" iconSlot={<Plus />} onClick={() => setIsCreating(true)} content="New worker" />
-  );
+  const create = <Button variant="info" iconSlot={<Plus />} onClick={() => setIsCreating(true)} content="New worker" />;
 
   return (
     <PageLayout

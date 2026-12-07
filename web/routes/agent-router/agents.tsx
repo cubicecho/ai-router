@@ -38,11 +38,11 @@ function AgentMeta({ agent }: { agent: AgentRow }) {
           </span>
         ),
         agent.liveRevision === null ? null : `Revision ${agent.liveRevision.number}`,
-        workspaceCount === 0 ? null : `In ${formatCount(workspaceCount, 'workspace', 'workspaces')}`,
+        workspaceCount === 0 ? null : `In ${formatCount(workspaceCount, 'workspace')}`,
       ]}
       badgesSlot={
         <>
-          {drafts === 0 ? null : <Badge variant="info-soft">{formatCount(drafts, 'draft', 'drafts')}</Badge>}
+          {drafts === 0 ? null : <Badge variant="info-soft">{formatCount(drafts, 'draft')}</Badge>}
           {liveRevisionId === null ? <Badge variant="warning-soft">Can't run</Badge> : null}
           {workspaceCount === 0 ? <Badge variant="warning-soft">In no workspace</Badge> : null}
         </>
@@ -59,7 +59,7 @@ export function AgentsRoute() {
     queryFn: () => request('agent-router', AgentsDocument),
   });
   const rows = agents.data?.agents ?? [];
-  const add = <Button variant="positive" iconSlot={<Plus />} onClick={() => setIsAdding(true)} content="New agent" />;
+  const add = <Button variant="info" iconSlot={<Plus />} onClick={() => setIsAdding(true)} content="New agent" />;
 
   return (
     <PageLayout

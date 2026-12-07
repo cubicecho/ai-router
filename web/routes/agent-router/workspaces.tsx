@@ -34,12 +34,12 @@ function metaOf(workspace: WorkspaceRow) {
     <RowMeta
       facts={[
         rowNameFact(workspace.name, workspace.slug),
-        formatCount(workspace.agentsAggregate.count, 'agent', 'agents'),
+        formatCount(workspace.agentsAggregate.count, 'agent'),
         workspace.workersAggregate.count === 0
           ? null
-          : `Pinned to ${formatCount(workspace.workersAggregate.count, 'worker', 'workers')}`,
-        formatCount(keys, 'key', 'keys'),
-        formatCount(workspace.runsAggregate.count, 'run', 'runs'),
+          : `Pinned to ${formatCount(workspace.workersAggregate.count, 'worker')}`,
+        formatCount(keys, 'key'),
+        formatCount(workspace.runsAggregate.count, 'run'),
       ]}
       badgesSlot={keys === 0 ? <Badge variant="warning-soft">No keys</Badge> : null}
     />
@@ -55,7 +55,7 @@ export function WorkspacesRoute() {
   });
   const rows = workspaces.data?.workspaces ?? [];
   const create = (
-    <Button variant="positive" iconSlot={<Plus />} onClick={() => setIsCreating(true)} content="New workspace" />
+    <Button variant="info" iconSlot={<Plus />} onClick={() => setIsCreating(true)} content="New workspace" />
   );
 
   return (

@@ -132,7 +132,7 @@ export function LockedFieldsSection({ agentId, document }: LockedFieldsSectionPr
                     placeholder="Another field to lock, by its wire name, such as logit_bias"
                   />
                   <Button
-                    variant="positive-outline"
+                    variant="info-outline"
                     iconSlot={<Plus />}
                     disabled={typedName === null || save.isPending}
                     onClick={addTyped}

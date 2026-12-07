@@ -116,7 +116,7 @@ export function AgentRoute() {
             <DetailTabBar
               tabs={AGENT_TABS}
               labels={AGENT_TAB_LABELS}
-              label={`${displayName} tabs`}
+              label={`${displayName} sections`}
               trailingSlot={trailing}
             />
           }

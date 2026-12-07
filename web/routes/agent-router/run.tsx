@@ -343,7 +343,7 @@ export function RunRoute() {
               ) : null}
             </>
           }
-          headerBarSlot={<DetailTabBar tabs={RUN_TABS} labels={RUN_TAB_LABELS} label="Run tabs" />}
+          headerBarSlot={<DetailTabBar tabs={RUN_TABS} labels={RUN_TAB_LABELS} label={`${title} sections`} />}
           contentSlot={
             <>
               <DetailTabPanel

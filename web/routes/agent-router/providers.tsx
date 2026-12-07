@@ -93,9 +93,7 @@ export function ProvidersRoute() {
     onSuccess: () => void invalidate(...PROVIDER_CHANGE_KEYS),
   });
   const rows = [...(providers.data?.providers ?? [])].sort((a, b) => a.name.localeCompare(b.name));
-  const add = (
-    <Button variant="positive" iconSlot={<Plus />} onClick={() => setIsAdding(true)} content="New provider" />
-  );
+  const add = <Button variant="info" iconSlot={<Plus />} onClick={() => setIsAdding(true)} content="New provider" />;
 
   return (
     <PageLayout

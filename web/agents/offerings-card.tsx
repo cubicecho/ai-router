@@ -76,7 +76,7 @@ export function OfferingsCard({
   });
   const addButton = (
     <Button
-      variant="positive"
+      variant="info"
       size="sm"
       iconSlot={<Plus />}
       onClick={() => setIsAdding(true)}

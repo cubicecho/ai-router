@@ -21,18 +21,10 @@ import { request } from '@/lib/gql';
 import { shownText } from '@/lib/text';
 import { RecentRunsSection } from '@/runs/recent-runs-section';
 import { workerNamesOf } from '@/workers/shapes';
-import { WORKSPACE_TABS, type WorkspaceTab } from '@/workspaces/tabs';
+import { WORKSPACE_TAB_LABELS, WORKSPACE_TABS, type WorkspaceTab } from '@/workspaces/tabs';
 import { WorkspaceDialog } from '@/workspaces/workspace-dialog';
 import { WorkspaceKeysSection } from '@/workspaces/workspace-keys-section';
 import { WorkspaceWorkersDialog } from '@/workspaces/workspace-workers-dialog';
-
-/** What each tab is called. */
-const TAB_LABELS = {
-  overview: 'Overview',
-  agents: 'Agents',
-  keys: 'Keys',
-  runs: 'Runs',
-} as const satisfies Record<WorkspaceTab, string>;
 
 /** The tabs whose label is followed by how many rows they hold. */
 type CountedTab = Exclude<WorkspaceTab, 'overview'>;
@@ -124,8 +116,8 @@ export function WorkspaceRoute() {
           headerBarSlot={
             <DetailTabBar
               tabs={WORKSPACE_TABS}
-              labels={TAB_LABELS}
-              label={`${record.name}'s sections`}
+              labels={WORKSPACE_TAB_LABELS}
+              label={`${record.name} sections`}
               trailingSlot={{
                 agents: <Badge variant="secondary">{counts.agents}</Badge>,
                 keys: <Badge variant="secondary">{counts.keys}</Badge>,

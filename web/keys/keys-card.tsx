@@ -43,7 +43,7 @@ export function KeysCard({ description, emptyTitle, revokeDescription, keys, onR
   const now = Date.now();
   const hasExpired = (key: KeyRow) => key.expiresAt !== null && Date.parse(key.expiresAt) <= now;
   const makeKey = (
-    <Button variant="positive" size="sm" iconSlot={<Plus />} onClick={() => setIsMakingKey(true)} content="New key" />
+    <Button variant="info" size="sm" iconSlot={<Plus />} onClick={() => setIsMakingKey(true)} content="New key" />
   );
 
   return (
