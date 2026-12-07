@@ -13,7 +13,7 @@ import { Markdown } from '@/components/markdown';
 import { PageLayout } from '@/components/page-layout';
 import { PropertyList, PropertyRow } from '@/components/property-list';
 import { Section } from '@/components/section';
-import { Alert } from '@/components/ui/alert';
+import { Alert, type AlertVariant } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { CodeBlock } from '@/components/ui/code';
 import { CopyButton } from '@/components/ui/copy-button';
@@ -28,7 +28,7 @@ import { RunInput } from '@/runs/run-input';
 import { RunStatusBadge } from '@/runs/run-status-badge';
 import { RunTimeline } from '@/runs/run-timeline';
 import { RUN_TAB_LABELS, RUN_TABS } from '@/runs/search';
-import { durationOf, formatDuration, formatTokens, isOpen, RunStatus, startedOf } from '@/runs/shapes';
+import { durationOf, formatDuration, formatTokens, isOpen, RunStatus, startedOf, statusOf } from '@/runs/shapes';
 import { FollowState, type LiveRunEvent, useRunEvents } from '@/runs/use-run-events';
 import { useNow } from '@/runs/use-runs';
 import { workerLabelOf } from '@/workers/shapes';
@@ -64,33 +64,56 @@ function answerOf(answer: unknown): Answer | null {
     : null;
 }
 
+/** How the callout for a status reads. */
+interface EndedLook {
+  variant: AlertVariant;
+  title: string;
+  /** The description, or what stands in for the run's error when it gave none. */
+  description: string;
+  /** Whether the run's own error, when it has one, is shown in place of the description. */
+  showsError: boolean;
+}
+
+/** The callout each status that did not complete wears; none for a run going or done. */
+const ENDED_LOOKS = {
+  [RunStatus.Running]: null,
+  [RunStatus.Completed]: null,
+  [RunStatus.Failed]: {
+    variant: 'destructive',
+    title: 'It failed',
+    description: 'It gave no reason.',
+    showsError: true,
+  },
+  [RunStatus.Cancelled]: {
+    variant: 'warning',
+    title: 'It was cancelled',
+    description: 'It gave no reason.',
+    showsError: true,
+  },
+  [RunStatus.Waiting]: {
+    variant: 'info',
+    title: 'Waiting for the app',
+    description:
+      "The agent called the app's own tools. The run goes on when the app sends their results, and expires if it never does.",
+    showsError: false,
+  },
+  [RunStatus.Expired]: {
+    variant: 'warning',
+    title: 'It expired',
+    description: 'The app never answered the tool calls it was handed.',
+    showsError: true,
+  },
+} as const satisfies Record<RunStatus, EndedLook | null>;
+
 /** What ended a run that did not complete, as a callout. */
 function EndedAlert({ run }: { run: RunRecord }) {
-  if (run.status === RunStatus.Failed) {
-    return <Alert variant="destructive" title="It failed" description={run.error ?? 'It gave no reason.'} />;
+  const status = statusOf(run.status);
+  const look = status === undefined ? null : ENDED_LOOKS[status];
+  if (look === null) {
+    return null;
   }
-  if (run.status === RunStatus.Cancelled) {
-    return <Alert variant="warning" title="It was cancelled" description={run.error ?? 'It gave no reason.'} />;
-  }
-  if (run.status === RunStatus.Waiting) {
-    return (
-      <Alert
-        variant="info"
-        title="Waiting for the app"
-        description="The agent called the app's own tools. The run goes on when the app sends their results, and expires if it never does."
-      />
-    );
-  }
-  if (run.status === RunStatus.Expired) {
-    return (
-      <Alert
-        variant="warning"
-        title="It expired"
-        description={run.error ?? 'The app never answered the tool calls it was handed.'}
-      />
-    );
-  }
-  return null;
+  const description = look.showsError ? (run.error ?? look.description) : look.description;
+  return <Alert variant={look.variant} title={look.title} description={description} />;
 }
 
 /** The run's facts: what ran, for whom, how it was asked, when, and what it spent. */

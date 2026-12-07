@@ -12,15 +12,20 @@ export const RunStatus = {
 } as const;
 export type RunStatus = (typeof RunStatus)[keyof typeof RunStatus];
 
-/** The statuses the filter offers, in the order a person thinks of them. */
-export const RUN_STATUS_CHOICES: readonly { value: RunStatus; label: string }[] = [
-  { value: RunStatus.Running, label: 'Running' },
-  { value: RunStatus.Waiting, label: 'Waiting for the app' },
-  { value: RunStatus.Completed, label: 'Completed' },
-  { value: RunStatus.Failed, label: 'Failed' },
-  { value: RunStatus.Cancelled, label: 'Cancelled' },
-  { value: RunStatus.Expired, label: 'Expired' },
-];
+/** What each status is called. */
+export const RUN_STATUS_LABELS = {
+  [RunStatus.Running]: 'Running',
+  [RunStatus.Waiting]: 'Waiting for the app',
+  [RunStatus.Completed]: 'Completed',
+  [RunStatus.Failed]: 'Failed',
+  [RunStatus.Cancelled]: 'Cancelled',
+  [RunStatus.Expired]: 'Expired',
+} as const satisfies Record<RunStatus, string>;
+
+/** The statuses the filter offers, in the order a person thinks of them: `RunStatus`'s own. */
+export const RUN_STATUS_CHOICES: readonly { value: RunStatus; label: string }[] = Object.values(RunStatus).map(
+  (value) => ({ value, label: RUN_STATUS_LABELS[value] }),
+);
 
 /**
  * Whether a run has yet to end: running, or waiting for the app to answer its tool calls.

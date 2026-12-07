@@ -1,31 +1,24 @@
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge, type StatusLook } from '@/components/ui/status-badge';
 import { sentenceOf } from '@/lib/text';
-import { RUN_STATUS_CHOICES, RunStatus } from './shapes';
+import { RUN_STATUS_LABELS, RunStatus, statusOf } from './shapes';
 
-/** The badge each status wears. A status this list doesn't know yet is drawn plain. */
-const VARIANTS: Readonly<
-  Record<string, 'info-soft' | 'warning-soft' | 'positive-soft' | 'destructive-soft' | 'secondary'>
-> = {
-  [RunStatus.Running]: 'info-soft',
-  [RunStatus.Waiting]: 'warning-soft',
-  [RunStatus.Completed]: 'positive-soft',
-  [RunStatus.Failed]: 'destructive-soft',
-  [RunStatus.Cancelled]: 'secondary',
-  [RunStatus.Expired]: 'secondary',
-};
+/** The badge each status wears: its words say it, and the colour repeats them. */
+const RUN_STATUSES = {
+  [RunStatus.Running]: { label: RUN_STATUS_LABELS.running, variant: 'info-soft' },
+  [RunStatus.Waiting]: { label: RUN_STATUS_LABELS.waiting, variant: 'warning-soft' },
+  [RunStatus.Completed]: { label: RUN_STATUS_LABELS.completed, variant: 'positive-soft' },
+  [RunStatus.Failed]: { label: RUN_STATUS_LABELS.failed, variant: 'destructive-soft' },
+  [RunStatus.Cancelled]: { label: RUN_STATUS_LABELS.cancelled, variant: 'secondary' },
+  [RunStatus.Expired]: { label: RUN_STATUS_LABELS.expired, variant: 'secondary' },
+} as const satisfies Record<RunStatus, StatusLook>;
 
-/**
- * Names a status.
- *
- * @param status - The run's status.
- * @returns Its label, or the status itself with a capital for one the UI doesn't know yet.
- */
-export function statusLabel(status: string): string {
-  const known = RUN_STATUS_CHOICES.find((choice) => choice.value === status);
-  return known?.label ?? sentenceOf(status);
+/** What the badge is given. */
+export interface RunStatusBadgeProps {
+  /** The run's status as stored. One the UI doesn't know yet is drawn plain, with a capital. */
+  status: string;
 }
 
 /** A run's status, as a badge whose word says it and whose colour repeats it. */
-export function RunStatusBadge({ status }: { status: string }) {
-  return <Badge variant={VARIANTS[status] ?? 'outline'}>{statusLabel(status)}</Badge>;
+export function RunStatusBadge({ status }: RunStatusBadgeProps) {
+  return <StatusBadge status={statusOf(status) ?? sentenceOf(status)} statuses={RUN_STATUSES} />;
 }
