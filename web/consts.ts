@@ -6,3 +6,5 @@ export const MS_PER_SECOND = 1000;
 export const SECONDS_PER_MINUTE = 60;
 /** The spaces JSON is indented by wherever it is shown or edited. */
 export const JSON_INDENT = 2;
+/** The app's name, as its brand and its sign-in page say it. */
+export const APP_NAME = 'ai-router';

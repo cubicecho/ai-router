@@ -6,6 +6,7 @@ import { LoadError } from '@/components/load-state';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { KeyRound, TriangleAlert } from '@/components/ui/icons';
+import { APP_NAME } from '@/consts';
 import { readSession, SESSION_QUERY_KEY, signInUrl } from '@/lib/session';
 
 /** What the page says when the server offers no way to sign in from here. */
@@ -38,7 +39,7 @@ export function LoginRoute() {
   return (
     <CenteredCardLayout
       iconSlot={<KeyRound />}
-      title="Sign in to ai-router"
+      title={`Sign in to ${APP_NAME}`}
       description={hasNoSignIn ? NO_SIGN_IN_DESCRIPTION : undefined}
       loading={session.isPending || isSignedIn}
       contentSlot={

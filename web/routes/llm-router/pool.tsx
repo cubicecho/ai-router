@@ -62,69 +62,77 @@ export function PoolRoute() {
   }
 
   return (
-    <DetailTabs value={tab} onValueChange={showTab}>
-      <PageLayout
-        title={
-          <PageTitle
-            title={record.displayName ?? record.name}
-            badgesSlot={record.enabled ? null : <Badge variant="outline">Off</Badge>}
-          />
-        }
-        description={shownText(record.description)}
-        backSlot={back}
-        width="page"
-        actionSlot={
-          <>
-            <Button variant="outline" iconSlot={<Pencil />} onClick={() => setIsEditing(true)} content="Edit" />
-            <ConfirmButton
-              title={`Delete ${record.name}?`}
-              description="Calls naming it are refused, and it leaves every workspace that serves it."
-              requireText={record.name}
-              loading={remove.isPending}
-              onConfirm={() => remove.mutate()}
-              content="Delete"
+    <DetailTabs
+      value={tab}
+      onValueChange={showTab}
+      contentSlot={
+        <PageLayout
+          title={
+            <PageTitle
+              title={record.displayName ?? record.name}
+              badgesSlot={record.enabled ? null : <Badge variant="outline">Off</Badge>}
             />
-          </>
-        }
-        headerBarSlot={
-          <DetailTabBar
-            tabs={POOL_TABS}
-            labels={TAB_LABELS}
-            label="Pool"
-            trailing={{ targets: <Badge variant="secondary">{record.targets.length}</Badge> }}
-          />
-        }
-        contentSlot={
-          <>
-            <DetailTabPanel value="overview">
-              <PropertyList
+          }
+          description={shownText(record.description)}
+          backSlot={back}
+          width="page"
+          actionSlot={
+            <>
+              <Button variant="outline" iconSlot={<Pencil />} onClick={() => setIsEditing(true)} content="Edit" />
+              <ConfirmButton
+                title={`Delete ${record.name}?`}
+                description="Calls naming it are refused, and it leaves every workspace that serves it."
+                requireText={record.name}
+                loading={remove.isPending}
+                onConfirm={() => remove.mutate()}
+                content="Delete"
+              />
+            </>
+          }
+          headerBarSlot={
+            <DetailTabBar
+              tabs={POOL_TABS}
+              labels={TAB_LABELS}
+              label="Pool"
+              trailingSlot={{ targets: <Badge variant="secondary">{record.targets.length}</Badge> }}
+            />
+          }
+          contentSlot={
+            <>
+              <DetailTabPanel
+                value="overview"
                 contentSlot={
-                  <>
-                    <PropertyRow
-                      label="Name"
-                      value={record.name}
-                      valueClassName="font-mono"
-                      hint="What a client asks for as its model, in a workspace that serves the pool."
-                      actionSlot={<CopyButton value={record.name} label="Copy name" />}
-                    />
-                    <PropertyRow label="Picks a target" value={strategyLabel(record.strategy)} />
-                    <PropertyRow label="Conversations" value={affinityLabel(record.affinity)} />
-                    <PropertyRow
-                      label="Load factor"
-                      value={record.maxLoadFactor === null ? 'Off' : `${record.maxLoadFactor}× the average`}
-                    />
-                    <PropertyRow label="Takes calls" value={record.enabled ? 'Yes' : 'No'} />
-                  </>
+                  <PropertyList
+                    contentSlot={
+                      <>
+                        <PropertyRow
+                          label="Name"
+                          value={record.name}
+                          valueClassName="font-mono"
+                          hint="What a client asks for as its model, in a workspace that serves the pool."
+                          actionSlot={<CopyButton value={record.name} label="Copy name" />}
+                        />
+                        <PropertyRow label="Picks a target" value={strategyLabel(record.strategy)} />
+                        <PropertyRow label="Conversations" value={affinityLabel(record.affinity)} />
+                        <PropertyRow
+                          label="Load factor"
+                          value={record.maxLoadFactor === null ? 'Off' : `${record.maxLoadFactor}× the average`}
+                        />
+                        <PropertyRow label="Takes calls" value={record.enabled ? 'Yes' : 'No'} />
+                      </>
+                    }
+                  />
                 }
               />
-            </DetailTabPanel>
-            <DetailTabPanel value="targets">
-              <PoolTargetsSection pool={record} providers={pool.data?.providers ?? []} />
-            </DetailTabPanel>
-            {isEditing ? <PoolDialog open onOpenChange={setIsEditing} pool={record} /> : null}
-          </>
-        }
-      />
-    </DetailTabs>
+              <DetailTabPanel
+                value="targets"
+                contentSlot={<PoolTargetsSection pool={record} providers={pool.data?.providers ?? []} />}
+              />
+              {isEditing ? <PoolDialog open onOpenChange={setIsEditing} pool={record} /> : null}
+            </>
+          }
+        />
+      }
+    />
   );
 }

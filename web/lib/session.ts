@@ -15,6 +15,9 @@ export interface SessionAnswer {
   providerName: string | null;
 }
 
+/** The id of the person `SECURE_LOCAL_NET` lets in, who has no session to end: `LOCAL_PERSON` in `server/auth.ts`. */
+export const LOCAL_PERSON_ID = 'local';
+
 /** The query key the session is cached under. */
 export const SESSION_QUERY_KEY = ['session'] as const;
 

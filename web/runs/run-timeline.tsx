@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/icons';
 import { JSON_INDENT } from '@/consts';
 import { formatCount } from '@/lib/format';
+import { LINK_CLASS } from '@/lib/link';
 import { sentenceOf } from '@/lib/text';
 import { useOpenRows } from '@/lib/use-open-rows';
 import { formatDuration } from './shapes';
@@ -89,7 +90,7 @@ function ToolBody({ entry, isLive }: { entry: Extract<TimelineEntry, { type: 'to
       {calledRunId === null ? null : (
         <span className="text-sm">
           Ran as{' '}
-          <Link to="/agent-router/runs/$runId" params={{ runId: calledRunId }} className="underline underline-offset-2">
+          <Link to="/agent-router/runs/$runId" params={{ runId: calledRunId }} className={LINK_CLASS}>
             run {calledRunId}
           </Link>
         </span>

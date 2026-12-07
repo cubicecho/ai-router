@@ -127,77 +127,82 @@ export function WorkspaceRoute() {
 
   const memberCount = record.members.filter((member) => member.enabled).length;
   return (
-    <DetailTabs value={tab} onValueChange={showTab}>
-      <PageLayout
-        title={
-          <PageTitle title={record.name} badgesSlot={record.enabled ? null : <Badge variant="outline">Off</Badge>} />
-        }
-        description={record.description === '' || record.description === null ? undefined : record.description}
-        backSlot={back}
-        width="page"
-        actionSlot={
-          <>
-            <Button variant="outline" iconSlot={<Pencil />} onClick={() => setIsEditing(true)} content="Edit" />
-            <ConfirmButton
-              title={`Delete ${record.name}?`}
-              description="Its endpoint stops answering, and its usage counts go with it. Its providers and pools are kept."
-              requireText={record.slug}
-              loading={remove.isPending}
-              onConfirm={() => remove.mutate()}
-              content="Delete"
+    <DetailTabs
+      value={tab}
+      onValueChange={showTab}
+      contentSlot={
+        <PageLayout
+          title={
+            <PageTitle title={record.name} badgesSlot={record.enabled ? null : <Badge variant="outline">Off</Badge>} />
+          }
+          description={record.description === '' || record.description === null ? undefined : record.description}
+          backSlot={back}
+          width="page"
+          actionSlot={
+            <>
+              <Button variant="outline" iconSlot={<Pencil />} onClick={() => setIsEditing(true)} content="Edit" />
+              <ConfirmButton
+                title={`Delete ${record.name}?`}
+                description="Its endpoint stops answering, and its usage counts go with it. Its providers and pools are kept."
+                requireText={record.slug}
+                loading={remove.isPending}
+                onConfirm={() => remove.mutate()}
+                content="Delete"
+              />
+            </>
+          }
+          headerBarSlot={
+            <DetailTabBar
+              tabs={WORKSPACE_TABS}
+              labels={TAB_LABELS}
+              label="Workspace"
+              trailingSlot={{
+                providers: <Badge variant="secondary">{memberCount}</Badge>,
+                pools: <Badge variant="secondary">{record.pools.length}</Badge>,
+              }}
             />
-          </>
-        }
-        headerBarSlot={
-          <DetailTabBar
-            tabs={WORKSPACE_TABS}
-            labels={TAB_LABELS}
-            label="Workspace"
-            trailing={{
-              providers: <Badge variant="secondary">{memberCount}</Badge>,
-              pools: <Badge variant="secondary">{record.pools.length}</Badge>,
-            }}
-          />
-        }
-        contentSlot={
-          <>
-            <DetailTabPanel value="overview">
-              <PropertyList
+          }
+          contentSlot={
+            <>
+              <DetailTabPanel
+                value="overview"
                 contentSlot={
-                  <>
-                    <PropertyRow
-                      label="Base URL path"
-                      value={record.path}
-                      valueClassName="font-mono"
-                      hint="Point an OpenAI client at llm-router's address followed by this path."
-                      actionSlot={<CopyButton value={record.path} label="Copy path" />}
-                    />
-                    <PropertyRow label="Slug" value={record.slug} valueClassName="font-mono" />
-                    <PropertyRow
-                      label="Answers calls"
-                      value={record.enabled ? 'Yes' : 'No'}
-                      hint={record.enabled ? undefined : 'Its endpoint answers 404 until it is switched on.'}
-                    />
-                  </>
+                  <PropertyList
+                    contentSlot={
+                      <>
+                        <PropertyRow
+                          label="Base URL path"
+                          value={record.path}
+                          valueClassName="font-mono"
+                          hint="Point an OpenAI client at llm-router's address followed by this path."
+                          actionSlot={<CopyButton value={record.path} label="Copy path" />}
+                        />
+                        <PropertyRow label="Slug" value={record.slug} valueClassName="font-mono" />
+                        <PropertyRow
+                          label="Answers calls"
+                          value={record.enabled ? 'Yes' : 'No'}
+                          hint={record.enabled ? undefined : 'Its endpoint answers 404 until it is switched on.'}
+                        />
+                      </>
+                    }
+                  />
                 }
               />
-            </DetailTabPanel>
-            <DetailTabPanel value="providers">
-              <WorkspaceMembersSection workspace={record} providers={workspace.data?.providers ?? []} />
-            </DetailTabPanel>
-            <DetailTabPanel value="pools">
-              <WorkspacePoolsSection workspace={record} pools={workspace.data?.pools ?? []} />
-            </DetailTabPanel>
-            <DetailTabPanel value="models">
-              <WorkspaceModels workspaceId={record.id} />
-            </DetailTabPanel>
-            <DetailTabPanel value="usage">
-              <WorkspaceUsage slug={record.slug} />
-            </DetailTabPanel>
-            {isEditing ? <WorkspaceDialog open onOpenChange={setIsEditing} workspace={record} /> : null}
-          </>
-        }
-      />
-    </DetailTabs>
+              <DetailTabPanel
+                value="providers"
+                contentSlot={<WorkspaceMembersSection workspace={record} providers={workspace.data?.providers ?? []} />}
+              />
+              <DetailTabPanel
+                value="pools"
+                contentSlot={<WorkspacePoolsSection workspace={record} pools={workspace.data?.pools ?? []} />}
+              />
+              <DetailTabPanel value="models" contentSlot={<WorkspaceModels workspaceId={record.id} />} />
+              <DetailTabPanel value="usage" contentSlot={<WorkspaceUsage slug={record.slug} />} />
+              {isEditing ? <WorkspaceDialog open onOpenChange={setIsEditing} workspace={record} /> : null}
+            </>
+          }
+        />
+      }
+    />
   );
 }

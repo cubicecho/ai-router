@@ -19,6 +19,7 @@ import { ArrowLeft } from '@/components/ui/icons';
 import { Spinner } from '@/components/ui/spinner';
 import { request } from '@/lib/gql';
 import { isRecord } from '@/lib/is-record';
+import { LINK_CLASS } from '@/lib/link';
 import { inputMessagesOf } from '@/runs/input';
 import { RunInput } from '@/runs/run-input';
 import { RunStatusBadge } from '@/runs/run-status-badge';
@@ -34,9 +35,6 @@ const RUNNING_REFETCH_MS = 5000;
 
 /** What OpenAI calls a turn cut short by its token limit. */
 const FINISH_LENGTH = 'length';
-
-/** How a link inside a fact is drawn, so it reads as one without a hover. */
-const LINK_CLASS = 'underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground';
 
 /** One run as the page reads it. */
 type RunRecord = NonNullable<RunQuery['run']>;
@@ -298,104 +296,125 @@ export function RunRoute() {
   };
 
   return (
-    <DetailTabs value={tab} onValueChange={showTab}>
-      <PageLayout
-        title={title}
-        description={
-          record.worker === null
-            ? `Started ${startedOf(record.startedAt)}, from ${record.workspaceName}.`
-            : `Started ${startedOf(record.startedAt)}, from ${record.workspaceName}, on ${workerLabelOf(record.worker)}.`
-        }
-        backSlot={back}
-        width="page"
-        actionSlot={
-          <>
-            <RunStatusBadge status={record.status} />
-            {isRunning ? (
-              <ConfirmButton
-                title="Cancel this run?"
-                description="It stops where it is, and the app that started it gets an error instead of an answer. A cancelled run can't be carried on."
-                confirmLabel="Cancel run"
-                cancelLabel="Keep it going"
-                loading={cancel.isPending}
-                onConfirm={() => cancel.mutate()}
-                content="Cancel"
-              />
-            ) : null}
-          </>
-        }
-        headerBarSlot={<DetailTabBar tabs={RUN_TABS} labels={RUN_TAB_LABELS} label="Run tabs" />}
-        contentSlot={
-          <>
-            <DetailTabPanel value="timeline">
-              <RunInput messages={inputMessagesOf(record.input)} />
-              <EndedAlert run={record} />
-              {answer === null ? null : (
-                <CardLayout
-                  level={2}
-                  title="Answer"
-                  description={
-                    answer.finishReason === FINISH_LENGTH
-                      ? 'Cut short: its last turn reached the token limit.'
-                      : "Every turn's text, a blank line between turns, as the app received it."
-                  }
-                  actionSlot={
-                    answer.content === '' ? undefined : <CopyButton value={answer.content} label="Copy the answer" />
-                  }
-                  contentSlot={
-                    answer.content === '' ? (
-                      <EmptyState compact title="It wrote nothing." />
-                    ) : (
-                      <Markdown content={answer.content} />
-                    )
-                  }
+    <DetailTabs
+      value={tab}
+      onValueChange={showTab}
+      contentSlot={
+        <PageLayout
+          title={title}
+          description={
+            record.worker === null
+              ? `Started ${startedOf(record.startedAt)}, from ${record.workspaceName}.`
+              : `Started ${startedOf(record.startedAt)}, from ${record.workspaceName}, on ${workerLabelOf(record.worker)}.`
+          }
+          backSlot={back}
+          width="page"
+          actionSlot={
+            <>
+              <RunStatusBadge status={record.status} />
+              {isRunning ? (
+                <ConfirmButton
+                  title="Cancel this run?"
+                  description="It stops where it is, and the app that started it gets an error instead of an answer. A cancelled run can't be carried on."
+                  confirmLabel="Cancel run"
+                  cancelLabel="Keep it going"
+                  loading={cancel.isPending}
+                  onConfirm={() => cancel.mutate()}
+                  content="Cancel"
                 />
-              )}
-              <CardLayout
-                level={2}
-                description="Its exchanges, turns, tool calls and results, side tasks and usage, as they happened. Open a row for its detail."
-                actionSlot={
-                  isFollowing && live.events.length > 0 && isRunning ? (
-                    <span className="flex items-center gap-2 text-foreground/60 text-sm">
-                      <Spinner label="Following the run" />
-                      Live
-                    </span>
-                  ) : undefined
-                }
+              ) : null}
+            </>
+          }
+          headerBarSlot={<DetailTabBar tabs={RUN_TABS} labels={RUN_TAB_LABELS} label="Run tabs" />}
+          contentSlot={
+            <>
+              <DetailTabPanel
+                value="timeline"
                 contentSlot={
-                  noEvents() ?? (
-                    <RunTimeline events={live.events} startedAt={Date.parse(record.startedAt)} isLive={isFollowing} />
-                  )
-                }
-              />
-            </DetailTabPanel>
-            <DetailTabPanel value="details">
-              <Section
-                description="What ran, for whom, how the app asked, when, and what it spent."
-                contentSlot={<RunFacts run={record} now={now} />}
-              />
-            </DetailTabPanel>
-            <DetailTabPanel value="events">
-              <Section
-                description="Every event as agent-router sent it, one JSON object a line."
-                contentSlot={
-                  noEvents() ?? (
-                    <CodeBlock
-                      title={`run-${record.id}.jsonl`}
-                      language="jsonl"
-                      content={raw}
-                      wrap
-                      maxHeight="lg"
-                      follow={isFollowing}
-                      actionSlot={<CopyButton value={raw} label="Copy the events" />}
+                  <>
+                    <RunInput messages={inputMessagesOf(record.input)} />
+                    <EndedAlert run={record} />
+                    {answer === null ? null : (
+                      <CardLayout
+                        level={2}
+                        title="Answer"
+                        description={
+                          answer.finishReason === FINISH_LENGTH
+                            ? 'Cut short: its last turn reached the token limit.'
+                            : "Every turn's text, a blank line between turns, as the app received it."
+                        }
+                        actionSlot={
+                          answer.content === '' ? undefined : (
+                            <CopyButton value={answer.content} label="Copy the answer" />
+                          )
+                        }
+                        contentSlot={
+                          answer.content === '' ? (
+                            <EmptyState compact title="It wrote nothing." />
+                          ) : (
+                            <Markdown content={answer.content} />
+                          )
+                        }
+                      />
+                    )}
+                    <CardLayout
+                      level={2}
+                      description="Its exchanges, turns, tool calls and results, side tasks and usage, as they happened. Open a row for its detail."
+                      actionSlot={
+                        isFollowing && live.events.length > 0 && isRunning ? (
+                          <span className="flex items-center gap-2 text-foreground/60 text-sm">
+                            <Spinner label="Following the run" />
+                            Live
+                          </span>
+                        ) : undefined
+                      }
+                      contentSlot={
+                        noEvents() ?? (
+                          <RunTimeline
+                            events={live.events}
+                            startedAt={Date.parse(record.startedAt)}
+                            isLive={isFollowing}
+                          />
+                        )
+                      }
                     />
-                  )
+                  </>
                 }
               />
-            </DetailTabPanel>
-          </>
-        }
-      />
-    </DetailTabs>
+              <DetailTabPanel
+                value="details"
+                contentSlot={
+                  <Section
+                    description="What ran, for whom, how the app asked, when, and what it spent."
+                    contentSlot={<RunFacts run={record} now={now} />}
+                  />
+                }
+              />
+              <DetailTabPanel
+                value="events"
+                contentSlot={
+                  <Section
+                    description="Every event as agent-router sent it, one JSON object a line."
+                    contentSlot={
+                      noEvents() ?? (
+                        <CodeBlock
+                          title={`run-${record.id}.jsonl`}
+                          language="jsonl"
+                          content={raw}
+                          wrap
+                          maxHeight="lg"
+                          follow={isFollowing}
+                          actionSlot={<CopyButton value={raw} label="Copy the events" />}
+                        />
+                      )
+                    }
+                  />
+                }
+              />
+            </>
+          }
+        />
+      }
+    />
   );
 }

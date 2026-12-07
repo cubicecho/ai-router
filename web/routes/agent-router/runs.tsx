@@ -14,6 +14,7 @@ import { Activity, Layers, X } from '@/components/ui/icons';
 import { RUNS_LIST_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
 import { menuValueOf, storedValueOf, withEmptyOption, withOrphanOptions } from '@/lib/select-options';
+import { tabParamOf } from '@/lib/tab-search';
 import { Pager } from '@/runs/pager';
 import { RunsList } from '@/runs/runs-list';
 import { RUNS_TAB_LABELS, RUNS_TABS, type RunsSearch } from '@/runs/search';
@@ -90,10 +91,9 @@ export function RunsRoute() {
   };
   /** Opens a tab on its first page, keeping the filters. */
   const toTab = (value: string) => {
-    const next = RUNS_TABS.find((candidate) => candidate === value);
-    if (next !== undefined) {
-      const [first] = RUNS_TABS;
-      filter({ tab: next === first ? undefined : next });
+    const next = tabParamOf(RUNS_TABS, value);
+    if (next !== null) {
+      filter(next);
     }
   };
   /** Puts every filter back, staying on the open tab. */
@@ -113,135 +113,149 @@ export function RunsRoute() {
   const matching = isSessions ? sessionTotal : total;
 
   return (
-    <DetailTabs value={tab} onValueChange={toTab}>
-      <PageLayout
-        title="Runs"
-        width="page"
-        description="Every time an app ran an agent: what it ran, for whom, how long it took and how it ended."
-        headerContentSlot={
-          <FilterBar
-            isFiltered={isTabFiltered}
-            onClear={clearFilters}
-            contentSlot={
-              <>
-                <Combobox
-                  className="w-48"
-                  aria-label="Agent"
-                  options={withEmptyOption(agentOptions, 'All agents')}
-                  value={menuValueOf(search.agent)}
-                  onValueChange={(value) => filter({ agent: storedValueOf(value) ?? undefined })}
-                />
-                <Combobox
-                  className="w-48"
-                  aria-label="Workspace"
-                  options={withEmptyOption(
-                    withOrphanOptions(workspaceOptions, search.workspace === undefined ? [] : [search.workspace]),
-                    'All workspaces',
-                  )}
-                  value={menuValueOf(search.workspace)}
-                  onValueChange={(value) => filter({ workspace: storedValueOf(value) ?? undefined })}
-                />
-                {isSessions ? null : (
+    <DetailTabs
+      value={tab}
+      onValueChange={toTab}
+      contentSlot={
+        <PageLayout
+          title="Runs"
+          width="page"
+          description="Every time an app ran an agent: what it ran, for whom, how long it took and how it ended."
+          headerContentSlot={
+            <FilterBar
+              isFiltered={isTabFiltered}
+              onClear={clearFilters}
+              contentSlot={
+                <>
                   <Combobox
                     className="w-48"
-                    aria-label="Status"
-                    options={withEmptyOption(RUN_STATUS_CHOICES, 'Any status')}
-                    value={menuValueOf(search.status)}
-                    onValueChange={(value) => filter({ status: statusOf(storedValueOf(value)) })}
+                    aria-label="Agent"
+                    options={withEmptyOption(agentOptions, 'All agents')}
+                    value={menuValueOf(search.agent)}
+                    onValueChange={(value) => filter({ agent: storedValueOf(value) ?? undefined })}
                   />
-                )}
-                {isSessions || search.session === undefined ? null : (
-                  <Button
-                    variant="outline"
-                    iconSlot={<X />}
-                    onClick={() => filter({ session: undefined })}
-                    content={<span className="truncate font-mono">{search.session}</span>}
-                    aria-label={`Show every session, not only ${search.session}`}
+                  <Combobox
+                    className="w-48"
+                    aria-label="Workspace"
+                    options={withEmptyOption(
+                      withOrphanOptions(workspaceOptions, search.workspace === undefined ? [] : [search.workspace]),
+                      'All workspaces',
+                    )}
+                    value={menuValueOf(search.workspace)}
+                    onValueChange={(value) => filter({ workspace: storedValueOf(value) ?? undefined })}
                   />
-                )}
-              </>
-            }
-          />
-        }
-        headerBarSlot={<DetailTabBar tabs={RUNS_TABS} labels={RUNS_TAB_LABELS} label="Runs, or sessions" />}
-        footerSlot={
-          matching > perPage ? (
-            <Pager
-              page={page}
-              perPage={perPage}
-              shown={shown}
-              total={matching}
-              what={isSessions ? 'sessions' : 'runs'}
-              onPage={toPage}
+                  {isSessions ? null : (
+                    <Combobox
+                      className="w-48"
+                      aria-label="Status"
+                      options={withEmptyOption(RUN_STATUS_CHOICES, 'Any status')}
+                      value={menuValueOf(search.status)}
+                      onValueChange={(value) => filter({ status: statusOf(storedValueOf(value)) })}
+                    />
+                  )}
+                  {isSessions || search.session === undefined ? null : (
+                    <Button
+                      variant="outline"
+                      iconSlot={<X />}
+                      onClick={() => filter({ session: undefined })}
+                      content={<span className="truncate font-mono">{search.session}</span>}
+                      aria-label={`Show every session, not only ${search.session}`}
+                    />
+                  )}
+                </>
+              }
             />
-          ) : undefined
-        }
-        contentSlot={
-          <>
-            <DetailTabPanel value="runs">
-              <LoadState
-                query={runs}
-                what="the runs"
-                count={rows.length}
-                emptySlot={
-                  isFiltered ? (
-                    <EmptyState
-                      iconSlot={<Activity />}
-                      title="No runs match"
-                      description="Try another agent, workspace, status or session."
-                      actionSlot={clear}
+          }
+          headerBarSlot={<DetailTabBar tabs={RUNS_TABS} labels={RUNS_TAB_LABELS} label="Runs, or sessions" />}
+          footerSlot={
+            matching > perPage ? (
+              <Pager
+                page={page}
+                perPage={perPage}
+                shown={shown}
+                total={matching}
+                what={isSessions ? 'sessions' : 'runs'}
+                onPage={toPage}
+              />
+            ) : undefined
+          }
+          contentSlot={
+            <>
+              <DetailTabPanel
+                value="runs"
+                contentSlot={
+                  <>
+                    <LoadState
+                      query={runs}
+                      what="the runs"
+                      count={rows.length}
+                      emptySlot={
+                        isFiltered ? (
+                          <EmptyState
+                            iconSlot={<Activity />}
+                            title="No runs match"
+                            description="Try another agent, workspace, status or session."
+                            actionSlot={clear}
+                          />
+                        ) : (
+                          <EmptyState
+                            iconSlot={<Activity />}
+                            title="No runs yet"
+                            description="A run starts when an app sends a request to /v1 with an agent as its model."
+                          />
+                        )
+                      }
                     />
-                  ) : (
-                    <EmptyState
-                      iconSlot={<Activity />}
-                      title="No runs yet"
-                      description="A run starts when an app sends a request to /v1 with an agent as its model."
-                    />
-                  )
+                    {rows.length > 0 ? (
+                      <CardLayout
+                        level={2}
+                        title={isFiltered ? 'Matching runs' : 'All runs'}
+                        contentSlot={<RunsList rows={rows} now={now} label="Runs" />}
+                      />
+                    ) : null}
+                  </>
                 }
               />
-              {rows.length > 0 ? (
-                <CardLayout
-                  level={2}
-                  title={isFiltered ? 'Matching runs' : 'All runs'}
-                  contentSlot={<RunsList rows={rows} now={now} label="Runs" />}
-                />
-              ) : null}
-            </DetailTabPanel>
-            <DetailTabPanel value="sessions">
-              <LoadState
-                query={sessions}
-                what="the sessions"
-                count={sessionRows.length}
-                emptySlot={
-                  isGroupFiltered ? (
-                    <EmptyState
-                      iconSlot={<Layers />}
-                      title="No sessions match"
-                      description="Try another agent or workspace."
-                      actionSlot={clear}
+              <DetailTabPanel
+                value="sessions"
+                contentSlot={
+                  <>
+                    <LoadState
+                      query={sessions}
+                      what="the sessions"
+                      count={sessionRows.length}
+                      emptySlot={
+                        isGroupFiltered ? (
+                          <EmptyState
+                            iconSlot={<Layers />}
+                            title="No sessions match"
+                            description="Try another agent or workspace."
+                            actionSlot={clear}
+                          />
+                        ) : (
+                          <EmptyState
+                            iconSlot={<Layers />}
+                            title="No sessions yet"
+                            description="An app's runs form a session when it sends them under one X-Session-Id or X-Conversation-Id, as agent-core apps do."
+                          />
+                        )
+                      }
                     />
-                  ) : (
-                    <EmptyState
-                      iconSlot={<Layers />}
-                      title="No sessions yet"
-                      description="An app's runs form a session when it sends them under one X-Session-Id or X-Conversation-Id, as agent-core apps do."
-                    />
-                  )
+                    {sessionRows.length > 0 ? (
+                      <CardLayout
+                        level={2}
+                        title={isGroupFiltered ? 'Matching sessions' : 'All sessions'}
+                        description="The runs an app said belong together, such as one chat or one task, whichever agents ran them. The latest first."
+                        contentSlot={<SessionsList sessions={sessionRows} />}
+                      />
+                    ) : null}
+                  </>
                 }
               />
-              {sessionRows.length > 0 ? (
-                <CardLayout
-                  level={2}
-                  title={isGroupFiltered ? 'Matching sessions' : 'All sessions'}
-                  description="The runs an app said belong together, such as one chat or one task, whichever agents ran them. The latest first."
-                  contentSlot={<SessionsList sessions={sessionRows} />}
-                />
-              ) : null}
-            </DetailTabPanel>
-          </>
-        }
-      />
-    </DetailTabs>
+            </>
+          }
+        />
+      }
+    />
   );
 }

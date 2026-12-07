@@ -87,81 +87,85 @@ export function WorkspaceRoute() {
   const scope = { kind: SCOPE_WORKSPACE, id: record.id, slug: record.slug } as const;
 
   return (
-    <DetailTabs value={tab} onValueChange={showTab}>
-      <PageLayout
-        title={
-          <PageTitle
-            title={record.name}
-            badgesSlot={record.enabled ? undefined : <Badge variant="outline">Off</Badge>}
-          />
-        }
-        description={record.description ?? undefined}
-        backSlot={back}
-        width="page"
-        actionSlot={
-          <>
-            <Button variant="outline" iconSlot={<Pencil />} onClick={() => setIsEditing(true)} content="Edit" />
-            <Button
-              variant="outline"
-              loading={switchOn.isPending}
-              onClick={() => switchOn.mutate({ ...saveInputOf(record), enabled: !record.enabled })}
-              content={record.enabled ? 'Turn off' : 'Turn on'}
+    <DetailTabs
+      value={tab}
+      onValueChange={showTab}
+      contentSlot={
+        <PageLayout
+          title={
+            <PageTitle
+              title={record.name}
+              badgesSlot={record.enabled ? undefined : <Badge variant="outline">Off</Badge>}
             />
-            <ConfirmButton
-              title={`Delete ${record.name}?`}
-              description={`Its endpoint, ${path}, stops answering, and what its servers run with here is forgotten. The servers themselves are kept.`}
-              requireText={record.slug}
-              loading={remove.isPending}
-              onConfirm={() => remove.mutate()}
-              content="Delete"
+          }
+          description={record.description ?? undefined}
+          backSlot={back}
+          width="page"
+          actionSlot={
+            <>
+              <Button variant="outline" iconSlot={<Pencil />} onClick={() => setIsEditing(true)} content="Edit" />
+              <Button
+                variant="outline"
+                loading={switchOn.isPending}
+                onClick={() => switchOn.mutate({ ...saveInputOf(record), enabled: !record.enabled })}
+                content={record.enabled ? 'Turn off' : 'Turn on'}
+              />
+              <ConfirmButton
+                title={`Delete ${record.name}?`}
+                description={`Its endpoint, ${path}, stops answering, and what its servers run with here is forgotten. The servers themselves are kept.`}
+                requireText={record.slug}
+                loading={remove.isPending}
+                onConfirm={() => remove.mutate()}
+                content="Delete"
+              />
+            </>
+          }
+          headerBarSlot={
+            <DetailTabBar
+              tabs={WORKSPACE_TABS}
+              labels={WORKSPACE_TAB_LABELS}
+              label="Workspace"
+              trailingSlot={{ servers: <Badge variant="secondary">{record.members.length}</Badge> }}
             />
-          </>
-        }
-        headerBarSlot={
-          <DetailTabBar
-            tabs={WORKSPACE_TABS}
-            labels={WORKSPACE_TAB_LABELS}
-            label="Workspace"
-            trailing={{ servers: <Badge variant="secondary">{record.members.length}</Badge> }}
-          />
-        }
-        contentSlot={
-          <>
-            <DetailTabPanel value="servers">
-              <PropertyList
+          }
+          contentSlot={
+            <>
+              <DetailTabPanel
+                value="servers"
                 contentSlot={
                   <>
-                    <PropertyRow
-                      label="Endpoint"
-                      value={path}
-                      valueClassName="font-mono"
-                      hint="On mcp-router's address. Its servers' tools are <server>__<tool> there."
-                      actionSlot={<CopyButton value={path} label="Copy the path" />}
+                    <PropertyList
+                      contentSlot={
+                        <>
+                          <PropertyRow
+                            label="Endpoint"
+                            value={path}
+                            valueClassName="font-mono"
+                            hint="On mcp-router's address. Its servers' tools are <server>__<tool> there."
+                            actionSlot={<CopyButton value={path} label="Copy the path" />}
+                          />
+                          <PropertyRow
+                            label="Takes calls"
+                            value={record.enabled ? 'Yes' : 'No: its endpoint answers 404'}
+                          />
+                        </>
+                      }
                     />
-                    <PropertyRow label="Takes calls" value={record.enabled ? 'Yes' : 'No: its endpoint answers 404'} />
+                    <MembersSection workspace={record} />
                   </>
                 }
               />
-              <MembersSection workspace={record} />
-            </DetailTabPanel>
-            <DetailTabPanel value="tools">
-              <ToolsSection scope={scope} enabled />
-            </DetailTabPanel>
-            <DetailTabPanel value="resources">
-              <ResourcesSection scope={scope} enabled />
-            </DetailTabPanel>
-            <DetailTabPanel value="prompts">
-              <PromptsSection scope={scope} enabled />
-            </DetailTabPanel>
-            <DetailTabPanel value="activity">
-              <ActivitySection scope={scope} />
-            </DetailTabPanel>
-            {isEditing ? (
-              <WorkspaceDialog key={record.updatedAt} open onOpenChange={setIsEditing} workspace={record} />
-            ) : null}
-          </>
-        }
-      />
-    </DetailTabs>
+              <DetailTabPanel value="tools" contentSlot={<ToolsSection scope={scope} enabled />} />
+              <DetailTabPanel value="resources" contentSlot={<ResourcesSection scope={scope} enabled />} />
+              <DetailTabPanel value="prompts" contentSlot={<PromptsSection scope={scope} enabled />} />
+              <DetailTabPanel value="activity" contentSlot={<ActivitySection scope={scope} />} />
+              {isEditing ? (
+                <WorkspaceDialog key={record.updatedAt} open onOpenChange={setIsEditing} workspace={record} />
+              ) : null}
+            </>
+          }
+        />
+      }
+    />
   );
 }

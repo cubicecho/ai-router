@@ -89,70 +89,83 @@ export function AgentRoute() {
   };
 
   return (
-    <DetailTabs value={tab} onValueChange={showTab}>
-      <PageLayout
-        title={
-          <PageTitle
-            title={displayName}
-            badgesSlot={
-              <>
-                {liveRevisionId === null ? <Badge variant="warning-soft">Can't run</Badge> : null}
-                {record.workspaces.length === 0 ? <Badge variant="warning-soft">In no workspace</Badge> : null}
-              </>
-            }
-          />
-        }
-        description={facts.description ?? undefined}
-        backSlot={back}
-        width="page"
-        actionSlot={
-          <>
-            <Button variant="outline" iconSlot={<Pencil />} onClick={() => setIsEditing(true)} content="Edit" />
-            <ConfirmButton
-              title={`Delete ${record.name}?`}
-              description="Every revision goes with it, and the workspaces offering it stop doing so. Apps that run it are refused from their next request."
-              requireText={record.name}
-              loading={remove.isPending}
-              onConfirm={() => remove.mutate()}
-              content="Delete"
+    <DetailTabs
+      value={tab}
+      onValueChange={showTab}
+      contentSlot={
+        <PageLayout
+          title={
+            <PageTitle
+              title={displayName}
+              badgesSlot={
+                <>
+                  {liveRevisionId === null ? <Badge variant="warning-soft">Can't run</Badge> : null}
+                  {record.workspaces.length === 0 ? <Badge variant="warning-soft">In no workspace</Badge> : null}
+                </>
+              }
             />
-          </>
-        }
-        headerBarSlot={
-          <DetailTabBar tabs={AGENT_TABS} labels={AGENT_TAB_LABELS} label={`${displayName} tabs`} trailing={trailing} />
-        }
-        contentSlot={
-          <>
-            <DetailTabPanel value="overview">
-              <AgentOverview agent={record} />
-            </DetailTabPanel>
-            <DetailTabPanel value="drafts">
-              <DraftsSection agentId={record.id} autoPromote={record.autoPromote} drafts={drafts} />
-            </DetailTabPanel>
-            <DetailTabPanel value="history">
-              <HistorySection liveRevisionId={liveRevisionId} revisions={record.revisions} />
-            </DetailTabPanel>
-            <DetailTabPanel value="workspaces">
-              <AgentWorkspacesSection agent={record} displayName={displayName} />
-            </DetailTabPanel>
-            <DetailTabPanel value="runs">
-              <RecentRunsSection
-                where={{ agentName: { eq: record.name } }}
-                search={{ agent: record.name }}
-                hide="agent"
-                limit={RUNS_LIST_DEFAULTS.perPage}
+          }
+          description={facts.description ?? undefined}
+          backSlot={back}
+          width="page"
+          actionSlot={
+            <>
+              <Button variant="outline" iconSlot={<Pencil />} onClick={() => setIsEditing(true)} content="Edit" />
+              <ConfirmButton
+                title={`Delete ${record.name}?`}
+                description="Every revision goes with it, and the workspaces offering it stop doing so. Apps that run it are refused from their next request."
+                requireText={record.name}
+                loading={remove.isPending}
+                onConfirm={() => remove.mutate()}
+                content="Delete"
               />
-            </DetailTabPanel>
-            {isEditing ? (
-              <AgentEditorDialog
-                open
-                onOpenChange={setIsEditing}
-                agent={{ id: record.id, name: record.name, document: (live ?? newest)?.document ?? null }}
+            </>
+          }
+          headerBarSlot={
+            <DetailTabBar
+              tabs={AGENT_TABS}
+              labels={AGENT_TAB_LABELS}
+              label={`${displayName} tabs`}
+              trailingSlot={trailing}
+            />
+          }
+          contentSlot={
+            <>
+              <DetailTabPanel value="overview" contentSlot={<AgentOverview agent={record} />} />
+              <DetailTabPanel
+                value="drafts"
+                contentSlot={<DraftsSection agentId={record.id} autoPromote={record.autoPromote} drafts={drafts} />}
               />
-            ) : null}
-          </>
-        }
-      />
-    </DetailTabs>
+              <DetailTabPanel
+                value="history"
+                contentSlot={<HistorySection liveRevisionId={liveRevisionId} revisions={record.revisions} />}
+              />
+              <DetailTabPanel
+                value="workspaces"
+                contentSlot={<AgentWorkspacesSection agent={record} displayName={displayName} />}
+              />
+              <DetailTabPanel
+                value="runs"
+                contentSlot={
+                  <RecentRunsSection
+                    where={{ agentName: { eq: record.name } }}
+                    search={{ agent: record.name }}
+                    hide="agent"
+                    limit={RUNS_LIST_DEFAULTS.perPage}
+                  />
+                }
+              />
+              {isEditing ? (
+                <AgentEditorDialog
+                  open
+                  onOpenChange={setIsEditing}
+                  agent={{ id: record.id, name: record.name, document: (live ?? newest)?.document ?? null }}
+                />
+              ) : null}
+            </>
+          }
+        />
+      }
+    />
   );
 }

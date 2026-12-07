@@ -102,102 +102,111 @@ export function WorkspaceRoute() {
   } satisfies Record<CountedTab, number>;
 
   return (
-    <DetailTabs value={tab} onValueChange={showTab}>
-      <PageLayout
-        width="page"
-        title={
-          <PageTitle
-            title={record.name}
-            badgesSlot={counts.keys === 0 ? <Badge variant="warning-soft">No keys</Badge> : null}
-          />
-        }
-        description={record.description === '' ? undefined : record.description}
-        backSlot={back}
-        actionSlot={
-          <>
-            <Button variant="outline" iconSlot={<Pencil />} onClick={() => setIsEditing(true)} content="Edit" />
-            <ConfirmButton
-              title={`Delete ${record.name}?`}
-              description="Its keys stop working at once, and every app using them is refused."
-              requireText={record.slug}
-              loading={remove.isPending}
-              onConfirm={() => remove.mutate()}
-              content="Delete"
+    <DetailTabs
+      value={tab}
+      onValueChange={showTab}
+      contentSlot={
+        <PageLayout
+          width="page"
+          title={
+            <PageTitle
+              title={record.name}
+              badgesSlot={counts.keys === 0 ? <Badge variant="warning-soft">No keys</Badge> : null}
             />
-          </>
-        }
-        headerBarSlot={
-          <DetailTabBar
-            tabs={WORKSPACE_TABS}
-            labels={TAB_LABELS}
-            label={`${record.name}'s sections`}
-            trailing={{
-              agents: <Badge variant="secondary">{counts.agents}</Badge>,
-              keys: <Badge variant="secondary">{counts.keys}</Badge>,
-              runs: <Badge variant="secondary">{counts.runs}</Badge>,
-            }}
-          />
-        }
-        contentSlot={
-          <>
-            <DetailTabPanel value="overview">
-              <PropertyList
+          }
+          description={record.description === '' ? undefined : record.description}
+          backSlot={back}
+          actionSlot={
+            <>
+              <Button variant="outline" iconSlot={<Pencil />} onClick={() => setIsEditing(true)} content="Edit" />
+              <ConfirmButton
+                title={`Delete ${record.name}?`}
+                description="Its keys stop working at once, and every app using them is refused."
+                requireText={record.slug}
+                loading={remove.isPending}
+                onConfirm={() => remove.mutate()}
+                content="Delete"
+              />
+            </>
+          }
+          headerBarSlot={
+            <DetailTabBar
+              tabs={WORKSPACE_TABS}
+              labels={TAB_LABELS}
+              label={`${record.name}'s sections`}
+              trailingSlot={{
+                agents: <Badge variant="secondary">{counts.agents}</Badge>,
+                keys: <Badge variant="secondary">{counts.keys}</Badge>,
+                runs: <Badge variant="secondary">{counts.runs}</Badge>,
+              }}
+            />
+          }
+          contentSlot={
+            <>
+              <DetailTabPanel
+                value="overview"
                 contentSlot={
-                  <>
-                    <PropertyRow
-                      label="Slug"
-                      value={record.slug}
-                      valueClassName="font-mono"
-                      actionSlot={<CopyButton value={record.slug} label="Copy slug" />}
-                    />
-                    <PropertyRow
-                      label="Runs on"
-                      value={workerNamesOf(workers)}
-                      valueClassName={workers.length === 0 ? undefined : 'font-mono'}
-                      hint={
-                        workers.length === 0
-                          ? 'Pinned to no worker, so a run goes to the least busy worker that offers its model.'
-                          : 'Pinned to these, in order: a run goes to one that offers its model, the earlier ones first when they are as busy.'
-                      }
-                      actionSlot={
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setIsPickingWorkers(true)}
-                          content="Change workers"
+                  <PropertyList
+                    contentSlot={
+                      <>
+                        <PropertyRow
+                          label="Slug"
+                          value={record.slug}
+                          valueClassName="font-mono"
+                          actionSlot={<CopyButton value={record.slug} label="Copy slug" />}
                         />
-                      }
-                    />
-                    <PropertyRow label="Created" value={formatDate(record.createdAt)} />
-                  </>
+                        <PropertyRow
+                          label="Runs on"
+                          value={workerNamesOf(workers)}
+                          valueClassName={workers.length === 0 ? undefined : 'font-mono'}
+                          hint={
+                            workers.length === 0
+                              ? 'Pinned to no worker, so a run goes to the least busy worker that offers its model.'
+                              : 'Pinned to these, in order: a run goes to one that offers its model, the earlier ones first when they are as busy.'
+                          }
+                          actionSlot={
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setIsPickingWorkers(true)}
+                              content="Change workers"
+                            />
+                          }
+                        />
+                        <PropertyRow label="Created" value={formatDate(record.createdAt)} />
+                      </>
+                    }
+                  />
                 }
               />
-            </DetailTabPanel>
-            <DetailTabPanel value="agents">
-              <WorkspaceAgentsSection workspaceId={record.id} />
-            </DetailTabPanel>
-            <DetailTabPanel value="keys">
-              <WorkspaceKeysSection workspaceId={record.id} keys={record.keys} />
-            </DetailTabPanel>
-            <DetailTabPanel value="runs">
-              <RecentRunsSection
-                where={{ workspaceId: { eq: record.id } }}
-                search={{ workspace: record.id }}
-                hide="workspace"
-                limit={RUNS_LIST_DEFAULTS.perPage}
+              <DetailTabPanel value="agents" contentSlot={<WorkspaceAgentsSection workspaceId={record.id} />} />
+              <DetailTabPanel
+                value="keys"
+                contentSlot={<WorkspaceKeysSection workspaceId={record.id} keys={record.keys} />}
               />
-            </DetailTabPanel>
-            <WorkspaceDialog open={isEditing} onOpenChange={setIsEditing} workspace={record} />
-            <WorkspaceWorkersDialog
-              open={isPickingWorkers}
-              onOpenChange={setIsPickingWorkers}
-              workspaceId={record.id}
-              workspaceName={record.name}
-              workerIds={workers.map((worker) => worker.id)}
-            />
-          </>
-        }
-      />
-    </DetailTabs>
+              <DetailTabPanel
+                value="runs"
+                contentSlot={
+                  <RecentRunsSection
+                    where={{ workspaceId: { eq: record.id } }}
+                    search={{ workspace: record.id }}
+                    hide="workspace"
+                    limit={RUNS_LIST_DEFAULTS.perPage}
+                  />
+                }
+              />
+              <WorkspaceDialog open={isEditing} onOpenChange={setIsEditing} workspace={record} />
+              <WorkspaceWorkersDialog
+                open={isPickingWorkers}
+                onOpenChange={setIsPickingWorkers}
+                workspaceId={record.id}
+                workspaceName={record.name}
+                workerIds={workers.map((worker) => worker.id)}
+              />
+            </>
+          }
+        />
+      }
+    />
   );
 }

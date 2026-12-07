@@ -142,113 +142,118 @@ export function ProviderRoute() {
 
   const headers = Object.entries(stringRecordOf(record.headers));
   return (
-    <DetailTabs value={tab} onValueChange={showTab}>
-      <PageLayout
-        title={
-          <PageTitle
-            title={record.displayName ?? record.name}
-            badgesSlot={
-              <>
-                {record.apiKeySet ? <Badge variant="positive-soft">Key set</Badge> : null}
-                {record.enabled ? null : <Badge variant="outline">Off</Badge>}
-              </>
-            }
-          />
-        }
-        description={record.description === '' || record.description === null ? undefined : record.description}
-        backSlot={back}
-        width="page"
-        actionSlot={
-          <>
-            <Button variant="outline" iconSlot={<Pencil />} onClick={() => setIsEditing(true)} content="Edit" />
-            <ConfirmButton
-              title={`Delete ${record.name}?`}
-              description="Its models stop being served, it leaves every workspace and pool, and its usage counts go with it."
-              requireText={record.name}
-              loading={remove.isPending}
-              onConfirm={() => remove.mutate()}
-              content="Delete"
+    <DetailTabs
+      value={tab}
+      onValueChange={showTab}
+      contentSlot={
+        <PageLayout
+          title={
+            <PageTitle
+              title={record.displayName ?? record.name}
+              badgesSlot={
+                <>
+                  {record.apiKeySet ? <Badge variant="positive-soft">Key set</Badge> : null}
+                  {record.enabled ? null : <Badge variant="outline">Off</Badge>}
+                </>
+              }
             />
-          </>
-        }
-        headerBarSlot={<DetailTabBar tabs={PROVIDER_TABS} labels={TAB_LABELS} label="Provider" />}
-        contentSlot={
-          <>
-            <DetailTabPanel value="overview">
-              <PropertyList
+          }
+          description={record.description === '' || record.description === null ? undefined : record.description}
+          backSlot={back}
+          width="page"
+          actionSlot={
+            <>
+              <Button variant="outline" iconSlot={<Pencil />} onClick={() => setIsEditing(true)} content="Edit" />
+              <ConfirmButton
+                title={`Delete ${record.name}?`}
+                description="Its models stop being served, it leaves every workspace and pool, and its usage counts go with it."
+                requireText={record.name}
+                loading={remove.isPending}
+                onConfirm={() => remove.mutate()}
+                content="Delete"
+              />
+            </>
+          }
+          headerBarSlot={<DetailTabBar tabs={PROVIDER_TABS} labels={TAB_LABELS} label="Provider" />}
+          contentSlot={
+            <>
+              <DetailTabPanel
+                value="overview"
                 contentSlot={
                   <>
-                    <PropertyRow
-                      label="Name"
-                      value={record.name}
-                      valueClassName="font-mono"
-                      hint="Clients name its models as name/model."
-                      actionSlot={<CopyButton value={record.name} label="Copy name" />}
-                    />
-                    <PropertyRow
-                      label="Base URL"
-                      value={record.baseUrl}
-                      valueClassName="font-mono break-all"
-                      actionSlot={<CopyButton value={record.baseUrl} label="Copy base URL" />}
-                    />
-                    <PropertyRow label="Takes calls" value={record.enabled ? 'Yes' : 'No'} />
-                    <PropertyRow
-                      label="API key"
-                      value={
-                        record.apiKeySet ? (
-                          <Badge variant="positive-soft">Set</Badge>
-                        ) : (
-                          <Badge variant="outline">None</Badge>
-                        )
+                    <PropertyList
+                      contentSlot={
+                        <>
+                          <PropertyRow
+                            label="Name"
+                            value={record.name}
+                            valueClassName="font-mono"
+                            hint="Clients name its models as name/model."
+                            actionSlot={<CopyButton value={record.name} label="Copy name" />}
+                          />
+                          <PropertyRow
+                            label="Base URL"
+                            value={record.baseUrl}
+                            valueClassName="font-mono break-all"
+                            actionSlot={<CopyButton value={record.baseUrl} label="Copy base URL" />}
+                          />
+                          <PropertyRow label="Takes calls" value={record.enabled ? 'Yes' : 'No'} />
+                          <PropertyRow
+                            label="API key"
+                            value={
+                              record.apiKeySet ? (
+                                <Badge variant="positive-soft">Set</Badge>
+                              ) : (
+                                <Badge variant="outline">None</Badge>
+                              )
+                            }
+                            hint="Kept by llm-router and never shown again."
+                            actionSlot={
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                iconSlot={<KeyRound />}
+                                onClick={() => setIsSettingKey(true)}
+                                content={record.apiKeySet ? 'Change' : 'Set'}
+                              />
+                            }
+                          />
+                        </>
                       }
-                      hint="Kept by llm-router and never shown again."
-                      actionSlot={
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          iconSlot={<KeyRound />}
-                          onClick={() => setIsSettingKey(true)}
-                          content={record.apiKeySet ? 'Change' : 'Set'}
-                        />
+                    />
+                    <Section
+                      title="Headers"
+                      description="Sent with every call to it, beside the key."
+                      contentSlot={
+                        headers.length === 0 ? (
+                          <EmptyState compact title="No extra headers." />
+                        ) : (
+                          <PropertyList
+                            contentSlot={headers.map(([name, value]) => (
+                              <PropertyRow
+                                key={name}
+                                label={name}
+                                labelClassName="font-mono"
+                                value={value}
+                                valueClassName="font-mono break-all"
+                              />
+                            ))}
+                          />
+                        )
                       }
                     />
                   </>
                 }
               />
-              <Section
-                title="Headers"
-                description="Sent with every call to it, beside the key."
-                contentSlot={
-                  headers.length === 0 ? (
-                    <EmptyState compact title="No extra headers." />
-                  ) : (
-                    <PropertyList
-                      contentSlot={headers.map(([name, value]) => (
-                        <PropertyRow
-                          key={name}
-                          label={name}
-                          labelClassName="font-mono"
-                          value={value}
-                          valueClassName="font-mono break-all"
-                        />
-                      ))}
-                    />
-                  )
-                }
-              />
-            </DetailTabPanel>
-            <DetailTabPanel value="models">
-              <ProviderModels providerId={record.id} />
-            </DetailTabPanel>
-            <DetailTabPanel value="usage">
-              <ProviderUsage name={record.name} />
-            </DetailTabPanel>
-            {/* Mounted only while open, so each opening starts from the provider as it is now. */}
-            {isEditing ? <ProviderDialog open onOpenChange={setIsEditing} provider={record} /> : null}
-            {isSettingKey ? <ApiKeyDialog open onOpenChange={setIsSettingKey} provider={record} /> : null}
-          </>
-        }
-      />
-    </DetailTabs>
+              <DetailTabPanel value="models" contentSlot={<ProviderModels providerId={record.id} />} />
+              <DetailTabPanel value="usage" contentSlot={<ProviderUsage name={record.name} />} />
+              {/* Mounted only while open, so each opening starts from the provider as it is now. */}
+              {isEditing ? <ProviderDialog open onOpenChange={setIsEditing} provider={record} /> : null}
+              {isSettingKey ? <ApiKeyDialog open onOpenChange={setIsSettingKey} provider={record} /> : null}
+            </>
+          }
+        />
+      }
+    />
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { openTab, tabSearch } from '../../web/lib/tab-search.ts';
+import { openTab, tabParamOf, tabSearch } from '../../web/lib/tab-search.ts';
 
 const TABS = ['agents', 'keys', 'mcp', 'usage'] as const;
 
@@ -21,5 +21,16 @@ describe('tabSearch', () => {
     expect(openTab(TABS, TABS, 'usage')).toBe('usage');
     expect(openTab(TABS, TABS, 'settings')).toBe('agents');
     expect(openTab(TABS, ['agents', 'keys'], 'usage')).toBe('agents');
+  });
+});
+
+describe('tabParamOf', () => {
+  it('writes a tab, leaving the default out', () => {
+    expect(tabParamOf(TABS, 'keys')).toEqual({ tab: 'keys' });
+    expect(tabParamOf(TABS, 'agents')).toEqual({ tab: undefined });
+  });
+
+  it('answers null for a tab the page does not have', () => {
+    expect(tabParamOf(TABS, 'settings')).toBeNull();
   });
 });
