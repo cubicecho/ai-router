@@ -28,7 +28,7 @@ Each service needs a URL and, where it has auth, a credential:
 | --- | --- | --- |
 | agent-router | `AGENT_ROUTER_URL` | `AGENT_ROUTER_ADMIN_TOKEN`: the token agent-router was started with |
 | llm-router | `LLM_ROUTER_URL` | none yet (llm-router 2.x has no auth) |
-| mcp-router | `MCP_ROUTER_URL` | `MCP_ROUTER_API_KEY`: an API key an mcp-router admin made with **can manage** |
+| mcp-router | `MCP_ROUTER_URL` | `MCP_ROUTER_API_KEY`: the key mcp-router was started with (6.1+), or an API key an mcp-router admin made with **can manage** |
 
 A service left unset shows a page saying how to set it up, and the rest work. The **Overview** page says which
 services answer.
@@ -39,6 +39,30 @@ private network, `SECURE_LOCAL_NET=1` lets anyone in without signing in. `.env.e
 
 What each credential can't reach stays in that service's own UI. For mcp-router, that is its settings, people and
 API keys.
+
+## The whole stack on one host
+
+`docker-compose.stack.yml` runs the UI, the three services (their published images) and one Postgres that holds a
+database for each service:
+
+```bash
+cat > .env <<EOF
+AGENT_ROUTER_ADMIN_TOKEN=$(openssl rand -hex 32)
+AGENT_ROUTER_SECRET_KEY=$(openssl rand -hex 32)
+MCP_ROUTER_API_KEY=$(openssl rand -hex 32)
+BETTER_AUTH_SECRET=$(openssl rand -hex 32)
+SETUP_CODE=$(openssl rand -hex 16)
+SECURE_LOCAL_NET=true
+EOF
+docker compose -f docker-compose.stack.yml up -d --wait   # UI on :3000, agent-router on :3100, mcp-router on :3300
+```
+
+Sign-in works as above. llm-router stays inside the stack, because it has no auth. Nothing is set up by hand:
+mcp-router makes `MCP_ROUTER_API_KEY` a key that manages its servers and workspaces, and the UI sends the same one.
+`SETUP_CODE` is only for signing in to mcp-router's own UI (`http://localhost:3300`), for its settings, people and
+keys. On another host, set `APP_URL` and `MCP_ROUTER_PUBLIC_URL`
+to the addresses a browser uses. To try unreleased images, set `AGENT_ROUTER_IMAGE`, `LLM_ROUTER_IMAGE` or
+`MCP_ROUTER_IMAGE`.
 
 ## Development
 
