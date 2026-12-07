@@ -7,8 +7,8 @@ import {
 } from '@/__generated__/llm-router';
 import { InputField, SwitchField, TextareaField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { NAME_HINT, NAME_PATTERN, slugify, workspacePath } from './names';
@@ -94,13 +94,7 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
       title={isEdit ? `Edit ${workspace.name}` : 'New workspace'}
       description="A workspace serves the models of the providers and pools you choose, at its own OpenAI base URL."
       hasUnsavedChanges={() => !form.state.isDefaultValue}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
           <InputField

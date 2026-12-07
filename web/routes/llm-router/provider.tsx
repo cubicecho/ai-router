@@ -3,9 +3,9 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { DeleteProviderDocument, ProviderDocument } from '@/__generated__/llm-router';
 import { ConfirmButton } from '@/components/confirm-button';
+import { DetailLoadPage } from '@/components/detail-load-page';
 import { DetailTabBar, DetailTabPanel, DetailTabs, useDetailTab } from '@/components/detail-tabs';
 import { EmptyState } from '@/components/empty-state';
-import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { PageTitle } from '@/components/page-title';
 import { PropertyList, PropertyRow } from '@/components/property-list';
@@ -18,6 +18,7 @@ import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { stringRecordOf } from '@/lib/json';
+import { shownText } from '@/lib/text';
 import { ApiKeyDialog } from '@/models/api-key-dialog';
 import { ModelsSection } from '@/models/models-section';
 import { ProviderDialog } from '@/models/provider-dialog';
@@ -122,20 +123,12 @@ export function ProviderRoute() {
 
   if (record === undefined) {
     return (
-      <PageLayout
+      <DetailLoadPage
         title="Provider"
         backSlot={back}
-        width="page"
-        loading={provider.isPending}
-        contentSlot={
-          <LoadState
-            query={provider}
-            what="this provider"
-            record={record}
-            notFoundLabel="Provider not found"
-            level={2}
-          />
-        }
+        query={provider}
+        what="this provider"
+        notFoundLabel="Provider not found"
       />
     );
   }
@@ -158,7 +151,7 @@ export function ProviderRoute() {
               }
             />
           }
-          description={record.description === '' || record.description === null ? undefined : record.description}
+          description={shownText(record.description)}
           backSlot={back}
           width="page"
           actionSlot={

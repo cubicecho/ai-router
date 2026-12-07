@@ -6,8 +6,8 @@ import {
 } from '@/__generated__/llm-router';
 import { InputField, SwitchField, TextareaField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
 import { httpUrlError } from '@/lib/http-url';
 import { useInvalidate } from '@/lib/invalidate';
@@ -84,13 +84,7 @@ export function ProviderDialog({ open, onOpenChange, provider, onSaved }: Provid
       title={isEdit ? `Edit ${provider.name}` : 'New provider'}
       description="A model server llm-router forwards to: anything that speaks OpenAI's API."
       hasUnsavedChanges={() => !form.state.isDefaultValue}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
           <InputField

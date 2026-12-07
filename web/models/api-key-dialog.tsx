@@ -3,8 +3,8 @@ import { type ProviderFieldsFragment, SetProviderApiKeyDocument } from '@/__gene
 import { PasswordField, useAppForm } from '@/components/app-form';
 import { ConfirmButton } from '@/components/confirm-button';
 import { DialogLayout } from '@/components/dialog-layout';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { llmKeys } from './query-keys';
@@ -42,13 +42,7 @@ export function ApiKeyDialog({ open, onOpenChange, provider }: ApiKeyDialogProps
       title={`${provider.name}'s key`}
       description="Sent as Authorization: Bearer with every call to it. Once saved it is never shown again."
       hasUnsavedChanges={() => !form.state.isDefaultValue}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <PasswordField
           form={form}

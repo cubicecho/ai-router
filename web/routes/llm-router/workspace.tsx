@@ -3,8 +3,8 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { DeleteWorkspaceDocument, WorkspaceDocument, WorkspaceModelsDocument } from '@/__generated__/llm-router';
 import { ConfirmButton } from '@/components/confirm-button';
+import { DetailLoadPage } from '@/components/detail-load-page';
 import { DetailTabBar, DetailTabPanel, DetailTabs, useDetailTab } from '@/components/detail-tabs';
-import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { PageTitle } from '@/components/page-title';
 import { PropertyList, PropertyRow } from '@/components/property-list';
@@ -14,6 +14,7 @@ import { CopyButton } from '@/components/ui/copy-button';
 import { ArrowLeft, Pencil } from '@/components/ui/icons';
 import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { request } from '@/lib/gql';
+import { shownText } from '@/lib/text';
 import { ModelsSection } from '@/models/models-section';
 import { llmKeys, WORKSPACE_CHANGE_KEYS } from '@/models/query-keys';
 import { WORKSPACE_TABS, type WorkspaceTab } from '@/models/tabs';
@@ -107,20 +108,12 @@ export function WorkspaceRoute() {
 
   if (record === undefined) {
     return (
-      <PageLayout
+      <DetailLoadPage
         title="Workspace"
         backSlot={back}
-        width="page"
-        loading={workspace.isPending}
-        contentSlot={
-          <LoadState
-            query={workspace}
-            what="this workspace"
-            record={record}
-            notFoundLabel="Workspace not found"
-            level={2}
-          />
-        }
+        query={workspace}
+        what="this workspace"
+        notFoundLabel="Workspace not found"
       />
     );
   }
@@ -135,7 +128,7 @@ export function WorkspaceRoute() {
           title={
             <PageTitle title={record.name} badgesSlot={record.enabled ? null : <Badge variant="outline">Off</Badge>} />
           }
-          description={record.description === '' || record.description === null ? undefined : record.description}
+          description={shownText(record.description)}
           backSlot={back}
           width="page"
           actionSlot={
