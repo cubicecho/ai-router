@@ -3,7 +3,6 @@ import { useState } from 'react';
 import {
   type AgentRevisionFieldsFragment,
   DiscardRevisionDocument,
-  PromoteRevisionDocument,
   SetAgentAutoPromoteDocument,
 } from '@/__generated__/agent-router';
 import { CardLayout } from '@/components/card-layout';
@@ -21,6 +20,7 @@ import { useInvalidate } from '@/lib/invalidate';
 import { agentKeys } from './query-keys';
 import { RevisionDialog } from './revision-dialog';
 import { whoOf } from './revisions';
+import { usePromoteRevision } from './use-promote-revision';
 
 /** What the drafts section is given. */
 export interface DraftsSectionProps {
@@ -52,15 +52,7 @@ export function DraftsSection({ agentId, autoPromote, drafts }: DraftsSectionPro
   const invalidate = useInvalidate();
   const toast = useToast();
   const [viewing, setViewing] = useState<AgentRevisionFieldsFragment | null>(null);
-  const promote = useMutation({
-    mutationFn: (draft: AgentRevisionFieldsFragment) =>
-      request('agent-router', PromoteRevisionDocument, { id: draft.id }),
-    onSuccess: async (_answer, draft) => {
-      await invalidate(agentKeys.agents);
-      void invalidate(agentKeys.workspaces);
-      toast(`Revision ${draft.number} is live. Runs use it from their next request.`, 'positive');
-    },
-  });
+  const promote = usePromoteRevision();
   const discard = useMutation({
     mutationFn: (draft: AgentRevisionFieldsFragment) =>
       request('agent-router', DiscardRevisionDocument, { id: draft.id }),

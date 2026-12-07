@@ -1,6 +1,5 @@
-import { useMutation } from '@tanstack/react-query';
 import { type ReactElement, useState } from 'react';
-import { type AgentRevisionFieldsFragment, PromoteRevisionDocument } from '@/__generated__/agent-router';
+import type { AgentRevisionFieldsFragment } from '@/__generated__/agent-router';
 import { CardLayout } from '@/components/card-layout';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
@@ -8,13 +7,10 @@ import { RowMeta } from '@/components/row-meta';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Eye, Undo2 } from '@/components/ui/icons';
-import { useToast } from '@/components/ui/toast';
 import { formatDateTime } from '@/lib/format';
-import { request } from '@/lib/gql';
-import { useInvalidate } from '@/lib/invalidate';
-import { agentKeys } from './query-keys';
 import { RevisionDialog } from './revision-dialog';
 import { RevisionStanding, standingOf, whoOf } from './revisions';
+import { usePromoteRevision } from './use-promote-revision';
 
 /** What the history is given. */
 export interface HistorySectionProps {
@@ -36,18 +32,8 @@ const STANDING_BADGES: Record<RevisionStanding, ReactElement> = {
  * Untitled: its tab names it.
  */
 export function HistorySection({ liveRevisionId, revisions }: HistorySectionProps) {
-  const invalidate = useInvalidate();
-  const toast = useToast();
   const [viewing, setViewing] = useState<AgentRevisionFieldsFragment | null>(null);
-  const promote = useMutation({
-    mutationFn: (revision: AgentRevisionFieldsFragment) =>
-      request('agent-router', PromoteRevisionDocument, { id: revision.id }),
-    onSuccess: async (_answer, revision) => {
-      await invalidate(agentKeys.agents);
-      void invalidate(agentKeys.workspaces);
-      toast(`Revision ${revision.number} is live. Runs use it from their next request.`, 'positive');
-    },
-  });
+  const promote = usePromoteRevision();
   const live = revisions.find((revision) => revision.id === liveRevisionId);
 
   return (
