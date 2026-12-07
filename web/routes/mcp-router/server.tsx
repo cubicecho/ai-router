@@ -163,12 +163,23 @@ export function ServerRoute() {
                 onClick={() => restart.mutate()}
                 content="Restart"
               />
-              <Button
-                variant="outline"
-                loading={switchOn.isPending}
-                onClick={() => switchOn.mutate(!record.enabled)}
-                content={record.enabled ? 'Turn off' : 'Turn on'}
-              />
+              {record.enabled ? (
+                <ConfirmButton
+                  title={`Turn ${record.name} off?`}
+                  description="It takes no calls, at its own endpoint or the gathered one, and isn't asked what it offers. It is kept as it is, to turn on again."
+                  confirmLabel="Turn off"
+                  loading={switchOn.isPending}
+                  onConfirm={() => switchOn.mutate(false)}
+                  content="Turn off"
+                />
+              ) : (
+                <Button
+                  variant="outline"
+                  loading={switchOn.isPending}
+                  onClick={() => switchOn.mutate(true)}
+                  content="Turn on"
+                />
+              )}
               <ConfirmButton
                 title={`Delete ${record.name}?`}
                 description="It is stopped, its sign-in forgotten and its installed package deleted. Every workspace it is in loses it, and clients using its endpoint stop finding it."

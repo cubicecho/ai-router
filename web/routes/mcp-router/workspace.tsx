@@ -94,12 +94,23 @@ export function WorkspaceRoute() {
           actionSlot={
             <>
               <Button variant="outline" iconSlot={<Pencil />} onClick={() => setIsEditing(true)} content="Edit" />
-              <Button
-                variant="outline"
-                loading={switchOn.isPending}
-                onClick={() => switchOn.mutate({ ...saveInputOf(record), enabled: !record.enabled })}
-                content={record.enabled ? 'Turn off' : 'Turn on'}
-              />
+              {record.enabled ? (
+                <ConfirmButton
+                  title={`Turn ${record.name} off?`}
+                  description={`Its endpoint, ${path}, answers 404 until it is turned on again. It is kept as it is.`}
+                  confirmLabel="Turn off"
+                  loading={switchOn.isPending}
+                  onConfirm={() => switchOn.mutate({ ...saveInputOf(record), enabled: false })}
+                  content="Turn off"
+                />
+              ) : (
+                <Button
+                  variant="outline"
+                  loading={switchOn.isPending}
+                  onClick={() => switchOn.mutate({ ...saveInputOf(record), enabled: true })}
+                  content="Turn on"
+                />
+              )}
               <ConfirmButton
                 title={`Delete ${record.name}?`}
                 description={`Its endpoint, ${path}, stops answering, and what its servers run with here is forgotten. The servers themselves are kept.`}
