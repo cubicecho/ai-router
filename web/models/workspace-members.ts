@@ -21,7 +21,8 @@ export interface MemberChange {
  *
  * @param workspace - The workspace as it stands.
  * @param change - The member to set.
- * @returns Every member, the changed one in its place or last when it is new.
+ * @returns Every other member as it stands, then the changed or added one last. The order means nothing to
+ * llm-router, so a member that changes moves to the end.
  */
 export function membersWith(workspace: WorkspaceFieldsFragment, change: MemberChange): MemberInput[] {
   const toInput = ({ providerId, enabled, models }: MemberChange): MemberInput =>

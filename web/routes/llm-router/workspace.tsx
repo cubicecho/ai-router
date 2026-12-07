@@ -34,12 +34,7 @@ const TAB_LABELS = {
   usage: 'Usage',
 } as const satisfies Record<WorkspaceTab, string>;
 
-/**
- * What a workspace serves now. Asked for only once its tab is open.
- *
- * @param props - The workspace's id.
- * @returns The models section.
- */
+/** What a workspace serves now. Asked for only once its tab is open. */
 function WorkspaceModels({ workspaceId }: { workspaceId: string }) {
   const models = useQuery({
     queryKey: llmKeys.workspaceModels(workspaceId),
@@ -57,13 +52,13 @@ function WorkspaceModels({ workspaceId }: { workspaceId: string }) {
   );
 }
 
-/**
- * What has been called through a workspace. Asked for only once its tab is open.
- *
- * @param props - The workspace's slug, which the report names it by.
- * @returns The usage section.
- */
-function WorkspaceUsage({ slug }: { slug: string }) {
+/** What has been called through a workspace. Asked for only once its tab is open. */
+function WorkspaceUsage({
+  slug,
+}: {
+  /** The workspace's slug, which the usage report names it by. */
+  slug: string;
+}) {
   const usage = useUsageReport();
   return (
     <UsageSection

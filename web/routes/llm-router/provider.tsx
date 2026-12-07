@@ -35,12 +35,7 @@ const TAB_LABELS = {
   usage: 'Usage',
 } as const satisfies Record<ProviderTab, string>;
 
-/**
- * What a provider lists now, with a Refresh that skips the router's short cache. Asked for only once its tab is open.
- *
- * @param props - The provider's id.
- * @returns The models section.
- */
+/** What a provider lists now, with a Refresh that skips the router's short cache. Asked for only once its tab is open. */
 function ProviderModels({ providerId }: { providerId: string }) {
   // A ref, not state: Refresh refetches in the same click, before a render could hand the query a new function.
   const refresh = useRef(false);
@@ -72,13 +67,13 @@ function ProviderModels({ providerId }: { providerId: string }) {
   );
 }
 
-/**
- * What a provider has answered through llm-router. Asked for only once its tab is open.
- *
- * @param props - The provider's name, which the report names it by.
- * @returns The usage section.
- */
-function ProviderUsage({ name }: { name: string }) {
+/** What a provider has answered through llm-router. Asked for only once its tab is open. */
+function ProviderUsage({
+  name,
+}: {
+  /** The provider's name, which the usage report names it by. */
+  name: string;
+}) {
   const usage = useUsageReport();
   return (
     <UsageSection
