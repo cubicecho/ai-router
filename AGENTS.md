@@ -32,6 +32,7 @@ shutdown and statuses. React 19 on Vite, Tailwind v4, cubeui components in `web/
 | `server/status.ts` | `/api/upstreams`: whether each is set up and answering |
 | `server/app.ts`, `server/index.ts` | the Express app, and boot |
 | `server/defaults.ts`, `server/consts.ts` | the server's tunable values, grouped by what they tune, and the facts its modules share |
+| `server/errors.ts`, `server/vocabulary.ts` | the door's error codes and `errorBody`, and the protocol words several modules share |
 | `schemas/<upstream>.graphql` | each upstream's committed schema |
 | `web/graphql/<upstream>/` | the UI's operations, per upstream |
 | `web/routes/<upstream>/` | each area's pages and its `routes.tsx` |
