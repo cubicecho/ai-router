@@ -87,8 +87,7 @@ services:
         ]
 
   mcp-router:
-    # ghcr.io/cubicecho/mcp-router is private; its Docker Hub image is the public one.
-    image: ${MCP_ROUTER_IMAGE:-vantreeseba/mcp-router:latest}
+    image: ${MCP_ROUTER_IMAGE:-ghcr.io/cubicecho/mcp-router:latest}
     restart: unless-stopped
     depends_on:
       postgres: { condition: service_healthy }
