@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Express } from 'express';
 import { type Config, readConfig } from '../../server/config.ts';
+import { UPSTREAM_IDS } from '../../server/upstreams.ts';
 
 /** A running app, and how to reach it. */
 export interface Served {
@@ -50,13 +51,16 @@ export function testConfig(env: NodeJS.ProcessEnv = {}): Config {
 }
 
 /**
- * Writes operation files into a fresh directory laid out like `web/graphql`.
+ * Writes operation files into a fresh directory laid out like `web/graphql`, with a folder for every upstream.
  *
  * @param files - Each file's path under it, such as `agent-router/agents.graphql`, and its text.
  * @returns The directory.
  */
 export async function operationDir(files: Record<string, string>): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'ai-router-ops-'));
+  for (const id of UPSTREAM_IDS) {
+    await mkdir(join(root, id));
+  }
   for (const [file, text] of Object.entries(files)) {
     await mkdir(join(root, file, '..'), { recursive: true });
     await writeFile(join(root, file), text);

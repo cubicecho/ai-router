@@ -33,9 +33,31 @@ describe('readOperations', () => {
     await expect(readOperations(path.join(missing, 'a'))).rejects.toThrow(/Gone/);
   });
 
-  it('reads an upstream with no folder as none', async () => {
+  it('refuses a fragment name used twice', async () => {
+    const dir = await operationDir({
+      'a/q.graphql': 'query A { a { ...F } }\nfragment F on T { id }',
+      'a/r.graphql': 'fragment F on T { name }',
+    });
+
+    const reading = readOperations(path.join(dir, 'a'));
+
+    await expect(reading).rejects.toThrow(/two fragments F/);
+  });
+
+  it('refuses an upstream with no folder', async () => {
     const dir = await operationDir({});
-    expect((await readOperations(path.join(dir, 'nothing'))).size).toBe(0);
+
+    const reading = readOperations(path.join(dir, 'nothing'));
+
+    await expect(reading).rejects.toThrow(OperationFileError);
+  });
+
+  it('reads an upstream with an empty folder as none', async () => {
+    const dir = await operationDir({});
+
+    const operations = await readOperations(path.join(dir, 'agent-router'));
+
+    expect(operations.size).toBe(0);
   });
 });
 

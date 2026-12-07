@@ -53,7 +53,8 @@ workspaces are three different things). The UI shows each in its own area and ne
   413 `BAD_REQUEST`, and anything else 500 `INTERNAL_SERVER_ERROR`, logged here.
 - **Sign-in is whoever the provider allows.** No allow list here.
 - **The server stores nothing.** No database, no volume.
-- **Operation names are unique per upstream,** and every operation is named.
+- **Operation and fragment names are unique per upstream,** and every operation is named. Boot stops when a name
+  is used twice or an upstream's folder under `web/graphql` is missing.
 
 ## Glossary
 

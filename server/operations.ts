@@ -33,14 +33,26 @@ export class OperationFileError extends Error {
   override name = 'OperationFileError';
 }
 
+/** The code Node gives an error for a path that doesn't exist. */
+const MISSING_PATH = 'ENOENT';
+
 /**
  * Lists the `.graphql` files under a directory, at any depth.
  *
  * @param dir - The directory.
- * @returns Their paths, sorted. None when the directory is missing.
+ * @returns Their paths, sorted.
+ * @throws {@link OperationFileError} When the directory is missing.
  */
 async function graphqlFiles(dir: string): Promise<string[]> {
-  const entries = await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => []);
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true }).catch((error: unknown) => {
+    const isMissing = error instanceof Error && 'code' in error && error.code === MISSING_PATH;
+    if (isMissing) {
+      throw new OperationFileError(
+        `${dir} doesn't exist: each upstream's operations are read from a folder of its own.`,
+      );
+    }
+    throw error;
+  });
   return entries
     .filter((entry) => entry.isFile() && entry.name.endsWith('.graphql'))
     .map((entry) => join(entry.parentPath, entry.name))
@@ -97,7 +109,7 @@ function documentOf(
  *
  * @param dir - Its directory, `web/graphql/<upstream>`.
  * @returns Its operations, by name.
- * @throws {@link OperationFileError} For an anonymous operation, a name used twice, or a missing fragment.
+ * @throws {@link OperationFileError} For a missing directory, an anonymous operation, an operation or fragment name used twice, or a missing fragment.
  */
 export async function readOperations(dir: string): Promise<Map<string, KnownOperation>> {
   const operations: OperationDefinitionNode[] = [];
@@ -105,6 +117,9 @@ export async function readOperations(dir: string): Promise<Map<string, KnownOper
   for (const file of await graphqlFiles(dir)) {
     for (const definition of parse(await readFile(file, 'utf8')).definitions) {
       if (definition.kind === Kind.FRAGMENT_DEFINITION) {
+        if (fragments.has(definition.name.value)) {
+          throw new OperationFileError(`${dir} names two fragments ${definition.name.value}.`);
+        }
         fragments.set(definition.name.value, definition);
       } else if (definition.kind === Kind.OPERATION_DEFINITION) {
         if (definition.name === undefined) {
@@ -130,6 +145,7 @@ export async function readOperations(dir: string): Promise<Map<string, KnownOper
  *
  * @param root - The directory holding one directory per upstream: `web/graphql`.
  * @returns The catalogue.
+ * @throws {@link OperationFileError} When an upstream's directory is missing, or its files can't be used.
  */
 export async function readOperationCatalogue(root: string): Promise<OperationCatalogue> {
   const [agents, models, tools] = await Promise.all(UPSTREAM_IDS.map((id) => readOperations(join(root, id))));
