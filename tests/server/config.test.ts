@@ -16,9 +16,14 @@ describe('readConfig', () => {
     expect(config.oidc).toBeNull();
   });
 
-  it('needs a long session secret with a provider', () => {
+  it('refuses a short session secret with a provider', () => {
     expect(() => readConfig({ ...OIDC, SESSION_SECRET: 'short' })).toThrow(/SESSION_SECRET/);
-    expect(readConfig({ ...OIDC, SESSION_SECRET: TEST_SECRET }).oidc?.name).toBe(AUTH_CONFIG_DEFAULTS.providerName);
+  });
+
+  it('takes a provider with a long session secret, under the default name', () => {
+    const config = readConfig({ ...OIDC, SESSION_SECRET: TEST_SECRET });
+
+    expect(config.oidc?.name).toBe(AUTH_CONFIG_DEFAULTS.providerName);
   });
 
   it('refuses part of a provider', () => {

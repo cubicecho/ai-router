@@ -1,10 +1,11 @@
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Express } from 'express';
 import { type Config, readConfig } from '../../server/config.ts';
 import { UPSTREAM_IDS } from '../../server/upstreams.ts';
+import { MediaType } from '../../server/vocabulary.ts';
 
 /** A running app, and how to reach it. */
 export interface Served {
@@ -50,6 +51,9 @@ export function testConfig(env: NodeJS.ProcessEnv = {}): Config {
   });
 }
 
+/** The directories {@link operationDir} has made, for {@link removeOperationDirs}. */
+const operationDirs: string[] = [];
+
 /**
  * Writes operation files into a fresh directory laid out like `web/graphql`, with a folder for every upstream.
  *
@@ -65,7 +69,25 @@ export async function operationDir(files: Record<string, string>): Promise<strin
     await mkdir(join(root, file, '..'), { recursive: true });
     await writeFile(join(root, file), text);
   }
+  operationDirs.push(root);
   return root;
+}
+
+/** Removes every directory {@link operationDir} has made: run after each test that makes one. */
+export async function removeOperationDirs(): Promise<void> {
+  const dirs = operationDirs.splice(0);
+  await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true })));
+}
+
+/**
+ * A JSON answer, as an upstream or a provider sends one.
+ *
+ * @param body - What it holds.
+ * @param [init] - Its status, where the test sets one.
+ * @returns The answer.
+ */
+export function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
+  return new Response(JSON.stringify(body), { ...init, headers: { 'content-type': MediaType.Json } });
 }
 
 /** One request a fake upstream received. */
@@ -77,13 +99,20 @@ export interface SentRequest {
   signal: AbortSignal | null;
 }
 
+/** A fake upstream fetch, and what reached it. */
+export interface FakeUpstreams {
+  fetch: typeof globalThis.fetch;
+  /** Every request, in the order they came. */
+  sent: SentRequest[];
+}
+
 /**
  * A `fetch` standing in for the upstreams, recording what reaches them.
  *
  * @param answer - What each request is answered with.
  * @returns The fetch and what it was sent.
  */
-export function fakeUpstreams(answer: (request: SentRequest) => Response | Promise<Response>) {
+export function fakeUpstreams(answer: (request: SentRequest) => Response | Promise<Response>): FakeUpstreams {
   const sent: SentRequest[] = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const headers = Object.fromEntries(new Headers(init?.headers).entries());

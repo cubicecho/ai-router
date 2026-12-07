@@ -1,9 +1,21 @@
+import { HttpStatus } from '@cubicecho/server-kit/http';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../server/app.ts';
+import { CALLBACK_PATH, LOCAL_PERSON, SESSION_COOKIE } from '../../server/auth.ts';
 import type { AuthSettings } from '../../server/defaults.ts';
 import { readOperationCatalogue } from '../../server/operations.ts';
-import { bodyOf, operationDir, type Served, serve, TEST_SECRET, testConfig } from './helpers.ts';
+import { ExtraHttpStatus } from '../../server/vocabulary.ts';
+import {
+  bodyOf,
+  jsonResponse,
+  operationDir,
+  removeOperationDirs,
+  type Served,
+  serve,
+  TEST_SECRET,
+  testConfig,
+} from './helpers.ts';
 
 const ISSUER = 'https://id.test';
 const CLIENT_ID = 'ai-router';
@@ -22,6 +34,7 @@ let served: Served | null = null;
 afterEach(async () => {
   await served?.close();
   served = null;
+  await removeOperationDirs();
   vi.restoreAllMocks();
 });
 
@@ -72,8 +85,6 @@ async function startWithProvider(claims: Record<string, unknown> = {}, provider:
   const { privateKey, publicKey } = await generateKeyPair('RS256');
   const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256' };
   let nonce = '';
-  const json = (body: unknown) =>
-    new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = String(input);
     const endpoint = ENDPOINTS_BY_URL[url];
@@ -81,7 +92,7 @@ async function startWithProvider(claims: Record<string, unknown> = {}, provider:
       return hang(init?.signal);
     }
     if (endpoint === Endpoint.Discovery) {
-      return json({
+      return jsonResponse({
         issuer: ISSUER,
         authorization_endpoint: `${ISSUER}/authorize`,
         token_endpoint: `${ISSUER}/token`,
@@ -90,7 +101,7 @@ async function startWithProvider(claims: Record<string, unknown> = {}, provider:
       });
     }
     if (endpoint === Endpoint.Keys) {
-      return json({ keys: [jwk] });
+      return jsonResponse({ keys: [jwk] });
     }
     if (endpoint === Endpoint.Token) {
       tokenForms.push(new URLSearchParams(String(init?.body)));
@@ -101,7 +112,7 @@ async function startWithProvider(claims: Record<string, unknown> = {}, provider:
         .setIssuedAt()
         .setExpirationTime('5m')
         .sign(privateKey);
-      return json({ id_token: idToken });
+      return jsonResponse({ id_token: idToken });
     }
     throw new Error(`unexpected fetch ${url}`);
   };
@@ -159,13 +170,13 @@ async function signIn(
   { state, next = '/llm-router/pools' }: SignInOptions = {},
 ) {
   const login = await fetch(`${url}/auth/login?${new URLSearchParams({ next })}`, { redirect: 'manual' });
-  expect(login.status).toBe(302);
+  expect(login.status).toBe(HttpStatus.Found);
   const authorize = new URL(login.headers.get('location') ?? '');
   expect(authorize.origin + authorize.pathname).toBe(`${ISSUER}/authorize`);
-  expect(authorize.searchParams.get('redirect_uri')).toBe(`${APP_URL}/auth/callback`);
+  expect(authorize.searchParams.get('redirect_uri')).toBe(`${APP_URL}${CALLBACK_PATH}`);
   expect(authorize.searchParams.get('code_challenge_method')).toBe('S256');
   rememberNonce(authorize.searchParams.get('nonce') ?? '');
-  const callback = new URL(`${url}/auth/callback`);
+  const callback = new URL(`${url}${CALLBACK_PATH}`);
   callback.search = new URLSearchParams({
     code: 'the-code',
     state: state ?? authorize.searchParams.get('state') ?? '',
@@ -181,13 +192,13 @@ describe('sign-in', () => {
 
     const callback = await signIn(url, rememberNonce);
 
-    expect(callback.status).toBe(302);
+    expect(callback.status).toBe(HttpStatus.Found);
     expect(callback.headers.get('location')).toBe('/llm-router/pools');
     const cookie = cookiesOf(callback);
-    expect(cookie).toContain('ai_router_session=');
+    expect(cookie).toContain(`${SESSION_COOKIE}=`);
     const after = await bodyOf(await fetch(`${url}/auth/session`, { headers: { cookie } }));
     expect(after.person).toEqual({ id: 'u1', name: 'Ada', email: 'ada@example.test' });
-    expect((await fetch(`${url}/api/upstreams`, { headers: { cookie } })).status).toBe(200);
+    expect((await fetch(`${url}/api/upstreams`, { headers: { cookie } })).status).toBe(HttpStatus.Ok);
   });
 
   it("trades the provider's code with the sign-in's PKCE verifier", async () => {
@@ -206,7 +217,7 @@ describe('sign-in', () => {
     const callback = await signIn(url, rememberNonce, { state: 'forged' });
 
     expect(callback.headers.get('location')).toMatch(/^\/login\?error=/);
-    expect(cookiesOf(callback)).not.toContain('ai_router_session=e');
+    expect(cookiesOf(callback)).not.toContain(`${SESSION_COOKIE}=e`);
     expect(tokenForms).toHaveLength(0);
   });
 
@@ -218,7 +229,7 @@ describe('sign-in', () => {
     // The token was fetched, so only the nonce can have refused it: the first test signs in with the same fake.
     expect(tokenForms).toHaveLength(1);
     expect(callback.headers.get('location')).toMatch(/^\/login\?error=/);
-    expect(cookiesOf(callback)).not.toContain('ai_router_session=e');
+    expect(cookiesOf(callback)).not.toContain(`${SESSION_COOKIE}=e`);
   });
 
   it('refuses a session cookie it did not sign', async () => {
@@ -227,8 +238,8 @@ describe('sign-in', () => {
       .setProtectedHeader({ alg: 'HS256' })
       .setExpirationTime('1h')
       .sign(new TextEncoder().encode('x'.repeat(64)));
-    const response = await fetch(`${url}/api/upstreams`, { headers: { cookie: `ai_router_session=${forged}` } });
-    expect(response.status).toBe(401);
+    const response = await fetch(`${url}/api/upstreams`, { headers: { cookie: `${SESSION_COOKIE}=${forged}` } });
+    expect(response.status).toBe(ExtraHttpStatus.Unauthorized);
   });
 
   it.each(['//evil.test/x', '/\\evil.test/x', '/%5Cevil.test/x', '/%09/evil.test/x'])(
@@ -275,14 +286,14 @@ describe('sign-in', () => {
     expect(login.headers.get('location')).toMatch(/^\/login\?error=/);
   });
 
-  it.each(['ai_router_session=%E0%A4%A', 'ai_router_session=%'])(
+  it.each([`${SESSION_COOKIE}=%E0%A4%A`, `${SESSION_COOKIE}=%`])(
     'treats a malformed cookie %s as no session',
     async (cookie) => {
       const { url } = await startWithProvider();
 
       const response = await fetch(`${url}/auth/session`, { headers: { cookie } });
 
-      expect(response.status).toBe(200);
+      expect(response.status).toBe(HttpStatus.Ok);
       expect((await bodyOf(response)).person).toBeNull();
     },
   );
@@ -293,9 +304,9 @@ describe('sign-in', () => {
 
     const logout = await fetch(`${url}/auth/logout`, { method: 'POST', headers: { cookie } });
 
-    expect(logout.status).toBe(204);
+    expect(logout.status).toBe(ExtraHttpStatus.NoContent);
     expect(logout.headers.getSetCookie()).toEqual([
-      expect.stringMatching(/^ai_router_session=;.*Expires=Thu, 01 Jan 1970/),
+      expect.stringMatching(new RegExp(`^${SESSION_COOKIE}=;.*Expires=Thu, 01 Jan 1970`)),
     ]);
   });
 
@@ -304,6 +315,6 @@ describe('sign-in', () => {
     const { app } = createApp({ config: testConfig(), operations, version: 't' });
     served = await serve(app);
     const session = await (await fetch(`${served.url}/auth/session`)).json();
-    expect(session).toEqual({ person: { id: 'local', name: 'Local network', email: null }, providerName: null });
+    expect(session).toEqual({ person: LOCAL_PERSON, providerName: null });
   });
 });
