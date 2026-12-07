@@ -1,6 +1,6 @@
 {
   "name": "ai-router",
-  "version": "0.30.0",
+  "version": "0.31.0",
   "private": true,
   "license": "MIT",
   "description": "One UI over agent-router, llm-router and mcp-router: agents, models and tools, through a small server that keeps their credentials.",

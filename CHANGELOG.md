@@ -1,3 +1,17 @@
+# [0.31.0](https://github.com/cubicecho/ai-router/compare/v0.30.0...v0.31.0) (2026-12-07)
+
+### Features
+
+* make ai-router a UI over agent-router, llm-router and mcp-router ([886f162](https://github.com/cubicecho/ai-router/commit/886f1623b05358669355bc81c7d42c527c118a41))
+
+### BREAKING CHANGES
+
+* the router server, its /v1 and /mcp endpoints, the database
+  and migrations, the worker package and run-as-child are removed. Apps that
+  called ai-router's /v1 or /mcp now call agent-router, llm-router or
+  mcp-router. The deployment needs AGENT_ROUTER_URL, LLM_ROUTER_URL and
+  MCP_ROUTER_URL with their credentials instead of DATABASE_URL.
+
 # [0.30.0](https://github.com/cubicecho/ai-router/compare/v0.29.0...v0.30.0) (2026-12-06)
 
 ### Features
