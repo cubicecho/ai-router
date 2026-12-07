@@ -27,9 +27,10 @@ afterEach(async () => {
  * Serves the app beside a fake OIDC provider, which signs whatever ID token claims it is told to.
  *
  * @param claims - Claims beside the ones a valid token needs; `nonce: undefined` keeps the sign-in's.
- * @returns The app's origin.
+ * @returns The app's origin, and the forms the token endpoint received.
  */
 async function startWithProvider(claims: Record<string, unknown> = {}) {
+  const tokenForms: URLSearchParams[] = [];
   const { privateKey, publicKey } = await generateKeyPair('RS256');
   const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256' };
   let nonce = '';
@@ -49,9 +50,7 @@ async function startWithProvider(claims: Record<string, unknown> = {}) {
       return json({ keys: [jwk] });
     }
     if (url === `${ISSUER}/token`) {
-      const form = new URLSearchParams(String(init?.body));
-      expect(form.get('code')).toBe('the-code');
-      expect(form.get('code_verifier')).toBeTruthy();
+      tokenForms.push(new URLSearchParams(String(init?.body)));
       const idToken = await new SignJWT({ sub: 'u1', name: 'Ada', email: 'ada@example.test', nonce, ...claims })
         .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
         .setIssuer(ISSUER)
@@ -68,6 +67,7 @@ async function startWithProvider(claims: Record<string, unknown> = {}) {
   served = await serve(app);
   return {
     url: served.url,
+    tokenForms,
     /** Remembers the nonce the sign-in sent, as the provider would. */
     rememberNonce: (value: string) => {
       nonce = value;
@@ -88,16 +88,28 @@ function cookiesOf(response: Response): string {
     .join('; ');
 }
 
+/** How a test's sign-in differs from an ordinary one. */
+interface SignInOptions {
+  /** The state to come back with; the sign-in's own when left out. */
+  state?: string;
+  /** Where to go afterwards, sent encoded as the UI sends it. */
+  next?: string;
+}
+
 /**
  * Runs a sign-in up to the provider's redirect back.
  *
  * @param url - The app's origin.
  * @param rememberNonce - Tells the fake provider the nonce.
- * @param state - The state to come back with; the sign-in's own by default.
+ * @param options - The state and the `next` path, where the test sets them.
  * @returns The callback's response.
  */
-async function signIn(url: string, rememberNonce: (nonce: string) => void, state?: string) {
-  const login = await fetch(`${url}/auth/login?next=/llm-router/pools`, { redirect: 'manual' });
+async function signIn(
+  url: string,
+  rememberNonce: (nonce: string) => void,
+  { state, next = '/llm-router/pools' }: SignInOptions = {},
+) {
+  const login = await fetch(`${url}/auth/login?${new URLSearchParams({ next })}`, { redirect: 'manual' });
   expect(login.status).toBe(302);
   const authorize = new URL(login.headers.get('location') ?? '');
   expect(authorize.origin + authorize.pathname).toBe(`${ISSUER}/authorize`);
@@ -117,7 +129,9 @@ describe('sign-in', () => {
     const { url, rememberNonce } = await startWithProvider();
     const before = await (await fetch(`${url}/auth/session`)).json();
     expect(before).toEqual({ person: null, providerName: 'heautou' });
+
     const callback = await signIn(url, rememberNonce);
+
     expect(callback.status).toBe(302);
     expect(callback.headers.get('location')).toBe('/llm-router/pools');
     const cookie = cookiesOf(callback);
@@ -127,17 +141,35 @@ describe('sign-in', () => {
     expect((await fetch(`${url}/api/upstreams`, { headers: { cookie } })).status).toBe(200);
   });
 
-  it('refuses a callback whose state is not the sign-in it started', async () => {
-    const { url, rememberNonce } = await startWithProvider();
-    const callback = await signIn(url, rememberNonce, 'forged');
+  it("trades the provider's code with the sign-in's PKCE verifier", async () => {
+    const { url, rememberNonce, tokenForms } = await startWithProvider();
+
+    await signIn(url, rememberNonce);
+
+    expect(tokenForms).toHaveLength(1);
+    expect(tokenForms[0]?.get('code')).toBe('the-code');
+    expect(tokenForms[0]?.get('code_verifier')).toMatch(/^[\w-]{43}$/);
+  });
+
+  it('refuses a callback whose state is not the sign-in it started, before asking the provider', async () => {
+    const { url, rememberNonce, tokenForms } = await startWithProvider();
+
+    const callback = await signIn(url, rememberNonce, { state: 'forged' });
+
     expect(callback.headers.get('location')).toMatch(/^\/login\?error=/);
     expect(cookiesOf(callback)).not.toContain('ai_router_session=e');
+    expect(tokenForms).toHaveLength(0);
   });
 
   it("refuses an ID token for another sign-in's nonce", async () => {
-    const { url, rememberNonce } = await startWithProvider({ nonce: 'someone-else' });
+    const { url, rememberNonce, tokenForms } = await startWithProvider({ nonce: 'someone-else' });
+
     const callback = await signIn(url, rememberNonce);
+
+    // The token was fetched, so only the nonce can have refused it: the first test signs in with the same fake.
+    expect(tokenForms).toHaveLength(1);
     expect(callback.headers.get('location')).toMatch(/^\/login\?error=/);
+    expect(cookiesOf(callback)).not.toContain('ai_router_session=e');
   });
 
   it('refuses a session cookie it did not sign', async () => {
