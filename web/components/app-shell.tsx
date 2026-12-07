@@ -65,6 +65,8 @@ function Brand() {
 /** The frame every signed-in page renders inside: the sidebar on a wide screen, a bar on a narrow one. */
 export function AppShell() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  // Where to come back to after sign-in, with the page's tab and filters.
+  const href = useRouterState({ select: (state) => state.location.href });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const session = useQuery({ queryKey: SESSION_QUERY_KEY, queryFn: readSession });
@@ -86,7 +88,7 @@ export function AppShell() {
   });
 
   if (session.data !== undefined && person === null) {
-    return <Navigate to="/login" search={{ next: pathname }} replace />;
+    return <Navigate to="/login" search={{ next: href }} replace />;
   }
 
   return (

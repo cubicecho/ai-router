@@ -27,7 +27,7 @@ function signOutOn(error: unknown): boolean {
   if (isSignedOut(error) === false) {
     return false;
   }
-  void router.navigate({ to: '/login', search: { next: router.state.location.pathname } });
+  void router.navigate({ to: '/login', search: { next: router.state.location.href } });
   return true;
 }
 
