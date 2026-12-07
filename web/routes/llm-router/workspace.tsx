@@ -17,6 +17,7 @@ import { request } from '@/lib/gql';
 import { shownText } from '@/lib/text';
 import { ModelsSection } from '@/models/models-section';
 import { llmKeys, WORKSPACE_CHANGE_KEYS } from '@/models/query-keys';
+import { stateBadges } from '@/models/state-badges';
 import { WORKSPACE_TABS, type WorkspaceTab } from '@/models/tabs';
 import { useUsageReport } from '@/models/usage-report';
 import { UsageSection } from '@/models/usage-section';
@@ -125,9 +126,7 @@ export function WorkspaceRoute() {
       onValueChange={showTab}
       contentSlot={
         <PageLayout
-          title={
-            <PageTitle title={record.name} badgesSlot={record.enabled ? null : <Badge variant="outline">Off</Badge>} />
-          }
+          title={<PageTitle title={record.name} badgesSlot={stateBadges({ enabled: record.enabled })} />}
           description={shownText(record.description)}
           backSlot={back}
           width="page"
@@ -148,7 +147,7 @@ export function WorkspaceRoute() {
             <DetailTabBar
               tabs={WORKSPACE_TABS}
               labels={TAB_LABELS}
-              label="Workspace"
+              label={`${record.name} sections`}
               trailingSlot={{
                 providers: <Badge variant="secondary">{memberCount}</Badge>,
                 pools: <Badge variant="secondary">{record.pools.length}</Badge>,

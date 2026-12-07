@@ -154,13 +154,7 @@ export function TargetsDialog({ open, onOpenChange, pool, providers }: TargetsDi
                     value={model === '' ? undefined : model}
                     onValueChange={setModel}
                   />
-                  <Button
-                    variant="positive-outline"
-                    iconSlot={<Plus />}
-                    disabled={!canAdd}
-                    onClick={add}
-                    content="Add"
-                  />
+                  <Button variant="info-outline" iconSlot={<Plus />} disabled={!canAdd} onClick={add} content="Add" />
                 </div>
               </>
             );

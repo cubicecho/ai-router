@@ -19,6 +19,7 @@ import { PoolDialog } from '@/models/pool-dialog';
 import { PoolTargetsSection } from '@/models/pool-targets-section';
 import { affinityLabel, strategyLabel } from '@/models/pool-text';
 import { llmKeys, POOL_CHANGE_KEYS } from '@/models/query-keys';
+import { stateBadges } from '@/models/state-badges';
 import { POOL_TABS, type PoolTab } from '@/models/tabs';
 
 /** What each tab is called. */
@@ -70,7 +71,7 @@ export function PoolRoute() {
           title={
             <PageTitle
               title={record.displayName ?? record.name}
-              badgesSlot={record.enabled ? null : <Badge variant="outline">Off</Badge>}
+              badgesSlot={stateBadges({ enabled: record.enabled })}
             />
           }
           description={shownText(record.description)}
@@ -93,7 +94,7 @@ export function PoolRoute() {
             <DetailTabBar
               tabs={POOL_TABS}
               labels={TAB_LABELS}
-              label="Pool"
+              label={`${record.displayName ?? record.name} sections`}
               trailingSlot={{ targets: <Badge variant="secondary">{record.targets.length}</Badge> }}
             />
           }

@@ -9,22 +9,20 @@ import { ListItem } from '@/components/list-item';
 import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { RowMeta, rowNameFact } from '@/components/row-meta';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Layers, Plus } from '@/components/ui/icons';
 import { request } from '@/lib/gql';
 import { PoolDialog } from '@/models/pool-dialog';
 import { poolSummary } from '@/models/pool-text';
 import { llmKeys } from '@/models/query-keys';
+import { stateBadges } from '@/models/state-badges';
 
 /** Every pool: one model name served by several targets. */
 export function PoolsRoute() {
   const [isCreating, setIsCreating] = useState(false);
   const pools = useQuery({ queryKey: llmKeys.pools, queryFn: () => request('llm-router', PoolsDocument) });
   const rows = pools.data?.pools ?? [];
-  const create = (
-    <Button variant="positive" iconSlot={<Plus />} onClick={() => setIsCreating(true)} content="New pool" />
-  );
+  const create = <Button variant="info" iconSlot={<Plus />} onClick={() => setIsCreating(true)} content="New pool" />;
 
   return (
     <PageLayout
@@ -62,7 +60,7 @@ export function PoolsRoute() {
                       meta={
                         <RowMeta
                           facts={[rowNameFact(pool.displayName, pool.name)]}
-                          badgesSlot={pool.enabled ? null : <Badge variant="outline">Off</Badge>}
+                          badgesSlot={stateBadges({ enabled: pool.enabled })}
                         />
                       }
                       linkSlot={<Link to="/llm-router/pools/$poolId" params={{ poolId: pool.id }} />}

@@ -10,7 +10,6 @@ import { PageLayout } from '@/components/page-layout';
 import { PageTitle } from '@/components/page-title';
 import { PropertyList, PropertyRow } from '@/components/property-list';
 import { Section } from '@/components/section';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
 import { ArrowLeft, KeyRound, Pencil, RefreshCw } from '@/components/ui/icons';
@@ -24,6 +23,7 @@ import { ModelsSection } from '@/models/models-section';
 import { ProviderDialog } from '@/models/provider-dialog';
 import { useProviderModels } from '@/models/provider-models';
 import { llmKeys, PROVIDER_CHANGE_KEYS } from '@/models/query-keys';
+import { ApiKeyBadge, stateBadges } from '@/models/state-badges';
 import { PROVIDER_TABS, type ProviderTab } from '@/models/tabs';
 import { useUsageReport } from '@/models/usage-report';
 import { UsageSection } from '@/models/usage-section';
@@ -143,12 +143,7 @@ export function ProviderRoute() {
           title={
             <PageTitle
               title={record.displayName ?? record.name}
-              badgesSlot={
-                <>
-                  {record.apiKeySet ? <Badge variant="positive-soft">Key set</Badge> : null}
-                  {record.enabled ? null : <Badge variant="outline">Off</Badge>}
-                </>
-              }
+              badgesSlot={stateBadges({ enabled: record.enabled, apiKeySet: record.apiKeySet })}
             />
           }
           description={shownText(record.description)}
@@ -167,7 +162,13 @@ export function ProviderRoute() {
               />
             </>
           }
-          headerBarSlot={<DetailTabBar tabs={PROVIDER_TABS} labels={TAB_LABELS} label="Provider" />}
+          headerBarSlot={
+            <DetailTabBar
+              tabs={PROVIDER_TABS}
+              labels={TAB_LABELS}
+              label={`${record.displayName ?? record.name} sections`}
+            />
+          }
           contentSlot={
             <>
               <DetailTabPanel
@@ -193,13 +194,7 @@ export function ProviderRoute() {
                           <PropertyRow label="Takes calls" value={record.enabled ? 'Yes' : 'No'} />
                           <PropertyRow
                             label="API key"
-                            value={
-                              record.apiKeySet ? (
-                                <Badge variant="positive-soft">Set</Badge>
-                              ) : (
-                                <Badge variant="outline">None</Badge>
-                              )
-                            }
+                            value={<ApiKeyBadge isSet={record.apiKeySet} />}
                             hint="Kept by llm-router and never shown again."
                             actionSlot={
                               <Button
