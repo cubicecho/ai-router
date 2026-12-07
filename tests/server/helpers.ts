@@ -69,6 +69,8 @@ export interface SentRequest {
   url: string;
   headers: Record<string, string>;
   body: unknown;
+  /** The signal the request was sent with, which a fake answer may honour. */
+  signal: AbortSignal | null;
 }
 
 /**
@@ -82,7 +84,7 @@ export function fakeUpstreams(answer: (request: SentRequest) => Response | Promi
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const headers = Object.fromEntries(new Headers(init?.headers).entries());
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
-    const request = { url: String(input), headers, body };
+    const request = { url: String(input), headers, body, signal: init?.signal ?? null };
     sent.push(request);
     return answer(request);
   };

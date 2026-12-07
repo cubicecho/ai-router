@@ -8,7 +8,14 @@ import { HttpStatus } from '@cubicecho/server-kit/http';
 import type { Request, Response } from 'express';
 import type { Config } from './config.ts';
 import type { OperationCatalogue } from './operations.ts';
-import { credentialHeaders, isUpstreamId, UPSTREAM_GRAPHQL_PATH, UPSTREAMS, upstreamUrl } from './upstreams.ts';
+import {
+  credentialHeaders,
+  isUpstreamId,
+  UPSTREAM_GRAPHQL_PATH,
+  UPSTREAMS,
+  type UpstreamId,
+  upstreamUrl,
+} from './upstreams.ts';
 
 /** The statuses this door sends that the kit's `HttpStatus` doesn't name. */
 const ProxyStatus = { BadGateway: 502, GatewayTimeout: 504 } as const;
@@ -60,6 +67,16 @@ export interface UpstreamDoor {
   handle(req: Request, res: Response): Promise<void>;
   /** Ends every open stream: run at the drain deadline. */
   closeStreams(): void;
+}
+
+/** An upstream call that failed, as the door logs and answers it. */
+interface FailedCall {
+  upstreamId: UpstreamId;
+  operationName: string;
+  /** Aborted when the time limit passed or the browser left. */
+  controller: AbortController;
+  /** What the call threw. */
+  error: unknown;
 }
 
 /**
@@ -156,20 +173,7 @@ export function createProxy({ config, operations, fetch: send = fetch, settings 
       if (timeout !== null) {
         clearTimeout(timeout);
       }
-      if (res.headersSent || res.destroyed) {
-        return;
-      }
-      const isTimeout = controller.signal.aborted;
-      res
-        .status(isTimeout ? ProxyStatus.GatewayTimeout : ProxyStatus.BadGateway)
-        .json(
-          errorBody(
-            isTimeout
-              ? `${definition.title} didn't answer within ${requestTimeoutMs / MS_PER_SECOND} s.`
-              : `${definition.title} can't be reached: ${error instanceof Error ? error.message : String(error)}`,
-            ProxyErrorCode.UpstreamFailed,
-          ),
-        );
+      refuseFailedCall(res, { upstreamId, operationName: operation.name, controller, error });
       return;
     }
     const contentType = upstream.headers.get('content-type') ?? '';
@@ -177,9 +181,16 @@ export function createProxy({ config, operations, fetch: send = fetch, settings 
       await relayStream(upstream.body, res, controller);
       return;
     }
-    const text = await upstream.text().catch(() => '');
+    const { text, error } = await upstream.text().then(
+      (read) => ({ text: read, error: null }),
+      (failure: unknown) => ({ text: null, error: failure }),
+    );
     if (timeout !== null) {
       clearTimeout(timeout);
+    }
+    if (text === null) {
+      refuseFailedCall(res, { upstreamId, operationName: operation.name, controller, error });
+      return;
     }
     if (contentType.includes('json') === false) {
       res
@@ -193,6 +204,39 @@ export function createProxy({ config, operations, fetch: send = fetch, settings 
       return;
     }
     res.status(upstream.status).type('application/json').send(text);
+  }
+
+  /**
+   * Logs an upstream call that failed, and answers the browser in the door's format if it is still there.
+   *
+   * @param res - The browser's response.
+   * @param failure - The call that failed.
+   * @param failure.upstreamId - The upstream it went to.
+   * @param failure.operationName - The operation it sent.
+   * @param failure.controller - Its abort controller: aborted means the time limit, or the browser leaving.
+   * @param failure.error - What the call threw.
+   *
+   * @remarks
+   * The browser gets a fixed message: an error from the call can hold the upstream's address.
+   */
+  function refuseFailedCall(res: Response, { upstreamId, operationName, controller, error }: FailedCall): void {
+    const browserLeft = res.headersSent || res.destroyed;
+    if (browserLeft) {
+      return;
+    }
+    const isTimeout = controller.signal.aborted;
+    const { title } = UPSTREAMS[upstreamId];
+    console.error(`[proxy] ${upstreamId} ${operationName} failed${isTimeout ? ' (time limit)' : ''}:`, error);
+    res
+      .status(isTimeout ? ProxyStatus.GatewayTimeout : ProxyStatus.BadGateway)
+      .json(
+        errorBody(
+          isTimeout
+            ? `${title} didn't answer within ${requestTimeoutMs / MS_PER_SECOND} s.`
+            : `${title} can't be reached.`,
+          ProxyErrorCode.UpstreamFailed,
+        ),
+      );
   }
 
   async function relayStream(

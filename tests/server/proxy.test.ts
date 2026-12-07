@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../server/app.ts';
 import { readOperationCatalogue } from '../../server/operations.ts';
+import type { ProxySettings } from '../../server/proxy.ts';
 import { bodyOf, fakeUpstreams, operationDir, type Served, serve, testConfig } from './helpers.ts';
 
 const OPERATIONS = {
@@ -14,6 +15,7 @@ let served: Served | null = null;
 afterEach(async () => {
   await served?.close();
   served = null;
+  vi.restoreAllMocks();
 });
 
 /**
@@ -21,12 +23,23 @@ afterEach(async () => {
  *
  * @param answer - How the upstreams answer.
  * @param env - Configuration beside the test defaults.
+ * @param proxySettings - The door's limits, where the test sets them.
  * @returns The app's origin and what reached the upstreams.
  */
-async function start(answer: Parameters<typeof fakeUpstreams>[0], env: NodeJS.ProcessEnv = {}) {
+async function start(
+  answer: Parameters<typeof fakeUpstreams>[0],
+  env: NodeJS.ProcessEnv = {},
+  proxySettings: Partial<ProxySettings> = {},
+) {
   const upstreams = fakeUpstreams(answer);
   const operations = await readOperationCatalogue(await operationDir(OPERATIONS));
-  const { app } = createApp({ config: testConfig(env), operations, version: '0.0.0-test', fetch: upstreams.fetch });
+  const { app } = createApp({
+    config: testConfig(env),
+    operations,
+    version: '0.0.0-test',
+    fetch: upstreams.fetch,
+    proxySettings,
+  });
   served = await serve(app);
   return { url: served.url, sent: upstreams.sent };
 }
@@ -129,6 +142,42 @@ describe('the upstream door', () => {
     await served?.close();
     const html = await start(() => new Response('<html>', { status: 404, headers: { 'content-type': 'text/html' } }));
     expect((await post(html.url, 'mcp-router', { operationName: 'Servers' })).status).toBe(502);
+  });
+
+  it("logs a call that failed, and tells the browser nothing of the upstream's address", async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { url } = await start(() => {
+      throw new TypeError('connect ECONNREFUSED http://tools.test:3100');
+    });
+
+    const response = await post(url, 'mcp-router', { operationName: 'Servers' });
+
+    expect(response.status).toBe(502);
+    expect(JSON.stringify(await bodyOf(response))).not.toContain('tools.test');
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('mcp-router Servers'), expect.any(TypeError));
+  });
+
+  it("answers 504 in the door's format when the time limit passes while the answer is read", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { url } = await start(
+      ({ signal }) =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('{"data":'));
+              signal?.addEventListener('abort', () => controller.error(signal.reason));
+            },
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+      {},
+      { requestTimeoutMs: 20 },
+    );
+
+    const response = await post(url, 'llm-router', { operationName: 'Pools' });
+
+    expect(response.status).toBe(504);
+    expect((await bodyOf(response)).errors[0].extensions.code).toBe('UPSTREAM_FAILED');
   });
 
   it('streams a subscription through as server-sent events', async () => {
