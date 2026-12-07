@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
 import { formatKeyValueLines, parseKeyValueLines } from '@/lib/key-value';
+import { baseUrlError } from './base-url';
 import { headersOf } from './headers';
 import { useInvalidate } from './invalidate';
 import { NAME_HINT, NAME_PATTERN } from './names';
@@ -114,7 +115,7 @@ export function ProviderDialog({ open, onOpenChange, provider, onSaved }: Provid
             description="Its OpenAI address, such as http://ollama:11434/v1."
             required
             validators={{
-              onChange: ({ value }) => (URL.canParse(value.trim()) ? undefined : 'Enter an http or https URL.'),
+              onChange: ({ value }) => baseUrlError(value),
             }}
           />
           <TextareaField

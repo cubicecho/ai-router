@@ -344,6 +344,9 @@ export function headersError(rows: readonly KeyValueRow[]): string | undefined {
  *
  * @param value - The text typed.
  * @returns What is wrong with it, or undefined for an http or https URL.
+ *
+ * @remarks
+ * The same check as `baseUrlError` in `web/models/base-url.ts`, since areas don't import each other.
  */
 export function httpUrlError(value: string): string | undefined {
   const text = value.trim();
