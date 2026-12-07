@@ -17,11 +17,27 @@ describe('the client', () => {
     expect(JSON.parse(String(init.body))).toEqual({ operationName: 'Pools', variables: { limit: 5 } });
   });
 
+  it('hands the signal it is given to fetch', async () => {
+    const fetch = vi.fn(async () => Response.json({ data: { pools: [] } }));
+    vi.stubGlobal('fetch', fetch);
+    const { signal } = new AbortController();
+
+    await request(
+      'llm-router',
+      parse('query Pools($limit: Int!) { pools(limit: $limit) { id } }'),
+      { limit: 5 },
+      signal,
+    );
+
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.signal).toBe(signal);
+  });
+
   it("throws the answer's first error, with its code", () => {
     expect(() =>
-      dataOf({ errors: [{ message: 'Sign in first.', extensions: { code: 'UNAUTHENTICATED' } }] }, 401),
+      dataOf({ errors: [{ message: 'Sign in first.', extensions: { code: 'UNAUTHENTICATED' } }] }, 'No data.'),
     ).toThrow(RequestError);
-    expect(() => dataOf({}, 502)).toThrow(/HTTP 502/);
+    expect(() => dataOf({}, 'No data.')).toThrow('No data.');
   });
 
   it('names the operation, skipping fragments', () => {

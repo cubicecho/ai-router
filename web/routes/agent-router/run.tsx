@@ -18,6 +18,7 @@ import { CopyButton } from '@/components/ui/copy-button';
 import { ArrowLeft } from '@/components/ui/icons';
 import { Spinner } from '@/components/ui/spinner';
 import { request } from '@/lib/gql';
+import { isRecord } from '@/lib/is-record';
 import { inputMessagesOf } from '@/runs/input';
 import { RunInput } from '@/runs/run-input';
 import { RunStatusBadge } from '@/runs/run-status-badge';
@@ -53,10 +54,10 @@ interface Answer {
  * @returns The answer, or null when there is none.
  */
 function answerOf(answer: unknown): Answer | null {
-  if (typeof answer !== 'object' || answer === null) {
+  if (!isRecord(answer)) {
     return null;
   }
-  const { content, finishReason } = answer as Record<string, unknown>;
+  const { content, finishReason } = answer;
   return typeof content === 'string'
     ? { content, finishReason: typeof finishReason === 'string' ? finishReason : '' }
     : null;
