@@ -1,6 +1,6 @@
 import { parse } from 'graphql';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dataOf, operationNameOf, RequestError, request } from '../../web/lib/gql.ts';
+import { dataOf, isSignedOut, operationNameOf, RequestError, request, UNAUTHENTICATED } from '../../web/lib/gql.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -26,5 +26,32 @@ describe('the client', () => {
 
   it('names the operation, skipping fragments', () => {
     expect(operationNameOf(parse('fragment F on T { id }\nmutation Save { save }'))).toBe('Save');
+  });
+
+  it('turns an answer that is not JSON into a RequestError naming its status', async () => {
+    vi.stubGlobal('fetch', async () => new Response('<html>Bad gateway</html>', { status: 502 }));
+
+    const answer = request('llm-router', parse('query Pools($limit: Int!) { pools(limit: $limit) { id } }'), {
+      limit: 5,
+    });
+
+    await expect(answer).rejects.toThrow(RequestError);
+    await expect(answer).rejects.toThrow(/HTTP 502/);
+  });
+});
+
+describe('isSignedOut', () => {
+  it.each([
+    {
+      name: 'a refusal for a missing session',
+      error: new RequestError('Sign in first.', UNAUTHENTICATED),
+      expected: true,
+    },
+    { name: 'a refusal with another code', error: new RequestError('No such pool.', 'NOT_FOUND'), expected: false },
+    { name: 'a plain error', error: new Error(UNAUTHENTICATED), expected: false },
+  ])('answers $expected for $name', ({ error, expected }) => {
+    const isLost = isSignedOut(error);
+
+    expect(isLost).toBe(expected);
   });
 });
