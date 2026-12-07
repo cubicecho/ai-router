@@ -1,4 +1,5 @@
 import { Badge } from '@/components/ui/badge';
+import { sentenceOf } from '@/lib/text';
 import { RUN_STATUS_CHOICES, RunStatus } from './shapes';
 
 /** The badge each status wears. A status this list doesn't know yet is drawn plain. */
@@ -21,7 +22,7 @@ const VARIANTS: Readonly<
  */
 export function statusLabel(status: string): string {
   const known = RUN_STATUS_CHOICES.find((choice) => choice.value === status);
-  return known?.label ?? `${status.slice(0, 1).toUpperCase()}${status.slice(1)}`;
+  return known?.label ?? sentenceOf(status);
 }
 
 /** A run's status, as a badge whose word says it and whose colour repeats it. */

@@ -9,9 +9,9 @@ import { DialogLayout } from '@/components/dialog-layout';
 import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
+import { httpUrlError } from '@/lib/http-url';
+import { stringRecordOf } from '@/lib/json';
 import { formatKeyValueLines, parseKeyValueLines } from '@/lib/key-value';
-import { baseUrlError } from './base-url';
-import { headersOf } from './headers';
 import { useInvalidate } from './invalidate';
 import { NAME_HINT, NAME_PATTERN } from './names';
 import { PROVIDER_CHANGE_KEYS } from './query-keys';
@@ -63,7 +63,7 @@ export function ProviderDialog({ open, onOpenChange, provider, onSaved }: Provid
       baseUrl: provider?.baseUrl ?? '',
       description: provider?.description ?? '',
       enabled: provider?.enabled ?? true,
-      headers: provider === null ? '' : formatKeyValueLines(headersOf(provider.headers)),
+      headers: provider === null ? '' : formatKeyValueLines(stringRecordOf(provider.headers)),
     },
     onSubmit: ({ value }) => {
       return save.mutateAsync({
@@ -115,7 +115,7 @@ export function ProviderDialog({ open, onOpenChange, provider, onSaved }: Provid
             description="Its OpenAI address, such as http://ollama:11434/v1."
             required
             validators={{
-              onChange: ({ value }) => baseUrlError(value),
+              onChange: ({ value }) => httpUrlError(value),
             }}
           />
           <TextareaField

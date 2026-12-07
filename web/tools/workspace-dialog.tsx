@@ -19,18 +19,17 @@ import { FormElement } from '@/components/ui/form-element';
 import { Switch } from '@/components/ui/switch';
 import { TOOLS_LIST_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
+import { httpUrlError } from '@/lib/http-url';
+import { stringRecordOf, stringsOf } from '@/lib/json';
 import { recordToRows } from '@/lib/key-value';
 import { KeyValueRowsField } from './key-value-rows-field';
 import {
   describeTransport,
   headersError,
-  httpUrlError,
   nameError,
   STDIO,
   STREAMABLE_HTTP,
   slugify,
-  stringRecordOf,
-  stringsOf,
   transportOf,
   workspaceMcpPath,
 } from './shapes';

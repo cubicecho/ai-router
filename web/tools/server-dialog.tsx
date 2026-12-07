@@ -11,19 +11,11 @@ import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { MS_PER_SECOND } from '@/consts';
 import { request } from '@/lib/gql';
+import { httpUrlError } from '@/lib/http-url';
+import { stringRecordOf } from '@/lib/json';
 import { type KeyValueRow, recordToRows, rowsToRecord } from '@/lib/key-value';
 import { KeyValueRowsField } from './key-value-rows-field';
-import {
-  argsFromLines,
-  envMetaOf,
-  headersError,
-  httpUrlError,
-  STDIO,
-  STREAMABLE_HTTP,
-  serverMcpPath,
-  stringRecordOf,
-  transportOf,
-} from './shapes';
+import { argsFromLines, envMetaOf, headersError, STDIO, STREAMABLE_HTTP, serverMcpPath, transportOf } from './shapes';
 
 /** What the edit form holds. */
 interface ServerFormValues {

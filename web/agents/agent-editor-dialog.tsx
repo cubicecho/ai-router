@@ -23,6 +23,7 @@ import { FilePen, Plus, ScanSearch, Trash2 } from '@/components/ui/icons';
 import { SegmentedButton, SegmentedGroup } from '@/components/ui/segmented';
 import { useToast } from '@/components/ui/toast';
 import { request } from '@/lib/gql';
+import { stringsOf } from '@/lib/json';
 import {
   type AgentFormValues,
   documentFrom,
@@ -33,7 +34,7 @@ import {
   type PromptPartValues,
 } from './agent-form';
 import { Findings } from './findings';
-import { documentText, parseDocument, refusalOf, STARTER_DOCUMENT, stringsOf } from './shapes';
+import { documentText, parseDocument, refusalOf, STARTER_DOCUMENT } from './shapes';
 import { useModelOptions } from './use-model-options';
 
 /** How tall the JSON box is, in lines. */

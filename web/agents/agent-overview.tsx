@@ -8,10 +8,11 @@ import { CodeBlock } from '@/components/ui/code';
 import { CopyButton } from '@/components/ui/copy-button';
 import { RotateCcwClock } from '@/components/ui/icons';
 import { formatDateTime } from '@/lib/format';
+import { stringsOf } from '@/lib/json';
 import { Findings } from './findings';
 import { LockedFieldsSection } from './locked-fields-section';
 import { whoOf } from './revisions';
-import { describeTaskModel, documentText, factsOf, stringsOf } from './shapes';
+import { describeTaskModel, documentText, factsOf } from './shapes';
 
 /** One agent as its page reads it. */
 export type AgentRecord = NonNullable<AgentQuery['agent']>;

@@ -1,3 +1,5 @@
+import { isRecord } from '@/lib/is-record';
+
 /** The roles a run's input messages have, as the router keeps them. */
 export const InputRole = {
   System: 'system',
@@ -23,16 +25,6 @@ export interface InputMessage {
   toolCallId: string | null;
   /** How many images a user message carried. */
   images: number;
-}
-
-/**
- * Whether a value is a plain object.
- *
- * @param value - Anything.
- * @returns true for an object that is not an array.
- */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**

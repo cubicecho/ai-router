@@ -16,8 +16,8 @@ import { CopyButton } from '@/components/ui/copy-button';
 import { ArrowLeft, KeyRound, Pencil, RefreshCw } from '@/components/ui/icons';
 import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { request } from '@/lib/gql';
+import { stringRecordOf } from '@/lib/json';
 import { ApiKeyDialog } from '@/models/api-key-dialog';
-import { headersOf } from '@/models/headers';
 import { useInvalidate } from '@/models/invalidate';
 import { ModelsSection } from '@/models/models-section';
 import { ProviderDialog } from '@/models/provider-dialog';
@@ -140,7 +140,7 @@ export function ProviderRoute() {
     );
   }
 
-  const headers = Object.entries(headersOf(record.headers));
+  const headers = Object.entries(stringRecordOf(record.headers));
   return (
     <DetailTabs value={tab} onValueChange={showTab}>
       <PageLayout

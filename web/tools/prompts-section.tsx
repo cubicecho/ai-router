@@ -12,8 +12,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Play, RefreshCw } from '@/components/ui/icons';
 import { JSON_INDENT } from '@/consts';
+import { recordOf } from '@/lib/json';
 import { fetchPrompts, getPrompt, SCOPE_SERVER, scopeKey } from './capability-scope';
-import { jsonObjectError, recordOf } from './shapes';
+import { jsonObjectError } from './shapes';
 import { type CapabilitySectionProps, offTitle } from './tools-section';
 import { TryDialog } from './try-dialog';
 

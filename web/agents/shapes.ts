@@ -1,6 +1,7 @@
 import { JSON_INDENT } from '@/consts';
 import { RequestError } from '@/lib/gql';
 import { isRecord } from '@/lib/is-record';
+import { stringsOf } from '@/lib/json';
 
 /** The code a refused save answers with. */
 const BAD_USER_INPUT = 'BAD_USER_INPUT';
@@ -42,16 +43,6 @@ export interface DocumentFacts {
  */
 function stringOf(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
-}
-
-/**
- * Reads a list of strings, keeping only the strings.
- *
- * @param value - Anything; a revision's `warnings` or an error's `errors`.
- * @returns The strings, or `[]` when it is no list.
- */
-export function stringsOf(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 }
 
 /**

@@ -23,13 +23,13 @@ import { SearchInput } from '@/components/ui/search-input';
 import { SegmentedButton, SegmentedGroup } from '@/components/ui/segmented';
 import { TOOLS_LIST_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
+import { httpUrlError } from '@/lib/http-url';
 import { type KeyValueRow, rowsToRecord } from '@/lib/key-value';
 import { KeyValueRowsField } from './key-value-rows-field';
 import {
   argsFromLines,
   defaultSelector,
   headersError,
-  httpUrlError,
   nameError,
   type RegistryEntry,
   registryEntryOf,

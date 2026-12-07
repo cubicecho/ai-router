@@ -1,3 +1,5 @@
+import { isRecord } from '@/lib/is-record';
+
 /**
  * One thing a run did: agent-core's `RunEvent`, as the `runEvents` subscription sends it live, or a stretch of them
  * folded into one as `run_events` stores it. Only the fields the timeline reads.
@@ -99,16 +101,6 @@ type ToolEntry = Extract<TimelineEntry, { type: 'tool' }>;
 
 /** Where the router records a run: a called agent's notice links to its run there. */
 const RUN_RECORD_PATH = '/runs/';
-
-/**
- * Whether a value is a plain object.
- *
- * @param value - Anything.
- * @returns true for an object that is not an array.
- */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /**
  * Reads a number, if it is one.

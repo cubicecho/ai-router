@@ -9,7 +9,8 @@ import { DialogLayout } from '@/components/dialog-layout';
 import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
-import { httpUrlError, NAME_HINT, nameError } from './shapes';
+import { httpUrlError } from '@/lib/http-url';
+import { NAME_HINT, nameError } from './shapes';
 
 /** What the registry dialog is given. */
 export interface RegistryDialogProps {

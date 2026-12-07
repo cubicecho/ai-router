@@ -28,6 +28,7 @@ import { ArrowLeft, Pencil, RefreshCw } from '@/components/ui/icons';
 import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { formatCount, formatDateTime } from '@/lib/format';
 import { request } from '@/lib/gql';
+import { stringRecordOf } from '@/lib/json';
 import { ActivitySection } from '@/tools/activity-section';
 import { SCOPE_SERVER } from '@/tools/capability-scope';
 import { OAuthSignInButton } from '@/tools/oauth-sign-in-button';
@@ -44,7 +45,6 @@ import {
   STDIO,
   serverMcpPath,
   sourceOf,
-  stringRecordOf,
   transportOf,
 } from '@/tools/shapes';
 import { ToolsSection } from '@/tools/tools-section';

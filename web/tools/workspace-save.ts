@@ -7,8 +7,9 @@ import {
   type SaveWorkspaceMemberInput,
 } from '@/__generated__/mcp-router';
 import { request } from '@/lib/gql';
+import { stringRecordOf, stringsOf } from '@/lib/json';
 import { type KeyValueRow, rowsToRecord } from '@/lib/key-value';
-import { argsFromLines, type ServerTransport, STDIO, stringRecordOf, stringsOf } from './shapes';
+import { argsFromLines, type ServerTransport, STDIO } from './shapes';
 
 // `saveWorkspace` replaces a workspace with its whole member list, so every change (a member switched off, a rename)
 // sends every member again with its overrides as they are.

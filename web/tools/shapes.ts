@@ -1,5 +1,8 @@
 // Pure readers and rules for mcp-router's JSON columns and names. Imports only types, so the node tests can load it.
+
 import { JSON_INDENT, MS_PER_SECOND, SECONDS_PER_MINUTE } from '@/consts';
+import { isRecord } from '@/lib/is-record';
+import { recordOf, stringRecordOf, stringsOf } from '@/lib/json';
 import type { KeyValueRow } from '../lib/key-value.ts';
 
 /**
@@ -32,16 +35,6 @@ export interface EnvVarMeta {
 }
 
 /**
- * Reads a JSON value as an object.
- *
- * @param value - Anything.
- * @returns Its entries when it is a plain object; otherwise none.
- */
-export function recordOf(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-}
-
-/**
  * Reads a JSON value as a string.
  *
  * @param value - Anything.
@@ -49,28 +42,6 @@ export function recordOf(value: unknown): Record<string, unknown> {
  */
 function textOf(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
-}
-
-/**
- * Reads a JSON value as a list of strings.
- *
- * @param value - Anything.
- * @returns The strings in it, in order.
- */
-export function stringsOf(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
-}
-
-/**
- * Reads a JSON value as an object of strings: env vars, headers.
- *
- * @param value - Anything.
- * @returns Its string values by name; anything else is dropped.
- */
-export function stringRecordOf(value: unknown): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(recordOf(value)).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
-  );
 }
 
 /**
@@ -333,21 +304,6 @@ export function headersError(rows: readonly KeyValueRow[]): string | undefined {
   return undefined;
 }
 
-/**
- * Checks a URL typed for a remote server.
- *
- * @param value - The text typed.
- * @returns What is wrong with it, or undefined for an http or https URL.
- *
- * @remarks
- * The same check as `baseUrlError` in `web/models/base-url.ts`, since areas don't import each other.
- */
-export function httpUrlError(value: string): string | undefined {
-  const text = value.trim();
-  const isHttp = URL.canParse(text) && ['http:', 'https:'].includes(new URL(text).protocol);
-  return isHttp ? undefined : 'Enter an http or https URL.';
-}
-
 /** One way a registry entry can be installed: one of its packages, or one of its remotes. */
 export interface RegistryChoice {
   /** What `installServer` takes as `packageSelector`: the package's index, or `remote:<index>`. */
@@ -488,7 +444,7 @@ export function argumentsTemplate(schema: unknown): string {
 export function jsonObjectError(text: string): string | undefined {
   try {
     const value: unknown = JSON.parse(text);
-    return typeof value === 'object' && value !== null && !Array.isArray(value) ? undefined : 'Type one JSON object.';
+    return isRecord(value) ? undefined : 'Type one JSON object.';
   } catch {
     return 'That is not JSON.';
   }

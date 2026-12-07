@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/icons';
 import { JSON_INDENT } from '@/consts';
 import { formatCount } from '@/lib/format';
+import { sentenceOf } from '@/lib/text';
 import { useOpenRows } from '@/lib/use-open-rows';
 import { formatDuration } from './shapes';
 import { type TimelineEntry, type TimelineEvent, timelineOf } from './timeline';
@@ -60,16 +61,6 @@ function prettyOf(text: string): string {
   } catch {
     return text;
   }
-}
-
-/**
- * Capitalises the first letter, for a word the run wrote in lower case.
- *
- * @param text - Such as "turn 2".
- * @returns Such as "Turn 2".
- */
-function sentenceOf(text: string): string {
-  return `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
 }
 
 /**

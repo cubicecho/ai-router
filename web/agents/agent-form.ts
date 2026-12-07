@@ -5,6 +5,7 @@
  * lands on decides which servers it reaches.
  */
 
+import { isRecord } from '@/lib/is-record';
 /** How the parts are written for the model, as `promptLayout` spells them. Absent is plain. */
 export const PromptLayout = { Plain: 'plain', Markdown: 'markdown', Xml: 'xml' } as const;
 export type PromptLayout = (typeof PromptLayout)[keyof typeof PromptLayout];
@@ -54,16 +55,6 @@ export interface AgentFormValues {
   prompt: PromptPartValues[];
   promptLayout: PromptLayout;
   maxIterations: number | null;
-}
-
-/**
- * Whether a value is a plain object.
- *
- * @param value - Anything.
- * @returns true for an object that is not an array.
- */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
