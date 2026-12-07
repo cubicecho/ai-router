@@ -112,13 +112,13 @@ function decodeOnce(text: string): string | null {
  *
  * @param req - The request.
  * @param name - The cookie.
- * @returns Its value, or null.
+ * @returns Its value, or null, also when its escapes are malformed.
  */
 function cookieOf(req: Request, name: string): string | null {
   for (const pair of (req.headers.cookie ?? '').split(';')) {
     const [key, ...rest] = pair.trim().split('=');
     if (key === name) {
-      return decodeURIComponent(rest.join('='));
+      return decodeOnce(rest.join('='));
     }
   }
   return null;

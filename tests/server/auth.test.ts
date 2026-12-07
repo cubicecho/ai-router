@@ -193,6 +193,30 @@ describe('sign-in', () => {
     },
   );
 
+  it.each(['ai_router_session=%E0%A4%A', 'ai_router_session=%'])(
+    'treats a malformed cookie %s as no session',
+    async (cookie) => {
+      const { url } = await startWithProvider();
+
+      const response = await fetch(`${url}/auth/session`, { headers: { cookie } });
+
+      expect(response.status).toBe(200);
+      expect((await bodyOf(response)).person).toBeNull();
+    },
+  );
+
+  it('signs a person out by clearing the session cookie', async () => {
+    const { url, rememberNonce } = await startWithProvider();
+    const cookie = cookiesOf(await signIn(url, rememberNonce));
+
+    const logout = await fetch(`${url}/auth/logout`, { method: 'POST', headers: { cookie } });
+
+    expect(logout.status).toBe(204);
+    expect(logout.headers.getSetCookie()).toEqual([
+      expect.stringMatching(/^ai_router_session=;.*Expires=Thu, 01 Jan 1970/),
+    ]);
+  });
+
   it('signs everyone in as the local network under SECURE_LOCAL_NET', async () => {
     const operations = await readOperationCatalogue(await operationDir({}));
     const { app } = createApp({ config: testConfig(), operations, version: 't' });
