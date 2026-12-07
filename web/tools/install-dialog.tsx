@@ -1,3 +1,4 @@
+import { useStore } from '@tanstack/react-form';
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -182,14 +183,10 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
     defaultValues,
     onSubmit: ({ value }) => install.mutateAsync({ value, serverName: chosen?.name ?? '' }),
   });
-  // What the form shows depends on these, so the dialog holds a copy of each the form's own setters keep up.
-  const [from, setFrom] = useState<InstallFrom>(form.state.values.from);
-  const [registry, setRegistry] = useState('');
-  const [selector, setSelector] = useState('');
-  const pickFrom = (next: InstallFrom) => {
-    form.setFieldValue('from', next);
-    setFrom(next);
-  };
+  const from = useStore(form.store, (state) => state.values.from);
+  const registry = useStore(form.store, (state) => state.values.registry);
+  const selector = useStore(form.store, (state) => state.values.packageSelector);
+  const pickFrom = (next: InstallFrom) => form.setFieldValue('from', next);
   const results = useInfiniteQuery({
     queryKey: mcpKeys.registryServers(registry, search),
     queryFn: ({ pageParam }) =>
@@ -217,7 +214,6 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
   };
   // The env vars a package declares start as rows, with the registry's value or default where it has one.
   const fillDeclaredEnv = (entry: RegistryEntry, next: string) => {
-    setSelector(next);
     const choice = entry.choices.find((candidate) => candidate.selector === next);
     form.setFieldValue(
       'env',
@@ -237,10 +233,7 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
         placeholder={registries.data?.registries.length === 0 ? 'Add a registry first' : 'Choose a registry'}
         options={(registries.data?.registries ?? []).map((entry) => ({ value: entry.name, label: entry.name }))}
         listeners={{
-          onChange: ({ value }) => {
-            setRegistry(value);
-            setChosen(null);
-          },
+          onChange: () => setChosen(null),
         }}
         validators={{
           onChange: ({ value, fieldApi }) =>
