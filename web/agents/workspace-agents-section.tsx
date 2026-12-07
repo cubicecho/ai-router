@@ -42,7 +42,7 @@ export function WorkspaceAgentsSection({ workspaceId }: WorkspaceAgentsSectionPr
   });
   const rows = entries.data?.workspaceAgents ?? [];
   const taken = new Set(rows.map((row) => row.agentId));
-  const choices = (entries.data?.agents ?? []).filter((agent) => taken.has(agent.id) === false);
+  const choices = (entries.data?.agents ?? []).filter((agent) => !taken.has(agent.id));
   const add = (
     <Button
       variant="positive"

@@ -58,7 +58,7 @@ export function WorkerProvidersDialog({ open, onOpenChange, worker }: WorkerProv
   });
   const given = new Set(worker.providers.map((provider) => provider.name));
   const options = (providers.data?.providers ?? [])
-    .filter((provider) => given.has(provider.name) === false)
+    .filter((provider) => !given.has(provider.name))
     .map((provider) => ({
       value: provider.name,
       label: provider.name,
@@ -73,7 +73,7 @@ export function WorkerProvidersDialog({ open, onOpenChange, worker }: WorkerProv
       onOpenChange={onOpenChange}
       title={`${worker.name}'s providers`}
       description="The providers its runs may call. Given none, it may call every provider agent-router has; the first one given narrows it to that one."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

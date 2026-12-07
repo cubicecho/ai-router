@@ -128,9 +128,10 @@ export function ServerRoute() {
   const oauth = live?.oauth ?? null;
   const envMeta = envMetaOf(record.envMeta);
   const env = Object.entries(stringRecordOf(record.env));
-  const unsetEnv = Object.entries(envMeta).filter(
-    ([envName, meta]) => meta.isRequired === true && env.some(([set]) => set === envName) === false,
-  );
+  const unsetEnv = Object.entries(envMeta).filter(([envName, meta]) => {
+    const isSet = env.some(([set]) => set === envName);
+    return meta.isRequired === true && !isSet;
+  });
   const path = serverMcpPath(record.name);
   const scope = { kind: SCOPE_SERVER, id: record.id, name: record.name } as const;
 
@@ -155,14 +156,14 @@ export function ServerRoute() {
               variant="outline"
               iconSlot={<RefreshCw />}
               loading={restart.isPending}
-              disabled={record.enabled === false}
+              disabled={!record.enabled}
               onClick={() => restart.mutate()}
               content="Restart"
             />
             <Button
               variant="outline"
               loading={switchOn.isPending}
-              onClick={() => switchOn.mutate(record.enabled === false)}
+              onClick={() => switchOn.mutate(!record.enabled)}
               content={record.enabled ? 'Turn off' : 'Turn on'}
             />
             <ConfirmButton

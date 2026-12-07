@@ -52,7 +52,7 @@ export function OAuthSignInButton({ name, onSignedIn }: OAuthSignInButtonProps) 
 
   // A window closed without finishing posts nothing: stop waiting, and read again in case it did finish.
   useEffect(() => {
-    if (isWaiting === false) {
+    if (!isWaiting) {
       return;
     }
     const timer = window.setInterval(() => {
@@ -111,7 +111,7 @@ export function OAuthSignInButton({ name, onSignedIn }: OAuthSignInButtonProps) 
           onSignedInRef.current?.();
           return;
         }
-        const isWindowOpen = opened !== null && opened.closed === false;
+        const isWindowOpen = opened !== null && !opened.closed;
         if (isWindowOpen) {
           opened.location.href = authorizationUrl;
           setIsWaiting(true);

@@ -83,7 +83,7 @@ export function ProviderDialog({ open, onOpenChange, provider, onSaved }: Provid
       onOpenChange={onOpenChange}
       title={isEdit ? `Edit ${provider.name}` : 'New provider'}
       description="A model server llm-router forwards to: anything that speaks OpenAI's API."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

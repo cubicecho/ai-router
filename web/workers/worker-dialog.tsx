@@ -39,7 +39,7 @@ export function WorkerDialog({ open, onOpenChange }: WorkerDialogProps) {
     onSubmit: ({ value }) => create.mutateAsync(value.name.trim()).catch(() => undefined),
   });
   const close = (next: boolean) => {
-    if (next === false) {
+    if (!next) {
       setMade(null);
       form.reset();
     }
@@ -56,7 +56,7 @@ export function WorkerDialog({ open, onOpenChange }: WorkerDialogProps) {
       onOpenChange={close}
       title="New worker"
       description="A machine that runs agent loops, with its own MCP servers, away from agent-router. It takes the runs of agents whose model it offers."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

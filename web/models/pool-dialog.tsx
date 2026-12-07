@@ -109,7 +109,7 @@ export function PoolDialog({ open, onOpenChange, pool, onSaved }: PoolDialogProp
       onOpenChange={onOpenChange}
       title={isEdit ? `Edit ${pool.name}` : 'New pool'}
       description="One model name served by several targets, the router picking one for each call."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

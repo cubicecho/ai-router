@@ -49,7 +49,7 @@ export function RunsRoute() {
   const isSessions = tab === 'sessions';
   const page = search.page ?? 1;
   const offset = (page - 1) * RUNS_PER_PAGE;
-  const runs = useRuns({ where: whereOf(search), limit: RUNS_PER_PAGE, offset, enabled: isSessions === false });
+  const runs = useRuns({ where: whereOf(search), limit: RUNS_PER_PAGE, offset, enabled: !isSessions });
   const sessions = useQuery({
     queryKey: ['agent-router', 'runs', 'sessions', search.workspace, search.agent, page],
     queryFn: () =>

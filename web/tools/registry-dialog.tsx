@@ -53,7 +53,7 @@ export function RegistryDialog({ open, onOpenChange, registry }: RegistryDialogP
       onOpenChange={onOpenChange}
       title={isEdit ? `Edit ${registry.name}` : 'New registry'}
       description="A catalogue of MCP servers to install from, such as the official one at registry.modelcontextprotocol.io."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

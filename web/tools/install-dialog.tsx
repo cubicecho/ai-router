@@ -402,7 +402,7 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
       title={prefill === undefined ? 'Add a server' : `Add ${prefill.name}`}
       description="Installing from npm or PyPI downloads the package on mcp-router's host, which can take a minute."
       size="lg"
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

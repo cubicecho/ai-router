@@ -37,9 +37,7 @@ export interface EnvVarMeta {
  * @returns Its entries when it is a plain object; otherwise none.
  */
 export function recordOf(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null && Array.isArray(value) === false
-    ? (value as Record<string, unknown>)
-    : {};
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
 /**
@@ -325,7 +323,7 @@ export function headersError(rows: readonly KeyValueRow[]): string | undefined {
     let error: string | undefined;
     if (name === '') {
       error = 'Name the header.';
-    } else if (HEADER_NAME_PATTERN.test(name) === false) {
+    } else if (!HEADER_NAME_PATTERN.test(name)) {
       error = 'A header name, such as Authorization.';
     } else if (sameName.length > 1) {
       error = 'That header is listed twice.';
@@ -497,9 +495,7 @@ export function argumentsTemplate(schema: unknown): string {
 export function jsonObjectError(text: string): string | undefined {
   try {
     const value: unknown = JSON.parse(text);
-    return typeof value === 'object' && value !== null && Array.isArray(value) === false
-      ? undefined
-      : 'Type one JSON object.';
+    return typeof value === 'object' && value !== null && !Array.isArray(value) ? undefined : 'Type one JSON object.';
   } catch {
     return 'That is not JSON.';
   }

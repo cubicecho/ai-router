@@ -15,7 +15,7 @@ function isPositioned(node: unknown): node is Positioned {
 
 /** DOM order, where there is a DOM. On device there is no keyboard to need it. */
 function byDocumentPosition(a: unknown, b: unknown) {
-  if (isPositioned(a) === false || !b) {
+  if (!isPositioned(a) || !b) {
     return 0;
   }
   // `Node.DOCUMENT_POSITION_FOLLOWING`, spelled out: `Node` is not a global on device.
@@ -73,7 +73,7 @@ export function useRovingFocus({
   const unregister = React.useCallback((option: string) => {
     refs.current.delete(option);
     setOptions((prev) => {
-      if (prev.has(option) === false) {
+      if (!prev.has(option)) {
         return prev;
       }
       const next = new Map(prev);
@@ -86,7 +86,7 @@ export function useRovingFocus({
     disabled
       ? []
       : [...options]
-          .filter(([, optionDisabled]) => optionDisabled === false)
+          .filter(([, optionDisabled]) => !optionDisabled)
           .map(([option]) => option)
           .sort((a, b) =>
             byDocumentPosition(refs.current.get(a)?.current ?? null, refs.current.get(b)?.current ?? null),

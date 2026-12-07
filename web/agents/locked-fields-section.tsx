@@ -40,7 +40,7 @@ export function LockedFieldsSection({ agentId, document }: LockedFieldsSectionPr
   const [locked, setLocked] = useState<string[]>(saved);
   const [typed, setTyped] = useState('');
   const typedName = fieldNameOf(typed);
-  const isChanged = locked.length !== saved.length || locked.some((field) => saved.includes(field) === false);
+  const isChanged = locked.length !== saved.length || locked.some((field) => !saved.includes(field));
 
   const save = useMutation({
     mutationFn: async (fields: string[]) => {
@@ -76,7 +76,7 @@ export function LockedFieldsSection({ agentId, document }: LockedFieldsSectionPr
     if (typedName === null) {
       return;
     }
-    if (locked.includes(typedName) === false) {
+    if (!locked.includes(typedName)) {
       setLocked((current) => [...current, typedName]);
     }
     setTyped('');
@@ -91,7 +91,7 @@ export function LockedFieldsSection({ agentId, document }: LockedFieldsSectionPr
           variant="positive"
           size="sm"
           iconSlot={<Check />}
-          disabled={isChanged === false}
+          disabled={!isChanged}
           loading={save.isPending}
           hint="Saves a new revision with these fields locked. It goes live at once."
           onClick={() => save.mutate(locked)}

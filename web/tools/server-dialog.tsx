@@ -152,7 +152,7 @@ export function ServerDialog({ open, onOpenChange, server, oauth }: ServerDialog
       title={`Edit ${server.name}`}
       description={`Its name, and its endpoint ${serverMcpPath(server.name)}, are fixed. Changing how it runs restarts it.`}
       size="lg"
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

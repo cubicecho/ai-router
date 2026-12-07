@@ -112,9 +112,7 @@ function readBody(body: unknown): { operationName: string; variables: Record<str
     return null;
   }
   const isVariables =
-    variables === undefined ||
-    variables === null ||
-    (typeof variables === 'object' && Array.isArray(variables) === false);
+    variables === undefined || variables === null || (typeof variables === 'object' && !Array.isArray(variables));
   return isVariables ? { operationName, variables: (variables ?? {}) as Record<string, unknown> } : null;
 }
 
@@ -130,7 +128,7 @@ export function createProxy({ config, operations, fetch: send = fetch, settings 
 
   async function handle(req: Request, res: Response): Promise<void> {
     const upstreamId = String(req.params.upstream ?? '');
-    if (isUpstreamId(upstreamId) === false) {
+    if (!isUpstreamId(upstreamId)) {
       res
         .status(HttpStatus.NotFound)
         .json(errorBody(`No upstream is called "${upstreamId}".`, ProxyErrorCode.NotFound));
@@ -196,7 +194,7 @@ export function createProxy({ config, operations, fetch: send = fetch, settings 
       refuseFailedCall(res, { upstreamId, operationName: operation.name, controller, error });
       return;
     }
-    if (contentType.includes('json') === false) {
+    if (!contentType.includes('json')) {
       res
         .status(ProxyStatus.BadGateway)
         .json(

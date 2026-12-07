@@ -32,7 +32,7 @@ export interface InputMessage {
  * @returns true for an object that is not an array.
  */
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && Array.isArray(value) === false;
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -53,11 +53,11 @@ function roleOf(value: unknown): InputRole | undefined {
  * @returns Its messages, in the order the requests added them.
  */
 export function inputMessagesOf(input: unknown): InputMessage[] {
-  if (Array.isArray(input) === false) {
+  if (!Array.isArray(input)) {
     return [];
   }
   return input.flatMap((message: unknown) => {
-    if (isRecord(message) === false) {
+    if (!isRecord(message)) {
       return [];
     }
     const role = roleOf(message.role);

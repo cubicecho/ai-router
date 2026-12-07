@@ -63,7 +63,7 @@ export interface AgentFormValues {
  * @returns true for an object that is not an array.
  */
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && Array.isArray(value) === false;
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -104,7 +104,7 @@ function isFormModes(value: unknown): boolean {
  * @returns true for a part the form shows whole.
  */
 function isFormPart(part: unknown): boolean {
-  if (isRecord(part) === false) {
+  if (!isRecord(part)) {
     return false;
   }
   const hasKnownKeys = Object.keys(part).every((key) => FORM_PART_KEYS.has(key));
@@ -158,7 +158,7 @@ function partValuesOf(part: Record<string, unknown>): PromptPartValues {
  */
 function partOf(values: PromptPartValues): Record<string, unknown> {
   const part = { role: values.role, name: values.name.trim(), content: values.content };
-  const isDefaultModes = values.appsExtend && values.appsReplace === false;
+  const isDefaultModes = values.appsExtend && !values.appsReplace;
   if (isDefaultModes) {
     return part;
   }

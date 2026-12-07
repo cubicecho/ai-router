@@ -57,7 +57,7 @@ export function useNow(isTicking: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     setNow(Date.now());
-    if (isTicking === false) {
+    if (!isTicking) {
       return;
     }
     const timer = window.setInterval(() => setNow(Date.now()), TICK_MS);

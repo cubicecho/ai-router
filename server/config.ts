@@ -132,13 +132,13 @@ function readOidc(env: NodeJS.ProcessEnv): OidcConfig | null {
  */
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const port = Number(read(env, 'PORT') ?? DEFAULT_PORT);
-  if (Number.isInteger(port) === false || port <= 0) {
+  if (!Number.isInteger(port) || port <= 0) {
     throw new ConfigError(`PORT must be a port number, not "${env.PORT}".`);
   }
   const isProduction = env.NODE_ENV === 'production';
   const secureLocalNet = isOn(env.SECURE_LOCAL_NET);
   const oidc = readOidc(env);
-  if (oidc === null && secureLocalNet === false) {
+  if (oidc === null && !secureLocalNet) {
     throw new ConfigError(
       'Nobody could sign in: set OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET, or SECURE_LOCAL_NET=1.',
     );

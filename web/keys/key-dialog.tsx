@@ -43,7 +43,7 @@ export function KeyDialog({ open, onOpenChange, description, nameDescription, se
     onSubmit: ({ value }) => create.mutateAsync({ name: value.name.trim(), expiresInDays: value.expiresInDays }),
   });
   const close = (next: boolean) => {
-    if (next === false) {
+    if (!next) {
       setSecret(null);
       form.reset();
     }
@@ -81,7 +81,7 @@ export function KeyDialog({ open, onOpenChange, description, nameDescription, se
       onOpenChange={close}
       title="New key"
       description={description}
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

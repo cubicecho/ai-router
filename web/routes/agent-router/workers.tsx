@@ -130,7 +130,7 @@ export function WorkersRoute() {
   });
   const rows = localFirst(workers.data?.workers ?? []);
   const givingWorker = rows.find((worker) => worker.id === givingTo);
-  const hasRemote = rows.some((worker) => isLocalWorker(worker) === false);
+  const hasRemote = rows.some((worker) => !isLocalWorker(worker));
   // Ticks so each worker's "Seen … ago" keeps up.
   const now = useNow(true);
   const create = (
@@ -217,7 +217,7 @@ export function WorkersRoute() {
               }
             />
           ) : null}
-          {workers.isSuccess && hasRemote === false ? (
+          {workers.isSuccess && !hasRemote ? (
             <CardLayout
               level={2}
               title="Run agents on another machine"

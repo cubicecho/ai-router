@@ -41,7 +41,7 @@ export function ApiKeyDialog({ open, onOpenChange, provider }: ApiKeyDialogProps
       onOpenChange={onOpenChange}
       title={`${provider.name}'s key`}
       description="Sent as Authorization: Bearer with every call to it. Once saved it is never shown again."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

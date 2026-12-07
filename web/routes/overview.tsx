@@ -34,7 +34,7 @@ function factsOf(status: UpstreamStatus): string[] {
  */
 function descriptionOf(status: UpstreamStatus): string {
   const { summary } = UPSTREAM_AREAS[status.id];
-  if (status.configured === false) {
+  if (!status.configured) {
     return `Set ${status.urlEnv} on this server to use it. ${summary}`;
   }
   return status.credentialSet ? summary : `${summary} This server sends it no credential.`;

@@ -142,7 +142,7 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
       title={isEdit ? `Edit ${workspace.name}` : 'New workspace'}
       description="A workspace serves the servers you choose at an endpoint of its own, each with what it is run with there."
       size="lg"
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

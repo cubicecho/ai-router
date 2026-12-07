@@ -79,7 +79,7 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
   });
   const name = useStore(form.store, (state) => state.values.name);
   const typedSlug = useStore(form.store, (state) => state.values.slug).trim();
-  const slug = typedSlug === '' && isEdit === false ? slugify(name) : typedSlug;
+  const slug = typedSlug === '' && !isEdit ? slugify(name) : typedSlug;
   const isSlugValid = NAME_PATTERN.test(slug);
   const isMoved = isEdit && isSlugValid && slug !== workspace.slug;
   let pathHint = 'Clients use the path its name gives, once it has one.';
@@ -93,7 +93,7 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
       onOpenChange={onOpenChange}
       title={isEdit ? `Edit ${workspace.name}` : 'New workspace'}
       description="A workspace serves the models of the providers and pools you choose, at its own OpenAI base URL."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>
@@ -123,7 +123,7 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
               onChangeListenTo: ['name'],
               onChange: ({ value, fieldApi }) => {
                 const effective =
-                  value.trim() === '' && isEdit === false ? slugify(fieldApi.form.getFieldValue('name')) : value.trim();
+                  value.trim() === '' && !isEdit ? slugify(fieldApi.form.getFieldValue('name')) : value.trim();
                 return NAME_PATTERN.test(effective) ? undefined : NAME_HINT;
               },
             }}

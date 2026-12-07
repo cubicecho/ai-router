@@ -135,7 +135,8 @@ export function parseDocument(text: string): { document: Record<string, unknown>
  * @returns The errors and warnings the server listed, or null for any other failure.
  */
 export function refusalOf(error: unknown): DocumentFindings | null {
-  if (error instanceof RequestError === false || error.code !== BAD_USER_INPUT) {
+  const isRefusal = error instanceof RequestError && error.code === BAD_USER_INPUT;
+  if (!isRefusal) {
     return null;
   }
   const errors = stringsOf(error.extensions.errors);

@@ -24,7 +24,7 @@ declare module '@tanstack/react-query' {
  * @returns true when it was a lost session, which needs no other message.
  */
 function signOutOn(error: unknown): boolean {
-  if (isSignedOut(error) === false) {
+  if (!isSignedOut(error)) {
     return false;
   }
   void router.navigate({ to: '/login', search: { next: router.state.location.href } });
@@ -42,7 +42,7 @@ function App() {
         mutationCache: new MutationCache({
           onError: (error, _variables, _context, mutation) => {
             const isHandled = signOutOn(error) || mutation.meta?.quiet === true;
-            if (isHandled === false) {
+            if (!isHandled) {
               toast(error.message);
             }
           },

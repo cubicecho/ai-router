@@ -104,7 +104,7 @@ export function WorkspaceRoute() {
             <Button
               variant="outline"
               loading={switchOn.isPending}
-              onClick={() => switchOn.mutate({ ...saveInputOf(record), enabled: record.enabled === false })}
+              onClick={() => switchOn.mutate({ ...saveInputOf(record), enabled: !record.enabled })}
               content={record.enabled ? 'Turn off' : 'Turn on'}
             />
             <ConfirmButton

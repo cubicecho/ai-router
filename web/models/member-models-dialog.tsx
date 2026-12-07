@@ -53,7 +53,7 @@ export function MemberModelsDialog({ open, onOpenChange, workspace, provider }: 
       onOpenChange={onOpenChange}
       title={`${provider.name}'s models`}
       description={`Which of ${provider.name}'s models ${workspace.name} serves.`}
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

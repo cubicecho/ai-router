@@ -39,7 +39,7 @@ export function AgentWorkspacesSection({ agent, displayName }: AgentWorkspacesSe
   const offeredIn = new Set(
     agent.workspaces.flatMap((entry) => (entry.workspace === null ? [] : [entry.workspace.id])),
   );
-  const available = (choices.data?.workspaces ?? []).filter((workspace) => offeredIn.has(workspace.id) === false);
+  const available = (choices.data?.workspaces ?? []).filter((workspace) => !offeredIn.has(workspace.id));
   const isEveryWorkspace = choices.data !== undefined && available.length === 0;
   const add = (
     <Button

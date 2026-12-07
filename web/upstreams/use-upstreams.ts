@@ -34,7 +34,7 @@ async function readUpstreams(): Promise<UpstreamStatus[]> {
   if (response.status === UNAUTHORIZED) {
     throw new RequestError('Sign in first.', 'UNAUTHENTICATED');
   }
-  if (response.ok === false) {
+  if (!response.ok) {
     throw new RequestError(`The server answered HTTP ${response.status}.`, '');
   }
   return response.json();

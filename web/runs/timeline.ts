@@ -107,7 +107,7 @@ const RUN_RECORD_PATH = '/runs/';
  * @returns true for an object that is not an array.
  */
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && Array.isArray(value) === false;
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -127,7 +127,7 @@ function numberOf(value: unknown): number {
  * @returns The figures, or null when it carried none.
  */
 export function usageOf(usage: unknown): UsageFigures | null {
-  if (isRecord(usage) === false) {
+  if (!isRecord(usage)) {
     return null;
   }
   const turn = isRecord(usage.turn)
@@ -153,11 +153,11 @@ function uriOf(link: unknown): string | null {
  * @returns The outermost hop's call, and the event with that hop taken off; null for the run's own event.
  */
 function nestedHop(event: TimelineEvent): { callId: string; inner: TimelineEvent } | null {
-  if (Array.isArray(event.via) === false) {
+  if (!Array.isArray(event.via)) {
     return null;
   }
   const [hop, ...rest] = event.via as unknown[];
-  if (isRecord(hop) === false || typeof hop.callId !== 'string') {
+  if (!isRecord(hop) || typeof hop.callId !== 'string') {
     return null;
   }
   return { callId: hop.callId, inner: { ...event, via: rest } };

@@ -25,7 +25,7 @@ export const SESSION_QUERY_KEY = ['session'] as const;
  */
 export async function readSession(): Promise<SessionAnswer> {
   const response = await fetch('/auth/session', { headers: { accept: 'application/json' } });
-  if (response.ok === false) {
+  if (!response.ok) {
     throw new Error(`The server answered HTTP ${response.status}.`);
   }
   return response.json();

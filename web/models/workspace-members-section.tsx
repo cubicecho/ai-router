@@ -30,10 +30,10 @@ export interface MemberProvider {
  * @returns One line for under the provider's name.
  */
 function memberLine(provider: MemberProvider, isMember: boolean, models: readonly (string | null)[] | null): string {
-  if (provider.enabled === false) {
+  if (!provider.enabled) {
     return 'This provider is off, so it serves no models anywhere.';
   }
-  if (isMember === false) {
+  if (!isMember) {
     return 'Not served here.';
   }
   const count = models?.length ?? 0;

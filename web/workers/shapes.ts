@@ -22,7 +22,7 @@ export function isLocalWorker(worker: Pick<WorkerFieldsFragment, 'name'>): boole
  */
 export function workerNameError(value: string): string | undefined {
   const name = value.trim();
-  if (NAME_PATTERN.test(name) === false) {
+  if (!NAME_PATTERN.test(name)) {
     return NAME_HINT;
   }
   return name === LOCAL_WORKER_NAME ? `"${LOCAL_WORKER_NAME}" is kept for the worker inside agent-router.` : undefined;
@@ -36,7 +36,7 @@ export function workerNameError(value: string): string | undefined {
  * @returns A new list, `local` first.
  */
 export function localFirst<T extends Pick<WorkerFieldsFragment, 'name'>>(workers: readonly T[]): T[] {
-  return [...workers.filter(isLocalWorker), ...workers.filter((worker) => isLocalWorker(worker) === false)];
+  return [...workers.filter(isLocalWorker), ...workers.filter((worker) => !isLocalWorker(worker))];
 }
 
 /**
@@ -72,7 +72,7 @@ export function offerDifferentServers(
   workers: readonly Pick<WorkerFieldsFragment, 'name' | 'online' | 'localServers'>[],
 ): boolean {
   const offers = workers
-    .filter((worker) => worker.online && isLocalWorker(worker) === false)
+    .filter((worker) => worker.online && !isLocalWorker(worker))
     .map((worker) => [...worker.localServers].sort().join('\n'));
   return new Set(offers).size > 1;
 }
@@ -120,7 +120,7 @@ export type WorkerStatus = (typeof WorkerStatus)[keyof typeof WorkerStatus];
 export function workerStatusOf(
   worker: Pick<WorkerFieldsFragment, 'name' | 'lastSeenAt' | 'online' | 'enabled'>,
 ): WorkerStatus {
-  if (worker.enabled === false) {
+  if (!worker.enabled) {
     return WorkerStatus.Off;
   }
   if (isLocalWorker(worker)) {

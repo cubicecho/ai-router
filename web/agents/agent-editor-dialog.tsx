@@ -265,7 +265,7 @@ export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDial
                         ? `What an app sends as its model to run it. ${NAME_HINT}`
                         : `An agent's id never changes: it stays ${agent.name}.`
                     }
-                    disabled={isNew === false}
+                    disabled={!isNew}
                     required
                     validators={{
                       onChange: ({ value }) => (NAME_PATTERN.test(value.trim()) ? undefined : NAME_HINT),
@@ -502,7 +502,7 @@ export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDial
           : 'Saving makes a new revision and puts it live at once. Every earlier revision stays in the history.'
       }
       size="xl"
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>
@@ -544,7 +544,7 @@ export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDial
             content="Check"
           />
           <form.SubmitButton
-            requireChanges={isNew === false}
+            requireChanges={!isNew}
             loadingLabel="Saving…"
             content={isNew ? 'Add agent' : 'Save revision'}
           />

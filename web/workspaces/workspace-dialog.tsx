@@ -79,7 +79,7 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved, copyCh
         copyFrom: value.copyFrom,
       }),
   });
-  const canCopy = isEdit === false && copyChoices.length > 0;
+  const canCopy = !isEdit && copyChoices.length > 0;
 
   return (
     <DialogLayout
@@ -87,7 +87,7 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved, copyCh
       onOpenChange={onOpenChange}
       title={isEdit ? 'Edit workspace' : 'New workspace'}
       description="A workspace is what one app sees. Its keys say which app is calling."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

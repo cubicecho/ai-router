@@ -70,7 +70,7 @@ export function ProviderDialog({ open, onOpenChange, provider }: ProviderDialogP
   });
   // Reset on close, so the next open starts from the provider as it is then, with no key typed.
   const close = (next: boolean) => {
-    if (next === false) {
+    if (!next) {
       form.reset();
     }
     onOpenChange(next);
@@ -82,7 +82,7 @@ export function ProviderDialog({ open, onOpenChange, provider }: ProviderDialogP
       onOpenChange={close}
       title={isEdit ? `Change ${provider.name}` : 'New provider'}
       description="A model server agents call: anything that speaks OpenAI's API. Agents call it from their next request."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

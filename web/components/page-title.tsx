@@ -14,7 +14,7 @@ export interface PageTitleProps {
  * state there, so a page and its row on the list say the same thing in the same place.
  */
 export function PageTitle({ title, badgesSlot }: PageTitleProps) {
-  if (hasSlot(badgesSlot) === false) {
+  if (!hasSlot(badgesSlot)) {
     return <>{title}</>;
   }
   return (

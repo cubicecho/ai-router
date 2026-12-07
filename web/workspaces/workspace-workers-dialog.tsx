@@ -31,7 +31,7 @@ interface DifferingServersProps {
 
 /** Says that a run's tools depend on which of the chosen workers it lands on, when they do. */
 function DifferingServers({ chosen }: DifferingServersProps) {
-  if (offerDifferentServers(chosen) === false) {
+  if (!offerDifferentServers(chosen)) {
     return null;
   }
   return (
@@ -80,7 +80,7 @@ export function WorkspaceWorkersDialog({
   });
   // Reset on close, so the next open starts from where the workspace runs then.
   const close = (next: boolean) => {
-    if (next === false) {
+    if (!next) {
       form.reset();
     }
     onOpenChange(next);
@@ -99,7 +99,7 @@ export function WorkspaceWorkersDialog({
       title={`Where ${workspaceName} runs`}
       description="A run goes to one of these workers that offers its agent's model and is on and online, the earlier ones first when they are as busy. A run already going stays where it started."
       loading={workers.isPending}
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

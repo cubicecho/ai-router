@@ -75,7 +75,7 @@ export function subscribe<TResult, TVariables>(
       signal: controller.signal,
     });
     const isStream = response.headers.get('content-type')?.startsWith('text/event-stream') ?? false;
-    if (isStream === false || response.body === null) {
+    if (!isStream || response.body === null) {
       // A refusal before the stream starts, such as a bad document, is a plain GraphQL answer.
       resultOf<TResult>(await response.text());
       throw new RequestError(`The server did not open a stream (HTTP ${response.status}).`, '');
@@ -103,12 +103,12 @@ export function subscribe<TResult, TVariables>(
   follow()
     .then(
       () => {
-        if (controller.signal.aborted === false) {
+        if (!controller.signal.aborted) {
           handlers.onComplete();
         }
       },
       (error: unknown) => {
-        if (controller.signal.aborted === false) {
+        if (!controller.signal.aborted) {
           handlers.onError(error);
         }
       },

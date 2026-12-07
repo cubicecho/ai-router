@@ -47,7 +47,7 @@ export function AgentWorkspaceDialog({ open, onOpenChange, agentId, agentName, c
       onOpenChange={onOpenChange}
       title={`Offer ${agentName} in a workspace`}
       description="Apps with that workspace's keys may run it from their next request."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>
