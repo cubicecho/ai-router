@@ -1,131 +1,56 @@
-import './core/preflight.ts';
-
-import path from 'node:path';
-import { createAdvertiser } from '@cubicecho/mcp-discovery/mdns';
-import { prepareDatabase } from '@cubicecho/server-kit/db';
+// Boot: read the configuration and the UI's operations, then listen. Stops on SIGTERM or SIGINT.
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { stopOnSignals } from '@cubicecho/server-kit/http';
-import { upgradeStored } from './agents/upgrade.ts';
-import { createAuthHost } from './auth/auth-host.ts';
-import {
-  appUrl,
-  databaseUrl,
-  dbConnectTimeoutMs,
-  isProduction,
-  mdnsAdvertise,
-  mdnsDiscover,
-  oidcRedirectUri,
-  port,
-  ROOT,
-  secureLocalNet,
-} from './core/config.ts';
-import { errorMessage } from './core/errors.ts';
-import { openAdmin, openDatabase } from './db/client.ts';
-import { createSnapshotHost } from './db/snapshot.ts';
-import { mcpEndpoints } from './discovery/endpoints.ts';
-import { createLanServers } from './discovery/lan-servers.ts';
-import { createApp } from './http/app.ts';
-import { ChildMode, checkChildIsolation } from './tools/child-users.ts';
+import { createApp } from './app.ts';
+import { ConfigError, readConfig } from './config.ts';
+import { readOperationCatalogue } from './operations.ts';
+import { UPSTREAM_IDS, UPSTREAMS } from './upstreams.ts';
 
-/** Every interface. The container's port mapping decides who can reach it. */
-const LISTEN_HOST = '0.0.0.0';
+const root = new URL('../', import.meta.url);
 
-const database = openDatabase();
-console.log(`[db] ${database.location}`);
+let config: ReturnType<typeof readConfig>;
 try {
-  // Waits for it, creates a missing database, and refuses a server older than 18, with nothing changed.
-  await prepareDatabase(database.db, {
-    url: databaseUrl(),
-    isProduction: isProduction(),
-    connectTimeoutMs: dbConnectTimeoutMs(),
-    open: openAdmin,
-  });
-  // Before migrating: a second router on the same database must stop here, not race this one.
-  await database.claim();
-  // At boot, so `docker compose up` on a fresh volume is the whole install.
-  await database.migrate();
-  await upgradeStored(database.db);
+  config = readConfig();
 } catch (error) {
-  console.error(`[db] ${errorMessage(error)}`);
-  await database.close().catch(() => {});
-  process.exit(1);
-}
-
-const children = await checkChildIsolation();
-if (children.mode === ChildMode.Shared) {
-  console.warn(`[tools] ${children.reason}`);
-} else if (children.mode === ChildMode.Refused) {
-  console.error(`[tools] stdio MCP servers are refused: ${children.reason}`);
-}
-
-// After migrating: the provider may be a pairing, which lives in the database.
-const authHost = await createAuthHost(database.db);
-const snapshot = await createSnapshotHost(database.db);
-// Both off unless asked for: multicast needs the host's network, and a found server is only ever a suggestion.
-const advertiser = createAdvertiser({
-  isWanted: mdnsAdvertise,
-  endpoints: () => mcpEndpoints(port()),
-  log: (message) => console.log(`[discovery] ${message}`),
-});
-const lanServers = createLanServers({
-  isWanted: mdnsDiscover,
-  // Every name the router announces under, and its port, so it never offers itself.
-  ownInstanceNames: () => mcpEndpoints(port()).map((endpoint) => endpoint.name),
-  ownPort: port,
-  servers: () => snapshot.current().servers.values(),
-  log: (message) => console.log(`[discovery] ${message}`),
-});
-const { app, models, tools, runs } = await createApp({
-  db: database.db,
-  authHost,
-  snapshot,
-  children,
-  lanServers,
-  staticDir: path.join(ROOT, 'dist'),
-});
-models.usage.start();
-models.health.start();
-tools.activity.start();
-// Before listening, so a retried request never finds a run that nothing is running.
-const recovered = await runs.recover();
-if (recovered > 0) {
-  console.warn(`[runs] ${recovered} runs were going when the router stopped; they are marked failed.`);
-}
-runs.start();
-
-const server = app.listen(port(), LISTEN_HOST, () => {
-  console.log(`[server] ready at ${appUrl()}`);
-  const oidc = authHost.oidc();
-  if (oidc !== null) {
-    // The redirect URI is the one thing the operator copies into the provider, exactly.
-    console.log(`[auth] sign-in with ${oidc.name} (${oidc.issuer}); redirect URI ${oidcRedirectUri()}`);
+  if (error instanceof ConfigError) {
+    console.error(`[config] ${error.message}`);
+    process.exit(1);
   }
-  if (secureLocalNet()) {
-    console.warn(
-      '[auth] SECURE_LOCAL_NET is on: whoever opens the UI is signed in as the admin. Apps still need a key.',
-    );
-  } else if (oidc === null) {
-    console.warn(
-      '[auth] Nobody can sign in yet: set OIDC_ISSUER, pair a provider from the sign-in page, or set SECURE_LOCAL_NET on a private network.',
-    );
-  }
-  // After listen, so a watcher that finds the announcement can already reach the door.
-  void advertiser.sync();
-  void lanServers.sync();
+  throw error;
+}
+
+const operations = await readOperationCatalogue(fileURLToPath(new URL('web/graphql/', root)));
+const { version } = JSON.parse(await readFile(new URL('package.json', root), 'utf8')) as { version: string };
+const { app, proxy } = createApp({
+  config,
+  operations,
+  version,
+  distDir: config.isProduction ? fileURLToPath(new URL('dist/', root)) : undefined,
 });
 
-stopOnSignals(server, {
-  // The goodbye goes out while the router still answers, so browsers drop it at once.
-  before: async () => {
-    await advertiser.close();
-    await lanServers.close();
-  },
-  after: async () => {
-    models.health.stop();
-    // Runs still going end first and are recorded, then MCP servers stop, then counts and calls gathered since the
-    // last write go in before the database closes.
-    await runs.stop();
-    await tools.stop();
-    await models.usage.stop();
-    await database.close();
-  },
+for (const id of UPSTREAM_IDS) {
+  const definition = UPSTREAMS[id];
+  const target = config.upstreams[id];
+  if (target.baseUrl === null) {
+    console.warn(`[upstreams] ${id}: ${definition.urlEnv} is unset, so its pages say so.`);
+    continue;
+  }
+  const credential = target.credential === null ? `no credential (${definition.credentialNote})` : 'with a credential';
+  console.log(`[upstreams] ${id}: ${target.baseUrl.origin}, ${credential}, ${operations[id].size} operations`);
+}
+if (config.secureLocalNet) {
+  console.warn(
+    '[auth] SECURE_LOCAL_NET is on: whoever opens the UI is signed in, and acts with every upstream credential.',
+  );
+}
+if (config.oidc !== null) {
+  console.log(
+    `[auth] sign-in through ${config.oidc.issuer}; register ${new URL('/auth/callback', config.appUrl).href}`,
+  );
+}
+
+const server = app.listen(config.port, () => {
+  console.log(`[http] ai-router ${version} on :${config.port}, for ${config.appUrl.origin}`);
 });
+stopOnSignals(server, { cutOff: () => proxy.closeStreams() });

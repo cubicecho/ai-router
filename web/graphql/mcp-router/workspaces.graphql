@@ -1,0 +1,56 @@
+# Workspaces: chosen servers behind one endpoint, each member with its own overrides.
+
+fragment McpWorkspaceMemberFields on WorkspaceMember {
+  id
+  serverId
+  enabled
+  env
+  args
+  headers
+  url
+}
+
+# Members are read only for one workspace at a time: mcp-router bounds an operation's cost, and a list of
+# workspaces each with its members would pass it.
+fragment McpWorkspaceFields on Workspace {
+  id
+  name
+  slug
+  description
+  enabled
+  updatedAt
+  members(limit: 300) {
+    ...McpWorkspaceMemberFields
+  }
+}
+
+query McpWorkspaces {
+  workspaces(orderBy: { name: { direction: asc, priority: 0 } }, limit: 100) {
+    id
+    name
+    slug
+    description
+    enabled
+    membersAggregate(where: { enabled: { eq: true } }) {
+      count
+    }
+  }
+}
+
+query McpWorkspace($id: UUID!) {
+  workspace(where: { id: { eq: $id } }) {
+    ...McpWorkspaceFields
+  }
+}
+
+mutation McpSaveWorkspace($input: SaveWorkspaceInput!) {
+  saveWorkspace(input: $input) {
+    ...McpWorkspaceFields
+  }
+}
+
+mutation McpDeleteWorkspace($id: UUID!) {
+  deleteWorkspace(where: { id: { eq: $id } }) {
+    id
+  }
+}

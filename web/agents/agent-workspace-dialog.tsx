@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { type AgentWorkspaceChoicesQuery, CreateWorkspaceAgentDocument } from '@/__generated__/graphql';
+import { type AgentWorkspaceChoicesQuery, CreateWorkspaceAgentDocument } from '@/__generated__/agent-router';
 import { SelectField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { Button } from '@/components/ui/button';
@@ -27,10 +27,11 @@ export interface AgentWorkspaceDialogProps {
 export function AgentWorkspaceDialog({ open, onOpenChange, agentId, agentName, choices }: AgentWorkspaceDialogProps) {
   const queryClient = useQueryClient();
   const add = useMutation({
-    mutationFn: (workspaceId: string) => request(CreateWorkspaceAgentDocument, { workspaceId, agentId }),
+    mutationFn: (workspaceId: string) =>
+      request('agent-router', CreateWorkspaceAgentDocument, { workspaceId, agentId }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['agents'] });
-      void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
+      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
       onOpenChange(false);
     },
   });

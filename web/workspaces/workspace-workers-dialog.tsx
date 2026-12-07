@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { SetWorkspaceWorkersDocument, WorkersDocument, type WorkersQuery } from '@/__generated__/graphql';
+import { SetWorkspaceWorkersDocument, WorkersDocument, type WorkersQuery } from '@/__generated__/agent-router';
 import { ComboboxField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { Alert } from '@/components/ui/alert';
@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { useToast } from '@/components/ui/toast';
 import { request } from '@/lib/gql';
-import { isLocalWorker, LOCAL_WORKER_NAME, localFirst, offerDifferentServers, workerNamesOf } from '@/workers/shapes';
+import { ANY_WORKER, isLocalWorker, localFirst, offerDifferentServers, workerNamesOf } from '@/workers/shapes';
 
 /** One worker the dialog offers. */
 type WorkerRow = WorkersQuery['workers'][number];
@@ -19,7 +19,7 @@ export interface WorkspaceWorkersDialogProps {
   workspaceId: string;
   /** What the workspace is called, for the title and the toast. */
   workspaceName: string;
-  /** The workers it runs on now. None for `local` alone. */
+  /** The workers it is pinned to now, in the order it prefers them. None when it is pinned to none. */
   workerIds: readonly string[];
 }
 
@@ -43,7 +43,7 @@ function DifferingServers({ chosen }: DifferingServersProps) {
   );
 }
 
-/** Picks the workers a workspace's runs go to, from its next run. */
+/** Pins a workspace's runs to some workers, in the order to prefer them, from its next run. */
 export function WorkspaceWorkersDialog({
   open,
   onOpenChange,
@@ -53,15 +53,25 @@ export function WorkspaceWorkersDialog({
 }: WorkspaceWorkersDialogProps) {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const workers = useQuery({ queryKey: ['workers'], queryFn: () => request(WorkersDocument), enabled: open });
+  const workers = useQuery({
+    queryKey: ['agent-router', 'workers'],
+    queryFn: () => request('agent-router', WorkersDocument),
+    enabled: open,
+  });
   const save = useMutation({
-    mutationFn: (chosen: string[]) => request(SetWorkspaceWorkersDocument, { workspaceId, workerIds: chosen }),
+    mutationFn: (chosen: string[]) =>
+      request('agent-router', SetWorkspaceWorkersDocument, { workspaceId, workerIds: chosen }),
     onSuccess: ({ setWorkspaceWorkers }) => {
-      void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
-      void queryClient.invalidateQueries({ queryKey: ['workers'] });
+      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
+      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workers'] });
       close(false);
-      const names = workerNamesOf(setWorkspaceWorkers.workers.flatMap((row) => row.worker ?? []));
-      toast(`${workspaceName} runs on ${names} from its next run.`, 'positive');
+      const pinned = setWorkspaceWorkers.workers.flatMap((row) => row.worker ?? []);
+      toast(
+        pinned.length === 0
+          ? `${workspaceName} runs on any worker that offers the model, from its next run.`
+          : `${workspaceName} runs on ${workerNamesOf(pinned)} from its next run.`,
+        'positive',
+      );
     },
   });
   const form = useAppForm({
@@ -87,7 +97,7 @@ export function WorkspaceWorkersDialog({
       open={open}
       onOpenChange={close}
       title={`Where ${workspaceName} runs`}
-      description="Each run goes to the least busy of these workers that is online. A run already going stays where it started."
+      description="A run goes to one of these workers that offers its agent's model and is on and online, the earlier ones first when they are as busy. A run already going stays where it started."
       loading={workers.isPending}
       hasUnsavedChanges={() => form.state.isDefaultValue === false}
       wrapperSlot={(parts, { className }) => (
@@ -103,8 +113,8 @@ export function WorkspaceWorkersDialog({
             form={form}
             name="workerIds"
             label="Runs on"
-            description="With none, its runs stay inside the router. Beside other workers, local takes a run only when none of them can."
-            placeholder={LOCAL_WORKER_NAME}
+            description="In the order you choose them. With none, its runs go to any worker that offers the model. Choose local to let them run inside agent-router too."
+            placeholder={ANY_WORKER}
             options={options}
             multiple
           />

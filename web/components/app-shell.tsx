@@ -1,27 +1,12 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { createLink, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { createLink, Navigate, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { Fragment } from 'react';
-import { MeDocument, SignOutDocument } from '@/__generated__/graphql';
 import { AppBarItem, Sidebar, SidebarItem, SidebarSection } from '@/components/sidebar';
 import { SidebarLayout } from '@/components/split-layout';
-import {
-  Activity,
-  Bot,
-  KeyRound,
-  Layers,
-  Lock,
-  LogOut,
-  Monitor,
-  Plug,
-  Route,
-  Server,
-  Settings,
-  UserRound,
-} from '@/components/ui/icons';
+import { Activity, Bot, Info, KeyRound, Layers, LogOut, Monitor, Plug, Route, Server } from '@/components/ui/icons';
 import { Separator } from '@/components/ui/separator';
-import { request } from '@/lib/gql';
-import { Role } from '@/lib/roles';
-import { forgetSession } from '@/lib/session';
+import { readSession, SESSION_QUERY_KEY, signOut } from '@/lib/session';
+import { UPSTREAM_AREAS } from '@/lib/upstreams';
 
 /** One of the sidebar's places. */
 interface Place {
@@ -30,38 +15,37 @@ interface Place {
   icon: typeof Bot;
 }
 
-/**
- * The places every user has, in groups the sidebar divides with a rule: what ran, what does the work and where, and
- * what the work runs on.
- */
+/** The overview, above the areas. */
+const OVERVIEW_PLACE: Place = { to: '/overview', label: 'Overview', icon: Info };
+
+/** The places, one group per upstream, each named for what it serves and which service serves it. */
 const PLACE_GROUPS: readonly { label: string; places: readonly Place[] }[] = [
-  { label: 'Runs', places: [{ to: '/agent-runs', label: 'Runs', icon: Activity }] },
   {
-    label: 'Agents',
+    label: `${UPSTREAM_AREAS['agent-router'].area} · agent-router`,
     places: [
-      { to: '/agents', label: 'Agents', icon: Bot },
-      { to: '/workspaces', label: 'Workspaces', icon: KeyRound },
-      { to: '/agent-workers', label: 'Workers', icon: Monitor },
+      { to: '/agent-router/agents', label: 'Agents', icon: Bot },
+      { to: '/agent-router/runs', label: 'Runs', icon: Activity },
+      { to: '/agent-router/workspaces', label: 'Workspaces', icon: KeyRound },
+      { to: '/agent-router/workers', label: 'Workers', icon: Monitor },
+      { to: '/agent-router/providers', label: 'Providers', icon: Server },
     ],
   },
   {
-    label: 'Servers and models',
+    label: `${UPSTREAM_AREAS['llm-router'].area} · llm-router`,
     places: [
-      { to: '/mcp-servers', label: 'MCP Servers', icon: Plug },
-      { to: '/providers', label: 'Providers', icon: Server },
-      { to: '/pools', label: 'Pools', icon: Layers },
+      { to: '/llm-router/providers', label: 'Providers', icon: Server },
+      { to: '/llm-router/pools', label: 'Pools', icon: Layers },
+      { to: '/llm-router/workspaces', label: 'Workspaces', icon: KeyRound },
+      { to: '/llm-router/usage', label: 'Usage', icon: Activity },
     ],
   },
-];
-/** Everyone's own place, at the foot of the sidebar. */
-const API_KEYS_PLACE: Place = { to: '/api-keys', label: 'API keys', icon: Lock };
-/**
- * The places only an admin has, at the foot of the sidebar with Sign out. Anyone else who opens Settings reads it, so
- * it is not offered to them.
- */
-const ADMIN_PLACES: readonly Place[] = [
-  { to: '/users', label: 'Users', icon: UserRound },
-  { to: '/settings', label: 'Settings', icon: Settings },
+  {
+    label: `${UPSTREAM_AREAS['mcp-router'].area} · mcp-router`,
+    places: [
+      { to: '/mcp-router/servers', label: 'Servers', icon: Plug },
+      { to: '/mcp-router/workspaces', label: 'Workspaces', icon: KeyRound },
+    ],
+  },
 ];
 
 // The row and the bar's icon name no router; the router supplies the `href` and the click.
@@ -82,23 +66,28 @@ function Brand() {
 export function AppShell() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const navigate = useNavigate();
-  const me = useQuery({ queryKey: ['me'], queryFn: () => request(MeDocument) });
-  const isAdmin = me.data?.me.role === Role.Admin;
-  const footPlaces = isAdmin ? [API_KEYS_PLACE, ...ADMIN_PLACES] : [API_KEYS_PLACE];
-  // The phone's bar has no groups or foot: every place, in the sidebar's order.
-  const barPlaces = [...PLACE_GROUPS.flatMap((group) => group.places), ...footPlaces];
+  const queryClient = useQueryClient();
+  const session = useQuery({ queryKey: SESSION_QUERY_KEY, queryFn: readSession });
+  const person = session.data?.person ?? null;
+  // The phone's bar has no groups: every place, in the sidebar's order.
+  const barPlaces = [OVERVIEW_PLACE, ...PLACE_GROUPS.flatMap((group) => group.places)];
   const isActive = (to: string): boolean => pathname.startsWith(to);
-  const signOutLabel = me.data === undefined ? 'Sign out' : `Sign out ${me.data.me.name ?? me.data.me.email}`;
+  // On a trusted network there is nobody to sign out: the next page would sign them straight back in.
+  const canSignOut = session.data?.providerName != null && person !== null && person.id !== 'local';
+  const signOutLabel = person === null ? 'Sign out' : `Sign out ${person.name}`;
 
-  const signOut = useMutation({
-    mutationFn: () => request(SignOutDocument),
-    // Signed out here whatever the server said: the token is the UI's to drop.
+  const leave = useMutation({
+    mutationFn: signOut,
     onSettled: () => {
-      forgetSession();
+      queryClient.clear();
       void navigate({ to: '/login' });
     },
     meta: { quiet: true },
   });
+
+  if (session.data !== undefined && person === null) {
+    return <Navigate to="/login" search={{ next: pathname }} replace />;
+  }
 
   return (
     <SidebarLayout
@@ -111,25 +100,31 @@ export function AppShell() {
         <Sidebar
           label="Main"
           headerSlot={<Brand />}
-          contentSlot={PLACE_GROUPS.map((group, index) => (
-            <Fragment key={group.label}>
-              {index > 0 ? <Separator className="my-2" /> : null}
-              <SidebarSection
-                as="nav"
-                label={group.label}
-                contentSlot={group.places.map(({ to, label, icon: Icon }) => (
-                  <SidebarLink key={to} to={to} label={label} iconSlot={<Icon />} active={isActive(to)} />
-                ))}
-              />
-            </Fragment>
-          ))}
+          contentSlot={[
+            <SidebarLink
+              key={OVERVIEW_PLACE.to}
+              to={OVERVIEW_PLACE.to}
+              label={OVERVIEW_PLACE.label}
+              iconSlot={<Info />}
+              active={isActive(OVERVIEW_PLACE.to)}
+            />,
+            ...PLACE_GROUPS.map((group) => (
+              <Fragment key={group.label}>
+                <Separator className="my-2" />
+                <SidebarSection
+                  as="nav"
+                  title={group.label}
+                  contentSlot={group.places.map(({ to, label, icon: Icon }) => (
+                    <SidebarLink key={to} to={to} label={label} iconSlot={<Icon />} active={isActive(to)} />
+                  ))}
+                />
+              </Fragment>
+            )),
+          ]}
           footerSlot={
-            <>
-              {footPlaces.map(({ to, label, icon: Icon }) => (
-                <SidebarLink key={to} to={to} label={label} iconSlot={<Icon />} active={isActive(to)} />
-              ))}
-              <SidebarItem label={signOutLabel} iconSlot={<LogOut />} onClick={() => signOut.mutate()} />
-            </>
+            canSignOut ? (
+              <SidebarItem label={signOutLabel} iconSlot={<LogOut />} onClick={() => leave.mutate()} />
+            ) : undefined
           }
         />
       }
@@ -138,7 +133,9 @@ export function AppShell() {
         <BarLink key={to} to={to} label={label} iconSlot={<Icon />} active={isActive(to)} />
       ))}
       navLabel="Main"
-      actionSlot={<AppBarItem label="Sign out" iconSlot={<LogOut />} onClick={() => signOut.mutate()} />}
+      actionSlot={
+        canSignOut ? <AppBarItem label="Sign out" iconSlot={<LogOut />} onClick={() => leave.mutate()} /> : undefined
+      }
       contentSlot={<Outlet />}
     />
   );

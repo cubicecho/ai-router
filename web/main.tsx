@@ -4,7 +4,6 @@ import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastProvider, useToast } from '@/components/ui/toast';
 import { isSignedOut } from '@/lib/gql';
-import { forgetSession } from '@/lib/session';
 import { router } from '@/router';
 import './index.css';
 
@@ -28,8 +27,7 @@ function signOutOn(error: unknown): boolean {
   if (isSignedOut(error) === false) {
     return false;
   }
-  forgetSession();
-  void router.navigate({ to: '/login' });
+  void router.navigate({ to: '/login', search: { next: router.state.location.pathname } });
   return true;
 }
 

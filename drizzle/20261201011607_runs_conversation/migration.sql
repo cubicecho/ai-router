@@ -1,1 +1,0 @@
-CREATE INDEX "idx_runs_conversation_id" ON "runs" ("conversation_id","started_at");

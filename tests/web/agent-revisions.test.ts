@@ -4,22 +4,27 @@ import { RevisionStanding, standingOf, whoOf } from '../../web/agents/revisions.
 // The agent page names who saved each revision, and sorts drafts from the history by where each stands.
 
 describe('who saved a revision', () => {
-  const nobody = { creator: null, savedByWorkspace: null, savedByAgent: null };
+  const nobody = { savedByWorkspaceId: null, savedByAgentId: null, savedByWorkspace: null, savedByAgent: null };
 
-  it('is the person, by name or else email', () => {
-    expect(whoOf({ ...nobody, creator: { name: 'Ben', email: 'ben@example.com' } })).toBe('Ben');
-    expect(whoOf({ ...nobody, creator: { name: null, email: 'ben@example.com' } })).toBe('ben@example.com');
+  it('is a person when no run saved it', () => {
+    expect(whoOf(nobody)).toBe('a person');
   });
 
   it('is the workspace and agent of a run', () => {
-    expect(whoOf({ ...nobody, savedByWorkspace: { name: 'task-server' }, savedByAgent: { name: 'author' } })).toBe(
-      'workspace task-server · agent author',
-    );
-    expect(whoOf({ ...nobody, savedByAgent: { name: 'author' } })).toBe('workspace removed · agent author');
+    expect(
+      whoOf({
+        savedByWorkspaceId: 'w1',
+        savedByAgentId: 'a1',
+        savedByWorkspace: { name: 'task-server' },
+        savedByAgent: { name: 'author' },
+      }),
+    ).toBe('workspace task-server · agent author');
   });
 
-  it('says so when whoever saved it is gone', () => {
-    expect(whoOf(nobody)).toBe('Someone since removed');
+  it('says removed for a workspace or agent gone since', () => {
+    expect(whoOf({ ...nobody, savedByWorkspaceId: 'w1', savedByAgentId: 'a1', savedByAgent: { name: 'author' } })).toBe(
+      'workspace removed · agent author',
+    );
   });
 });
 

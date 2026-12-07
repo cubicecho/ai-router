@@ -100,7 +100,7 @@ function ToolBody({ entry, isLive }: { entry: Extract<TimelineEntry, { type: 'to
       {calledRunId === null ? null : (
         <span className="text-sm">
           Ran as{' '}
-          <Link to="/agent-runs/$runId" params={{ runId: calledRunId }} className="underline underline-offset-2">
+          <Link to="/agent-router/runs/$runId" params={{ runId: calledRunId }} className="underline underline-offset-2">
             run {calledRunId}
           </Link>
         </span>

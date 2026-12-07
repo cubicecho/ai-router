@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
-import { CheckAgentDocument, CreateAgentDocument, SaveAgentDocument } from '@/__generated__/graphql';
+import { CheckAgentDocument, CreateAgentDocument, SaveAgentDocument } from '@/__generated__/agent-router';
+import { NAME_HINT, NAME_PATTERN } from '@/agents/names';
 import {
   CheckboxField,
   ComboboxField,
@@ -22,7 +23,6 @@ import { FilePen, Plus, ScanSearch, Trash2 } from '@/components/ui/icons';
 import { SegmentedButton, SegmentedGroup } from '@/components/ui/segmented';
 import { useToast } from '@/components/ui/toast';
 import { request } from '@/lib/gql';
-import { NAME_HINT, NAME_PATTERN } from '@/models/names';
 import {
   type AgentFormValues,
   documentFrom,
@@ -136,25 +136,25 @@ export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDial
 
   const check = useMutation({
     mutationFn: async (document: Record<string, unknown>) =>
-      (await request(CheckAgentDocument, { document, id: agent?.id ?? null })).checkAgent,
+      (await request('agent-router', CheckAgentDocument, { document, id: agent?.id ?? null })).checkAgent,
     meta: { quiet: true },
   });
   const save = useMutation({
     mutationFn: async ({ document, message }: { document: Record<string, unknown>; message: string | null }) => {
       if (agent === null) {
-        const { createAgent } = await request(CreateAgentDocument, { document, message });
+        const { createAgent } = await request('agent-router', CreateAgentDocument, { document, message });
         return {
           agentId: createAgent.id,
           number: createAgent.liveRevision?.number ?? 1,
           warnings: stringsOf(createAgent.liveRevision?.warnings),
         } satisfies Saved;
       }
-      const { saveAgent } = await request(SaveAgentDocument, { id: agent.id, document, message });
+      const { saveAgent } = await request('agent-router', SaveAgentDocument, { id: agent.id, document, message });
       return { agentId: agent.id, number: saveAgent.number, warnings: stringsOf(saveAgent.warnings) } satisfies Saved;
     },
     onSuccess: (saved) => {
-      void queryClient.invalidateQueries({ queryKey: ['agents'] });
-      void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
+      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
       onOpenChange(false);
       if (saved.warnings.length > 0) {
         toast(
@@ -163,7 +163,7 @@ export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDial
         );
       }
       if (isNew) {
-        void navigate({ to: '/agents/$agentId', params: { agentId: saved.agentId } });
+        void navigate({ to: '/agent-router/agents/$agentId', params: { agentId: saved.agentId } });
       }
     },
     // The dialog lists what went wrong, under the form.
@@ -292,13 +292,13 @@ export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDial
               form={form}
               name="model"
               label="Model"
-              placeholder="Choose a pool or a provider's model"
-              description="A pool's name, or a provider's model as <provider>/<model>. Type one to use a model not listed."
+              placeholder="Choose a model a worker offers"
+              description="A provider's model as <provider>/<model>, or a pool's name. Type one to use a model not listed: it saves, with a warning, and its runs fail until a worker offers it."
               searchable
               freeText
-              searchPlaceholder="Find a model or pool…"
-              searchLabel="Find a model or pool"
-              popoverLabel="Models and pools"
+              searchPlaceholder="Find a model…"
+              searchLabel="Find a model"
+              popoverLabel="Models the workers offer"
               emptyMessage="Nothing matches."
               options={modelOptions}
               onOpenChange={(isOpen) => {
@@ -432,13 +432,13 @@ export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDial
       />
       <Section
         title="Tools"
-        description="Its MCP servers are chosen on each workspace that runs it, on the workspace's Agents tab."
+        description="Its tools are the MCP servers of the worker each run lands on. A workspace picks its workers."
         contentSlot={
           <NumberField
             form={form}
             name="maxIterations"
             label="Most tool rounds"
-            description="Where a tool loop stops. Blank leaves it to the router's default."
+            description="Where a tool loop stops. Blank leaves it to agent-router's default."
             integer
             min={1}
           />
@@ -534,7 +534,7 @@ export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDial
             variant="outline"
             iconSlot={<ScanSearch />}
             loading={check.isPending}
-            hint="Asks the router what it makes of the document, without saving it."
+            hint="Asks agent-router what it makes of the document, without saving it."
             onClick={() => {
               const document = currentDocument(form.state.values);
               if (document !== null) {

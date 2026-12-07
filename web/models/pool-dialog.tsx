@@ -1,31 +1,20 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import {
   CreatePoolDocument,
   type PoolFieldsFragment,
-  type PoolsAffinityEnum,
-  type PoolsStrategyEnum,
+  PoolsAffinityEnum,
+  PoolsStrategyEnum,
   UpdatePoolDocument,
-} from '@/__generated__/graphql';
+} from '@/__generated__/llm-router';
 import { InputField, NumberField, SelectField, SwitchField, TextareaField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
-import { FieldRow } from '@/components/field-row';
 import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
+import { useInvalidate } from './invalidate';
 import { NAME_HINT, NAME_PATTERN } from './names';
-
-/** How a pool picks a target, as people read it. */
-export const STRATEGIES: { value: PoolsStrategyEnum; label: string }[] = [
-  { value: 'least_busy', label: 'Least busy' },
-  { value: 'round_robin', label: 'In turn' },
-  { value: 'random', label: 'At random' },
-];
-
-/** Whether a pool keeps a conversation on one target, as people read it. */
-export const AFFINITIES: { value: PoolsAffinityEnum; label: string }[] = [
-  { value: 'sticky', label: 'Keep a conversation on one target' },
-  { value: 'none', label: 'Place every call on its own' },
-];
+import { AFFINITIES, STRATEGIES } from './pool-text';
+import { POOL_CHANGE_KEYS } from './query-keys';
 
 /**
  * Finds a choice by its value.
@@ -34,6 +23,7 @@ export const AFFINITIES: { value: PoolsAffinityEnum; label: string }[] = [
  * @param choices - The choices.
  * @param value - The value picked.
  * @returns The value, when it is one of the choices; otherwise the first.
+ * @throws {Error} When there are no choices at all.
  */
 function choiceOf<T extends string>(choices: readonly { value: T }[], value: string): T {
   const found = choices.find((choice) => choice.value === value);
@@ -47,9 +37,22 @@ function choiceOf<T extends string>(choices: readonly { value: T }[], value: str
   return first.value;
 }
 
+/** What a saved pool's fields are. */
+interface PoolValues {
+  name: string;
+  displayName: string | null;
+  description: string;
+  enabled: boolean;
+  strategy: PoolsStrategyEnum;
+  affinity: PoolsAffinityEnum;
+  maxLoadFactor: number | null;
+}
+
 /** What the pool dialog is given. */
 export interface PoolDialogProps {
+  /** Whether the dialog is showing. */
   open: boolean;
+  /** Called when the dialog asks to open or close. */
   onOpenChange: (open: boolean) => void;
   /** The pool to edit, or null to make one. */
   pool: PoolFieldsFragment | null;
@@ -59,31 +62,21 @@ export interface PoolDialogProps {
 
 /** Makes or edits a pool: its name and how it picks a target. Its targets are edited on their own. */
 export function PoolDialog({ open, onOpenChange, pool, onSaved }: PoolDialogProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const isEdit = pool !== null;
   const save = useMutation({
-    mutationFn: async (values: {
-      name: string;
-      displayName: string | null;
-      description: string;
-      enabled: boolean;
-      strategy: PoolsStrategyEnum;
-      affinity: PoolsAffinityEnum;
-      maxLoadFactor: number | null;
-      inputPricePerMillion: number | null;
-      outputPricePerMillion: number | null;
-    }) => {
+    mutationFn: async (values: PoolValues) => {
       if (pool === null) {
-        return (await request(CreatePoolDocument, { values })).createPool;
+        return (await request('llm-router', CreatePoolDocument, { values })).createPool;
       }
-      const { updatePool } = await request(UpdatePoolDocument, { id: pool.id, set: values });
+      const { updatePool } = await request('llm-router', UpdatePoolDocument, { id: pool.id, set: values });
       if (updatePool === null) {
         throw new Error('That pool is gone. Someone may have deleted it.');
       }
       return updatePool;
     },
     onSuccess: (saved) => {
-      void queryClient.invalidateQueries({ queryKey: ['pools'] });
+      void invalidate(...POOL_CHANGE_KEYS);
       onOpenChange(false);
       onSaved?.(saved);
     },
@@ -94,11 +87,9 @@ export function PoolDialog({ open, onOpenChange, pool, onSaved }: PoolDialogProp
       displayName: pool?.displayName ?? '',
       description: pool?.description ?? '',
       enabled: pool?.enabled ?? true,
-      strategy: pool?.strategy ?? 'least_busy',
-      affinity: pool?.affinity ?? 'sticky',
+      strategy: pool?.strategy ?? PoolsStrategyEnum.LeastBusy,
+      affinity: pool?.affinity ?? PoolsAffinityEnum.Sticky,
       maxLoadFactor: pool?.maxLoadFactor ?? (null as number | null),
-      inputPricePerMillion: pool?.inputPricePerMillion ?? (null as number | null),
-      outputPricePerMillion: pool?.outputPricePerMillion ?? (null as number | null),
     },
     onSubmit: ({ value }) =>
       save.mutateAsync({
@@ -109,8 +100,6 @@ export function PoolDialog({ open, onOpenChange, pool, onSaved }: PoolDialogProp
         strategy: choiceOf(STRATEGIES, value.strategy),
         affinity: choiceOf(AFFINITIES, value.affinity),
         maxLoadFactor: value.maxLoadFactor,
-        inputPricePerMillion: value.inputPricePerMillion,
-        outputPricePerMillion: value.outputPricePerMillion,
       }),
   });
 
@@ -136,8 +125,8 @@ export function PoolDialog({ open, onOpenChange, pool, onSaved }: PoolDialogProp
             label="Name"
             description={
               isEdit
-                ? `${NAME_HINT} Agents name the pool by it, so renaming breaks those that use the old name.`
-                : `${NAME_HINT} Agents name the pool by it, as their model.`
+                ? `${NAME_HINT} Clients ask for the pool by it, so renaming breaks those that use the old name.`
+                : `${NAME_HINT} Clients ask for the pool by it, as their model.`
             }
             required
             validators={{ onChange: ({ value }) => (NAME_PATTERN.test(value.trim()) ? undefined : NAME_HINT) }}
@@ -153,35 +142,8 @@ export function PoolDialog({ open, onOpenChange, pool, onSaved }: PoolDialogProp
             min={1}
             step={0.05}
           />
-          <FieldRow
-            contentSlot={
-              <>
-                <NumberField
-                  form={form}
-                  name="inputPricePerMillion"
-                  label="Price per million tokens in"
-                  description="Both empty: a call costs its target's own price."
-                  min={0}
-                  step={0.01}
-                />
-                <NumberField
-                  form={form}
-                  name="outputPricePerMillion"
-                  label="Price per million tokens out"
-                  description="Set both or neither, in the currency every price uses."
-                  min={0}
-                  step={0.01}
-                />
-              </>
-            }
-          />
           <TextareaField form={form} name="description" label="Description" rows={2} />
-          <SwitchField
-            form={form}
-            name="enabled"
-            label="Takes calls"
-            description="Off, agents naming it are refused."
-          />
+          <SwitchField form={form} name="enabled" label="Takes calls" description="Off, calls naming it are refused." />
         </>
       }
       footerActionsSlot={(close) => (

@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import type { RunFilters, RunSessionsQuery } from '@/__generated__/graphql';
+import type { RunFilters, RunSessionsQuery } from '@/__generated__/agent-router';
 import { CollapsibleRow } from '@/components/collapsible-row';
 import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
@@ -73,7 +73,10 @@ function SessionRuns({ session }: { session: RunSessionRow }) {
           size="sm"
           iconSlot={<ArrowRight />}
           linkSlot={
-            <Link to="/agent-runs" search={{ session: session.key, workspace: session.workspaceId ?? undefined }} />
+            <Link
+              to="/agent-router/runs"
+              search={{ session: session.key, workspace: session.workspaceId ?? undefined }}
+            />
           }
           content={`All ${formatCount(session.runCount)} runs`}
         />

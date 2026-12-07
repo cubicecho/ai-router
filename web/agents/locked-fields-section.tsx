@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { SaveAgentDocument } from '@/__generated__/graphql';
+import { SaveAgentDocument } from '@/__generated__/agent-router';
 import { Section } from '@/components/section';
 import { Button } from '@/components/ui/button';
 import { Check, Plus } from '@/components/ui/icons';
@@ -45,7 +45,7 @@ export function LockedFieldsSection({ agentId, document }: LockedFieldsSectionPr
   const save = useMutation({
     mutationFn: async (fields: string[]) => {
       const base = isRecord(document) ? document : {};
-      const { saveAgent } = await request(SaveAgentDocument, {
+      const { saveAgent } = await request('agent-router', SaveAgentDocument, {
         id: agentId,
         document: withLockedFields(base, fields),
         message: saveMessage(fields),
@@ -53,7 +53,7 @@ export function LockedFieldsSection({ agentId, document }: LockedFieldsSectionPr
       return saveAgent;
     },
     onSuccess: async (revision) => {
-      await queryClient.invalidateQueries({ queryKey: ['agents'] });
+      await queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
       toast(
         `Saved revision ${revision.number}, and it is live. Runs hold apps to it from their next request.`,
         'positive',
@@ -85,7 +85,7 @@ export function LockedFieldsSection({ agentId, document }: LockedFieldsSectionPr
   return (
     <Section
       title="Request fields"
-      description="An app may set any request field (temperature, max_tokens, seed, a provider's own field) and it reaches this agent's model, unless it is locked here. A request that sets a locked field is refused, or the field is dropped and named if an admin set the router to ignore such fields."
+      description="An app may set any request field (temperature, max_tokens, seed, a provider's own field) and it reaches this agent's model, unless it is locked here. A request that sets a locked field is refused, or, where agent-router is set to ignore such fields, the field is dropped and named."
       actionSlot={
         <Button
           variant="positive"

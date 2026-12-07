@@ -1,12 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { CreateWorkerDocument } from '@/__generated__/graphql';
+import { CreateWorkerDocument } from '@/__generated__/agent-router';
+import { NAME_HINT } from '@/agents/names';
 import { InputField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
-import { NAME_HINT } from '@/models/names';
 import { workerNameError } from './shapes';
 import { WorkerKeyDialog } from './worker-key-dialog';
 
@@ -28,10 +28,10 @@ export function WorkerDialog({ open, onOpenChange }: WorkerDialogProps) {
   // The key exists in this answer and nowhere else, so it lives only as long as the dialog.
   const [made, setMade] = useState<Made | null>(null);
   const create = useMutation({
-    mutationFn: (name: string) => request(CreateWorkerDocument, { name }),
+    mutationFn: (name: string) => request('agent-router', CreateWorkerDocument, { name }),
     onSuccess: ({ createWorker }) => {
       setMade({ name: createWorker.worker.name, secret: createWorker.secret });
-      void queryClient.invalidateQueries({ queryKey: ['workers'] });
+      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workers'] });
     },
   });
   const form = useAppForm({
@@ -55,7 +55,7 @@ export function WorkerDialog({ open, onOpenChange }: WorkerDialogProps) {
       open={open}
       onOpenChange={close}
       title="New worker"
-      description="A machine that runs agent loops away from the router. No workspace runs on it until one is set to."
+      description="A machine that runs agent loops, with its own MCP servers, away from agent-router. It takes the runs of agents whose model it offers."
       hasUnsavedChanges={() => form.state.isDefaultValue === false}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>

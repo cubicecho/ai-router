@@ -1,0 +1,30 @@
+# The MCP servers other hosts on the local network announce. None is added until a person adds it.
+
+fragment McpLanDiscoveryFields on LanDiscovery {
+  enabled
+  servers {
+    key
+    cardName
+    title
+    description
+    version
+    host
+    url
+    requiredHeaders
+    suggestedName
+    serverName
+    state
+  }
+}
+
+query McpLanServers($limit: Int) {
+  lanServers(limit: $limit) {
+    ...McpLanDiscoveryFields
+  }
+}
+
+mutation McpSetLanServerDismissed($key: String!, $dismissed: Boolean!) {
+  setLanServerDismissed(key: $key, dismissed: $dismissed) {
+    ...McpLanDiscoveryFields
+  }
+}

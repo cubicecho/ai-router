@@ -1,33 +1,47 @@
-/** Where the UI keeps its session token. A bearer token, never a cookie. */
-const SESSION_KEY = 'ai-router.session';
+// Who is signed in. The session is the server's cookie: the UI only asks about it, and signs out through the server.
+
+/** A signed-in person. */
+export interface Person {
+  id: string;
+  name: string;
+  email: string | null;
+}
+
+/** What `GET /auth/session` answers. */
+export interface SessionAnswer {
+  person: Person | null;
+  /** The sign-in provider's name, or null when only the trusted network lets people in. */
+  providerName: string | null;
+}
+
+/** The query key the session is cached under. */
+export const SESSION_QUERY_KEY = ['session'] as const;
 
 /**
- * Reads the session token the UI signed in with.
+ * Asks the server who is signed in.
  *
- * @returns The token, or null when signed out or when storage is unavailable.
+ * @returns The answer.
+ * @throws {Error} When the server can't be reached.
  */
-export function sessionToken(): string | null {
-  try {
-    return localStorage.getItem(SESSION_KEY);
-  } catch {
-    return null;
+export async function readSession(): Promise<SessionAnswer> {
+  const response = await fetch('/auth/session', { headers: { accept: 'application/json' } });
+  if (response.ok === false) {
+    throw new Error(`The server answered HTTP ${response.status}.`);
   }
+  return response.json();
 }
 
 /**
- * Keeps a new session token.
+ * Where the provider's sign-in starts: a full-page navigation, not a fetch.
  *
- * @param token - The token a sign-in answered with.
+ * @param next - The path to come back to.
+ * @returns The URL.
  */
-export function keepSession(token: string): void {
-  localStorage.setItem(SESSION_KEY, token);
+export function signInUrl(next: string): string {
+  return `/auth/login?next=${encodeURIComponent(next)}`;
 }
 
-/** Forgets the session token, signing the UI out. */
-export function forgetSession(): void {
-  try {
-    localStorage.removeItem(SESSION_KEY);
-  } catch {
-    // Nothing kept, so nothing to forget.
-  }
+/** Ends the session. */
+export async function signOut(): Promise<void> {
+  await fetch('/auth/logout', { method: 'POST' });
 }

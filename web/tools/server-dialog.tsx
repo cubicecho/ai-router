@@ -1,151 +1,147 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { type ServerFieldsFragment, UpdateServerDocument } from '@/__generated__/graphql';
-import { InputField, NumberField, SelectField, SwitchField, TextareaField, useAppForm } from '@/components/app-form';
+import {
+  type EditServerInput,
+  type McpServerFieldsFragment,
+  McpUpdateServerDocument,
+} from '@/__generated__/mcp-router';
+import { InputField, PasswordField, TextareaField, useAppForm } from '@/components/app-form';
+import { Collapsible } from '@/components/collapsible';
 import { DialogLayout } from '@/components/dialog-layout';
-import { FieldRow } from '@/components/field-row';
 import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
+import { type KeyValueRow, recordToRows, rowsToRecord } from '@/lib/key-value';
+import { KeyValueRowsField } from './key-value-rows-field';
 import {
+  argsFromLines,
   envMetaOf,
-  envOf,
-  envToText,
-  groupsToText,
-  HTTP_TRANSPORT_OPTIONS,
-  type HttpTransportType,
-  httpTransportType,
-  linesToText,
+  headersError,
+  httpUrlError,
   MS_PER_SECOND,
-  type ServerTransport,
   STDIO,
   STREAMABLE_HTTP,
-  serverNameError,
-  sourceOf,
-  textToEnv,
-  textToGroups,
-  textToLines,
+  serverMcpPath,
+  stringRecordOf,
   transportOf,
 } from './shapes';
+
+/** What the edit form holds. */
+interface ServerFormValues {
+  displayName: string;
+  description: string;
+  /** Seconds idle before a program is stopped; blank for mcp-router's default. */
+  idleSeconds: string;
+  command: string;
+  args: string;
+  cwd: string;
+  env: KeyValueRow[];
+  url: string;
+  headers: KeyValueRow[];
+  oauthClientId: string;
+  /** Blank keeps a stored secret. */
+  oauthClientSecret: string;
+}
 
 /** What the server dialog is given. */
 export interface ServerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  server: ServerFieldsFragment;
-  /** The router's timeouts for a server that sets none; null while they load. */
-  defaults: { idleTimeoutMs: number; callTimeoutMs: number } | null;
-  /** Whether the viewer is an admin, who alone sets extra groups. */
-  isAdmin: boolean;
+  server: McpServerFieldsFragment;
+  /** Its sign-in, for a remote one: whether it has an OAuth client typed in. */
+  oauth: { clientId: string | null; hasClientSecret: boolean } | null;
 }
 
 /**
- * Says what a blank timeout means.
+ * Checks seconds typed for a timeout.
  *
- * @param ms - The router's default, or undefined while it loads.
- * @returns The field's hint.
- */
-function blankMeans(ms: number | undefined): string {
-  return ms === undefined
-    ? "Seconds. Blank is the router's default."
-    : `Seconds. Blank is the router's ${ms / MS_PER_SECOND}.`;
-}
-
-/** What an update sends. */
-interface ServerUpdate {
-  name: string;
-  displayName: string | null;
-  description: string;
-  enabled: boolean;
-  idleTimeoutMs: number | null;
-  callTimeoutMs: number | null;
-  env: Record<string, string>;
-  /** Sent only by an admin. */
-  extraGroups?: number[];
-  transport?: ServerTransport;
-}
-
-/**
- * Turns a timeout typed in seconds into the milliseconds stored.
- *
- * @param seconds - What was typed, or null for the router's default.
- * @returns The milliseconds, or null.
- */
-function toMs(seconds: number | null): number | null {
-  return seconds === null ? null : Math.round(seconds * MS_PER_SECOND);
-}
-
-/**
- * Checks a timeout typed in seconds.
- *
- * @param seconds - What was typed.
+ * @param text - The text; blank is the default.
  * @returns What is wrong with it, or undefined.
  */
-function timeoutError(seconds: number | null): string | undefined {
-  return seconds !== null && seconds <= 0 ? 'More than 0, or blank for the default.' : undefined;
+function secondsError(text: string): string | undefined {
+  const value = Number(text.trim());
+  return text.trim() === '' || (Number.isInteger(value) && value > 0) ? undefined : 'A whole number of seconds.';
 }
 
 /**
- * Edits a server's settings: its name, whether it takes calls, its timeouts and its env. A server added
- * by hand also has its command or address here; an installed one's is the installer's.
+ * What the OAuth client fields ask mcp-router to change.
+ *
+ * @param clientId - The typed client id; blank means none.
+ * @param clientSecret - The typed secret; blank keeps a stored one.
+ * @param current - The stored client id, if any.
+ * @returns A client, `null` to remove the stored one, or undefined to leave it alone.
  */
-export function ServerDialog({ open, onOpenChange, server, defaults, isAdmin }: ServerDialogProps) {
+function oauthClientChange(
+  clientId: string,
+  clientSecret: string,
+  current: string | null,
+): EditServerInput['oauthClient'] | undefined {
+  const id = clientId.trim();
+  const secret = clientSecret.trim();
+  if (id === '') {
+    return current === null ? undefined : null;
+  }
+  if (id === current && secret === '') {
+    return undefined;
+  }
+  return { clientId: id, ...(secret === '' ? {} : { clientSecret: secret }) };
+}
+
+/**
+ * Edits a server: what it is called, how it is run or reached, its env vars or headers, and an OAuth client for a
+ * remote one. Its name is fixed once it exists. A change to how it runs restarts it.
+ */
+export function ServerDialog({ open, onOpenChange, server, oauth }: ServerDialogProps) {
   const queryClient = useQueryClient();
   const transport = transportOf(server.transport);
-  const httpTransport: HttpTransportType = httpTransportType(transport.type) ?? STREAMABLE_HTTP;
-  const isManual = sourceOf(server.source).type === 'manual';
-  const envMeta = envMetaOf(server.envMeta);
+  const hasSecret = Object.values(envMetaOf(server.envMeta)).some((meta) => meta.isSecret === true);
   const save = useMutation({
-    mutationFn: async (set: ServerUpdate) => {
-      const { updateServer } = await request(UpdateServerDocument, { id: server.id, set });
-      if (updateServer === null) {
-        throw new Error('That server is gone. Someone may have deleted it.');
-      }
-      return updateServer;
-    },
+    mutationFn: (input: EditServerInput) =>
+      request('mcp-router', McpUpdateServerDocument, { name: server.name, input }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['servers'] });
+      void queryClient.invalidateQueries({ queryKey: ['mcp-router', 'servers'] });
       onOpenChange(false);
     },
   });
+  const defaultValues: ServerFormValues = {
+    displayName: server.displayName ?? '',
+    description: server.description ?? '',
+    idleSeconds: server.idleTimeoutMs === null ? '' : String(Math.round(server.idleTimeoutMs / MS_PER_SECOND)),
+    command: transport.type === STDIO ? transport.command : '',
+    args: transport.type === STDIO ? transport.args.join('\n') : '',
+    cwd: transport.type === STDIO ? (transport.cwd ?? '') : '',
+    env: recordToRows(stringRecordOf(server.env)),
+    url: transport.type === STREAMABLE_HTTP ? transport.url : '',
+    headers: recordToRows(transport.type === STREAMABLE_HTTP ? transport.headers : {}),
+    oauthClientId: oauth?.clientId ?? '',
+    oauthClientSecret: '',
+  };
   const form = useAppForm({
-    defaultValues: {
-      name: server.name,
-      displayName: server.displayName ?? '',
-      description: server.description,
-      enabled: server.enabled,
-      idleSeconds:
-        server.idleTimeoutMs === null || server.idleTimeoutMs === undefined
-          ? null
-          : server.idleTimeoutMs / MS_PER_SECOND,
-      callSeconds:
-        server.callTimeoutMs === null || server.callTimeoutMs === undefined
-          ? null
-          : server.callTimeoutMs / MS_PER_SECOND,
-      env: envToText(envOf(server.env)),
-      extraGroups: groupsToText(server.extraGroups),
-      command: transport.type === STDIO ? transport.command : '',
-      args: transport.type === STDIO ? linesToText(transport.args) : '',
-      httpTransport,
-      url: 'url' in transport ? transport.url : '',
-    },
+    defaultValues,
     onSubmit: ({ value }) => {
-      const set: ServerUpdate = {
-        name: value.name.trim(),
+      const named = {
         displayName: value.displayName.trim() === '' ? null : value.displayName.trim(),
-        description: value.description,
-        enabled: value.enabled,
-        idleTimeoutMs: toMs(value.idleSeconds),
-        callTimeoutMs: toMs(value.callSeconds),
-        env: textToEnv(value.env).env ?? {},
-        ...(isAdmin ? { extraGroups: textToGroups(value.extraGroups).groups ?? [] } : {}),
+        description: value.description.trim() === '' ? null : value.description.trim(),
       };
-      if (isManual) {
-        set.transport =
-          transport.type === STDIO
-            ? { type: STDIO, command: value.command.trim(), args: textToLines(value.args) }
-            : { type: value.httpTransport, url: value.url.trim() };
+      if (transport.type === STDIO) {
+        const cwd = value.cwd.trim();
+        return save.mutateAsync({
+          ...named,
+          idleTimeoutMs: value.idleSeconds.trim() === '' ? null : Number(value.idleSeconds) * MS_PER_SECOND,
+          transport: {
+            type: STDIO,
+            command: value.command.trim(),
+            args: argsFromLines(value.args),
+            ...(cwd === '' ? {} : { cwd }),
+          },
+          env: rowsToRecord(value.env),
+        });
       }
-      return save.mutateAsync(set);
+      const oauthClient = oauthClientChange(value.oauthClientId, value.oauthClientSecret, oauth?.clientId ?? null);
+      return save.mutateAsync({
+        ...named,
+        transport: { type: STREAMABLE_HTTP, url: value.url.trim(), headers: rowsToRecord(value.headers) },
+        ...(oauthClient === undefined ? {} : { oauthClient }),
+      });
     },
   });
 
@@ -154,7 +150,7 @@ export function ServerDialog({ open, onOpenChange, server, defaults, isAdmin }: 
       open={open}
       onOpenChange={onOpenChange}
       title={`Edit ${server.name}`}
-      description="How agents name it, whether it takes calls, and what it runs with."
+      description={`Its name, and its endpoint ${serverMcpPath(server.name)}, are fixed. Changing how it runs restarts it.`}
       size="lg"
       hasUnsavedChanges={() => form.state.isDefaultValue === false}
       wrapperSlot={(parts, { className }) => (
@@ -168,20 +164,17 @@ export function ServerDialog({ open, onOpenChange, server, defaults, isAdmin }: 
         <>
           <InputField
             form={form}
-            name="name"
-            label="Name"
-            description="A run names its tools <name>__<tool>, so renaming it breaks agents that use the old name."
-            required
-            validators={{ onChange: ({ value }) => serverNameError(value.trim()) }}
+            name="displayName"
+            label="Display name"
+            description={`What people see. Left blank, it shows as ${server.name}.`}
           />
-          <InputField form={form} name="displayName" label="Display name" />
-          {isManual && transport.type === STDIO ? (
+          <TextareaField form={form} name="description" label="Description" rows={2} />
+          {transport.type === STDIO ? (
             <>
               <InputField
                 form={form}
                 name="command"
                 label="Command"
-                description="The program, run as the server's own user. Never through a shell."
                 required
                 validators={{ onChange: ({ value }) => (value.trim() === '' ? 'Name the program.' : undefined) }}
               />
@@ -189,92 +182,86 @@ export function ServerDialog({ open, onOpenChange, server, defaults, isAdmin }: 
                 form={form}
                 name="args"
                 label="Arguments"
-                description="One per line. A line keeps its spaces."
+                description="One per line."
                 rows={3}
+                className="font-mono"
+              />
+              <InputField
+                form={form}
+                name="cwd"
+                label="Working folder"
+                description="Left blank, its install folder."
+                placeholder="/absolute/path"
+              />
+              <KeyValueRowsField
+                form={form}
+                name="env"
+                label="Environment"
+                description="Env vars it is started with."
+                keyLabel="Variable"
+                valueLabel="Value"
+                addLabel="Add variable"
+                removeLabel="Remove variable"
+                masked={hasSecret}
+              />
+              <InputField
+                form={form}
+                name="idleSeconds"
+                label="Stop when idle for"
+                description="Seconds without a call before mcp-router stops it. Left blank, mcp-router's default."
+                inputMode="numeric"
+                validators={{ onChange: ({ value }) => secondsError(value) }}
               />
             </>
-          ) : null}
-          {isManual && transport.type !== STDIO ? (
+          ) : (
             <>
-              <SelectField
-                form={form}
-                name="httpTransport"
-                label="Transport"
-                description="Streamable HTTP, unless the server still speaks only SSE, the older transport."
-                options={[...HTTP_TRANSPORT_OPTIONS]}
-              />
               <InputField
                 form={form}
                 name="url"
                 label="URL"
-                description="Moving it to another site drops its sign-in."
+                description="Moving it to another address signs it out."
                 required
-                validators={{
-                  onChange: ({ value }) => (URL.canParse(value.trim()) ? undefined : 'Enter an http or https URL.'),
-                }}
+                validators={{ onChange: ({ value }) => httpUrlError(value) }}
+              />
+              <KeyValueRowsField
+                form={form}
+                name="headers"
+                label="Headers"
+                description="Sent with every request, such as Authorization."
+                keyLabel="Name"
+                valueLabel="Value"
+                addLabel="Add header"
+                removeLabel="Remove header"
+                emptyTitle="No headers."
+                masked
+                validators={{ onChange: ({ value }) => headersError(value) }}
+              />
+              <Collapsible
+                title="OAuth client"
+                description="Only for a server whose login needs a client set up in advance. Changing it signs it out."
+                defaultOpen={oauth?.clientId !== null && oauth?.clientId !== undefined}
+                contentClassName="flex flex-col gap-4 pt-2"
+                contentSlot={
+                  <>
+                    <InputField form={form} name="oauthClientId" label="Client ID" autoComplete="off" />
+                    <PasswordField
+                      form={form}
+                      name="oauthClientSecret"
+                      label="Client secret"
+                      autoComplete="new-password"
+                      placeholder={oauth?.hasClientSecret === true ? 'Stored. Leave blank to keep it.' : 'None'}
+                    />
+                  </>
+                }
               />
             </>
-          ) : null}
-          {transport.type === STDIO ? (
-            <TextareaField
-              form={form}
-              name="env"
-              label="Environment"
-              description="One per line, as NAME=value. They are shown here, so set secret ones under Secrets."
-              rows={4}
-              validators={{
-                onChange: ({ value }) => {
-                  const parsed = textToEnv(value);
-                  if (parsed.env === null) {
-                    return parsed.error;
-                  }
-                  const secret = Object.keys(parsed.env).find((name) => envMeta[name]?.isSecret === true);
-                  return secret === undefined ? undefined : `${secret} is a secret: set it under Secrets.`;
-                },
-              }}
-            />
-          ) : null}
-          {transport.type === STDIO && isAdmin ? (
-            <InputField
-              form={form}
-              name="extraGroups"
-              label="Extra groups"
-              description="Group ids it also runs with, for a folder mounted from the host, such as 100 (users). Give that folder the group on the host, with g+rwX and g+s."
-              validators={{ onChange: ({ value }) => textToGroups(value).error ?? undefined }}
-            />
-          ) : null}
-          <FieldRow
-            contentSlot={
-              <>
-                {transport.type === STDIO ? (
-                  <NumberField
-                    form={form}
-                    name="idleSeconds"
-                    label="Stops when idle for"
-                    description={blankMeans(defaults?.idleTimeoutMs)}
-                    min={1}
-                    validators={{ onChange: ({ value }) => timeoutError(value) }}
-                  />
-                ) : null}
-                <NumberField
-                  form={form}
-                  name="callSeconds"
-                  label="A call may take"
-                  description={blankMeans(defaults?.callTimeoutMs)}
-                  min={1}
-                  validators={{ onChange: ({ value }) => timeoutError(value) }}
-                />
-              </>
-            }
-          />
-          <TextareaField form={form} name="description" label="Description" rows={2} />
-          <SwitchField form={form} name="enabled" label="Takes calls" description="Off, runs don't see its tools." />
+          )}
         </>
       }
       footerActionsSlot={(close) => (
         <>
           <Button variant="outline" onClick={close} content="Cancel" />
-          <form.SubmitButton requireChanges content="Save changes" />
+          <form.SubmitButton isEdit requireChanges />
         </>
       )}
     />

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
-import { type PoolFieldsFragment, PoolLoadDocument, type PoolLoadQuery } from '@/__generated__/graphql';
+import { type PoolFieldsFragment, PoolLoadDocument, type PoolLoadQuery } from '@/__generated__/llm-router';
 import { CardLayout } from '@/components/card-layout';
 import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
@@ -10,7 +10,9 @@ import { RowMeta } from '@/components/row-meta';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Pencil } from '@/components/ui/icons';
+import { formatCount } from '@/lib/format';
 import { request } from '@/lib/gql';
+import { llmKeys } from './query-keys';
 import { TargetsDialog } from './targets-dialog';
 
 /** How often the load per target is read again while the targets are shown. */
@@ -20,41 +22,41 @@ const LOAD_REFRESH_MS = 3_000;
 type TargetLoad = PoolLoadQuery['poolLoad'][number];
 
 /**
- * Says what the router last learned of a target's health, under its name.
+ * Says how busy a target is, or why the pool skips it.
  *
  * @param load - The target's entry in the pool's load; undefined before it has arrived.
- * @returns Why it is passed over, while it is; else when a check last found it up; else nothing.
+ * @returns One line for under the target's name.
  */
-function healthLine(load: TargetLoad | undefined): string | undefined {
-  const downReason = load?.downReason ?? null;
-  const checkedAt = load?.checkedAt ?? null;
-  if (downReason !== null) {
-    return downReason;
+function loadLine(load: TargetLoad | undefined): string {
+  if (load === undefined) {
+    return 'Load not known yet.';
   }
-  return checkedAt === null ? undefined : `Up at the last check, ${new Date(checkedAt).toLocaleTimeString()}.`;
+  if (load.available === false) {
+    return 'Its provider is off or gone, so the pool skips it.';
+  }
+  return `${formatCount(load.inFlight, 'call')} in flight`;
 }
 
 /** What the targets section is given. */
 export interface PoolTargetsSectionProps {
+  /** The pool, with its targets in order. */
   pool: PoolFieldsFragment;
   /** Every provider a target may name. */
   providers: readonly { id: string; name: string }[];
 }
 
 /**
- * A pool's targets in the order it tries them, with each one's weight, the calls it has in flight now and its
- * health, and the dialog that edits them. Untitled: it is the Targets tab's whole pane, and the tab names it.
+ * A pool's targets in the order it lists them, with the calls each has in flight now, and the dialog that edits
+ * them. Untitled: it is the Targets tab's whole pane, and the tab names it.
  */
 export function PoolTargetsSection({ pool, providers }: PoolTargetsSectionProps) {
   const [isEditing, setIsEditing] = useState(false);
   const load = useQuery({
-    queryKey: ['pools', pool.id, 'load'],
-    queryFn: () => request(PoolLoadDocument, { id: pool.id }),
+    queryKey: llmKeys.poolLoad(pool.id),
+    queryFn: () => request('llm-router', PoolLoadDocument, { id: pool.id }),
     refetchInterval: LOAD_REFRESH_MS,
     meta: { quiet: true },
   });
-  const loadOf = (providerId: string, model: string) =>
-    load.data?.poolLoad.find((entry) => entry.providerId === providerId && entry.model === model);
   const edit = (
     <Button
       variant="outline"
@@ -68,38 +70,31 @@ export function PoolTargetsSection({ pool, providers }: PoolTargetsSectionProps)
   return (
     <CardLayout
       level={2}
-      description="Where its calls go, each taking a share of them by its weight, with how many each has in flight now. The router checks each target's provider in the background: one that is down, or that a call could not reach, is passed over and its calls go to the next."
+      description="Where its calls go: the same model on each server that runs it, picked by the pool's strategy. A target listed twice takes twice the calls."
       actionSlot={pool.targets.length > 0 ? edit : undefined}
       contentSlot={
         <>
           {pool.targets.length === 0 ? (
-            <EmptyState compact title="No targets yet, so agents naming it are refused." actionSlot={edit} />
+            <EmptyState compact title="No targets yet, so calls naming it are refused." actionSlot={edit} />
           ) : (
             <List
               label="Targets"
-              contentSlot={pool.targets.map((target) => {
-                const targetLoad = loadOf(target.provider?.id ?? '', target.model);
+              contentSlot={pool.targets.map((target, index) => {
+                // The load lists the targets in the pool's order.
+                const targetLoad = load.data?.poolLoad[index];
                 return (
                   <ListItem
                     key={target.id}
-                    title={`${target.provider?.name ?? '?'}/${target.model}`}
+                    title={`${target.provider.name}/${target.model}`}
                     titleClassName="font-mono"
-                    description={healthLine(targetLoad)}
+                    description={loadLine(targetLoad)}
                     linkSlot={
-                      target.provider === null || target.provider === undefined ? undefined : (
-                        <Link to="/providers/$providerId" params={{ providerId: target.provider.id }} />
-                      )
+                      <Link to="/llm-router/providers/$providerId" params={{ providerId: target.provider.id }} />
                     }
                     meta={
                       <RowMeta
-                        facts={[`Weight ${target.weight}`, `${targetLoad?.inFlight ?? 0} in flight`]}
                         badgesSlot={
-                          <>
-                            {targetLoad?.reachable === false ? (
-                              <Badge variant="warning-soft">Down, passed over</Badge>
-                            ) : null}
-                            {target.provider?.enabled === false ? <Badge variant="outline">Provider off</Badge> : null}
-                          </>
+                          targetLoad?.available === false ? <Badge variant="warning-soft">Skipped</Badge> : undefined
                         }
                       />
                     }

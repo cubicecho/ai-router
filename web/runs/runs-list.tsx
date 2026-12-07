@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import type { RunRowFieldsFragment } from '@/__generated__/graphql';
+import type { RunRowFieldsFragment } from '@/__generated__/agent-router';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { RowMeta } from '@/components/row-meta';
@@ -39,7 +39,7 @@ function originOf(run: RunRowFieldsFragment, hideAgent: boolean, hideWorkspace: 
   return joinStats(from, run.worker === null ? null : `${on} ${workerLabelOf(run.worker)}`, startedOf(run.startedAt));
 }
 
-/** Runs, one row each opening the run: its agent, where it came from and when, how long, its tokens and status. */
+/** Runs, one row each opening the run: its agent, where it came from and when, its model, how long, its tokens and status. */
 export function RunsList({ rows, now, label, hideAgent = false, hideWorkspace = false }: RunsListProps) {
   return (
     <List
@@ -64,11 +64,19 @@ export function RunsList({ rows, now, label, hideAgent = false, hideWorkspace = 
             }
             meta={
               <RowMeta
-                facts={[`${formatDuration(durationOf(run, now))}${soFar}`, `${formatTokens(run)}${soFar}`]}
+                facts={[
+                  run.model === null ? null : (
+                    <span key="model" className="font-mono">
+                      {run.model}
+                    </span>
+                  ),
+                  `${formatDuration(durationOf(run, now))}${soFar}`,
+                  `${formatTokens(run)}${soFar}`,
+                ]}
                 badgesSlot={<RunStatusBadge status={run.status} />}
               />
             }
-            linkSlot={<Link to="/agent-runs/$runId" params={{ runId: run.id }} />}
+            linkSlot={<Link to="/agent-router/runs/$runId" params={{ runId: run.id }} />}
           />
         );
       })}

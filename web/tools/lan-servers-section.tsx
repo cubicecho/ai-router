@@ -1,7 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
-import { LanServersDocument, type LanServersQuery } from '@/__generated__/graphql';
+import {
+  LanServerState,
+  type McpLanDiscoveryFieldsFragment,
+  McpLanServersDocument,
+  McpSetLanServerDismissedDocument,
+} from '@/__generated__/mcp-router';
 import { CardLayout } from '@/components/card-layout';
+import { Collapsible } from '@/components/collapsible';
 import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
@@ -9,93 +16,139 @@ import { LoadState } from '@/components/load-state';
 import { RowMeta } from '@/components/row-meta';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Plus } from '@/components/ui/icons';
+import { Plus, Undo2, X } from '@/components/ui/icons';
 import { request } from '@/lib/gql';
 import { InstallDialog } from './install-dialog';
 
 /** One server found on the local network. */
-type LanServer = LanServersQuery['lanServers']['servers'][number];
-
-/**
- * What a found server needs before it can be used: the headers its announcement names, or a key when it named none
- * but would not say what it is without one.
- *
- * @param server - The found server.
- * @returns A badge, or null when it needs nothing.
- */
-function needsBadge({ requiredHeaders, needsCredentials }: LanServer) {
-  if (requiredHeaders.length > 0) {
-    return <Badge variant="outline">Needs {requiredHeaders.join(', ')}</Badge>;
-  }
-  if (needsCredentials) {
-    return <Badge variant="outline">Needs a key</Badge>;
-  }
-  return null;
-}
+type LanServer = McpLanDiscoveryFieldsFragment['servers'][number];
 
 /** How often the list is read again while the page is open: servers come and go on the network, in milliseconds. */
 const REFRESH_MS = 15_000;
 
+/** The query key of what was found. */
+const LAN_KEY = ['mcp-router', 'lan-servers'];
+
+/** What the installed servers are, for linking one already added. */
+export interface LanServersSectionProps {
+  /** Each installed server's id, by its name. */
+  serverIds: ReadonlyMap<string, string>;
+}
+
 /**
- * The MCP servers found on the local network, each offered to add as an HTTP server. Nothing is added until a person
- * adds it: anything on the network can advertise. Draws nothing while the router isn't watching (`MDNS_DISCOVER`).
+ * The MCP servers other hosts announce on the local network, each offered to add as an HTTP server, or to hide. None
+ * is added until a person adds it: anything on the network can announce itself. Draws nothing while mcp-router isn't
+ * watching the network.
  */
-export function LanServersSection() {
+export function LanServersSection({ serverIds }: LanServersSectionProps) {
+  const queryClient = useQueryClient();
   const [adding, setAdding] = useState<LanServer | null>(null);
   const found = useQuery({
-    queryKey: ['lanServers'],
-    queryFn: () => request(LanServersDocument),
+    queryKey: LAN_KEY,
+    queryFn: () => request('mcp-router', McpLanServersDocument, { limit: 100 }),
     refetchInterval: REFRESH_MS,
   });
-  if (found.data?.lanServers.watching === false) {
+  const dismiss = useMutation({
+    mutationFn: (variables: { key: string; dismissed: boolean }) =>
+      request('mcp-router', McpSetLanServerDismissedDocument, variables),
+    onSuccess: ({ setLanServerDismissed }) => queryClient.setQueryData(LAN_KEY, { lanServers: setLanServerDismissed }),
+  });
+  if (found.data?.lanServers.enabled === false) {
     return null;
   }
-  const rows = found.data?.lanServers.servers ?? [];
+  const all = found.data?.lanServers.servers ?? [];
+  const offered = all.filter((server) => server.state !== LanServerState.Dismissed);
+  const hidden = all.filter((server) => server.state === LanServerState.Dismissed);
+
+  const actionOf = (server: LanServer) => {
+    if (server.state === LanServerState.Dismissed) {
+      return (
+        <Button
+          variant="outline"
+          size="sm"
+          iconSlot={<Undo2 />}
+          onClick={() => dismiss.mutate({ key: server.key, dismissed: false })}
+          content="Offer again"
+        />
+      );
+    }
+    if (server.state === LanServerState.Added && server.serverName !== null) {
+      const serverId = serverIds.get(server.serverName);
+      return serverId === undefined ? (
+        <Badge variant="secondary">Added as {server.serverName}</Badge>
+      ) : (
+        <Button
+          variant="outline"
+          size="sm"
+          linkSlot={<Link to="/mcp-router/servers/$serverId" params={{ serverId }} />}
+          content={`Open ${server.serverName}`}
+        />
+      );
+    }
+    return (
+      <>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Hide ${server.title ?? server.cardName}`}
+          iconSlot={<X />}
+          onClick={() => dismiss.mutate({ key: server.key, dismissed: true })}
+        />
+        <Button variant="outline" size="sm" iconSlot={<Plus />} onClick={() => setAdding(server)} content="Add" />
+      </>
+    );
+  };
+  const rowOf = (server: LanServer) => (
+    <ListItem
+      key={server.key}
+      title={server.title ?? server.cardName}
+      description={server.description === '' ? server.url : server.description}
+      meta={
+        <RowMeta
+          facts={[server.host, server.version === '' ? undefined : `v${server.version}`]}
+          badgesSlot={
+            server.requiredHeaders.length > 0 ? (
+              <Badge variant="outline">Needs {server.requiredHeaders.join(', ')}</Badge>
+            ) : undefined
+          }
+        />
+      }
+      actionSlot={actionOf(server)}
+    />
+  );
 
   return (
     <CardLayout
       level={2}
       title="On your network"
-      description="MCP servers announced on the local network. Anything there can announce itself, so add only one you trust."
+      description="MCP servers other hosts announce on the local network. Anything there can announce itself, so add only one you trust."
       contentSlot={
         <>
           <LoadState
             compact
             query={found}
             what="the servers on your network"
-            count={rows.length}
+            count={offered.length}
             emptySlot={<EmptyState compact title="Nothing found on the network yet." />}
           />
-          <List
-            label="MCP servers on your network"
-            contentSlot={rows.map((server) => (
-              <ListItem
-                key={server.key}
-                title={server.title ?? server.name ?? server.key}
-                description={server.key}
-                meta={<RowMeta facts={[server.host, server.url]} badgesSlot={needsBadge(server)} />}
-                actionSlot={
-                  server.addedAs === null ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      iconSlot={<Plus />}
-                      onClick={() => setAdding(server)}
-                      content="Add"
-                    />
-                  ) : (
-                    <Badge variant="secondary">Added as {server.addedAs}</Badge>
-                  )
-                }
-              />
-            ))}
-          />
+          <List label="MCP servers on your network" contentSlot={offered.map(rowOf)} />
+          {hidden.length > 0 ? (
+            <Collapsible
+              title={`Hidden (${hidden.length})`}
+              contentSlot={<List label="Hidden servers" contentSlot={hidden.map(rowOf)} />}
+            />
+          ) : null}
           {adding === null ? null : (
             <InstallDialog
               key={adding.key}
               open
               onOpenChange={(open) => (open ? undefined : setAdding(null))}
-              prefill={{ name: adding.suggestedName, url: adding.url, headerNames: adding.requiredHeaders }}
+              prefill={{
+                discovered: { key: adding.key, cardName: adding.cardName },
+                name: adding.suggestedName,
+                url: adding.url,
+                headerNames: adding.requiredHeaders,
+              }}
             />
           )}
         </>

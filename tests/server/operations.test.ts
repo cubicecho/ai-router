@@ -1,0 +1,51 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { buildSchema, parse, validate } from 'graphql';
+import { describe, expect, it } from 'vitest';
+import { OperationFileError, readOperationCatalogue, readOperations } from '../../server/operations.ts';
+import { UPSTREAM_IDS } from '../../server/upstreams.ts';
+import { operationDir } from './helpers.ts';
+
+const ROOT = path.join(import.meta.dirname, '../..');
+
+describe('readOperations', () => {
+  it('holds each operation with the fragments it reaches, and no others', async () => {
+    const dir = await operationDir({
+      'a/fragments.graphql':
+        'fragment Inner on T { id }\nfragment Outer on T { ...Inner name }\nfragment Unused on T { id }',
+      'a/queries.graphql': 'query Things { things { ...Outer } }\nmutation Rename($id: ID!) { rename(id: $id) { id } }',
+    });
+    const operations = await readOperations(path.join(dir, 'a'));
+    expect([...operations.keys()].sort()).toEqual(['Rename', 'Things']);
+    const things = operations.get('Things');
+    expect(things?.type).toBe('query');
+    expect(things?.document).toContain('fragment Outer');
+    expect(things?.document).toContain('fragment Inner');
+    expect(things?.document).not.toContain('Unused');
+  });
+
+  it('refuses an operation with no name, a name used twice, and a missing fragment', async () => {
+    const anonymous = await operationDir({ 'a/q.graphql': '{ things { id } }' });
+    await expect(readOperations(path.join(anonymous, 'a'))).rejects.toThrow(OperationFileError);
+    const twice = await operationDir({ 'a/q.graphql': 'query A { a }', 'a/r.graphql': 'query A { b }' });
+    await expect(readOperations(path.join(twice, 'a'))).rejects.toThrow(/two operations A/);
+    const missing = await operationDir({ 'a/q.graphql': 'query A { a { ...Gone } }' });
+    await expect(readOperations(path.join(missing, 'a'))).rejects.toThrow(/Gone/);
+  });
+
+  it('reads an upstream with no folder as none', async () => {
+    const dir = await operationDir({});
+    expect((await readOperations(path.join(dir, 'nothing'))).size).toBe(0);
+  });
+});
+
+describe("the UI's operations", () => {
+  it.each(UPSTREAM_IDS)('for %s each validate against its committed schema', async (upstream) => {
+    const catalogue = await readOperationCatalogue(path.join(ROOT, 'web', 'graphql'));
+    const schema = buildSchema(await readFile(path.join(ROOT, 'schemas', `${upstream}.graphql`), 'utf-8'));
+    const problems = [...catalogue[upstream].values()].flatMap((operation) =>
+      validate(schema, parse(operation.document)).map((error) => `${operation.name}: ${error.message}`),
+    );
+    expect(problems).toEqual([]);
+  });
+});

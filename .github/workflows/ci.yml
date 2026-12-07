@@ -2,7 +2,6 @@ name: CI
 on:
   push: { branches: [main] }
   pull_request:
-  # preview.yml runs these checks before it builds a branch's image.
   workflow_call:
 concurrency:
   group: ci-${{ github.ref }}
@@ -15,7 +14,8 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 26, cache: npm }
       - run: npm ci
-      # Generated files aren't in the tree, so codegen runs before anything reads them.
+      # Generated files aren't in the tree, so codegen runs before anything reads them. It checks every operation
+      # against its upstream's committed schema.
       - run: npm run codegen
       - name: Lint
         run: npx biome ci .
@@ -24,68 +24,8 @@ jobs:
       - name: Test
         run: npm test
 
-  # The worker package (#71): it packs, installs on the oldest Node it names, and starts far enough to refuse a
-  # missing router address. The tarball is kept as the run's artifact.
-  worker-package:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 26, cache: npm }
-      - run: npm ci
-      - run: npm run pack:worker
-      - uses: actions/setup-node@v7
-        with: { node-version: 22 }
-      - name: It installs and starts on Node 22
-        run: |
-          npm install -g ./cubicecho-ai-router-worker-*.tgz
-          if ai-router-worker > worker.log 2>&1; then
-            cat worker.log
-            echo "::error::The worker started with no router address."
-            exit 1
-          fi
-          cat worker.log
-          grep -q 'AI_ROUTER_URL' worker.log
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ai-router-worker
-          path: cubicecho-ai-router-worker-*.tgz
-
-  postgres:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        # The major version docker-compose.yml deploys.
-        image: postgres:18-alpine
-        env: { POSTGRES_USER: ci, POSTGRES_PASSWORD: ci, POSTGRES_DB: ci }
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U ci -d ci"
-          --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      DATABASE_URL: postgres://ci:ci@127.0.0.1:5432/ci
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 26, cache: npm }
-      - run: npm ci
-      - name: Migrations apply
-        run: npm run db:migrate
-      # drizzle-kit writes nothing when the tables and the migrations agree.
-      - name: Migrations match the tables
-        run: |
-          npm run db:generate
-          if [ -n "$(git status --porcelain drizzle)" ]; then
-            git status --porcelain drizzle
-            echo "::error::The tables changed without a migration. Run npm run db:generate and commit drizzle/."
-            exit 1
-          fi
-
   boot:
     runs-on: ubuntu-latest
-    env:
-      # Preflight rejects short or default secrets in production. CI-only, never deployed.
-      BETTER_AUTH_SECRET: ci-only-0123456789abcdef0123456789abcdef
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -97,33 +37,14 @@ jobs:
           tags: ai-router
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Start the stack
-        run: docker compose up -d --no-build --wait --wait-timeout 180
-      - name: /healthz answers, with stdio servers isolated
+      # No service is reachable here: the UI still boots, serves, and says so.
+      - name: Start the image
+        run: docker run -d --name ai-router -p 3000:3000 -e SECURE_LOCAL_NET=1 -e LLM_ROUTER_URL=http://127.0.0.1:9 ai-router
+      - name: /healthz answers, the UI is served, and an unreachable service is a 502
         run: |
-          curl -fsS http://127.0.0.1:3000/healthz | tee health.json
-          grep -q '"children":"isolated"' health.json
-      - name: A child user is boxed in
-        run: docker compose exec -T ai-router sh scripts/check-children.sh
-      # The worker program's image: it builds, and starts far enough to refuse a missing router address.
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          target: worker
-          push: false
-          load: true
-          tags: ai-router-worker
-          cache-from: type=gha,scope=worker
-          cache-to: type=gha,scope=worker,mode=max
-      - name: The worker image starts
-        run: |
-          if docker run --rm ai-router-worker > worker.log 2>&1; then
-            cat worker.log
-            echo "::error::The worker started with no router address."
-            exit 1
-          fi
-          cat worker.log
-          grep -q 'AI_ROUTER_URL' worker.log
+          for i in $(seq 30); do curl -fsS http://127.0.0.1:3000/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:3000/overview | grep -q '<div id="root">'
+          curl -fsS http://127.0.0.1:3000/api/upstreams | grep -q '"configured":true'
       - name: Logs
         if: failure()
-        run: docker compose logs
+        run: docker logs ai-router

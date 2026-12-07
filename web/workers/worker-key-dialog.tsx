@@ -29,7 +29,7 @@ export function WorkerKeyDialog({ open, onOpenChange, workerName, secret }: Work
           <Alert
             variant="warning"
             title="Copy it now"
-            description="You won't see this key again. The router keeps only a hash of it."
+            description="You won't see this key again. agent-router keeps only a hash of it."
           />
           <CodeBlock content={secret} wrap actionSlot={<CopyButton value={secret} label="Copy key" />} />
           <WorkerCommand workerKey={secret} />

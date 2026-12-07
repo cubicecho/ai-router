@@ -1,0 +1,107 @@
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Express } from 'express';
+import { type Config, readConfig } from '../../server/config.ts';
+
+/** A running app, and how to reach it. */
+export interface Served {
+  /** The app's origin, such as `http://127.0.0.1:41234`. */
+  url: string;
+  close: () => Promise<void>;
+}
+
+/**
+ * Listens on a free port.
+ *
+ * @param app - The app.
+ * @returns Its address and a way to stop it.
+ */
+export async function serve(app: Express): Promise<Served> {
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  const { port } = server.address() as AddressInfo;
+  return {
+    url: `http://127.0.0.1:${port}`,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
+/** A session secret long enough for the config to take. */
+export const TEST_SECRET = 'a'.repeat(64);
+
+/**
+ * A configuration for a test, over env values.
+ *
+ * @param env - Variables beside the defaults: a trusted network and all three upstreams set.
+ * @returns The configuration.
+ */
+export function testConfig(env: NodeJS.ProcessEnv = {}): Config {
+  return readConfig({
+    SECURE_LOCAL_NET: '1',
+    AGENT_ROUTER_URL: 'http://agents.test',
+    AGENT_ROUTER_ADMIN_TOKEN: 'agent-token',
+    LLM_ROUTER_URL: 'http://models.test',
+    MCP_ROUTER_URL: 'http://tools.test',
+    MCP_ROUTER_API_KEY: 'mcp-key',
+    ...env,
+  });
+}
+
+/**
+ * Writes operation files into a fresh directory laid out like `web/graphql`.
+ *
+ * @param files - Each file's path under it, such as `agent-router/agents.graphql`, and its text.
+ * @returns The directory.
+ */
+export async function operationDir(files: Record<string, string>): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), 'ai-router-ops-'));
+  for (const [file, text] of Object.entries(files)) {
+    await mkdir(join(root, file, '..'), { recursive: true });
+    await writeFile(join(root, file), text);
+  }
+  return root;
+}
+
+/** One request a fake upstream received. */
+export interface SentRequest {
+  url: string;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+/**
+ * A `fetch` standing in for the upstreams, recording what reaches them.
+ *
+ * @param answer - What each request is answered with.
+ * @returns The fetch and what it was sent.
+ */
+export function fakeUpstreams(answer: (request: SentRequest) => Response | Promise<Response>) {
+  const sent: SentRequest[] = [];
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const headers = Object.fromEntries(new Headers(init?.headers).entries());
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+    const request = { url: String(input), headers, body };
+    sent.push(request);
+    return answer(request);
+  };
+  return { fetch, sent };
+}
+
+/** An answer's body, as the tests read it: a refusal's first error, or whatever else it holds. */
+export interface AnswerBody {
+  errors: { message: string; extensions: { code: string } }[];
+  person: unknown;
+  [key: string]: unknown;
+}
+
+/**
+ * Reads a JSON answer for assertions.
+ *
+ * @param response - The answer.
+ * @returns Its body.
+ */
+export function bodyOf(response: Response): Promise<AnswerBody> {
+  return response.json() as Promise<AnswerBody>;
+}

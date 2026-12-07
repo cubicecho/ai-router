@@ -3,7 +3,7 @@ import {
   CreateWorkspaceKeyDocument,
   type KeyFieldsFragment,
   RevokeWorkspaceKeyDocument,
-} from '@/__generated__/graphql';
+} from '@/__generated__/agent-router';
 import { KeysCard } from '@/keys/keys-card';
 import { formatDate } from '@/lib/format';
 import { request } from '@/lib/gql';
@@ -16,22 +16,21 @@ export interface WorkspaceKeysSectionProps {
 }
 
 /**
- * Says when a key was made, and by whom.
+ * Says when a key was made.
  *
  * @param key - The key.
- * @returns Such as "Made 18/11/2026 by Ben".
+ * @returns Such as "Made 18/11/2026".
  */
 function madeOf(key: KeyFieldsFragment): string {
-  const by = key.creator?.name ?? key.creator?.email;
-  return by === undefined ? `Made ${formatDate(key.createdAt)}` : `Made ${formatDate(key.createdAt)} by ${by}`;
+  return `Made ${formatDate(key.createdAt)}`;
 }
 
 /** The keys a workspace's apps call with: one per app or device, each revoked on its own. Untitled: its tab names it. */
 export function WorkspaceKeysSection({ workspaceId, keys }: WorkspaceKeysSectionProps) {
   const queryClient = useQueryClient();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
   const revoke = useMutation({
-    mutationFn: (id: string) => request(RevokeWorkspaceKeyDocument, { id }),
+    mutationFn: (id: string) => request('agent-router', RevokeWorkspaceKeyDocument, { id }),
     onSuccess: refresh,
   });
 
@@ -47,7 +46,10 @@ export function WorkspaceKeysSection({ workspaceId, keys }: WorkspaceKeysSection
         nameDescription: 'What the app is, such as phone or desktop.',
         sender: 'Apps',
         createKey: async (key) => {
-          const { createWorkspaceKey } = await request(CreateWorkspaceKeyDocument, { workspaceId, ...key });
+          const { createWorkspaceKey } = await request('agent-router', CreateWorkspaceKeyDocument, {
+            workspaceId,
+            ...key,
+          });
           void refresh();
           return createWorkspaceKey.secret;
         },
