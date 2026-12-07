@@ -3,8 +3,8 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { DeletePoolDocument, PoolDocument } from '@/__generated__/llm-router';
 import { ConfirmButton } from '@/components/confirm-button';
+import { DetailLoadPage } from '@/components/detail-load-page';
 import { DetailTabBar, DetailTabPanel, DetailTabs, useDetailTab } from '@/components/detail-tabs';
-import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { PageTitle } from '@/components/page-title';
 import { PropertyList, PropertyRow } from '@/components/property-list';
@@ -14,6 +14,7 @@ import { CopyButton } from '@/components/ui/copy-button';
 import { ArrowLeft, Pencil } from '@/components/ui/icons';
 import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { request } from '@/lib/gql';
+import { shownText } from '@/lib/text';
 import { PoolDialog } from '@/models/pool-dialog';
 import { PoolTargetsSection } from '@/models/pool-targets-section';
 import { affinityLabel, strategyLabel } from '@/models/pool-text';
@@ -57,17 +58,7 @@ export function PoolRoute() {
   );
 
   if (record === undefined) {
-    return (
-      <PageLayout
-        title="Pool"
-        backSlot={back}
-        width="page"
-        loading={pool.isPending}
-        contentSlot={
-          <LoadState query={pool} what="this pool" record={record} notFoundLabel="Pool not found" level={2} />
-        }
-      />
-    );
+    return <DetailLoadPage title="Pool" backSlot={back} query={pool} what="this pool" notFoundLabel="Pool not found" />;
   }
 
   return (
@@ -79,7 +70,7 @@ export function PoolRoute() {
             badgesSlot={record.enabled ? null : <Badge variant="outline">Off</Badge>}
           />
         }
-        description={record.description === '' || record.description === null ? undefined : record.description}
+        description={shownText(record.description)}
         backSlot={back}
         width="page"
         actionSlot={
