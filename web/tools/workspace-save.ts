@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import {
   McpSaveWorkspaceDocument,
   type McpWorkspaceFieldsFragment,
@@ -7,8 +7,10 @@ import {
   type SaveWorkspaceMemberInput,
 } from '@/__generated__/mcp-router';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
 import { stringRecordOf, stringsOf } from '@/lib/json';
 import { type KeyValueRow, rowsToRecord } from '@/lib/key-value';
+import { WORKSPACE_CHANGE_KEYS } from './query-keys';
 import { argsFromLines, type ServerTransport, STDIO } from './shapes';
 
 // `saveWorkspace` replaces a workspace with its whole member list, so every change (a member switched off, a rename)
@@ -110,13 +112,12 @@ export function saveInputOf(workspace: McpWorkspaceFieldsFragment): SaveWorkspac
  * @returns The mutation.
  */
 export function useSaveWorkspace(onSaved?: (workspace: McpWorkspaceFieldsFragment) => void) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   return useMutation({
     mutationFn: async (input: SaveWorkspaceInput) =>
       (await request('mcp-router', McpSaveWorkspaceDocument, { input })).saveWorkspace,
     onSuccess: (workspace) => {
-      void queryClient.invalidateQueries({ queryKey: ['mcp-router', 'workspaces'] });
-      void queryClient.invalidateQueries({ queryKey: ['mcp-router', 'servers'] });
+      void invalidate(...WORKSPACE_CHANGE_KEYS);
       onSaved?.(workspace);
     },
   });

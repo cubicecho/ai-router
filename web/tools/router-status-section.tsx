@@ -5,6 +5,7 @@ import { LoadState } from '@/components/load-state';
 import { PropertyList, PropertyRow } from '@/components/property-list';
 import { formatDuration } from '@/lib/format';
 import { request } from '@/lib/gql';
+import { mcpKeys } from './query-keys';
 import { AGGREGATE_MCP_PATH, describeTimeout } from './shapes';
 
 /**
@@ -13,7 +14,7 @@ import { AGGREGATE_MCP_PATH, describeTimeout } from './shapes';
  */
 export function RouterStatusSection() {
   const status = useQuery({
-    queryKey: ['mcp-router', 'status'],
+    queryKey: mcpKeys.status,
     queryFn: () => request('mcp-router', McpRouterStatusDocument),
   });
   const record = status.data?.routerStatus;

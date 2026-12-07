@@ -1,11 +1,11 @@
 import { useMutation } from '@tanstack/react-query';
 import { TextareaField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { CodeBlock } from '@/components/ui/code';
 import { CopyButton } from '@/components/ui/copy-button';
-import { FormElement } from '@/components/ui/form-element';
 import type { SlotNode } from '@/lib/utils';
 import { prettyJson } from './shapes';
 
@@ -86,13 +86,7 @@ export function TryDialog({
       title={title}
       description={description}
       size="lg"
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
           <TextareaField

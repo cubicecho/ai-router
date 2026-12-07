@@ -1,10 +1,14 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import { McpStartServerOAuthDocument } from '@/__generated__/mcp-router';
 import { Button } from '@/components/ui/button';
 import { KeyRound } from '@/components/ui/icons';
 import { useToast } from '@/components/ui/toast';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
+import { LINK_CLASS } from '@/lib/link';
+import { cn } from '@/lib/utils';
+import { mcpKeys } from './query-keys';
 import { oauthResultOf } from './shapes';
 
 /** The sign-in window's name, so a second press reuses it rather than stacking windows. */
@@ -33,7 +37,7 @@ export interface OAuthSignInButtonProps {
  * sign-in from this UI to come back.
  */
 export function OAuthSignInButton({ name, onSignedIn }: OAuthSignInButtonProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const toast = useToast();
   const popup = useRef<Window | null>(null);
   const [isWaiting, setIsWaiting] = useState(false);
@@ -46,7 +50,7 @@ export function OAuthSignInButton({ name, onSignedIn }: OAuthSignInButtonProps) 
         .startServerOAuth,
   });
 
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: ['mcp-router', 'servers'] });
+  const refresh = () => void invalidate(mcpKeys.servers);
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
 
@@ -155,7 +159,7 @@ export function OAuthSignInButton({ name, onSignedIn }: OAuthSignInButtonProps) 
           target="_blank"
           rel="noreferrer"
           onClick={(event) => openBlocked(event, blockedUrl)}
-          className="text-info text-sm underline"
+          className={cn(LINK_CLASS, 'text-sm')}
         >
           Your browser blocked the sign-in window. Open the login page.
         </a>

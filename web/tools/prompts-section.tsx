@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { McpPromptFieldsFragment } from '@/__generated__/mcp-router';
 import { CardLayout } from '@/components/card-layout';
@@ -12,8 +12,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Play, RefreshCw } from '@/components/ui/icons';
 import { JSON_INDENT } from '@/consts';
+import { useInvalidate } from '@/lib/invalidate';
 import { recordOf } from '@/lib/json';
-import { fetchPrompts, getPrompt, SCOPE_SERVER, scopeKey } from './capability-scope';
+import { shownText } from '@/lib/text';
+import { fetchPrompts, getPrompt, SCOPE_SERVER } from './capability-scope';
+import { mcpKeys } from './query-keys';
 import { jsonObjectError } from './shapes';
 import { type CapabilitySectionProps, offTitle } from './tools-section';
 import { TryDialog } from './try-dialog';
@@ -54,10 +57,10 @@ function promptArgumentsError(prompt: McpPromptFieldsFragment, text: string): st
 
 /** What a server or workspace offers as prompts now, with a way to render each. Untitled: its tab names it. */
 export function PromptsSection({ scope, enabled }: CapabilitySectionProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const [trying, setTrying] = useState<McpPromptFieldsFragment | null>(null);
   const prompts = useQuery({
-    queryKey: [...scopeKey(scope), 'prompts'],
+    queryKey: mcpKeys.scopePrompts(scope),
     queryFn: () => fetchPrompts(scope),
     enabled,
   });
@@ -100,7 +103,7 @@ export function PromptsSection({ scope, enabled }: CapabilitySectionProps) {
                 <ListItem
                   key={prompt.name}
                   title={prompt.title ?? prompt.name}
-                  description={prompt.description ?? undefined}
+                  description={shownText(prompt.description)}
                   meta={
                     <RowMeta
                       facts={[
@@ -134,7 +137,7 @@ export function PromptsSection({ scope, enabled }: CapabilitySectionProps) {
                 rows={5}
                 validate={(text) => promptArgumentsError(trying, text)}
                 run={async (text) => ({ answer: await getPrompt(scope, trying.name, JSON.parse(text)) })}
-                onSettled={() => void queryClient.invalidateQueries({ queryKey: [...scopeKey(scope), 'activity'] })}
+                onSettled={() => void invalidate(mcpKeys.scopeActivity(scope))}
                 referenceSlot={
                   (trying.arguments ?? []).length === 0 ? null : (
                     <PropertyList
@@ -150,7 +153,7 @@ export function PromptsSection({ scope, enabled }: CapabilitySectionProps) {
                               <Badge variant="outline">Optional</Badge>
                             )
                           }
-                          hint={argument.description ?? undefined}
+                          hint={shownText(argument.description)}
                         />
                       ))}
                     />

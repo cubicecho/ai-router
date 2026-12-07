@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { McpToolFieldsFragment } from '@/__generated__/mcp-router';
 import { CardLayout } from '@/components/card-layout';
@@ -10,7 +10,10 @@ import { RowMeta, rowNameFact } from '@/components/row-meta';
 import { Button } from '@/components/ui/button';
 import { CodeBlock } from '@/components/ui/code';
 import { Play, RefreshCw } from '@/components/ui/icons';
-import { type CapabilityScope, callTool, fetchTools, SCOPE_SERVER, scopeKey } from './capability-scope';
+import { useInvalidate } from '@/lib/invalidate';
+import { shownText } from '@/lib/text';
+import { type CapabilityScope, callTool, fetchTools, SCOPE_SERVER } from './capability-scope';
+import { mcpKeys } from './query-keys';
 import { argumentsTemplate, jsonObjectError, prettyJson } from './shapes';
 import { TryDialog } from './try-dialog';
 
@@ -35,10 +38,10 @@ export function offTitle(scope: CapabilityScope, what: string): string {
 
 /** What a server or workspace offers as tools now, asked of it, with a way to call each. Untitled: its tab names it. */
 export function ToolsSection({ scope, enabled }: CapabilitySectionProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const [trying, setTrying] = useState<McpToolFieldsFragment | null>(null);
   const tools = useQuery({
-    queryKey: [...scopeKey(scope), 'tools'],
+    queryKey: mcpKeys.scopeTools(scope),
     queryFn: () => fetchTools(scope),
     enabled,
   });
@@ -81,7 +84,7 @@ export function ToolsSection({ scope, enabled }: CapabilitySectionProps) {
                 <ListItem
                   key={tool.name}
                   title={tool.title ?? tool.name}
-                  description={tool.description ?? undefined}
+                  description={shownText(tool.description)}
                   meta={<RowMeta facts={[rowNameFact(tool.title, tool.name)]} />}
                   actionSlot={
                     <Button
@@ -111,7 +114,7 @@ export function ToolsSection({ scope, enabled }: CapabilitySectionProps) {
                   const result = await callTool(scope, trying.name, JSON.parse(text));
                   return { answer: result, reportedFailure: result.isError };
                 }}
-                onSettled={() => void queryClient.invalidateQueries({ queryKey: [...scopeKey(scope), 'activity'] })}
+                onSettled={() => void invalidate(mcpKeys.scopeActivity(scope))}
                 referenceSlot={
                   trying.inputSchema === null ? null : (
                     <CodeBlock

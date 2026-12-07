@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import {
   type EditServerInput,
   type McpServerFieldsFragment,
@@ -7,14 +7,16 @@ import {
 import { InputField, PasswordField, TextareaField, useAppForm } from '@/components/app-form';
 import { Collapsible } from '@/components/collapsible';
 import { DialogLayout } from '@/components/dialog-layout';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { MS_PER_SECOND } from '@/consts';
 import { request } from '@/lib/gql';
 import { httpUrlError } from '@/lib/http-url';
+import { useInvalidate } from '@/lib/invalidate';
 import { stringRecordOf } from '@/lib/json';
 import { type KeyValueRow, recordToRows, rowsToRecord } from '@/lib/key-value';
 import { KeyValueRowsField } from './key-value-rows-field';
+import { mcpKeys } from './query-keys';
 import { argsFromLines, envMetaOf, headersError, STDIO, STREAMABLE_HTTP, serverMcpPath, transportOf } from './shapes';
 
 /** What the edit form holds. */
@@ -83,14 +85,14 @@ function oauthClientChange(
  * remote one. Its name is fixed once it exists. A change to how it runs restarts it.
  */
 export function ServerDialog({ open, onOpenChange, server, oauth }: ServerDialogProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const transport = transportOf(server.transport);
   const hasSecret = Object.values(envMetaOf(server.envMeta)).some((meta) => meta.isSecret === true);
   const save = useMutation({
     mutationFn: (input: EditServerInput) =>
       request('mcp-router', McpUpdateServerDocument, { name: server.name, input }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['mcp-router', 'servers'] });
+      void invalidate(mcpKeys.servers);
       onOpenChange(false);
     },
   });
@@ -145,13 +147,7 @@ export function ServerDialog({ open, onOpenChange, server, oauth }: ServerDialog
       description={`Its name, and its endpoint ${serverMcpPath(server.name)}, are fixed. Changing how it runs restarts it.`}
       size="lg"
       hasUnsavedChanges={() => !form.state.isDefaultValue}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
           <InputField

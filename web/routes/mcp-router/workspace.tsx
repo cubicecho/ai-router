@@ -3,8 +3,8 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { McpDeleteWorkspaceDocument, McpWorkspaceDocument } from '@/__generated__/mcp-router';
 import { ConfirmButton } from '@/components/confirm-button';
+import { DetailLoadPage } from '@/components/detail-load-page';
 import { DetailTabBar, DetailTabPanel, DetailTabs, useDetailTab } from '@/components/detail-tabs';
-import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { PageTitle } from '@/components/page-title';
 import { PropertyList, PropertyRow } from '@/components/property-list';
@@ -14,10 +14,12 @@ import { CopyButton } from '@/components/ui/copy-button';
 import { ArrowLeft, Pencil } from '@/components/ui/icons';
 import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { request } from '@/lib/gql';
+import { shownText } from '@/lib/text';
 import { ActivitySection } from '@/tools/activity-section';
 import { SCOPE_WORKSPACE } from '@/tools/capability-scope';
 import { MembersSection } from '@/tools/members-section';
 import { PromptsSection } from '@/tools/prompts-section';
+import { mcpKeys, WORKSPACE_CHANGE_KEYS } from '@/tools/query-keys';
 import { ResourcesSection } from '@/tools/resources-section';
 import { WORKSPACE_TAB_LABELS, WORKSPACE_TABS } from '@/tools/server-tabs';
 import { workspaceMcpPath } from '@/tools/shapes';
@@ -36,20 +38,16 @@ export function WorkspaceRoute() {
   const [isEditing, setIsEditing] = useState(false);
   const { tab, showTab } = useDetailTab(WORKSPACE_TABS);
   const workspace = useQuery({
-    queryKey: ['mcp-router', 'workspaces', workspaceId],
+    queryKey: mcpKeys.workspace(workspaceId),
     queryFn: () => request('mcp-router', McpWorkspaceDocument, { id: workspaceId }),
   });
   const switchOn = useSaveWorkspace();
   const remove = useMutation({
     mutationFn: () => request('mcp-router', McpDeleteWorkspaceDocument, { id: workspaceId }),
     onSuccess: async () => {
-      const recordKey = ['mcp-router', 'workspaces', workspaceId];
-      void invalidateAfterDelete(queryClient, recordKey, [
-        ['mcp-router', 'workspaces'],
-        ['mcp-router', 'servers'],
-      ]);
+      void invalidateAfterDelete(queryClient, mcpKeys.workspace(workspaceId), WORKSPACE_CHANGE_KEYS);
       await navigate({ to: '/mcp-router/workspaces' });
-      forgetDeleted(queryClient, recordKey);
+      forgetDeleted(queryClient, mcpKeys.workspace(workspaceId));
     },
   });
   const record = workspace.data?.workspace ?? undefined;
@@ -65,20 +63,12 @@ export function WorkspaceRoute() {
 
   if (record === undefined) {
     return (
-      <PageLayout
+      <DetailLoadPage
         title="Workspace"
         backSlot={back}
-        width="page"
-        loading={workspace.isPending}
-        contentSlot={
-          <LoadState
-            query={workspace}
-            what="this workspace"
-            record={record}
-            notFoundLabel="Workspace not found"
-            level={2}
-          />
-        }
+        query={workspace}
+        what="this workspace"
+        notFoundLabel="Workspace not found"
       />
     );
   }
@@ -98,7 +88,7 @@ export function WorkspaceRoute() {
               badgesSlot={record.enabled ? undefined : <Badge variant="outline">Off</Badge>}
             />
           }
-          description={record.description ?? undefined}
+          description={shownText(record.description)}
           backSlot={back}
           width="page"
           actionSlot={

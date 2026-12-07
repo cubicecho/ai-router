@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { CardLayout } from '@/components/card-layout';
 import { EmptyState } from '@/components/empty-state';
@@ -10,7 +10,10 @@ import { Section } from '@/components/section';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FileText, RefreshCw } from '@/components/ui/icons';
-import { fetchResources, readResource, SCOPE_SERVER, scopeKey } from './capability-scope';
+import { useInvalidate } from '@/lib/invalidate';
+import { shownText } from '@/lib/text';
+import { fetchResources, readResource, SCOPE_SERVER } from './capability-scope';
+import { mcpKeys } from './query-keys';
 import { type CapabilitySectionProps, offTitle } from './tools-section';
 import { TryDialog } from './try-dialog';
 
@@ -39,10 +42,10 @@ function uriError(text: string): string | undefined {
 
 /** What a server or workspace offers as resources and templates now, with a way to read each. Untitled. */
 export function ResourcesSection({ scope, enabled }: CapabilitySectionProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const [reading, setReading] = useState<Reading | null>(null);
   const listing = useQuery({
-    queryKey: [...scopeKey(scope), 'resources'],
+    queryKey: mcpKeys.scopeResources(scope),
     queryFn: () => fetchResources(scope),
     enabled,
   });
@@ -97,7 +100,7 @@ export function ResourcesSection({ scope, enabled }: CapabilitySectionProps) {
                   <ListItem
                     key={resource.uri}
                     title={resource.title ?? resource.name ?? resource.uri}
-                    description={resource.description ?? undefined}
+                    description={shownText(resource.description)}
                     meta={<RowMeta facts={[resource.uri, resource.mimeType]} />}
                     actionSlot={read(resource.title ?? resource.name ?? resource.uri, resource.uri, false)}
                   />
@@ -116,7 +119,7 @@ export function ResourcesSection({ scope, enabled }: CapabilitySectionProps) {
                       <ListItem
                         key={template.uriTemplate}
                         title={template.title ?? template.name ?? template.uriTemplate}
-                        description={template.description ?? undefined}
+                        description={shownText(template.description)}
                         meta={
                           <RowMeta
                             facts={[template.uriTemplate, template.mimeType]}
@@ -149,7 +152,7 @@ export function ResourcesSection({ scope, enabled }: CapabilitySectionProps) {
                 rows={2}
                 validate={uriError}
                 run={async (text) => ({ answer: (await readResource(scope, text.trim())).contents })}
-                onSettled={() => void queryClient.invalidateQueries({ queryKey: [...scopeKey(scope), 'activity'] })}
+                onSettled={() => void invalidate(mcpKeys.scopeActivity(scope))}
                 submitLabel="Read it"
               />
             )}

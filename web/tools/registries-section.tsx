@@ -1,10 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import {
-  McpDeleteRegistryDocument,
-  McpRegistriesDocument,
-  type McpRegistryFieldsFragment,
-} from '@/__generated__/mcp-router';
+import { McpDeleteRegistryDocument, type McpRegistryFieldsFragment } from '@/__generated__/mcp-router';
 import { CardLayout } from '@/components/card-layout';
 import { ConfirmButton } from '@/components/confirm-button';
 import { EmptyState } from '@/components/empty-state';
@@ -14,20 +10,20 @@ import { LoadState } from '@/components/load-state';
 import { Button } from '@/components/ui/button';
 import { Pencil, Plus } from '@/components/ui/icons';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
+import { useRegistries } from './queries';
+import { mcpKeys } from './query-keys';
 import { RegistryDialog } from './registry-dialog';
 
 /** The registries servers are installed from: list, add, edit and delete. Untitled: its tab names it. */
 export function RegistriesSection() {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   // undefined is closed, null is adding, a registry is editing it.
   const [editing, setEditing] = useState<McpRegistryFieldsFragment | null | undefined>(undefined);
-  const registries = useQuery({
-    queryKey: ['mcp-router', 'registries'],
-    queryFn: () => request('mcp-router', McpRegistriesDocument),
-  });
+  const registries = useRegistries();
   const remove = useMutation({
     mutationFn: (id: string) => request('mcp-router', McpDeleteRegistryDocument, { id }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['mcp-router', 'registries'] }),
+    onSuccess: () => invalidate(mcpKeys.registries),
   });
   const rows = registries.data?.registries ?? [];
   const add = (

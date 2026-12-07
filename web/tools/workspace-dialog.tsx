@@ -1,28 +1,22 @@
 import { useStore } from '@tanstack/react-form';
-import { useQuery } from '@tanstack/react-query';
-import {
-  type McpServerFieldsFragment,
-  McpServersDocument,
-  type McpWorkspaceFieldsFragment,
-} from '@/__generated__/mcp-router';
+import type { McpServerFieldsFragment, McpWorkspaceFieldsFragment } from '@/__generated__/mcp-router';
 import { InputField, SwitchField, TextareaField, useAppForm } from '@/components/app-form';
 import { Collapsible } from '@/components/collapsible';
 import { DialogLayout } from '@/components/dialog-layout';
 import { EmptyState } from '@/components/empty-state';
 import { FormField } from '@/components/form-field';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { LoadState } from '@/components/load-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { Switch } from '@/components/ui/switch';
-import { TOOLS_LIST_DEFAULTS } from '@/defaults';
-import { request } from '@/lib/gql';
 import { httpUrlError } from '@/lib/http-url';
 import { stringRecordOf, stringsOf } from '@/lib/json';
 import { recordToRows } from '@/lib/key-value';
 import { KeyValueRowsField } from './key-value-rows-field';
+import { useServerList } from './queries';
 import {
   describeTransport,
   headersError,
@@ -79,11 +73,7 @@ export interface WorkspaceDialogProps {
  */
 export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: WorkspaceDialogProps) {
   const isEdit = workspace !== undefined;
-  const servers = useQuery({
-    queryKey: ['mcp-router', 'servers', 'list'],
-    queryFn: () => request('mcp-router', McpServersDocument, { limit: TOOLS_LIST_DEFAULTS.serverLimit }),
-    enabled: open,
-  });
+  const servers = useServerList(open);
   const serverRows = servers.data?.servers ?? [];
   const transportsById = new Map(serverRows.map((server) => [server.id, transportOf(server.transport)]));
   const save = useSaveWorkspace((saved) => {
@@ -140,13 +130,7 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
       description="A workspace serves the servers you choose at an endpoint of its own, each with what it is run with there."
       size="lg"
       hasUnsavedChanges={() => !form.state.isDefaultValue}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
           <InputField

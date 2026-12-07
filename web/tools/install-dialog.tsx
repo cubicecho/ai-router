@@ -1,10 +1,9 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import {
   McpCheckServerOAuthDocument,
   McpInstallServerDocument,
-  McpRegistriesDocument,
   McpRegistryServersDocument,
 } from '@/__generated__/mcp-router';
 import { InputField, PasswordField, SelectField, TextareaField, useAppForm } from '@/components/app-form';
@@ -12,20 +11,23 @@ import { Collapsible } from '@/components/collapsible';
 import { DialogLayout } from '@/components/dialog-layout';
 import { EmptyState } from '@/components/empty-state';
 import { FieldRow } from '@/components/field-row';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { LoadState } from '@/components/load-state';
 import { RowMeta, rowNameFact } from '@/components/row-meta';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { LoadMoreButton } from '@/components/ui/load-more-button';
 import { SearchInput } from '@/components/ui/search-input';
 import { SegmentedButton, SegmentedGroup } from '@/components/ui/segmented';
 import { TOOLS_LIST_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
 import { httpUrlError } from '@/lib/http-url';
+import { useInvalidate } from '@/lib/invalidate';
 import { type KeyValueRow, rowsToRecord } from '@/lib/key-value';
 import { KeyValueRowsField } from './key-value-rows-field';
+import { useRegistries } from './queries';
+import { mcpKeys, SERVER_CHANGE_KEYS } from './query-keys';
 import {
   argsFromLines,
   defaultSelector,
@@ -140,15 +142,11 @@ function installInput(value: InstallValues, serverName: string, prefill: FoundSe
  * A new HTTP server is asked whether it wants a sign-in, which its page then offers.
  */
 export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [chosen, setChosen] = useState<RegistryEntry | null>(null);
-  const registries = useQuery({
-    queryKey: ['mcp-router', 'registries'],
-    queryFn: () => request('mcp-router', McpRegistriesDocument),
-    enabled: open,
-  });
+  const registries = useRegistries(open);
   const install = useMutation({
     mutationFn: async ({ value, serverName }: { value: InstallValues; serverName: string }) => {
       const input = installInput(value, serverName, prefill);
@@ -160,8 +158,7 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
       return installServer;
     },
     onSuccess: (server) => {
-      void queryClient.invalidateQueries({ queryKey: ['mcp-router', 'servers'] });
-      void queryClient.invalidateQueries({ queryKey: ['mcp-router', 'lan-servers'] });
+      void invalidate(...SERVER_CHANGE_KEYS);
       onOpenChange(false);
       void navigate({ to: '/mcp-router/servers/$serverId', params: { serverId: server.id } });
     },
@@ -194,7 +191,7 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
     setFrom(next);
   };
   const results = useInfiniteQuery({
-    queryKey: ['mcp-router', 'registries', registry, 'servers', search],
+    queryKey: mcpKeys.registryServers(registry, search),
     queryFn: ({ pageParam }) =>
       request('mcp-router', McpRegistryServersDocument, {
         registry,
@@ -401,13 +398,7 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
       description="Installing from npm or PyPI downloads the package on mcp-router's host, which can take a minute."
       size="lg"
       hasUnsavedChanges={() => !form.state.isDefaultValue}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
           {prefill === undefined ? (

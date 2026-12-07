@@ -11,11 +11,11 @@ import {
   ServerRuntimeState,
 } from '@/__generated__/mcp-router';
 import { ConfirmButton } from '@/components/confirm-button';
+import { DetailLoadPage } from '@/components/detail-load-page';
 import { DetailTabBar, DetailTabPanel, DetailTabs, useDetailTab } from '@/components/detail-tabs';
 import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
-import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { PageTitle } from '@/components/page-title';
 import { PropertyList, PropertyRow } from '@/components/property-list';
@@ -28,11 +28,14 @@ import { ArrowLeft, Pencil, RefreshCw } from '@/components/ui/icons';
 import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { formatCount, formatDateTime } from '@/lib/format';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
 import { stringRecordOf } from '@/lib/json';
+import { shownText } from '@/lib/text';
 import { ActivitySection } from '@/tools/activity-section';
 import { SCOPE_SERVER } from '@/tools/capability-scope';
 import { OAuthSignInButton } from '@/tools/oauth-sign-in-button';
 import { PromptsSection } from '@/tools/prompts-section';
+import { mcpKeys } from '@/tools/query-keys';
 import { ResourcesSection } from '@/tools/resources-section';
 import { ServerDialog } from '@/tools/server-dialog';
 import { ServerStateBadge } from '@/tools/server-state-badge';
@@ -60,31 +63,29 @@ export function ServerRoute() {
   const { serverId } = useParams({ from: '/app/mcp-router/servers/$serverId' });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const [isEditing, setIsEditing] = useState(false);
   const { tab, showTab } = useDetailTab(SERVER_TABS);
   const server = useQuery({
-    queryKey: ['mcp-router', 'servers', serverId],
+    queryKey: mcpKeys.server(serverId),
     queryFn: () => request('mcp-router', McpServerDocument, { id: serverId }),
   });
   const record = server.data?.server ?? undefined;
   const name = record?.name ?? '';
   const runtime = useQuery({
-    queryKey: ['mcp-router', 'servers', serverId, 'runtime'],
+    queryKey: mcpKeys.serverRuntime(serverId),
     queryFn: async () => (await request('mcp-router', McpServerRuntimeDocument, { name })).serverRuntime,
     enabled: name !== '',
     refetchInterval: (query) => (query.state.data?.state === ServerRuntimeState.Starting ? STARTING_POLL_MS : false),
   });
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['mcp-router', 'servers'] });
+  const refresh = () => invalidate(mcpKeys.servers);
   const remove = useMutation({
     mutationFn: () => request('mcp-router', McpDeleteServerDocument, { name }),
     onSuccess: async () => {
-      const recordKey = ['mcp-router', 'servers', serverId];
-      void invalidateAfterDelete(queryClient, recordKey, [
-        ['mcp-router', 'servers'],
-        ['mcp-router', 'workspaces'],
-      ]);
+      // Its workspaces lose it as a member.
+      void invalidateAfterDelete(queryClient, mcpKeys.server(serverId), [mcpKeys.servers, mcpKeys.workspaces]);
       await navigate({ to: '/mcp-router/servers' });
-      forgetDeleted(queryClient, recordKey);
+      forgetDeleted(queryClient, mcpKeys.server(serverId));
     },
   });
   const restart = useMutation({
@@ -111,14 +112,12 @@ export function ServerRoute() {
 
   if (record === undefined) {
     return (
-      <PageLayout
+      <DetailLoadPage
         title="MCP server"
         backSlot={back}
-        width="page"
-        loading={server.isPending}
-        contentSlot={
-          <LoadState query={server} what="this server" record={record} notFoundLabel="Server not found" level={2} />
-        }
+        query={server}
+        what="this server"
+        notFoundLabel="Server not found"
       />
     );
   }
@@ -149,7 +148,7 @@ export function ServerRoute() {
               }
             />
           }
-          description={record.description ?? undefined}
+          description={shownText(record.description)}
           backSlot={back}
           width="page"
           actionSlot={

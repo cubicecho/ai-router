@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { CallVia, type McpActivityFieldsFragment } from '@/__generated__/mcp-router';
 import { CardLayout } from '@/components/card-layout';
@@ -14,7 +14,9 @@ import { RefreshCw } from '@/components/ui/icons';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { TOOLS_LIST_DEFAULTS } from '@/defaults';
 import { formatCount, formatDateTime } from '@/lib/format';
-import { type CapabilityScope, clearActivity, fetchActivity, scopeKey } from './capability-scope';
+import { useInvalidate } from '@/lib/invalidate';
+import { type CapabilityScope, clearActivity, fetchActivity } from './capability-scope';
+import { mcpKeys } from './query-keys';
 import { prettyJson } from './shapes';
 
 /** Where each call came in, as people read it. */
@@ -52,13 +54,12 @@ export interface ActivitySectionProps {
  * whether it failed, each opening onto what was sent and answered. Untitled: its tab names it.
  */
 export function ActivitySection({ scope }: ActivitySectionProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const [open, setOpen] = useState<McpActivityFieldsFragment | null>(null);
-  const key = [...scopeKey(scope), 'activity'];
-  const activity = useQuery({ queryKey: key, queryFn: () => fetchActivity(scope) });
+  const activity = useQuery({ queryKey: mcpKeys.scopeActivity(scope), queryFn: () => fetchActivity(scope) });
   const clear = useMutation({
     mutationFn: () => clearActivity(scope),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
+    onSuccess: () => invalidate(mcpKeys.scopeActivity(scope)),
   });
   const rows = activity.data ?? [];
 

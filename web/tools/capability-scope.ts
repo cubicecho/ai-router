@@ -37,16 +37,6 @@ export type CapabilityScope =
 const LIST_LIMIT = 500;
 
 /**
- * The query key everything a scope offers sits under, so a change to the server or workspace refreshes it all.
- *
- * @param scope - The server or workspace.
- * @returns Such as `['mcp-router', 'servers', id]`.
- */
-export function scopeKey(scope: CapabilityScope): readonly string[] {
-  return ['mcp-router', scope.kind === SCOPE_SERVER ? 'servers' : 'workspaces', scope.id];
-}
-
-/**
  * Lists a scope's tools, asked of it now.
  *
  * @param scope - The server or workspace.

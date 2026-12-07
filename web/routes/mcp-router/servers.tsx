@@ -1,7 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
-import { McpRegistriesDocument, McpServersDocument } from '@/__generated__/mcp-router';
 import { CardLayout } from '@/components/card-layout';
 import { DetailTabBar, DetailTabPanel, DetailTabs, useDetailTab } from '@/components/detail-tabs';
 import { EmptyState } from '@/components/empty-state';
@@ -13,11 +11,10 @@ import { RowMeta, rowNameFact } from '@/components/row-meta';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Plug, Plus } from '@/components/ui/icons';
-import { TOOLS_LIST_DEFAULTS } from '@/defaults';
 import { joinStats } from '@/lib/format';
-import { request } from '@/lib/gql';
 import { InstallDialog } from '@/tools/install-dialog';
 import { LanServersSection } from '@/tools/lan-servers-section';
+import { useRegistries, useServerList } from '@/tools/queries';
 import { RegistriesSection } from '@/tools/registries-section';
 import { RouterStatusSection } from '@/tools/router-status-section';
 import { ServerStateBadge } from '@/tools/server-state-badge';
@@ -28,15 +25,9 @@ import { describeSource, describeTransport, serverMcpPath, sourceOf, transportOf
 export function ServersRoute() {
   const [isInstalling, setIsInstalling] = useState(false);
   const { tab, showTab } = useDetailTab(SERVERS_PAGE_TABS);
-  const servers = useQuery({
-    queryKey: ['mcp-router', 'servers', 'list'],
-    queryFn: () => request('mcp-router', McpServersDocument, { limit: TOOLS_LIST_DEFAULTS.serverLimit }),
-  });
+  const servers = useServerList();
   // The Registries tab reads the same query, so its count costs nothing more.
-  const registries = useQuery({
-    queryKey: ['mcp-router', 'registries'],
-    queryFn: () => request('mcp-router', McpRegistriesDocument),
-  });
+  const registries = useRegistries();
   const rows = servers.data?.servers ?? [];
   const runtimes = new Map((servers.data?.serverRuntimes ?? []).map((runtime) => [runtime.name, runtime]));
   const add = (

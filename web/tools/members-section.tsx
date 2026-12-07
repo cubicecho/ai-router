@@ -1,6 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { McpServersDocument, type McpWorkspaceFieldsFragment } from '@/__generated__/mcp-router';
+import type { McpWorkspaceFieldsFragment } from '@/__generated__/mcp-router';
 import { CardLayout } from '@/components/card-layout';
 import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
@@ -8,8 +7,8 @@ import { ListItem } from '@/components/list-item';
 import { RowMeta, rowNameFact } from '@/components/row-meta';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
-import { TOOLS_LIST_DEFAULTS } from '@/defaults';
-import { request } from '@/lib/gql';
+import { LINK_CLASS } from '@/lib/link';
+import { useServerList } from './queries';
 import { ServerStateBadge } from './server-state-badge';
 import { describeTransport, transportOf } from './shapes';
 import { memberInputOf, saveInputOf, useSaveWorkspace } from './workspace-save';
@@ -41,10 +40,7 @@ export interface MembersSectionProps {
  * runs with there. Untitled: its tab names it.
  */
 export function MembersSection({ workspace }: MembersSectionProps) {
-  const servers = useQuery({
-    queryKey: ['mcp-router', 'servers', 'list'],
-    queryFn: () => request('mcp-router', McpServersDocument, { limit: TOOLS_LIST_DEFAULTS.serverLimit }),
-  });
+  const servers = useServerList();
   const save = useSaveWorkspace();
   const byId = new Map((servers.data?.servers ?? []).map((server) => [server.id, server]));
   const runtimes = new Map((servers.data?.serverRuntimes ?? []).map((runtime) => [runtime.name, runtime]));
@@ -85,11 +81,7 @@ export function MembersSection({ workspace }: MembersSectionProps) {
                     server === undefined ? (
                       name
                     ) : (
-                      <Link
-                        to="/mcp-router/servers/$serverId"
-                        params={{ serverId: server.id }}
-                        className="underline-offset-2 hover:underline"
-                      >
+                      <Link to="/mcp-router/servers/$serverId" params={{ serverId: server.id }} className={LINK_CLASS}>
                         {server.displayName ?? server.name}
                       </Link>
                     )
