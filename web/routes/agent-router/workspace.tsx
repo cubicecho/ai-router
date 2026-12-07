@@ -49,6 +49,9 @@ export function WorkspaceRoute() {
   const remove = useMutation({
     mutationFn: () => request('agent-router', DeleteWorkspaceDocument, { id: workspaceId }),
     onSuccess: async () => {
+      // The agents list counts each agent's workspaces, and the workers list who is pinned to each worker.
+      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
+      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workers'] });
       await queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
       void navigate({ to: '/agent-router/workspaces' });
     },

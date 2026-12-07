@@ -63,7 +63,8 @@ export function DraftsSection({ agentId, autoPromote, drafts }: DraftsSectionPro
     mutationFn: (draft: AgentRevisionFieldsFragment) =>
       request('agent-router', DiscardRevisionDocument, { id: draft.id }),
     onSuccess: async (_answer, draft) => {
-      await queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents', agentId] });
+      // The agents list counts each agent's drafts too.
+      await queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
       toast(`Draft ${draft.number} is discarded.`, 'positive');
     },
   });
