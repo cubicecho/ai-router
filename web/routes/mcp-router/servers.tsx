@@ -30,9 +30,7 @@ export function ServersRoute() {
   const registries = useRegistries();
   const rows = servers.data?.servers ?? [];
   const runtimes = new Map((servers.data?.serverRuntimes ?? []).map((runtime) => [runtime.name, runtime]));
-  const add = (
-    <Button variant="positive" iconSlot={<Plus />} onClick={() => setIsInstalling(true)} content="Add server" />
-  );
+  const add = <Button variant="info" iconSlot={<Plus />} onClick={() => setIsInstalling(true)} content="Add server" />;
 
   return (
     <DetailTabs
@@ -41,7 +39,7 @@ export function ServersRoute() {
       contentSlot={
         <PageLayout
           width="page"
-          title="MCP Servers"
+          title="MCP servers"
           description="The MCP servers mcp-router serves, each at /mcp/<name> on its address."
           actionSlot={tab === 'servers' && rows.length > 0 ? add : undefined}
           headerBarSlot={

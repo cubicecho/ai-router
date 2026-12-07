@@ -28,14 +28,12 @@ export function WorkspacesRoute() {
     queryFn: () => request('mcp-router', McpWorkspacesDocument),
   });
   const rows = workspaces.data?.workspaces ?? [];
-  const add = (
-    <Button variant="positive" iconSlot={<Plus />} onClick={() => setIsCreating(true)} content="New workspace" />
-  );
+  const add = <Button variant="info" iconSlot={<Plus />} onClick={() => setIsCreating(true)} content="New workspace" />;
 
   return (
     <PageLayout
       width="page"
-      title="MCP Workspaces"
+      title="MCP workspaces"
       description="Servers chosen for one client, served together at /mcp/w/<slug> on mcp-router's address, each with what it runs with there."
       actionSlot={rows.length > 0 ? add : undefined}
       contentSlot={

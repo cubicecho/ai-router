@@ -57,7 +57,7 @@ export function WorkspaceRoute() {
       size="sm"
       iconSlot={<ArrowLeft />}
       linkSlot={<Link to="/mcp-router/workspaces" />}
-      content="MCP Workspaces"
+      content="MCP workspaces"
     />
   );
 
@@ -114,7 +114,7 @@ export function WorkspaceRoute() {
             <DetailTabBar
               tabs={WORKSPACE_TABS}
               labels={WORKSPACE_TAB_LABELS}
-              label="Workspace"
+              label={`${record.name} sections`}
               trailingSlot={{ servers: <Badge variant="secondary">{record.members.length}</Badge> }}
             />
           }

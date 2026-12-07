@@ -106,7 +106,7 @@ export function ServerRoute() {
       size="sm"
       iconSlot={<ArrowLeft />}
       linkSlot={<Link to="/mcp-router/servers" />}
-      content="MCP Servers"
+      content="MCP servers"
     />
   );
 
@@ -122,6 +122,7 @@ export function ServerRoute() {
     );
   }
 
+  const title = record.displayName ?? record.name;
   const transport = transportOf(record.transport);
   const live = runtime.data;
   const oauth = live?.oauth ?? null;
@@ -142,7 +143,7 @@ export function ServerRoute() {
         <PageLayout
           title={
             <PageTitle
-              title={record.displayName ?? record.name}
+              title={title}
               badgesSlot={
                 record.enabled ? <ServerStateBadge state={live?.state} /> : <Badge variant="outline">Off</Badge>
               }
@@ -178,7 +179,7 @@ export function ServerRoute() {
               />
             </>
           }
-          headerBarSlot={<DetailTabBar tabs={SERVER_TABS} labels={SERVER_TAB_LABELS} label="MCP server" />}
+          headerBarSlot={<DetailTabBar tabs={SERVER_TABS} labels={SERVER_TAB_LABELS} label={`${title} sections`} />}
           contentSlot={
             <>
               <DetailTabPanel

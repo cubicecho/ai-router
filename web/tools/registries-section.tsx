@@ -27,7 +27,7 @@ export function RegistriesSection() {
   });
   const rows = registries.data?.registries ?? [];
   const add = (
-    <Button variant="positive" size="sm" iconSlot={<Plus />} onClick={() => setEditing(null)} content="New registry" />
+    <Button variant="info" size="sm" iconSlot={<Plus />} onClick={() => setEditing(null)} content="New registry" />
   );
 
   return (

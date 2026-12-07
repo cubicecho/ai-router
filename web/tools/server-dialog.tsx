@@ -4,7 +4,7 @@ import {
   type McpServerFieldsFragment,
   McpUpdateServerDocument,
 } from '@/__generated__/mcp-router';
-import { InputField, PasswordField, TextareaField, useAppForm } from '@/components/app-form';
+import { InputField, NumberField, PasswordField, TextareaField, useAppForm } from '@/components/app-form';
 import { Collapsible } from '@/components/collapsible';
 import { DialogLayout } from '@/components/dialog-layout';
 import { formWrapperSlot } from '@/components/form-wrapper';
@@ -23,8 +23,8 @@ import { argsFromLines, envMetaOf, headersError, STDIO, STREAMABLE_HTTP, serverM
 interface ServerFormValues {
   displayName: string;
   description: string;
-  /** Seconds idle before a program is stopped; blank for mcp-router's default. */
-  idleSeconds: string;
+  /** Seconds idle before a program is stopped; null for mcp-router's default. */
+  idleSeconds: number | null;
   command: string;
   args: string;
   cwd: string;
@@ -43,17 +43,6 @@ export interface ServerDialogProps {
   server: McpServerFieldsFragment;
   /** Its sign-in, for a remote one: whether it has an OAuth client typed in. */
   oauth: { clientId: string | null; hasClientSecret: boolean } | null;
-}
-
-/**
- * Checks seconds typed for a timeout.
- *
- * @param text - The text; blank is the default.
- * @returns What is wrong with it, or undefined.
- */
-function secondsError(text: string): string | undefined {
-  const value = Number(text.trim());
-  return text.trim() === '' || (Number.isInteger(value) && value > 0) ? undefined : 'A whole number of seconds.';
 }
 
 /**
@@ -99,7 +88,7 @@ export function ServerDialog({ open, onOpenChange, server, oauth }: ServerDialog
   const defaultValues: ServerFormValues = {
     displayName: server.displayName ?? '',
     description: server.description ?? '',
-    idleSeconds: server.idleTimeoutMs === null ? '' : String(Math.round(server.idleTimeoutMs / MS_PER_SECOND)),
+    idleSeconds: server.idleTimeoutMs === null ? null : Math.round(server.idleTimeoutMs / MS_PER_SECOND),
     command: transport.type === STDIO ? transport.command : '',
     args: transport.type === STDIO ? transport.args.join('\n') : '',
     cwd: transport.type === STDIO ? (transport.cwd ?? '') : '',
@@ -120,7 +109,7 @@ export function ServerDialog({ open, onOpenChange, server, oauth }: ServerDialog
         const cwd = value.cwd.trim();
         return save.mutateAsync({
           ...named,
-          idleTimeoutMs: value.idleSeconds.trim() === '' ? null : Number(value.idleSeconds) * MS_PER_SECOND,
+          idleTimeoutMs: value.idleSeconds === null ? null : value.idleSeconds * MS_PER_SECOND,
           transport: {
             type: STDIO,
             command: value.command.trim(),
@@ -192,13 +181,13 @@ export function ServerDialog({ open, onOpenChange, server, oauth }: ServerDialog
                 removeLabel="Remove variable"
                 masked={hasSecret}
               />
-              <InputField
+              <NumberField
                 form={form}
                 name="idleSeconds"
                 label="Stop when idle for"
                 description="Seconds without a call before mcp-router stops it. Left blank, mcp-router's default."
-                inputMode="numeric"
-                validators={{ onChange: ({ value }) => secondsError(value) }}
+                integer
+                min={1}
               />
             </>
           ) : (
