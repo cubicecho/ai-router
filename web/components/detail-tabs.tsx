@@ -60,12 +60,7 @@ interface DetailTabsProps {
   contentSlot: SlotNode;
 }
 
-/**
- * The root of a tabbed detail page, round the whole page.
- *
- * @param props - The open tab, and the page.
- * @returns The page, in tabs.
- */
+/** The root of a tabbed detail page, round the whole page. */
 export function DetailTabs({ value, onValueChange, contentSlot }: DetailTabsProps) {
   return (
     <Tabs value={value} onValueChange={onValueChange} className="h-full">
@@ -92,8 +87,6 @@ interface DetailTabBarProps<TTab extends string> {
  * The tabs of a detail page, for its `headerBarSlot`, lined up under the title.
  *
  * @typeParam TTab - The page's tabs.
- * @param props - The tabs, their names and what follows them.
- * @returns The bar.
  */
 export function DetailTabBar<TTab extends string>({
   tabs,
@@ -129,12 +122,7 @@ interface DetailTabPanelProps {
   forceMount?: boolean;
 }
 
-/**
- * One tab's panel, laid out as the page body is.
- *
- * @param props - Its tab, and what it holds.
- * @returns The panel.
- */
+/** One tab's panel, laid out as the page body is. */
 export function DetailTabPanel({ value, contentSlot, className, forceMount = false }: DetailTabPanelProps) {
   return (
     <TabsContent

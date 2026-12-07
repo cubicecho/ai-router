@@ -1,15 +1,9 @@
 import { Children, type ReactNode } from 'react';
 import { hasSlot, type SlotNode } from '@/lib/utils';
 
-// Every list row in the router is drawn the same way:
-// - the title is the thing's display name, or its name when it has none, in the title's own font even when it is a name;
-//   only a list whose every title is code (env var names, `provider/model` ids, a run's agent) sets them in monospace;
-// - the description is one plain line, its parts joined by " · " (`joinStats` from `@/lib/format`; `ListItem` draws
-//   no line for the empty string it gives when every part is absent);
-// - the meta is `RowMeta`: the name first when the title is the display name, then the small facts, then the badges.
-// Badges say a state: `outline` for something switched off, `warning-soft` for what stops it being used,
-// `info-soft` for what wants a look, `positive-soft` for what is set or worked, `destructive-soft` for what failed or
-// ran out, `secondary` for a plain fact.
+// A list row's title is the display name (or the name), its description one line joined by `joinStats`, and its meta
+// a `RowMeta`. Badges: `outline` off, `warning-soft` blocks use, `info-soft` wants a look, `positive-soft` set or
+// worked, `destructive-soft` failed or ran out, `secondary` a plain fact.
 
 /** What a row's far end is given. */
 export interface RowMetaProps {
