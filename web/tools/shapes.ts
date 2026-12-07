@@ -1,4 +1,5 @@
-// Pure readers and rules for mcp-router's JSON columns and names. Imports only types, so the node tests can load it.
+// Pure readers and rules for mcp-router's JSON columns and names. It imports neither React nor the generated
+// operations, so the node tests load it.
 
 import { JSON_INDENT, MS_PER_SECOND, SECONDS_PER_MINUTE } from '@/consts';
 import { isRecord } from '@/lib/is-record';

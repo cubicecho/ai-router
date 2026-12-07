@@ -27,12 +27,7 @@ const VIA_LABELS: Readonly<Record<CallVia, string>> = {
   [CallVia.Ui]: 'Tried here',
 };
 
-/**
- * Says whether a call worked.
- *
- * @param props - The call.
- * @returns A badge, with the error under it when it failed.
- */
+/** Says whether a call worked: a badge, with the error under it when it failed. */
 function ResultCell({ entry }: { entry: McpActivityFieldsFragment }) {
   if (entry.ok) {
     return <Badge variant="positive-soft">OK</Badge>;
@@ -154,12 +149,7 @@ interface CallDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-/**
- * One recorded call: what was sent and what came back.
- *
- * @param props - The call, and how to close.
- * @returns The dialog.
- */
+/** One recorded call: what was sent and what came back. */
 function CallDialog({ entry, onOpenChange }: CallDialogProps) {
   const sent = prettyJson(entry.params ?? null);
   const answered = prettyJson(entry.result ?? null);
