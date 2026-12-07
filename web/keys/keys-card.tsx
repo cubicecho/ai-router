@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Plus } from '@/components/ui/icons';
 import { formatDate } from '@/lib/format';
-import { useNow } from '@/runs/use-runs';
+import { useNow } from '@/lib/use-now';
 import { KeyDialog, type KeyDialogProps } from './key-dialog';
 
 /** A key as a row shows it. */

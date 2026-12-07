@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
 import { type RunFilters, RunsDocument } from '@/__generated__/agent-router';
 import { agentKeys } from '@/agents/query-keys';
 import { RUNS_LIST_DEFAULTS } from '@/defaults';
@@ -8,8 +7,6 @@ import { isOpen } from './shapes';
 
 /** How often a list with a running run in it is read again, so its row ends without a reload. */
 const LIVE_REFETCH_MS = 2000;
-/** How often a running run's duration ticks. */
-const TICK_MS = 1000;
 
 /** Which runs to read, and which page of them. */
 export interface RunsPage {
@@ -46,23 +43,4 @@ export function useRuns({ where, limit, offset, enabled = true }: RunsPage) {
  */
 export function useRunCount(where: RunFilters, enabled = true): number | undefined {
   return useRuns({ where, limit: RUNS_LIST_DEFAULTS.perPage, offset: 0, enabled }).data?.runsAggregate.count;
-}
-
-/**
- * The time, read when the component mounts and every second after while it ticks.
- *
- * @param isTicking - Whether it keeps up: something shown is running, or an age is shown.
- * @returns Epoch milliseconds.
- */
-export function useNow(isTicking: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    setNow(Date.now());
-    if (!isTicking) {
-      return;
-    }
-    const timer = window.setInterval(() => setNow(Date.now()), TICK_MS);
-    return () => window.clearInterval(timer);
-  }, [isTicking]);
-  return now;
 }

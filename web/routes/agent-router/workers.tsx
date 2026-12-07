@@ -19,7 +19,7 @@ import { Plus } from '@/components/ui/icons';
 import { formatAgo, formatCount, formatDate, joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
-import { useNow } from '@/runs/use-runs';
+import { useNow } from '@/lib/use-now';
 import { isLocalWorker, localFirst, workerModelsOf } from '@/workers/shapes';
 import { useWorkers } from '@/workers/use-workers';
 import { WorkerCommand } from '@/workers/worker-command';

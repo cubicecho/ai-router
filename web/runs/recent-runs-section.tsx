@@ -5,10 +5,11 @@ import { EmptyState } from '@/components/empty-state';
 import { LoadState } from '@/components/load-state';
 import { Button } from '@/components/ui/button';
 import { ArrowRight } from '@/components/ui/icons';
+import { useNow } from '@/lib/use-now';
 import { RunsList } from './runs-list';
 import type { RunsSearch } from './search';
 import { isOpen } from './shapes';
-import { useNow, useRuns } from './use-runs';
+import { useRuns } from './use-runs';
 
 /** How many runs the section shows, unless told otherwise. */
 const RECENT_RUNS = 5;

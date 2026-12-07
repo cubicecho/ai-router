@@ -16,12 +16,13 @@ import { RUNS_LIST_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
 import { menuValueOf, storedValueOf, withEmptyOption, withOrphanOptions } from '@/lib/select-options';
 import { tabParamOf } from '@/lib/tab-search';
+import { useNow } from '@/lib/use-now';
 import { Pager } from '@/runs/pager';
 import { RunsList } from '@/runs/runs-list';
 import { RUNS_TAB_LABELS, RUNS_TABS, type RunsSearch } from '@/runs/search';
 import { SessionsList } from '@/runs/sessions-list';
 import { isOpen, RUN_STATUS_CHOICES, statusOf } from '@/runs/shapes';
-import { useNow, useRuns } from '@/runs/use-runs';
+import { useRuns } from '@/runs/use-runs';
 
 const { perPage } = RUNS_LIST_DEFAULTS;
 

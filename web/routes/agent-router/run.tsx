@@ -23,6 +23,7 @@ import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { isRecord } from '@/lib/is-record';
 import { LINK_CLASS } from '@/lib/link';
+import { useNow } from '@/lib/use-now';
 import { inputMessagesOf } from '@/runs/input';
 import { RunInput } from '@/runs/run-input';
 import { RunStatusBadge } from '@/runs/run-status-badge';
@@ -30,7 +31,6 @@ import { RunTimeline } from '@/runs/run-timeline';
 import { RUN_TAB_LABELS, RUN_TABS } from '@/runs/search';
 import { durationOf, formatDuration, formatTokens, isOpen, RunStatus, startedOf, statusOf } from '@/runs/shapes';
 import { FollowState, type LiveRunEvent, useRunEvents } from '@/runs/use-run-events';
-import { useNow } from '@/runs/use-runs';
 import { workerLabelOf } from '@/workers/shapes';
 
 /** How often a running run's row is read again, in case its events stop arriving. */
