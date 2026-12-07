@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { inputMessagesOf } from '../../web/runs/input.ts';
-import { formatDuration, shortError, statusOf } from '../../web/runs/shapes.ts';
+import { formatDuration, RUN_STATUS_CHOICES, shortError, statusOf } from '../../web/runs/shapes.ts';
 import { type TimelineEvent, timelineOf } from '../../web/runs/timeline.ts';
 
 // The run page draws agent-core's RunEvents as a timeline: live ones as they come, and stored ones, which are folded.
@@ -177,6 +177,17 @@ describe('run shapes', () => {
   it('reads only the statuses the filter offers from the address bar', () => {
     expect(statusOf('failed')).toBe('failed');
     expect(statusOf('nonsense')).toBeUndefined();
+  });
+
+  it('offers every status in the filter, each with its label, in the order a person thinks of them', () => {
+    expect(RUN_STATUS_CHOICES).toEqual([
+      { value: 'running', label: 'Running' },
+      { value: 'waiting', label: 'Waiting for the app' },
+      { value: 'completed', label: 'Completed' },
+      { value: 'failed', label: 'Failed' },
+      { value: 'cancelled', label: 'Cancelled' },
+      { value: 'expired', label: 'Expired' },
+    ]);
   });
 });
 
