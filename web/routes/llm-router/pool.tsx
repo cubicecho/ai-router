@@ -1,10 +1,10 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { DeletePoolDocument, PoolDocument } from '@/__generated__/llm-router';
 import { ConfirmButton } from '@/components/confirm-button';
+import { DetailLoadPage } from '@/components/detail-load-page';
 import { DetailTabBar, DetailTabPanel, DetailTabs, useDetailTab } from '@/components/detail-tabs';
-import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { PageTitle } from '@/components/page-title';
 import { PropertyList, PropertyRow } from '@/components/property-list';
@@ -12,12 +12,14 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
 import { ArrowLeft, Pencil } from '@/components/ui/icons';
+import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { request } from '@/lib/gql';
-import { useInvalidate } from '@/models/invalidate';
+import { shownText } from '@/lib/text';
 import { PoolDialog } from '@/models/pool-dialog';
 import { PoolTargetsSection } from '@/models/pool-targets-section';
 import { affinityLabel, strategyLabel } from '@/models/pool-text';
 import { llmKeys, POOL_CHANGE_KEYS } from '@/models/query-keys';
+import { stateBadges } from '@/models/state-badges';
 import { POOL_TABS, type PoolTab } from '@/models/tabs';
 
 /** What each tab is called. */
@@ -30,7 +32,7 @@ const TAB_LABELS = {
 export function PoolRoute() {
   const { poolId } = useParams({ from: '/app/llm-router/pools/$poolId' });
   const navigate = useNavigate({ from: '/llm-router/pools/$poolId' });
-  const invalidate = useInvalidate();
+  const queryClient = useQueryClient();
   const [isEditing, setIsEditing] = useState(false);
   const pool = useQuery({
     queryKey: llmKeys.pool(poolId),
@@ -39,8 +41,9 @@ export function PoolRoute() {
   const remove = useMutation({
     mutationFn: () => request('llm-router', DeletePoolDocument, { id: poolId }),
     onSuccess: async () => {
-      await invalidate(...POOL_CHANGE_KEYS);
-      void navigate({ to: '/llm-router/pools' });
+      void invalidateAfterDelete(queryClient, llmKeys.pool(poolId), POOL_CHANGE_KEYS);
+      await navigate({ to: '/llm-router/pools' });
+      forgetDeleted(queryClient, llmKeys.pool(poolId));
     },
   });
   const record = pool.data?.pool ?? undefined;
@@ -56,83 +59,81 @@ export function PoolRoute() {
   );
 
   if (record === undefined) {
-    return (
-      <PageLayout
-        title="Pool"
-        backSlot={back}
-        width="page"
-        loading={pool.isPending}
-        contentSlot={
-          <LoadState query={pool} what="this pool" record={record} notFoundLabel="Pool not found" level={2} />
-        }
-      />
-    );
+    return <DetailLoadPage title="Pool" backSlot={back} query={pool} what="this pool" notFoundLabel="Pool not found" />;
   }
 
   return (
-    <DetailTabs value={tab} onValueChange={showTab}>
-      <PageLayout
-        title={
-          <PageTitle
-            title={record.displayName ?? record.name}
-            badgesSlot={record.enabled ? null : <Badge variant="outline">Off</Badge>}
-          />
-        }
-        description={record.description === '' || record.description === null ? undefined : record.description}
-        backSlot={back}
-        width="page"
-        actionSlot={
-          <>
-            <Button variant="outline" iconSlot={<Pencil />} onClick={() => setIsEditing(true)} content="Edit" />
-            <ConfirmButton
-              title={`Delete ${record.name}?`}
-              description="Calls naming it are refused, and it leaves every workspace that serves it."
-              requireText={record.name}
-              loading={remove.isPending}
-              onConfirm={() => remove.mutate()}
-              content="Delete"
+    <DetailTabs
+      value={tab}
+      onValueChange={showTab}
+      contentSlot={
+        <PageLayout
+          title={
+            <PageTitle
+              title={record.displayName ?? record.name}
+              badgesSlot={stateBadges({ enabled: record.enabled })}
             />
-          </>
-        }
-        headerBarSlot={
-          <DetailTabBar
-            tabs={POOL_TABS}
-            labels={TAB_LABELS}
-            label="Pool"
-            trailing={{ targets: <Badge variant="secondary">{record.targets.length}</Badge> }}
-          />
-        }
-        contentSlot={
-          <>
-            <DetailTabPanel value="overview">
-              <PropertyList
+          }
+          description={shownText(record.description)}
+          backSlot={back}
+          width="page"
+          actionSlot={
+            <>
+              <Button variant="outline" iconSlot={<Pencil />} onClick={() => setIsEditing(true)} content="Edit" />
+              <ConfirmButton
+                title={`Delete ${record.name}?`}
+                description="Calls naming it are refused, and it leaves every workspace that serves it."
+                requireText={record.name}
+                loading={remove.isPending}
+                onConfirm={() => remove.mutate()}
+                content="Delete"
+              />
+            </>
+          }
+          headerBarSlot={
+            <DetailTabBar
+              tabs={POOL_TABS}
+              labels={TAB_LABELS}
+              label={`${record.displayName ?? record.name} sections`}
+              trailingSlot={{ targets: <Badge variant="secondary">{record.targets.length}</Badge> }}
+            />
+          }
+          contentSlot={
+            <>
+              <DetailTabPanel
+                value="overview"
                 contentSlot={
-                  <>
-                    <PropertyRow
-                      label="Name"
-                      value={record.name}
-                      valueClassName="font-mono"
-                      hint="What a client asks for as its model, in a workspace that serves the pool."
-                      actionSlot={<CopyButton value={record.name} label="Copy name" />}
-                    />
-                    <PropertyRow label="Picks a target" value={strategyLabel(record.strategy)} />
-                    <PropertyRow label="Conversations" value={affinityLabel(record.affinity)} />
-                    <PropertyRow
-                      label="Load factor"
-                      value={record.maxLoadFactor === null ? 'Off' : `${record.maxLoadFactor}× the average`}
-                    />
-                    <PropertyRow label="Takes calls" value={record.enabled ? 'Yes' : 'No'} />
-                  </>
+                  <PropertyList
+                    contentSlot={
+                      <>
+                        <PropertyRow
+                          label="Name"
+                          value={record.name}
+                          valueClassName="font-mono"
+                          hint="What a client asks for as its model, in a workspace that serves the pool."
+                          actionSlot={<CopyButton value={record.name} label="Copy name" />}
+                        />
+                        <PropertyRow label="Picks a target" value={strategyLabel(record.strategy)} />
+                        <PropertyRow label="Conversations" value={affinityLabel(record.affinity)} />
+                        <PropertyRow
+                          label="Load factor"
+                          value={record.maxLoadFactor === null ? 'Off' : `${record.maxLoadFactor}× the average`}
+                        />
+                        <PropertyRow label="Takes calls" value={record.enabled ? 'Yes' : 'No'} />
+                      </>
+                    }
+                  />
                 }
               />
-            </DetailTabPanel>
-            <DetailTabPanel value="targets">
-              <PoolTargetsSection pool={record} providers={pool.data?.providers ?? []} />
-            </DetailTabPanel>
-            {isEditing ? <PoolDialog open onOpenChange={setIsEditing} pool={record} /> : null}
-          </>
-        }
-      />
-    </DetailTabs>
+              <DetailTabPanel
+                value="targets"
+                contentSlot={<PoolTargetsSection pool={record} providers={pool.data?.providers ?? []} />}
+              />
+              {isEditing ? <PoolDialog open onOpenChange={setIsEditing} pool={record} /> : null}
+            </>
+          }
+        />
+      }
+    />
   );
 }

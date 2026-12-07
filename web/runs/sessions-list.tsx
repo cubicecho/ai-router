@@ -8,11 +8,12 @@ import { RowMeta } from '@/components/row-meta';
 import { Button } from '@/components/ui/button';
 import { ArrowRight } from '@/components/ui/icons';
 import { formatCount } from '@/lib/format';
+import { useNow } from '@/lib/use-now';
 import { useOpenRows } from '@/lib/use-open-rows';
 import { RunStatusBadge } from './run-status-badge';
 import { RunsList } from './runs-list';
 import { formatDuration, formatTokens, isOpen, RunStatus, startedOf } from './shapes';
-import { useNow, useRuns } from './use-runs';
+import { useRuns } from './use-runs';
 
 /** One session, as the Sessions tab reads it. */
 export type RunSessionRow = RunSessionsQuery['runSessions']['sessions'][number];

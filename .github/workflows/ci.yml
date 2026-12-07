@@ -40,7 +40,7 @@ jobs:
       # No service is reachable here: the UI still boots, serves, and says so.
       - name: Start the image
         run: docker run -d --name ai-router -p 3000:3000 -e SECURE_LOCAL_NET=1 -e LLM_ROUTER_URL=http://127.0.0.1:9 ai-router
-      - name: /healthz answers, the UI is served, and an unreachable service is a 502
+      - name: /healthz answers, the UI is served, and the service it names shows as configured
         run: |
           for i in $(seq 30); do curl -fsS http://127.0.0.1:3000/healthz && break; sleep 1; done
           curl -fsS http://127.0.0.1:3000/overview | grep -q '<div id="root">'

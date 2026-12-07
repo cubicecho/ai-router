@@ -31,7 +31,7 @@ function loadLine(load: TargetLoad | undefined): string {
   if (load === undefined) {
     return 'Load not known yet.';
   }
-  if (load.available === false) {
+  if (!load.available) {
     return 'Its provider is off or gone, so the pool skips it.';
   }
   return `${formatCount(load.inFlight, 'call')} in flight`;

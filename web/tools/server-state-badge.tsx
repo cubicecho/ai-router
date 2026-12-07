@@ -1,19 +1,14 @@
 import { ServerRuntimeState } from '@/__generated__/mcp-router';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge, type StatusLook } from '@/components/ui/status-badge';
 
 /** How each live state is drawn: its word and its badge. */
-const STATES: Readonly<
-  Record<
-    ServerRuntimeState,
-    { label: string; variant: 'positive-soft' | 'warning-soft' | 'destructive-soft' | 'outline' }
-  >
-> = {
+const STATES = {
   [ServerRuntimeState.Running]: { label: 'Running', variant: 'positive-soft' },
   [ServerRuntimeState.Starting]: { label: 'Starting', variant: 'warning-soft' },
   [ServerRuntimeState.Stopped]: { label: 'Stopped', variant: 'outline' },
   [ServerRuntimeState.NeedsAuth]: { label: 'Needs sign-in', variant: 'warning-soft' },
   [ServerRuntimeState.Error]: { label: 'Failed', variant: 'destructive-soft' },
-};
+} as const satisfies Record<ServerRuntimeState, StatusLook>;
 
 /** What the badge is given. */
 export interface ServerStateBadgeProps {
@@ -22,15 +17,12 @@ export interface ServerStateBadgeProps {
 }
 
 /**
- * A server's live state as a word on a badge. A stopped stdio server is normal: it starts on its next call.
- *
- * @param props - The state.
- * @returns The badge, or null.
+ * A server's live state as a word on a badge, or nothing while it is unknown. A stopped stdio server is normal: it
+ * starts on its next call.
  */
 export function ServerStateBadge({ state }: ServerStateBadgeProps) {
   if (state === undefined) {
     return null;
   }
-  const { label, variant } = STATES[state];
-  return <Badge variant={variant}>{label}</Badge>;
+  return <StatusBadge status={state} statuses={STATES} />;
 }

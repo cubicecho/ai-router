@@ -4,9 +4,10 @@ import { Button } from '@/components/ui/button';
 import { CodeBlock } from '@/components/ui/code';
 import { CopyButton } from '@/components/ui/copy-button';
 import { formatDateTime } from '@/lib/format';
+import { stringsOf } from '@/lib/json';
 import { Findings } from './findings';
 import { whoOf } from './revisions';
-import { documentText, stringsOf } from './shapes';
+import { documentText } from './shapes';
 
 /** What the revision dialog is given. */
 export interface RevisionDialogProps {

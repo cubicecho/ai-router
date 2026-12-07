@@ -1,5 +1,5 @@
 import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
-import { operationNameOf, RequestError } from './gql.ts';
+import { dataOf, type GraphQLResponse, operationNameOf, RequestError } from './gql.ts';
 import { readFrames } from './sse.ts';
 import { type UpstreamId, upstreamEndpoint } from './upstreams.ts';
 
@@ -9,12 +9,6 @@ const NEXT_EVENT = 'next';
 const COMPLETE_EVENT = 'complete';
 /** A frame with no `event` field, which older servers send results as. */
 const MESSAGE_EVENT = 'message';
-
-/** One result frame, as far as the client reads it. */
-interface ResultBody<T> {
-  data?: T | null;
-  errors?: { message: string; extensions?: { code?: string; [key: string]: unknown } }[];
-}
 
 /** Who hears a subscription. */
 export interface SubscriptionHandlers<TResult> {
@@ -35,15 +29,8 @@ export interface SubscriptionHandlers<TResult> {
  * @throws {@link RequestError} With the first error's message and code.
  */
 function resultOf<TResult>(data: string): TResult {
-  const body: ResultBody<TResult> = JSON.parse(data);
-  const [first] = body.errors ?? [];
-  if (first !== undefined) {
-    throw new RequestError(first.message, first.extensions?.code ?? '', first.extensions ?? {});
-  }
-  if (body.data === undefined || body.data === null) {
-    throw new RequestError('The server sent a result with no data.', '');
-  }
-  return body.data;
+  const body: GraphQLResponse<TResult> = JSON.parse(data);
+  return dataOf(body, 'The server sent a result with no data.');
 }
 
 /**
@@ -68,14 +55,11 @@ export function subscribe<TResult, TVariables>(
     const response = await fetch(upstreamEndpoint(upstream), {
       method: 'POST',
       headers: { accept: 'text/event-stream', 'content-type': 'application/json' },
-      body: JSON.stringify({
-        operationName: operationNameOf(document as TypedDocumentNode<unknown, never>),
-        variables,
-      }),
+      body: JSON.stringify({ operationName: operationNameOf(document), variables }),
       signal: controller.signal,
     });
     const isStream = response.headers.get('content-type')?.startsWith('text/event-stream') ?? false;
-    if (isStream === false || response.body === null) {
+    if (!isStream || response.body === null) {
       // A refusal before the stream starts, such as a bad document, is a plain GraphQL answer.
       resultOf<TResult>(await response.text());
       throw new RequestError(`The server did not open a stream (HTTP ${response.status}).`, '');
@@ -103,12 +87,12 @@ export function subscribe<TResult, TVariables>(
   follow()
     .then(
       () => {
-        if (controller.signal.aborted === false) {
+        if (!controller.signal.aborted) {
           handlers.onComplete();
         }
       },
       (error: unknown) => {
-        if (controller.signal.aborted === false) {
+        if (!controller.signal.aborted) {
           handlers.onError(error);
         }
       },

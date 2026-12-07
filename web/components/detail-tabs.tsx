@@ -1,8 +1,7 @@
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
 import { titleColumn } from '@/components/page-layout';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { openTab } from '@/lib/tab-search';
+import { openTab, tabParamOf } from '@/lib/tab-search';
 import { cn, type SlotNode } from '@/lib/utils';
 
 // A detail page in tabs: the open tab is in the address (`?tab=keys`, see `lib/tab-search`), the tab bar sits in the
@@ -11,15 +10,6 @@ import { cn, type SlotNode } from '@/lib/utils';
 
 /** How each panel lays out what it holds: the page body's own gap, and none of the pane's top margin. */
 const PANEL_CLASS = 'mt-0 flex flex-col gap-4';
-
-/**
- * Reads the address's search as any route holds it.
- *
- * @returns Every route's search params, each optional.
- */
-function useAnySearch() {
-  return useSearch({ strict: false });
-}
 
 /** A tab a detail page's route takes in `?tab=`: each route checks its own with `tabSearch`. */
 type RouteTab = string;
@@ -47,21 +37,15 @@ export function useDetailTab<TTab extends RouteTab>(
   tabs: readonly [TTab, ...TTab[]],
   shown: readonly TTab[] = tabs,
 ): DetailTab<TTab> {
-  const search = useAnySearch();
+  const search = useSearch({ strict: false });
   const navigate = useNavigate();
-  const [first] = tabs;
   const tab = openTab(tabs, shown, search.tab);
   const showTab = (value: string) => {
-    const next = tabs.find((candidate) => candidate === value);
-    if (next === undefined) {
+    const next = tabParamOf(tabs, value);
+    if (next === null) {
       return;
     }
-    // The default tab leaves `tab` out, as `tabSearch` would.
-    void navigate({
-      to: '.',
-      search: (prev: Record<string, unknown>) => ({ ...prev, tab: next === first ? undefined : next }),
-      replace: true,
-    });
+    void navigate({ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, ...next }), replace: true });
   };
   return { tab, showTab };
 }
@@ -73,19 +57,14 @@ interface DetailTabsProps {
   /** Opens a tab: `showTab` from {@link useDetailTab}. */
   onValueChange: (value: string) => void;
   /** The page, a `PageLayout` with a {@link DetailTabBar} in its `headerBarSlot` and panels in its body. */
-  children: ReactNode;
+  contentSlot: SlotNode;
 }
 
-/**
- * The root of a tabbed detail page, round the whole page.
- *
- * @param props - The open tab, and the page.
- * @returns The page, in tabs.
- */
-export function DetailTabs({ value, onValueChange, children }: DetailTabsProps) {
+/** The root of a tabbed detail page, round the whole page. */
+export function DetailTabs({ value, onValueChange, contentSlot }: DetailTabsProps) {
   return (
     <Tabs value={value} onValueChange={onValueChange} className="h-full">
-      {children}
+      {contentSlot}
     </Tabs>
   );
 }
@@ -98,24 +77,22 @@ interface DetailTabBarProps<TTab extends string> {
   labels: Readonly<Record<TTab, string>>;
   /** What the bar is called, for a screen reader. */
   label: string;
-  /** What follows a tab's name, such as a count. */
-  trailing?: Partial<Record<TTab, SlotNode>>;
+  /** What follows each tab's name, such as a count, by tab. */
+  trailingSlot?: Partial<Record<TTab, SlotNode>>;
   /** What sits above the tabs in the header's bar, such as a few facts about the record. */
-  leadSlot?: ReactNode;
+  leadSlot?: SlotNode;
 }
 
 /**
  * The tabs of a detail page, for its `headerBarSlot`, lined up under the title.
  *
  * @typeParam TTab - The page's tabs.
- * @param props - The tabs, their names and what follows them.
- * @returns The bar.
  */
 export function DetailTabBar<TTab extends string>({
   tabs,
   labels,
   label,
-  trailing,
+  trailingSlot,
   leadSlot,
 }: DetailTabBarProps<TTab>) {
   return (
@@ -124,7 +101,7 @@ export function DetailTabBar<TTab extends string>({
       {/* Its own width, at the start of the title's column: the column would stretch it across the page. */}
       <TabsList aria-label={label} className="self-start">
         {tabs.map((value) => (
-          <TabsTrigger key={value} value={value} trailingSlot={trailing?.[value]}>
+          <TabsTrigger key={value} value={value} trailingSlot={trailingSlot?.[value]}>
             {labels[value]}
           </TabsTrigger>
         ))}
@@ -137,27 +114,23 @@ export function DetailTabBar<TTab extends string>({
 interface DetailTabPanelProps {
   /** The tab it belongs to. */
   value: string;
-  children: ReactNode;
+  /** What the tab holds, laid out as the page body is. */
+  contentSlot: SlotNode;
   /** Merged after the panel's own layout, to change its gap. */
   className?: string;
   /** Keeps the panel mounted while another tab is open, hidden, for a section that must keep listening. */
   forceMount?: boolean;
 }
 
-/**
- * One tab's panel, laid out as the page body is.
- *
- * @param props - Its tab, and what it holds.
- * @returns The panel.
- */
-export function DetailTabPanel({ value, children, className, forceMount = false }: DetailTabPanelProps) {
+/** One tab's panel, laid out as the page body is. */
+export function DetailTabPanel({ value, contentSlot, className, forceMount = false }: DetailTabPanelProps) {
   return (
     <TabsContent
       value={value}
       className={cn(PANEL_CLASS, forceMount && 'data-[state=inactive]:hidden', className)}
       {...(forceMount ? { forceMount: true } : {})}
     >
-      {children}
+      {contentSlot}
     </TabsContent>
   );
 }

@@ -5,6 +5,7 @@
  * lands on decides which servers it reaches.
  */
 
+import { isRecord } from '@/lib/is-record';
 /** How the parts are written for the model, as `promptLayout` spells them. Absent is plain. */
 export const PromptLayout = { Plain: 'plain', Markdown: 'markdown', Xml: 'xml' } as const;
 export type PromptLayout = (typeof PromptLayout)[keyof typeof PromptLayout];
@@ -57,16 +58,6 @@ export interface AgentFormValues {
 }
 
 /**
- * Whether a value is a plain object.
- *
- * @param value - Anything.
- * @returns true for an object that is not an array.
- */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && Array.isArray(value) === false;
-}
-
-/**
  * Reads a string field.
  *
  * @param value - Anything.
@@ -104,7 +95,7 @@ function isFormModes(value: unknown): boolean {
  * @returns true for a part the form shows whole.
  */
 function isFormPart(part: unknown): boolean {
-  if (isRecord(part) === false) {
+  if (!isRecord(part)) {
     return false;
   }
   const hasKnownKeys = Object.keys(part).every((key) => FORM_PART_KEYS.has(key));
@@ -141,8 +132,9 @@ export function isPromptEditable(document: Readonly<Record<string, unknown>>): b
  */
 function partValuesOf(part: Record<string, unknown>): PromptPartValues {
   const modes = Array.isArray(part.allowedModes) ? part.allowedModes : null;
+  const role = textOf(part.role);
   return {
-    role: textOf(part.role) || NEW_PART_ROLE,
+    role: role === '' ? NEW_PART_ROLE : role,
     name: textOf(part.name),
     content: textOf(part.content),
     appsExtend: modes === null || modes.includes(PromptMode.Extend),
@@ -158,7 +150,7 @@ function partValuesOf(part: Record<string, unknown>): PromptPartValues {
  */
 function partOf(values: PromptPartValues): Record<string, unknown> {
   const part = { role: values.role, name: values.name.trim(), content: values.content };
-  const isDefaultModes = values.appsExtend && values.appsReplace === false;
+  const isDefaultModes = values.appsExtend && !values.appsReplace;
   if (isDefaultModes) {
     return part;
   }

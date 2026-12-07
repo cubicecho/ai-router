@@ -1,9 +1,7 @@
 import { DialogLayout } from '@/components/dialog-layout';
-import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { CodeBlock } from '@/components/ui/code';
-import { CopyButton } from '@/components/ui/copy-button';
 import { KeyRound } from '@/components/ui/icons';
+import { SecretReveal } from '@/components/ui/secret-reveal';
 import { WorkerCommand } from './worker-command';
 
 /** What the dialog is given. */
@@ -26,12 +24,12 @@ export function WorkerKeyDialog({ open, onOpenChange, workerName, secret }: Work
       title={`${workerName}'s key`}
       contentSlot={
         <>
-          <Alert
-            variant="warning"
+          <SecretReveal
+            value={secret}
+            copyLabel="Copy key"
             title="Copy it now"
             description="You won't see this key again. agent-router keeps only a hash of it."
           />
-          <CodeBlock content={secret} wrap actionSlot={<CopyButton value={secret} label="Copy key" />} />
           <WorkerCommand workerKey={secret} />
         </>
       }

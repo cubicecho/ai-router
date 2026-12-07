@@ -1,9 +1,9 @@
 import type { WorkspaceFieldsFragment } from '@/__generated__/llm-router';
 import { ComboboxField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { useProviderModels } from './provider-models';
 import { membersWith, useSetWorkspaceMembers } from './workspace-members';
 
@@ -53,14 +53,8 @@ export function MemberModelsDialog({ open, onOpenChange, workspace, provider }: 
       onOpenChange={onOpenChange}
       title={`${provider.name}'s models`}
       description={`Which of ${provider.name}'s models ${workspace.name} serves.`}
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
           {failure === undefined ? null : (

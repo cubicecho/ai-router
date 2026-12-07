@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import {
   McpCreateRegistryDocument,
   type McpRegistryFieldsFragment,
@@ -6,10 +6,13 @@ import {
 } from '@/__generated__/mcp-router';
 import { InputField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
-import { httpUrlError, NAME_HINT, nameError } from './shapes';
+import { httpUrlError } from '@/lib/http-url';
+import { useInvalidate } from '@/lib/invalidate';
+import { mcpKeys } from './query-keys';
+import { NAME_HINT, nameError } from './shapes';
 
 /** What the registry dialog is given. */
 export interface RegistryDialogProps {
@@ -21,7 +24,7 @@ export interface RegistryDialogProps {
 
 /** Adds or edits a registry: its name and the address of its catalogue. */
 export function RegistryDialog({ open, onOpenChange, registry }: RegistryDialogProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const isEdit = registry !== null;
   const save = useMutation({
     mutationFn: async (values: { name: string; url: string }) => {
@@ -38,7 +41,7 @@ export function RegistryDialog({ open, onOpenChange, registry }: RegistryDialogP
       return updateRegistry;
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['mcp-router', 'registries'] });
+      void invalidate(mcpKeys.registries);
       onOpenChange(false);
     },
   });
@@ -53,14 +56,8 @@ export function RegistryDialog({ open, onOpenChange, registry }: RegistryDialogP
       onOpenChange={onOpenChange}
       title={isEdit ? `Edit ${registry.name}` : 'New registry'}
       description="A catalogue of MCP servers to install from, such as the official one at registry.modelcontextprotocol.io."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
           <InputField

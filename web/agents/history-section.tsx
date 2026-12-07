@@ -1,18 +1,16 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { type ReactElement, useState } from 'react';
-import { type AgentRevisionFieldsFragment, PromoteRevisionDocument } from '@/__generated__/agent-router';
+import { useState } from 'react';
+import type { AgentRevisionFieldsFragment } from '@/__generated__/agent-router';
 import { CardLayout } from '@/components/card-layout';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { RowMeta } from '@/components/row-meta';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Eye, Undo2 } from '@/components/ui/icons';
-import { useToast } from '@/components/ui/toast';
+import { StatusBadge, type StatusLook } from '@/components/ui/status-badge';
 import { formatDateTime } from '@/lib/format';
-import { request } from '@/lib/gql';
 import { RevisionDialog } from './revision-dialog';
 import { RevisionStanding, standingOf, whoOf } from './revisions';
+import { usePromoteRevision } from './use-promote-revision';
 
 /** What the history is given. */
 export interface HistorySectionProps {
@@ -23,29 +21,19 @@ export interface HistorySectionProps {
 }
 
 /** The badge for each standing. Retired was live once; a draft never has been. */
-const STANDING_BADGES: Record<RevisionStanding, ReactElement> = {
-  [RevisionStanding.Live]: <Badge variant="positive-soft">Live</Badge>,
-  [RevisionStanding.Retired]: <Badge variant="secondary">Retired</Badge>,
-  [RevisionStanding.Draft]: <Badge variant="info-soft">Draft</Badge>,
-};
+const STANDINGS = {
+  [RevisionStanding.Live]: { label: 'Live', variant: 'positive-soft' },
+  [RevisionStanding.Retired]: { label: 'Retired', variant: 'secondary' },
+  [RevisionStanding.Draft]: { label: 'Draft', variant: 'info-soft' },
+} as const satisfies Record<RevisionStanding, StatusLook>;
 
 /**
  * Every revision of an agent, newest first. A retired one can go live again; a draft is promoted from Drafts.
  * Untitled: its tab names it.
  */
 export function HistorySection({ liveRevisionId, revisions }: HistorySectionProps) {
-  const queryClient = useQueryClient();
-  const toast = useToast();
   const [viewing, setViewing] = useState<AgentRevisionFieldsFragment | null>(null);
-  const promote = useMutation({
-    mutationFn: (revision: AgentRevisionFieldsFragment) =>
-      request('agent-router', PromoteRevisionDocument, { id: revision.id }),
-    onSuccess: async (_answer, revision) => {
-      await queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
-      toast(`Revision ${revision.number} is live. Runs use it from their next request.`, 'positive');
-    },
-  });
+  const promote = usePromoteRevision();
   const live = revisions.find((revision) => revision.id === liveRevisionId);
 
   return (
@@ -65,7 +53,7 @@ export function HistorySection({ liveRevisionId, revisions }: HistorySectionProp
                   key={revision.id}
                   title={`Revision ${revision.number}`}
                   description={revision.message === '' ? said : `${revision.message} · ${said}`}
-                  meta={<RowMeta badgesSlot={STANDING_BADGES[standing]} />}
+                  meta={<RowMeta badgesSlot={<StatusBadge status={standing} statuses={STANDINGS} />} />}
                   actionSlot={
                     standing === RevisionStanding.Live ? null : (
                       <>

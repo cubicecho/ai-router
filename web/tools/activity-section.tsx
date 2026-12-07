@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { CallVia, type McpActivityFieldsFragment } from '@/__generated__/mcp-router';
 import { CardLayout } from '@/components/card-layout';
@@ -12,8 +12,12 @@ import { Button } from '@/components/ui/button';
 import { CodeBlock } from '@/components/ui/code';
 import { RefreshCw } from '@/components/ui/icons';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { TOOLS_LIST_DEFAULTS } from '@/defaults';
 import { formatCount, formatDateTime } from '@/lib/format';
-import { type CapabilityScope, clearActivity, fetchActivity, RECENT_CALLS, scopeKey } from './capability-scope';
+import { useInvalidate } from '@/lib/invalidate';
+import { type CapabilityScope, clearActivity, fetchActivity } from './capability-scope';
+import { PLACEHOLDER_ROWS } from './field-rows';
+import { mcpKeys } from './query-keys';
 import { prettyJson } from './shapes';
 
 /** Where each call came in, as people read it. */
@@ -23,12 +27,7 @@ const VIA_LABELS: Readonly<Record<CallVia, string>> = {
   [CallVia.Ui]: 'Tried here',
 };
 
-/**
- * Says whether a call worked.
- *
- * @param props - The call.
- * @returns A badge, with the error under it when it failed.
- */
+/** Says whether a call worked: a badge, with the error under it when it failed. */
 function ResultCell({ entry }: { entry: McpActivityFieldsFragment }) {
   if (entry.ok) {
     return <Badge variant="positive-soft">OK</Badge>;
@@ -51,20 +50,19 @@ export interface ActivitySectionProps {
  * whether it failed, each opening onto what was sent and answered. Untitled: its tab names it.
  */
 export function ActivitySection({ scope }: ActivitySectionProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const [open, setOpen] = useState<McpActivityFieldsFragment | null>(null);
-  const key = [...scopeKey(scope), 'activity'];
-  const activity = useQuery({ queryKey: key, queryFn: () => fetchActivity(scope) });
+  const activity = useQuery({ queryKey: mcpKeys.scopeActivity(scope), queryFn: () => fetchActivity(scope) });
   const clear = useMutation({
     mutationFn: () => clearActivity(scope),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
+    onSuccess: () => invalidate(mcpKeys.scopeActivity(scope)),
   });
   const rows = activity.data ?? [];
 
   return (
     <CardLayout
       level={2}
-      description={`The latest ${RECENT_CALLS} calls, kept in mcp-router's memory until it restarts.`}
+      description={`The latest ${TOOLS_LIST_DEFAULTS.recentCalls} calls, kept in mcp-router's memory until it restarts.`}
       actionSlot={
         <>
           <Button
@@ -94,7 +92,7 @@ export function ActivitySection({ scope }: ActivitySectionProps) {
             query={activity}
             what="its activity"
             count={rows.length}
-            rows={3}
+            rows={PLACEHOLDER_ROWS}
             emptySlot={<EmptyState compact title="No calls yet." />}
           />
           {rows.length > 0 ? (
@@ -151,12 +149,7 @@ interface CallDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-/**
- * One recorded call: what was sent and what came back.
- *
- * @param props - The call, and how to close.
- * @returns The dialog.
- */
+/** One recorded call: what was sent and what came back. */
 function CallDialog({ entry, onOpenChange }: CallDialogProps) {
   const sent = prettyJson(entry.params ?? null);
   const answered = prettyJson(entry.result ?? null);

@@ -1,10 +1,12 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { type ProviderFieldsFragment, SetProviderDocument } from '@/__generated__/agent-router';
+import { PROVIDER_CHANGE_KEYS } from '@/agents/query-keys';
 import { CheckboxField, InputField, PasswordField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
 import { NAME_HINT, NAME_PATTERN } from './names';
 
 /** What the provider dialog is given. */
@@ -42,7 +44,7 @@ function apiKeyOf(values: ProviderValues): string | null {
  * models, so it never changes here: a provider by another name is another provider.
  */
 export function ProviderDialog({ open, onOpenChange, provider }: ProviderDialogProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const isEdit = provider !== null;
   const save = useMutation({
     mutationFn: (values: ProviderValues) =>
@@ -52,9 +54,7 @@ export function ProviderDialog({ open, onOpenChange, provider }: ProviderDialogP
         apiKey: apiKeyOf(values),
       }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'providers'] });
-      // The models a worker offers come from the providers, and so does the editor's Model field.
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents', 'model-choices'] });
+      void invalidate(...PROVIDER_CHANGE_KEYS);
       close(false);
     },
   });
@@ -69,7 +69,7 @@ export function ProviderDialog({ open, onOpenChange, provider }: ProviderDialogP
   });
   // Reset on close, so the next open starts from the provider as it is then, with no key typed.
   const close = (next: boolean) => {
-    if (next === false) {
+    if (!next) {
       form.reset();
     }
     onOpenChange(next);
@@ -81,14 +81,8 @@ export function ProviderDialog({ open, onOpenChange, provider }: ProviderDialogP
       onOpenChange={close}
       title={isEdit ? `Change ${provider.name}` : 'New provider'}
       description="A model server agents call: anything that speaks OpenAI's API. Agents call it from their next request."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
           <InputField

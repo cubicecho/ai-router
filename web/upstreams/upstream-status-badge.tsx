@@ -8,7 +8,7 @@ export interface UpstreamStatusBadgeProps {
 
 /** Where an upstream stands: its words say it, and the colour repeats them. */
 export function UpstreamStatusBadge({ status }: UpstreamStatusBadgeProps) {
-  if (status.configured === false) {
+  if (!status.configured) {
     return <Badge variant="secondary">Not set up</Badge>;
   }
   return status.reachable ? (

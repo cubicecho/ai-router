@@ -1,3 +1,5 @@
+import { isRecord } from '@/lib/is-record';
+
 /** The roles a run's input messages have, as the router keeps them. */
 export const InputRole = {
   System: 'system',
@@ -26,16 +28,6 @@ export interface InputMessage {
 }
 
 /**
- * Whether a value is a plain object.
- *
- * @param value - Anything.
- * @returns true for an object that is not an array.
- */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && Array.isArray(value) === false;
-}
-
-/**
  * Reads a role, if it is one.
  *
  * @param value - Anything.
@@ -53,11 +45,11 @@ function roleOf(value: unknown): InputRole | undefined {
  * @returns Its messages, in the order the requests added them.
  */
 export function inputMessagesOf(input: unknown): InputMessage[] {
-  if (Array.isArray(input) === false) {
+  if (!Array.isArray(input)) {
     return [];
   }
   return input.flatMap((message: unknown) => {
-    if (isRecord(message) === false) {
+    if (!isRecord(message)) {
       return [];
     }
     const role = roleOf(message.role);

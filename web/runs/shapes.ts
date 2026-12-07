@@ -1,3 +1,4 @@
+import { MS_PER_SECOND, SECONDS_PER_MINUTE } from '@/consts';
 import { formatCount } from '../lib/format';
 
 /** Where a run is in its life, as the runs table spells it. */
@@ -11,15 +12,20 @@ export const RunStatus = {
 } as const;
 export type RunStatus = (typeof RunStatus)[keyof typeof RunStatus];
 
-/** The statuses the filter offers, in the order a person thinks of them. */
-export const RUN_STATUS_CHOICES: readonly { value: RunStatus; label: string }[] = [
-  { value: RunStatus.Running, label: 'Running' },
-  { value: RunStatus.Waiting, label: 'Waiting for the app' },
-  { value: RunStatus.Completed, label: 'Completed' },
-  { value: RunStatus.Failed, label: 'Failed' },
-  { value: RunStatus.Cancelled, label: 'Cancelled' },
-  { value: RunStatus.Expired, label: 'Expired' },
-];
+/** What each status is called. */
+export const RUN_STATUS_LABELS = {
+  [RunStatus.Running]: 'Running',
+  [RunStatus.Waiting]: 'Waiting for the app',
+  [RunStatus.Completed]: 'Completed',
+  [RunStatus.Failed]: 'Failed',
+  [RunStatus.Cancelled]: 'Cancelled',
+  [RunStatus.Expired]: 'Expired',
+} as const satisfies Record<RunStatus, string>;
+
+/** The statuses the filter offers, in the order a person thinks of them: `RunStatus`'s own. */
+export const RUN_STATUS_CHOICES: readonly { value: RunStatus; label: string }[] = Object.values(RunStatus).map(
+  (value) => ({ value, label: RUN_STATUS_LABELS[value] }),
+);
 
 /**
  * Whether a run has yet to end: running, or waiting for the app to answer its tool calls.
@@ -41,9 +47,7 @@ export function statusOf(value: unknown): RunStatus | undefined {
   return RUN_STATUS_CHOICES.find((choice) => choice.value === value)?.value;
 }
 
-/** The units a duration is written in. */
-const MS_PER_SECOND = 1000;
-const SECONDS_PER_MINUTE = 60;
+/** Minutes in one hour. */
 const MINUTES_PER_HOUR = 60;
 
 /** The longest a run is said in milliseconds before it is said in seconds. */

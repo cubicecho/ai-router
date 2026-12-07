@@ -1,11 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
 import { type ProviderFieldsFragment, SetProviderApiKeyDocument } from '@/__generated__/llm-router';
 import { PasswordField, useAppForm } from '@/components/app-form';
+import { ConfirmButton } from '@/components/confirm-button';
 import { DialogLayout } from '@/components/dialog-layout';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
-import { useInvalidate } from './invalidate';
+import { useInvalidate } from '@/lib/invalidate';
 import { llmKeys } from './query-keys';
 
 /** What the key dialog is given. */
@@ -40,14 +41,8 @@ export function ApiKeyDialog({ open, onOpenChange, provider }: ApiKeyDialogProps
       onOpenChange={onOpenChange}
       title={`${provider.name}'s key`}
       description="Sent as Authorization: Bearer with every call to it. Once saved it is never shown again."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <PasswordField
           form={form}
@@ -61,10 +56,12 @@ export function ApiKeyDialog({ open, onOpenChange, provider }: ApiKeyDialogProps
       footerActionsSlot={(close) => (
         <>
           {provider.apiKeySet ? (
-            <Button
-              variant="destructive-outline"
+            <ConfirmButton
+              title={`Clear ${provider.name}'s key?`}
+              description="Its calls go out with no Authorization header, so a server that needs the key refuses them until one is saved again."
+              confirmLabel="Clear key"
               loading={setKey.isPending && setKey.variables === null}
-              onClick={() => setKey.mutate(null)}
+              onConfirm={() => setKey.mutate(null)}
               content="Clear key"
             />
           ) : null}

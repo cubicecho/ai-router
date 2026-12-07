@@ -4,46 +4,30 @@
 // the browser's request reaches an upstream but the variables: no cookie, no header, no query text.
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { HttpStatus } from '@cubicecho/server-kit/http';
 import type { Request, Response } from 'express';
+import { OperationTypeNode } from 'graphql';
 import type { Config } from './config.ts';
-import type { OperationCatalogue } from './operations.ts';
-import { credentialHeaders, isUpstreamId, UPSTREAM_GRAPHQL_PATH, UPSTREAMS } from './upstreams.ts';
+import { MS_PER_SECOND } from './consts.ts';
+import { PROXY_DEFAULTS, type ProxySettings } from './defaults.ts';
+import { ErrorCode, errorBody } from './errors.ts';
+import type { KnownOperation, OperationCatalogue } from './operations.ts';
+import {
+  credentialHeaders,
+  isUpstreamId,
+  UPSTREAM_GRAPHQL_PATH,
+  UPSTREAMS,
+  type UpstreamDefinition,
+  type UpstreamId,
+  upstreamUrl,
+} from './upstreams.ts';
+import { ExtraHttpStatus, HttpMethod, MediaType } from './vocabulary.ts';
 
-/** The statuses this door sends that the kit's `HttpStatus` doesn't name. */
-const ProxyStatus = { BadGateway: 502, GatewayTimeout: 504 } as const;
-/** Milliseconds in a second. */
-const MS_PER_SECOND = 1000;
-
-/** What a stream's `accept` names. */
-export const EVENT_STREAM = 'text/event-stream';
-
-/** The codes a refusal from this door carries in `extensions.code`, beside the upstreams' own. */
-export const ProxyErrorCode = {
-  /** No such upstream. */
-  NotFound: 'NOT_FOUND',
-  /** The operation isn't one of the UI's. */
-  UnknownOperation: 'UNKNOWN_OPERATION',
-  /** This deployment doesn't name the upstream's URL. */
-  UpstreamUnset: 'UPSTREAM_UNSET',
-  /** The upstream couldn't be reached, or answered with something other than GraphQL. */
-  UpstreamFailed: 'UPSTREAM_FAILED',
-} as const;
-
-/** One of {@link ProxyErrorCode}'s values. */
-export type ProxyErrorCode = (typeof ProxyErrorCode)[keyof typeof ProxyErrorCode];
-
-/** Tunable limits of the door. */
-export interface ProxySettings {
-  /** How long a query or mutation may take upstream before it is abandoned, in ms. */
-  requestTimeoutMs: number;
-}
-
-/** The door's defaults. */
-export const PROXY_DEFAULTS: Readonly<ProxySettings> = Object.freeze({
-  /** @defaultValue 60 s: a model listing or an install can be slow. */
-  requestTimeoutMs: 60_000,
-});
+/** What a query or mutation asks an upstream to answer with. */
+const GRAPHQL_ACCEPT = `${MediaType.GraphqlResponse}, ${MediaType.Json}`;
+/** What every JSON media type's name holds. */
+const JSON_SUBTYPE = 'json';
 
 /** What the door is built from. */
 export interface ProxyDeps {
@@ -62,18 +46,67 @@ export interface UpstreamDoor {
   closeStreams(): void;
 }
 
+/** A request the door has checked, and will send upstream. */
+interface CheckedCall {
+  upstreamId: UpstreamId;
+  definition: UpstreamDefinition;
+  operation: KnownOperation;
+  /** The browser's variables: the only thing from its request that goes on. */
+  variables: Record<string, unknown>;
+  /** Where the upstream runs. */
+  baseUrl: URL;
+  /** Its credential, or null for none. */
+  credential: string | null;
+  /** Whether the operation is a subscription, streamed through as server-sent events. */
+  isStream: boolean;
+}
+
+/** A request the door answers itself, in GraphQL's error format. */
+class Refusal {
+  /** The HTTP status. */
+  readonly status: number;
+  /** What went wrong, for the browser. */
+  readonly message: string;
+  /** Its code, in `extensions.code`. */
+  readonly code: ErrorCode;
+
+  /**
+   * Holds one refusal.
+   *
+   * @param status - The HTTP status.
+   * @param message - What went wrong, for the browser.
+   * @param code - Its code.
+   */
+  constructor(status: number, message: string, code: ErrorCode) {
+    this.status = status;
+    this.message = message;
+    this.code = code;
+  }
+}
+
+/** An upstream call that failed, as the door logs and answers it. */
+interface FailedCall {
+  call: CheckedCall;
+  /** Aborted when the time limit passed or the browser left. */
+  controller: AbortController;
+  /** What the call threw. */
+  error: unknown;
+}
+
+/** The body the door reads: an operation's name and its variables. */
+interface DoorBody {
+  operationName: string;
+  variables: Record<string, unknown>;
+}
+
 /**
- * A GraphQL answer carrying one error.
+ * Whether a value is a JSON object.
  *
- * @param message - What went wrong.
- * @param code - Its code.
- * @returns The body.
+ * @param value - Parsed JSON.
+ * @returns True for an object that is neither null nor an array.
  */
-export function errorBody(
-  message: string,
-  code: ProxyErrorCode,
-): { errors: { message: string; extensions: { code: string } }[] } {
-  return { errors: [{ message, extensions: { code } }] };
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -82,19 +115,40 @@ export function errorBody(
  * @param body - Express's parsed JSON.
  * @returns The operation's name and its variables, or null when the body isn't that shape.
  */
-function readBody(body: unknown): { operationName: string; variables: Record<string, unknown> } | null {
-  if (typeof body !== 'object' || body === null) {
+function readBody(body: unknown): DoorBody | null {
+  if (!isRecord(body)) {
     return null;
   }
-  const { operationName, variables } = body as { operationName?: unknown; variables?: unknown };
+  const { operationName, variables } = body;
   if (typeof operationName !== 'string') {
     return null;
   }
-  const isVariables =
-    variables === undefined ||
-    variables === null ||
-    (typeof variables === 'object' && Array.isArray(variables) === false);
-  return isVariables ? { operationName, variables: (variables ?? {}) as Record<string, unknown> } : null;
+  const hasNoVariables = variables === undefined || variables === null;
+  if (hasNoVariables) {
+    return { operationName, variables: {} };
+  }
+  return isRecord(variables) ? { operationName, variables } : null;
+}
+
+/**
+ * Answers a refusal.
+ *
+ * @param res - The browser's response.
+ * @param refusal - Its status, message and code.
+ */
+function refuse(res: Response, { status, message, code }: Refusal): void {
+  res.status(status).json(errorBody(message, code));
+}
+
+/**
+ * Hands fetch's body to Node's stream functions.
+ *
+ * @param body - An upstream's body, as fetch gives it.
+ * @returns The same stream, typed as Node's stream functions take it.
+ */
+function toNodeStream(body: ReadableStream<Uint8Array>): NodeReadableStream<Uint8Array> {
+  // Node's fetch hands back Node's own web stream: only the DOM and Node typings of ReadableStream differ.
+  return body as NodeReadableStream<Uint8Array>;
 }
 
 /**
@@ -104,97 +158,178 @@ function readBody(body: unknown): { operationName: string; variables: Record<str
  * @returns The door.
  */
 export function createProxy({ config, operations, fetch: send = fetch, settings }: ProxyDeps): UpstreamDoor {
-  const { requestTimeoutMs } = { ...PROXY_DEFAULTS, ...settings };
+  const { requestTimeoutSeconds } = { ...PROXY_DEFAULTS, ...settings };
+  const requestTimeoutMs = requestTimeoutSeconds * MS_PER_SECOND;
   const openStreams = new Set<AbortController>();
 
+  /**
+   * Answers one request at the door: checks it, sends it upstream and relays the answer.
+   *
+   * @param req - The browser's request.
+   * @param res - The browser's response.
+   */
   async function handle(req: Request, res: Response): Promise<void> {
-    const upstreamId = String(req.params.upstream ?? '');
-    if (isUpstreamId(upstreamId) === false) {
-      res
-        .status(HttpStatus.NotFound)
-        .json(errorBody(`No upstream is called "${upstreamId}".`, ProxyErrorCode.NotFound));
+    const checked = checkCall(req);
+    if (checked instanceof Refusal) {
+      refuse(res, checked);
       return;
+    }
+    const controller = new AbortController();
+    const timeout = checked.isStream ? null : setTimeout(() => controller.abort(), requestTimeoutMs);
+    // The browser going away stops the upstream call too.
+    res.on('close', () => controller.abort());
+    try {
+      await forward(checked, res, controller);
+    } finally {
+      if (timeout !== null) {
+        clearTimeout(timeout);
+      }
+    }
+  }
+
+  /**
+   * Checks a request against the catalogue and this deployment.
+   *
+   * @param req - The browser's request.
+   * @returns The call to send, or why it is refused.
+   */
+  function checkCall(req: Request): CheckedCall | Refusal {
+    const upstreamId = String(req.params.upstream ?? '');
+    if (!isUpstreamId(upstreamId)) {
+      return new Refusal(HttpStatus.NotFound, `No upstream is called "${upstreamId}".`, ErrorCode.NotFound);
     }
     const definition = UPSTREAMS[upstreamId];
     const body = readBody(req.body);
     const operation = body === null ? undefined : operations[upstreamId].get(body.operationName);
-    if (body === null || operation === undefined) {
-      res
-        .status(HttpStatus.BadRequest)
-        .json(
-          errorBody(`${definition.title} has no operation of the UI's by that name.`, ProxyErrorCode.UnknownOperation),
-        );
-      return;
+    const isUnknown = body === null || operation === undefined;
+    if (isUnknown) {
+      const message = `${definition.title} has no operation of the UI's by that name.`;
+      return new Refusal(HttpStatus.BadRequest, message, ErrorCode.UnknownOperation);
     }
-    const target = config.upstreams[upstreamId];
-    if (target.baseUrl === null) {
-      res
-        .status(HttpStatus.ServiceUnavailable)
-        .json(
-          errorBody(`${definition.title} isn't set up here: set ${definition.urlEnv}.`, ProxyErrorCode.UpstreamUnset),
-        );
-      return;
+    const { baseUrl, credential } = config.upstreams[upstreamId];
+    if (baseUrl === null) {
+      const message = `${definition.title} isn't set up here: set ${definition.urlEnv}.`;
+      return new Refusal(HttpStatus.ServiceUnavailable, message, ErrorCode.UpstreamUnset);
     }
-    const isStream = operation.type === 'subscription';
-    const controller = new AbortController();
-    const timeout = isStream ? null : setTimeout(() => controller.abort(), requestTimeoutMs);
-    // The browser going away stops the upstream call too.
-    res.on('close', () => controller.abort());
-    let upstream: globalThis.Response;
-    try {
-      upstream = await send(new URL(UPSTREAM_GRAPHQL_PATH, target.baseUrl), {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          accept: isStream ? EVENT_STREAM : 'application/graphql-response+json, application/json',
-          ...credentialHeaders(definition, target.credential),
-        },
-        body: JSON.stringify({ query: operation.document, variables: body.variables, operationName: operation.name }),
-        signal: controller.signal,
-      });
-    } catch (error) {
-      if (timeout !== null) {
-        clearTimeout(timeout);
-      }
-      if (res.headersSent || res.destroyed) {
-        return;
-      }
-      const isTimeout = controller.signal.aborted;
-      res
-        .status(isTimeout ? ProxyStatus.GatewayTimeout : ProxyStatus.BadGateway)
-        .json(
-          errorBody(
-            isTimeout
-              ? `${definition.title} didn't answer within ${requestTimeoutMs / MS_PER_SECOND} s.`
-              : `${definition.title} can't be reached: ${error instanceof Error ? error.message : String(error)}`,
-            ProxyErrorCode.UpstreamFailed,
-          ),
-        );
-      return;
-    }
-    const contentType = upstream.headers.get('content-type') ?? '';
-    if (isStream && contentType.startsWith(EVENT_STREAM) && upstream.body !== null) {
-      await relayStream(upstream.body, res, controller);
-      return;
-    }
-    const text = await upstream.text().catch(() => '');
-    if (timeout !== null) {
-      clearTimeout(timeout);
-    }
-    if (contentType.includes('json') === false) {
-      res
-        .status(ProxyStatus.BadGateway)
-        .json(
-          errorBody(
-            `${definition.title} answered HTTP ${upstream.status} with no GraphQL.`,
-            ProxyErrorCode.UpstreamFailed,
-          ),
-        );
-      return;
-    }
-    res.status(upstream.status).type('application/json').send(text);
+    const isStream = operation.type === OperationTypeNode.SUBSCRIPTION;
+    return { upstreamId, definition, operation, variables: body.variables, baseUrl, credential, isStream };
   }
 
+  /**
+   * Sends a checked call upstream and relays what comes back.
+   *
+   * @param call - The call.
+   * @param res - The browser's response.
+   * @param controller - Aborts the call: the time limit, the browser leaving, or shutdown.
+   */
+  async function forward(call: CheckedCall, res: Response, controller: AbortController): Promise<void> {
+    const { answer, error } = await sendCall(call, controller.signal).then(
+      (sent) => ({ answer: sent, error: null }),
+      (failure: unknown) => ({ answer: null, error: failure }),
+    );
+    if (answer === null) {
+      refuseFailedCall(res, { call, controller, error });
+      return;
+    }
+    await relayAnswer(call, answer, res, controller);
+  }
+
+  /**
+   * Posts a call's document and variables to its upstream, with the upstream's credential.
+   *
+   * @param call - The call.
+   * @param signal - Abandons the request.
+   * @returns The upstream's answer.
+   */
+  function sendCall(call: CheckedCall, signal: AbortSignal): Promise<globalThis.Response> {
+    const { definition, operation, variables, baseUrl, credential, isStream } = call;
+    return send(upstreamUrl(baseUrl, UPSTREAM_GRAPHQL_PATH), {
+      method: HttpMethod.Post,
+      headers: {
+        'content-type': MediaType.Json,
+        accept: isStream ? MediaType.EventStream : GRAPHQL_ACCEPT,
+        ...credentialHeaders(definition, credential),
+      },
+      body: JSON.stringify({ query: operation.document, variables, operationName: operation.name }),
+      signal,
+    });
+  }
+
+  /**
+   * Relays an upstream's answer: events as a stream, GraphQL as it came, anything else as a failure.
+   *
+   * @param call - The call it answers.
+   * @param upstream - The upstream's answer.
+   * @param res - The browser's response.
+   * @param controller - Aborts reading the answer.
+   */
+  async function relayAnswer(
+    call: CheckedCall,
+    upstream: globalThis.Response,
+    res: Response,
+    controller: AbortController,
+  ): Promise<void> {
+    const contentType = upstream.headers.get('content-type') ?? '';
+    const stream = upstream.body;
+    const isEventStream = call.isStream && contentType.startsWith(MediaType.EventStream) && stream !== null;
+    if (isEventStream) {
+      await relayStream(stream, res, controller);
+      return;
+    }
+    const { text, error } = await upstream.text().then(
+      (read) => ({ text: read, error: null }),
+      (failure: unknown) => ({ text: null, error: failure }),
+    );
+    if (text === null) {
+      refuseFailedCall(res, { call, controller, error });
+      return;
+    }
+    const isGraphql = contentType.includes(JSON_SUBTYPE);
+    if (!isGraphql) {
+      const message = `${call.definition.title} answered HTTP ${upstream.status} with no GraphQL.`;
+      refuse(res, new Refusal(ExtraHttpStatus.BadGateway, message, ErrorCode.UpstreamFailed));
+      return;
+    }
+    res.status(upstream.status).type(MediaType.Json).send(text);
+  }
+
+  /**
+   * Logs an upstream call that failed, and answers the browser in the door's format if it is still there.
+   *
+   * @param res - The browser's response.
+   * @param failure - The call that failed.
+   * @param failure.call - The call.
+   * @param failure.controller - Its abort controller: aborted means the time limit, or the browser leaving.
+   * @param failure.error - What the call threw.
+   *
+   * @remarks
+   * The browser gets a fixed message: an error from the call can hold the upstream's address.
+   */
+  function refuseFailedCall(res: Response, { call, controller, error }: FailedCall): void {
+    const browserLeft = res.headersSent || res.destroyed;
+    if (browserLeft) {
+      return;
+    }
+    const isTimeout = controller.signal.aborted;
+    const { upstreamId, operation, definition } = call;
+    console.error(`[proxy] ${upstreamId} ${operation.name} failed${isTimeout ? ' (time limit)' : ''}:`, error);
+    const refusal = isTimeout
+      ? new Refusal(
+          ExtraHttpStatus.GatewayTimeout,
+          `${definition.title} didn't answer within ${requestTimeoutSeconds} s.`,
+          ErrorCode.UpstreamFailed,
+        )
+      : new Refusal(ExtraHttpStatus.BadGateway, `${definition.title} can't be reached.`, ErrorCode.UpstreamFailed);
+    refuse(res, refusal);
+  }
+
+  /**
+   * Streams a subscription's server-sent events through to the browser, until either side closes.
+   *
+   * @param body - The upstream's event stream.
+   * @param res - The browser's response.
+   * @param controller - Ends the stream: the browser leaving, or shutdown.
+   */
   async function relayStream(
     body: ReadableStream<Uint8Array>,
     res: Response,
@@ -202,12 +337,10 @@ export function createProxy({ config, operations, fetch: send = fetch, settings 
   ): Promise<void> {
     openStreams.add(controller);
     res.status(HttpStatus.Ok);
-    res.set({ 'content-type': EVENT_STREAM, 'cache-control': 'no-cache', 'x-accel-buffering': 'no' });
+    res.set({ 'content-type': MediaType.EventStream, 'cache-control': 'no-cache', 'x-accel-buffering': 'no' });
     res.flushHeaders();
     try {
-      await pipeline(Readable.fromWeb(body as import('node:stream/web').ReadableStream), res, {
-        signal: controller.signal,
-      });
+      await pipeline(Readable.fromWeb(toNodeStream(body)), res, { signal: controller.signal });
     } catch {
       // Either side closing ends the stream; there is nobody left to tell.
     } finally {

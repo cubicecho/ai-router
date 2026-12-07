@@ -1,15 +1,16 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { SaveAgentDocument } from '@/__generated__/agent-router';
+import { InputField, useAppForm } from '@/components/app-form';
 import { Section } from '@/components/section';
 import { Button } from '@/components/ui/button';
 import { Check, Plus } from '@/components/ui/icons';
-import { Input } from '@/components/ui/input';
 import { SwitchField } from '@/components/ui/switch-field';
 import { useToast } from '@/components/ui/toast';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
 import { isRecord } from '@/lib/is-record';
 import { fieldNameOf, listedFields, lockedFieldsOf, withLockedFields } from './locked-fields';
+import { agentKeys } from './query-keys';
 
 /** What the section is given. */
 export interface LockedFieldsSectionProps {
@@ -34,13 +35,9 @@ function saveMessage(fields: readonly string[]): string {
  * a new revision of the document, which goes live as any person's save does.
  */
 export function LockedFieldsSection({ agentId, document }: LockedFieldsSectionProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const toast = useToast();
   const saved = lockedFieldsOf(document);
-  const [locked, setLocked] = useState<string[]>(saved);
-  const [typed, setTyped] = useState('');
-  const typedName = fieldNameOf(typed);
-  const isChanged = locked.length !== saved.length || locked.some((field) => saved.includes(field) === false);
 
   const save = useMutation({
     mutationFn: async (fields: string[]) => {
@@ -53,12 +50,17 @@ export function LockedFieldsSection({ agentId, document }: LockedFieldsSectionPr
       return saveAgent;
     },
     onSuccess: async (revision) => {
-      await queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
+      await invalidate(agentKeys.agents);
       toast(
         `Saved revision ${revision.number}, and it is live. Runs hold apps to it from their next request.`,
         'positive',
       );
     },
+  });
+
+  const form = useAppForm({
+    defaultValues: { locked: saved, typed: '' },
+    onSubmit: ({ value }) => save.mutateAsync(value.locked).catch(() => undefined),
   });
 
   /**
@@ -68,66 +70,80 @@ export function LockedFieldsSection({ agentId, document }: LockedFieldsSectionPr
    * @param isLocked - Whether to lock it.
    */
   const toggle = (field: string, isLocked: boolean): void => {
-    setLocked((current) => (isLocked ? [...current, field] : current.filter((name) => name !== field)));
+    form.setFieldValue('locked', (current) =>
+      isLocked ? [...current, field] : current.filter((name) => name !== field),
+    );
   };
 
   /** Locks the typed field, and clears the box. */
   const addTyped = (): void => {
+    const { locked, typed } = form.state.values;
+    const typedName = fieldNameOf(typed);
     if (typedName === null) {
       return;
     }
-    if (locked.includes(typedName) === false) {
-      setLocked((current) => [...current, typedName]);
+    if (!locked.includes(typedName)) {
+      form.setFieldValue('locked', (current) => [...current, typedName]);
     }
-    setTyped('');
+    form.setFieldValue('typed', '');
   };
 
   return (
-    <Section
-      title="Request fields"
-      description="An app may set any request field (temperature, max_tokens, seed, a provider's own field) and it reaches this agent's model, unless it is locked here. A request that sets a locked field is refused, or, where agent-router is set to ignore such fields, the field is dropped and named."
-      actionSlot={
-        <Button
-          variant="positive"
-          size="sm"
-          iconSlot={<Check />}
-          disabled={isChanged === false}
-          loading={save.isPending}
-          hint="Saves a new revision with these fields locked. It goes live at once."
-          onClick={() => save.mutate(locked)}
-          content="Save"
-        />
-      }
-      contentSlot={
-        <div className="flex flex-col gap-3">
-          {listedFields(locked).map((field) => (
-            <SwitchField
-              key={field}
-              id={`locked-${field}`}
-              label={field}
-              labelClassName="font-mono"
-              checked={locked.includes(field)}
-              onCheckedChange={(isLocked) => toggle(field, isLocked)}
-              disabled={save.isPending}
-            />
-          ))}
-          <div className="flex items-center gap-2">
-            <Input
-              aria-label="Another field to lock"
-              placeholder="Another field to lock, by its wire name, such as logit_bias"
-              value={typed}
-              onChange={(event) => setTyped(event.target.value)}
-            />
-            <Button
-              variant="positive-outline"
-              iconSlot={<Plus />}
-              disabled={typedName === null || save.isPending}
-              onClick={addTyped}
-              content="Lock"
-            />
-          </div>
-        </div>
-      }
-    />
+    <form.Subscribe selector={(state) => state.values}>
+      {({ locked, typed }) => {
+        const typedName = fieldNameOf(typed);
+        const isChanged = locked.length !== saved.length || locked.some((field) => !saved.includes(field));
+        return (
+          <Section
+            title="Request fields"
+            description="An app may set any request field (temperature, max_tokens, seed, a provider's own field) and it reaches this agent's model, unless it is locked here. A request that sets a locked field is refused, or, where agent-router is set to ignore such fields, the field is dropped and named."
+            actionSlot={
+              <Button
+                variant="positive"
+                size="sm"
+                iconSlot={<Check />}
+                disabled={!isChanged}
+                loading={save.isPending}
+                hint="Saves a new revision with these fields locked. It goes live at once."
+                onClick={() => form.handleSubmit()}
+                content="Save"
+              />
+            }
+            contentSlot={
+              <div className="flex flex-col gap-3">
+                {listedFields(locked).map((field) => (
+                  <SwitchField
+                    key={field}
+                    id={`locked-${field}`}
+                    label={field}
+                    labelClassName="font-mono"
+                    checked={locked.includes(field)}
+                    onCheckedChange={(isLocked) => toggle(field, isLocked)}
+                    disabled={save.isPending}
+                  />
+                ))}
+                <div className="flex items-center gap-2">
+                  <InputField
+                    form={form}
+                    name="typed"
+                    label="Another field to lock"
+                    labelClassName="sr-only"
+                    className="flex-1"
+                    placeholder="Another field to lock, by its wire name, such as logit_bias"
+                  />
+                  <Button
+                    variant="info-outline"
+                    iconSlot={<Plus />}
+                    disabled={typedName === null || save.isPending}
+                    onClick={addTyped}
+                    content="Lock"
+                  />
+                </div>
+              </div>
+            }
+          />
+        );
+      }}
+    </form.Subscribe>
   );
 }

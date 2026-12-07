@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { ModelChoicesDocument } from '@/__generated__/agent-router';
+import { MODEL_CHOICES_KEY } from '@/agents/query-keys';
 import { describeError } from '@/lib/error-message';
 import { request } from '@/lib/gql';
 import type { SelectEntry } from '@/lib/select-options';
@@ -17,7 +18,7 @@ const NO_MODELS_NOTE = 'No worker offers a model yet. Add a provider, or start a
  */
 export function useModelOptions(isOpened: boolean): SelectEntry[] {
   const choices = useQuery({
-    queryKey: ['agent-router', 'agents', 'model-choices'],
+    queryKey: MODEL_CHOICES_KEY,
     queryFn: () => request('agent-router', ModelChoicesDocument),
     enabled: isOpened,
   });

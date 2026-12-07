@@ -6,13 +6,17 @@ import {
 } from '@/__generated__/llm-router';
 import { InputField, SwitchField, TextareaField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
+import { formWrapperSlot } from '@/components/form-wrapper';
+import { KeyValueRowsField } from '@/components/key-value-rows-field';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
-import { formatKeyValueLines, parseKeyValueLines } from '@/lib/key-value';
-import { headersOf } from './headers';
-import { useInvalidate } from './invalidate';
+import { headersError } from '@/lib/http-headers';
+import { httpUrlError } from '@/lib/http-url';
+import { useInvalidate } from '@/lib/invalidate';
+import { stringRecordOf } from '@/lib/json';
+import { recordToRows } from '@/lib/key-value';
 import { NAME_HINT, NAME_PATTERN } from './names';
+import { headersOf } from './provider-headers';
 import { PROVIDER_CHANGE_KEYS } from './query-keys';
 
 /** What the provider dialog is given. */
@@ -62,7 +66,7 @@ export function ProviderDialog({ open, onOpenChange, provider, onSaved }: Provid
       baseUrl: provider?.baseUrl ?? '',
       description: provider?.description ?? '',
       enabled: provider?.enabled ?? true,
-      headers: provider === null ? '' : formatKeyValueLines(headersOf(provider.headers)),
+      headers: recordToRows(provider === null ? {} : stringRecordOf(provider.headers)),
     },
     onSubmit: ({ value }) => {
       return save.mutateAsync({
@@ -71,7 +75,7 @@ export function ProviderDialog({ open, onOpenChange, provider, onSaved }: Provid
         baseUrl: value.baseUrl.trim(),
         description: value.description,
         enabled: value.enabled,
-        headers: parseKeyValueLines(value.headers).record,
+        headers: headersOf(value.headers),
       });
     },
   });
@@ -82,14 +86,8 @@ export function ProviderDialog({ open, onOpenChange, provider, onSaved }: Provid
       onOpenChange={onOpenChange}
       title={isEdit ? `Edit ${provider.name}` : 'New provider'}
       description="A model server llm-router forwards to: anything that speaks OpenAI's API."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
           <InputField
@@ -114,16 +112,20 @@ export function ProviderDialog({ open, onOpenChange, provider, onSaved }: Provid
             description="Its OpenAI address, such as http://ollama:11434/v1."
             required
             validators={{
-              onChange: ({ value }) => (URL.canParse(value.trim()) ? undefined : 'Enter an http or https URL.'),
+              onChange: ({ value }) => httpUrlError(value),
             }}
           />
-          <TextareaField
+          <KeyValueRowsField
             form={form}
             name="headers"
             label="Extra headers"
-            description="One per line, as Name: value. They are shown here, so put a key in the API key instead."
-            rows={3}
-            validators={{ onChange: ({ value }) => parseKeyValueLines(value).errors[0]?.message }}
+            description="Sent with every call to it. They are shown here, so put a key in the API key instead."
+            keyLabel="Name"
+            valueLabel="Value"
+            addLabel="Add header"
+            removeLabel="Remove header"
+            emptyTitle="No extra headers."
+            validators={{ onChange: ({ value }) => headersError(value) }}
           />
           <TextareaField form={form} name="description" label="Description" rows={2} />
           <SwitchField

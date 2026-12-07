@@ -9,11 +9,13 @@ import { ListItem } from '@/components/list-item';
 import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { RowMeta } from '@/components/row-meta';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Layers, Plus } from '@/components/ui/icons';
 import { formatCount } from '@/lib/format';
 import { request } from '@/lib/gql';
+import { shownText } from '@/lib/text';
+import { OffBadge } from '@/tools/off-badge';
+import { mcpKeys } from '@/tools/query-keys';
 import { workspaceMcpPath } from '@/tools/shapes';
 import { WorkspaceDialog } from '@/tools/workspace-dialog';
 
@@ -22,18 +24,16 @@ export function WorkspacesRoute() {
   const navigate = useNavigate();
   const [isCreating, setIsCreating] = useState(false);
   const workspaces = useQuery({
-    queryKey: ['mcp-router', 'workspaces', 'list'],
+    queryKey: mcpKeys.workspaceList,
     queryFn: () => request('mcp-router', McpWorkspacesDocument),
   });
   const rows = workspaces.data?.workspaces ?? [];
-  const add = (
-    <Button variant="positive" iconSlot={<Plus />} onClick={() => setIsCreating(true)} content="New workspace" />
-  );
+  const add = <Button variant="info" iconSlot={<Plus />} onClick={() => setIsCreating(true)} content="New workspace" />;
 
   return (
     <PageLayout
       width="page"
-      title="MCP Workspaces"
+      title="MCP workspaces"
       description="Servers chosen for one client, served together at /mcp/w/<slug> on mcp-router's address, each with what it runs with there."
       actionSlot={rows.length > 0 ? add : undefined}
       contentSlot={
@@ -63,7 +63,7 @@ export function WorkspacesRoute() {
                       <ListItem
                         key={workspace.id}
                         title={workspace.name}
-                        description={workspace.description ?? undefined}
+                        description={shownText(workspace.description)}
                         meta={
                           <RowMeta
                             facts={[
@@ -72,7 +72,7 @@ export function WorkspacesRoute() {
                               </span>,
                               formatCount(workspace.membersAggregate.count, 'server'),
                             ]}
-                            badgesSlot={workspace.enabled ? undefined : <Badge variant="outline">Off</Badge>}
+                            badgesSlot={workspace.enabled ? undefined : <OffBadge />}
                           />
                         }
                         linkSlot={

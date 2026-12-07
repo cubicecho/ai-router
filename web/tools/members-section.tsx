@@ -1,6 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { McpServersDocument, type McpWorkspaceFieldsFragment } from '@/__generated__/mcp-router';
+import type { McpWorkspaceFieldsFragment } from '@/__generated__/mcp-router';
 import { CardLayout } from '@/components/card-layout';
 import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
@@ -8,13 +7,12 @@ import { ListItem } from '@/components/list-item';
 import { RowMeta, rowNameFact } from '@/components/row-meta';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
-import { request } from '@/lib/gql';
+import { recordOf } from '@/lib/json';
+import { LINK_CLASS } from '@/lib/link';
+import { useServerList } from './queries';
 import { ServerStateBadge } from './server-state-badge';
 import { describeTransport, transportOf } from './shapes';
 import { memberInputOf, saveInputOf, useSaveWorkspace } from './workspace-save';
-
-/** The most servers read to name the members: what mcp-router's cost bound allows beside their live state. */
-const SERVER_LIMIT = 200;
 
 /**
  * Names the overrides a member carries.
@@ -23,8 +21,7 @@ const SERVER_LIMIT = 200;
  * @returns Any of "Env vars", "Arguments", "Headers" and "URL"; an empty one doesn't count.
  */
 function overridesOf(member: McpWorkspaceFieldsFragment['members'][number]): string[] {
-  const isSet = (value: unknown) =>
-    value !== null && (Array.isArray(value) ? value.length > 0 : Object.keys(value as object).length > 0);
+  const isSet = (value: unknown) => (Array.isArray(value) ? value.length > 0 : Object.keys(recordOf(value)).length > 0);
   return [
     isSet(member.env) ? 'Env vars' : null,
     isSet(member.args) ? 'Arguments' : null,
@@ -43,10 +40,7 @@ export interface MembersSectionProps {
  * runs with there. Untitled: its tab names it.
  */
 export function MembersSection({ workspace }: MembersSectionProps) {
-  const servers = useQuery({
-    queryKey: ['mcp-router', 'servers', 'list'],
-    queryFn: () => request('mcp-router', McpServersDocument, { limit: SERVER_LIMIT }),
-  });
+  const servers = useServerList();
   const save = useSaveWorkspace();
   const byId = new Map((servers.data?.servers ?? []).map((server) => [server.id, server]));
   const runtimes = new Map((servers.data?.serverRuntimes ?? []).map((runtime) => [runtime.name, runtime]));
@@ -87,11 +81,7 @@ export function MembersSection({ workspace }: MembersSectionProps) {
                     server === undefined ? (
                       name
                     ) : (
-                      <Link
-                        to="/mcp-router/servers/$serverId"
-                        params={{ serverId: server.id }}
-                        className="underline-offset-2 hover:underline"
-                      >
+                      <Link to="/mcp-router/servers/$serverId" params={{ serverId: server.id }} className={LINK_CLASS}>
                         {server.displayName ?? server.name}
                       </Link>
                     )

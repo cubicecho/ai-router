@@ -1,9 +1,8 @@
 // Whether each upstream is set up and answering, for the UI's overview and its pages' notices.
 import type { UpstreamTarget } from './config.ts';
-import { UPSTREAM_IDS, UPSTREAMS, type UpstreamId } from './upstreams.ts';
+import { STATUS_DEFAULTS } from './defaults.ts';
+import { UPSTREAM_IDS, UPSTREAMS, type UpstreamId, upstreamUrl } from './upstreams.ts';
 
-/** How long a health check may take, in ms. */
-const HEALTH_TIMEOUT_MS = 3_000;
 /** Where every upstream answers its health. */
 const HEALTH_PATH = '/healthz';
 
@@ -32,7 +31,9 @@ export interface UpstreamStatus {
  */
 async function checkOne(baseUrl: URL, send: typeof fetch): Promise<{ reachable: boolean; version: string | null }> {
   try {
-    const response = await send(new URL(HEALTH_PATH, baseUrl), { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
+    const response = await send(upstreamUrl(baseUrl, HEALTH_PATH), {
+      signal: AbortSignal.timeout(STATUS_DEFAULTS.healthTimeoutMs),
+    });
     const body = (await response.json().catch(() => ({}))) as { version?: unknown };
     return { reachable: response.ok, version: typeof body.version === 'string' ? body.version : null };
   } catch {

@@ -16,6 +16,7 @@ import {
   McpWorkspaceResourcesDocument,
   McpWorkspaceToolsDocument,
 } from '@/__generated__/mcp-router';
+import { TOOLS_LIST_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
 
 // What a server and a workspace both offer (tools, resources, prompts and the calls recorded), asked of either the
@@ -34,18 +35,6 @@ export type CapabilityScope =
 
 /** The most of each that a section asks for: mcp-router's own ceiling. */
 const LIST_LIMIT = 500;
-/** How many of the latest calls the activity section shows. */
-export const RECENT_CALLS = 100;
-
-/**
- * The query key everything a scope offers sits under, so a change to the server or workspace refreshes it all.
- *
- * @param scope - The server or workspace.
- * @returns Such as `['mcp-router', 'servers', id]`.
- */
-export function scopeKey(scope: CapabilityScope): readonly string[] {
-  return ['mcp-router', scope.kind === SCOPE_SERVER ? 'servers' : 'workspaces', scope.id];
-}
 
 /**
  * Lists a scope's tools, asked of it now.
@@ -89,13 +78,13 @@ export async function fetchPrompts(scope: CapabilityScope) {
  * Lists the calls recorded for a scope since mcp-router started, newest first.
  *
  * @param scope - The server or workspace.
- * @returns The latest {@link RECENT_CALLS}.
+ * @returns The latest {@link TOOLS_LIST_DEFAULTS.recentCalls}.
  */
 export async function fetchActivity(scope: CapabilityScope) {
+  const limit = TOOLS_LIST_DEFAULTS.recentCalls;
   return scope.kind === SCOPE_SERVER
-    ? (await request('mcp-router', McpServerActivityDocument, { name: scope.name, limit: RECENT_CALLS })).serverActivity
-    : (await request('mcp-router', McpWorkspaceActivityDocument, { slug: scope.slug, limit: RECENT_CALLS }))
-        .workspaceActivity;
+    ? (await request('mcp-router', McpServerActivityDocument, { name: scope.name, limit })).serverActivity
+    : (await request('mcp-router', McpWorkspaceActivityDocument, { slug: scope.slug, limit })).workspaceActivity;
 }
 
 /**

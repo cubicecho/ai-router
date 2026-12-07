@@ -9,12 +9,12 @@ import { ListItem } from '@/components/list-item';
 import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { RowMeta } from '@/components/row-meta';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { KeyRound, Plus } from '@/components/ui/icons';
 import { formatCount, joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { llmKeys } from '@/models/query-keys';
+import { stateBadges } from '@/models/state-badges';
 import { WorkspaceDialog } from '@/models/workspace-dialog';
 
 /** Every workspace: a chosen set of providers and pools, served at its own OpenAI base URL. */
@@ -26,7 +26,7 @@ export function WorkspacesRoute() {
   });
   const rows = workspaces.data?.workspaces ?? [];
   const create = (
-    <Button variant="positive" iconSlot={<Plus />} onClick={() => setIsCreating(true)} content="New workspace" />
+    <Button variant="info" iconSlot={<Plus />} onClick={() => setIsCreating(true)} content="New workspace" />
   );
 
   return (
@@ -70,7 +70,7 @@ export function WorkspacesRoute() {
                               formatCount(workspace.poolsAggregate.count, 'pool'),
                             ),
                           ]}
-                          badgesSlot={workspace.enabled ? null : <Badge variant="outline">Off</Badge>}
+                          badgesSlot={stateBadges({ enabled: workspace.enabled })}
                         />
                       }
                       linkSlot={

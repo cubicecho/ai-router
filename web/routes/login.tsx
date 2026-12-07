@@ -6,7 +6,12 @@ import { LoadError } from '@/components/load-state';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { KeyRound, TriangleAlert } from '@/components/ui/icons';
+import { APP_NAME } from '@/consts';
 import { readSession, SESSION_QUERY_KEY, signInUrl } from '@/lib/session';
+
+/** What the page says when the server offers no way to sign in from here. */
+const NO_SIGN_IN_DESCRIPTION =
+  "Sign-in isn't set up. The operator sets OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET to sign in through a provider, or SECURE_LOCAL_NET=1 to let in everyone on the network.";
 
 /** The sign-in page: the provider's button. On a trusted network nobody sees it: the session is already there. */
 export function LoginRoute() {
@@ -30,10 +35,12 @@ export function LoginRoute() {
     );
   }
   const providerName = session.data?.providerName ?? null;
+  const hasNoSignIn = session.data?.person === null && providerName === null;
   return (
     <CenteredCardLayout
       iconSlot={<KeyRound />}
-      title="Sign in to ai-router"
+      title={`Sign in to ${APP_NAME}`}
+      description={hasNoSignIn ? NO_SIGN_IN_DESCRIPTION : undefined}
       loading={session.isPending || isSignedIn}
       contentSlot={
         error === undefined ? undefined : (

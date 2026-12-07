@@ -5,16 +5,10 @@ import { ListItem } from '@/components/list-item';
 import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { RowMeta } from '@/components/row-meta';
-import { UPSTREAM_AREAS, type UpstreamId } from '@/lib/upstreams';
+import { UPSTREAM_AREAS } from '@/lib/upstreams';
+import { areaHomeOf } from '@/upstreams/places';
 import { UpstreamStatusBadge } from '@/upstreams/upstream-status-badge';
 import { type UpstreamStatus, useUpstreams } from '@/upstreams/use-upstreams';
-
-/** The page each area opens on. */
-const AREA_HOME: Readonly<Record<UpstreamId, string>> = Object.freeze({
-  'agent-router': '/agent-router/agents',
-  'llm-router': '/llm-router/providers',
-  'mcp-router': '/mcp-router/servers',
-});
 
 /**
  * The facts a row shows about an upstream.
@@ -34,7 +28,7 @@ function factsOf(status: UpstreamStatus): string[] {
  */
 function descriptionOf(status: UpstreamStatus): string {
   const { summary } = UPSTREAM_AREAS[status.id];
-  if (status.configured === false) {
+  if (!status.configured) {
     return `Set ${status.urlEnv} on this server to use it. ${summary}`;
   }
   return status.credentialSet ? summary : `${summary} This server sends it no credential.`;
@@ -65,7 +59,7 @@ export function OverviewRoute() {
                       title={`${UPSTREAM_AREAS[status.id].area} · ${status.title}`}
                       description={descriptionOf(status)}
                       meta={<RowMeta facts={factsOf(status)} badgesSlot={<UpstreamStatusBadge status={status} />} />}
-                      linkSlot={<Link to={AREA_HOME[status.id]} />}
+                      linkSlot={<Link to={areaHomeOf(status.id)} />}
                     />
                   ))}
                 />

@@ -1,9 +1,8 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   type AgentRevisionFieldsFragment,
   DiscardRevisionDocument,
-  PromoteRevisionDocument,
   SetAgentAutoPromoteDocument,
 } from '@/__generated__/agent-router';
 import { CardLayout } from '@/components/card-layout';
@@ -17,8 +16,11 @@ import { SwitchField } from '@/components/ui/switch-field';
 import { useToast } from '@/components/ui/toast';
 import { formatDateTime } from '@/lib/format';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
+import { agentKeys } from './query-keys';
 import { RevisionDialog } from './revision-dialog';
 import { whoOf } from './revisions';
+import { usePromoteRevision } from './use-promote-revision';
 
 /** What the drafts section is given. */
 export interface DraftsSectionProps {
@@ -47,30 +49,23 @@ function describeDraft(draft: AgentRevisionFieldsFragment): string {
  * Untitled: its tab names it.
  */
 export function DraftsSection({ agentId, autoPromote, drafts }: DraftsSectionProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const toast = useToast();
   const [viewing, setViewing] = useState<AgentRevisionFieldsFragment | null>(null);
-  const promote = useMutation({
-    mutationFn: (draft: AgentRevisionFieldsFragment) =>
-      request('agent-router', PromoteRevisionDocument, { id: draft.id }),
-    onSuccess: async (_answer, draft) => {
-      await queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
-      toast(`Revision ${draft.number} is live. Runs use it from their next request.`, 'positive');
-    },
-  });
+  const promote = usePromoteRevision();
   const discard = useMutation({
     mutationFn: (draft: AgentRevisionFieldsFragment) =>
       request('agent-router', DiscardRevisionDocument, { id: draft.id }),
     onSuccess: async (_answer, draft) => {
-      await queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents', agentId] });
+      // The agents list counts each agent's drafts too.
+      await invalidate(agentKeys.agents);
       toast(`Draft ${draft.number} is discarded.`, 'positive');
     },
   });
   const setAutoPromote = useMutation({
     mutationFn: (value: boolean) =>
       request('agent-router', SetAgentAutoPromoteDocument, { id: agentId, autoPromote: value }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents', agentId] }),
+    onSuccess: () => invalidate(agentKeys.agent(agentId)),
   });
   const isBusy = promote.isPending || discard.isPending;
 

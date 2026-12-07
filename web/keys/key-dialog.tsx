@@ -2,12 +2,11 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { InputField, NumberField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
-import { Alert } from '@/components/ui/alert';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { Button } from '@/components/ui/button';
-import { Code, CodeBlock } from '@/components/ui/code';
-import { CopyButton } from '@/components/ui/copy-button';
-import { FormElement } from '@/components/ui/form-element';
+import { Code } from '@/components/ui/code';
 import { KeyRound } from '@/components/ui/icons';
+import { SecretReveal } from '@/components/ui/secret-reveal';
 
 /** What a person states about a new key. */
 export interface NewKey {
@@ -38,12 +37,13 @@ export function KeyDialog({ open, onOpenChange, description, nameDescription, se
     mutationFn: createKey,
     onSuccess: setSecret,
   });
+  const defaultValues: NewKey = { name: '', expiresInDays: null };
   const form = useAppForm({
-    defaultValues: { name: '', expiresInDays: null as number | null },
+    defaultValues,
     onSubmit: ({ value }) => create.mutateAsync({ name: value.name.trim(), expiresInDays: value.expiresInDays }),
   });
   const close = (next: boolean) => {
-    if (next === false) {
+    if (!next) {
       setSecret(null);
       form.reset();
     }
@@ -59,12 +59,12 @@ export function KeyDialog({ open, onOpenChange, description, nameDescription, se
         title="Your new key"
         contentSlot={
           <>
-            <Alert
-              variant="warning"
+            <SecretReveal
+              value={secret}
+              copyLabel="Copy key"
               title="Copy it now"
               description="This is the only time the key is shown. The router keeps only a hash of it."
             />
-            <CodeBlock content={secret} wrap actionSlot={<CopyButton value={secret} label="Copy key" />} />
             <p className="text-foreground/60 text-sm">
               {sender} send it as <Code>Authorization: Bearer</Code> or <Code>x-api-key</Code>.
             </p>
@@ -81,14 +81,8 @@ export function KeyDialog({ open, onOpenChange, description, nameDescription, se
       onOpenChange={close}
       title="New key"
       description={description}
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
           <InputField

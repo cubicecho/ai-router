@@ -6,12 +6,12 @@ import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { RowMeta, rowNameFact } from '@/components/row-meta';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { request } from '@/lib/gql';
-import { useInvalidate } from './invalidate';
+import { useInvalidate } from '@/lib/invalidate';
 import { WORKSPACE_CHANGE_KEYS } from './query-keys';
+import { stateBadges } from './state-badges';
 
 /** A pool a workspace may serve, as the section reads it. */
 export interface ServedPool {
@@ -68,7 +68,7 @@ export function WorkspacePoolsSection({ workspace, pools }: WorkspacePoolsSectio
                   meta={
                     <RowMeta
                       facts={[rowNameFact(pool.displayName, pool.name)]}
-                      badgesSlot={pool.enabled ? undefined : <Badge variant="outline">Off</Badge>}
+                      badgesSlot={stateBadges({ enabled: pool.enabled })}
                     />
                   }
                   actionSlot={

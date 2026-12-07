@@ -1,12 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   DeleteWorkerDocument,
   RotateWorkerKeyDocument,
   SetWorkerEnabledDocument,
-  WorkersDocument,
   type WorkersQuery,
 } from '@/__generated__/agent-router';
+import { MODEL_CHOICES_KEY, WORKER_CHANGE_KEYS } from '@/agents/query-keys';
 import { CardLayout } from '@/components/card-layout';
 import { ConfirmButton } from '@/components/confirm-button';
 import { EmptyState } from '@/components/empty-state';
@@ -18,7 +18,10 @@ import { Button } from '@/components/ui/button';
 import { Plus } from '@/components/ui/icons';
 import { formatAgo, formatCount, formatDate, joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
+import { useNow } from '@/lib/use-now';
 import { isLocalWorker, localFirst, workerModelsOf } from '@/workers/shapes';
+import { useWorkers } from '@/workers/use-workers';
 import { WorkerCommand } from '@/workers/worker-command';
 import { WorkerDialog } from '@/workers/worker-dialog';
 import { WorkerKeyDialog } from '@/workers/worker-key-dialog';
@@ -59,7 +62,7 @@ function descriptionOf(worker: WorkerRow, now: number): string {
     workerModelsOf(worker),
     worker.workspacesAggregate.count === 0
       ? null
-      : `Pinned by ${formatCount(worker.workspacesAggregate.count, 'workspace', 'workspaces')}`,
+      : `Pinned by ${formatCount(worker.workspacesAggregate.count, 'workspace')}`,
     worker.localServers.length === 0 ? null : `Local servers: ${worker.localServers.join(', ')}`,
     worker.host,
     worker.version === null ? null : `v${worker.version}`,
@@ -92,47 +95,36 @@ function deleteDescriptionOf(worker: WorkerRow): string {
 
 /** Every worker, `local` first: where agents' loops run, and the MCP servers they reach there. */
 export function WorkersRoute() {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const [isCreating, setIsCreating] = useState(false);
   // The worker whose providers are open, by id, so the dialog reads its row as it changes.
   const [givingTo, setGivingTo] = useState<string | null>(null);
   const [rotated, setRotated] = useState<Rotated | null>(null);
-  const workers = useQuery({
-    queryKey: ['agent-router', 'workers'],
-    queryFn: () => request('agent-router', WorkersDocument),
-  });
-  // A workspace's page lists its workers' rows too.
-  const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workers'] });
-    void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
-  };
+  const workers = useWorkers();
+  const refresh = () => void invalidate(...WORKER_CHANGE_KEYS);
   const rotate = useMutation({
     mutationFn: (id: string) => request('agent-router', RotateWorkerKeyDocument, { id }),
     onSuccess: ({ rotateWorkerKey }) => {
       setRotated({ name: rotateWorkerKey.worker.name, secret: rotateWorkerKey.secret });
-      invalidate();
+      refresh();
     },
   });
   // A worker a workspace runs on is refused with a message naming the workspace, which the app's toast shows.
   const setEnabled = useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
       request('agent-router', SetWorkerEnabledDocument, { id, enabled }),
-    onSuccess: () => {
-      invalidate();
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents', 'model-choices'] });
-    },
+    onSuccess: () => void invalidate(...WORKER_CHANGE_KEYS, MODEL_CHOICES_KEY),
   });
   const remove = useMutation({
     mutationFn: (id: string) => request('agent-router', DeleteWorkerDocument, { id }),
-    onSuccess: invalidate,
+    onSuccess: refresh,
   });
   const rows = localFirst(workers.data?.workers ?? []);
   const givingWorker = rows.find((worker) => worker.id === givingTo);
-  const hasRemote = rows.some((worker) => isLocalWorker(worker) === false);
-  const now = Date.now();
-  const create = (
-    <Button variant="positive" iconSlot={<Plus />} onClick={() => setIsCreating(true)} content="New worker" />
-  );
+  const hasRemote = rows.some((worker) => !isLocalWorker(worker));
+  // Ticks so each worker's "Seen … ago" keeps up.
+  const now = useNow(true);
+  const create = <Button variant="info" iconSlot={<Plus />} onClick={() => setIsCreating(true)} content="New worker" />;
 
   return (
     <PageLayout
@@ -214,7 +206,7 @@ export function WorkersRoute() {
               }
             />
           ) : null}
-          {workers.isSuccess && hasRemote === false ? (
+          {workers.isSuccess && !hasRemote ? (
             <CardLayout
               level={2}
               title="Run agents on another machine"

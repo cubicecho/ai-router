@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import {
   McpSaveWorkspaceDocument,
   type McpWorkspaceFieldsFragment,
@@ -7,7 +7,11 @@ import {
   type SaveWorkspaceMemberInput,
 } from '@/__generated__/mcp-router';
 import { request } from '@/lib/gql';
-import { stringRecordOf, stringsOf } from './shapes';
+import { useInvalidate } from '@/lib/invalidate';
+import { stringRecordOf, stringsOf } from '@/lib/json';
+import { type KeyValueRow, rowsToRecord } from '@/lib/key-value';
+import { WORKSPACE_CHANGE_KEYS } from './query-keys';
+import { argsFromLines, type ServerTransport, STDIO } from './shapes';
 
 // `saveWorkspace` replaces a workspace with its whole member list, so every change (a member switched off, a rename)
 // sends every member again with its overrides as they are.
@@ -27,6 +31,60 @@ export function memberInputOf(member: McpWorkspaceMemberFieldsFragment): SaveWor
     ...(member.headers === null ? {} : { headers: stringRecordOf(member.headers) }),
     ...(member.url === null ? {} : { url: member.url }),
   };
+}
+
+/**
+ * One server's place in the workspace while editing: whether it is in, and its overrides as typed. A list of these
+ * rather than a record by id, so the form's paths stay plain.
+ */
+export interface MemberDraft {
+  serverId: string;
+  included: boolean;
+  /** The member's own switch, set on the workspace's page; carried through untouched. */
+  enabled: boolean;
+  env: KeyValueRow[];
+  args: string;
+  url: string;
+  headers: KeyValueRow[];
+}
+
+/**
+ * Builds the members to save from the drafts: only the overrides each server's transport takes, and none that are
+ * empty or the same as the server's own.
+ *
+ * @param drafts - The drafts.
+ * @param transports - How each listed server is reached, by server id; empty while the servers are not loaded.
+ * @param stored - The workspace's members as last read; none for a new workspace.
+ * @returns One member per included draft.
+ *
+ * @remarks
+ * A draft whose server is not in `transports` cannot be rebuilt, so its member is sent as stored, unchanged.
+ */
+export function membersOf(
+  drafts: readonly MemberDraft[],
+  transports: ReadonlyMap<string, ServerTransport>,
+  stored: readonly McpWorkspaceMemberFieldsFragment[],
+): SaveWorkspaceMemberInput[] {
+  return drafts.flatMap((draft) => {
+    if (!draft.included) {
+      return [];
+    }
+    const transport = transports.get(draft.serverId);
+    if (transport === undefined) {
+      const member = stored.find((candidate) => candidate.serverId === draft.serverId);
+      return member === undefined ? [] : [memberInputOf(member)];
+    }
+    const base = { serverId: draft.serverId, enabled: draft.enabled };
+    if (transport.type === STDIO) {
+      const env = rowsToRecord(draft.env);
+      const args = argsFromLines(draft.args);
+      return [{ ...base, ...(Object.keys(env).length > 0 ? { env } : {}), ...(args.length > 0 ? { args } : {}) }];
+    }
+    const headers = rowsToRecord(draft.headers);
+    const url = draft.url.trim();
+    const isOwnUrl = url !== '' && url !== transport.url;
+    return [{ ...base, ...(Object.keys(headers).length > 0 ? { headers } : {}), ...(isOwnUrl ? { url } : {}) }];
+  });
 }
 
 /**
@@ -54,13 +112,12 @@ export function saveInputOf(workspace: McpWorkspaceFieldsFragment): SaveWorkspac
  * @returns The mutation.
  */
 export function useSaveWorkspace(onSaved?: (workspace: McpWorkspaceFieldsFragment) => void) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   return useMutation({
     mutationFn: async (input: SaveWorkspaceInput) =>
       (await request('mcp-router', McpSaveWorkspaceDocument, { input })).saveWorkspace,
     onSuccess: (workspace) => {
-      void queryClient.invalidateQueries({ queryKey: ['mcp-router', 'workspaces'] });
-      void queryClient.invalidateQueries({ queryKey: ['mcp-router', 'servers'] });
+      void invalidate(...WORKSPACE_CHANGE_KEYS);
       onSaved?.(workspace);
     },
   });

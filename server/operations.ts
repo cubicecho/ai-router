@@ -13,7 +13,8 @@ import {
   print,
   visit,
 } from 'graphql';
-import { UPSTREAM_IDS, type UpstreamId } from './upstreams.ts';
+import { GRAPHQL_FILE_EXTENSION } from './consts.ts';
+import { byUpstreamAsync, type UpstreamId } from './upstreams.ts';
 
 /** One operation the UI may send. */
 export interface KnownOperation {
@@ -33,16 +34,28 @@ export class OperationFileError extends Error {
   override name = 'OperationFileError';
 }
 
+/** The code Node gives an error for a path that doesn't exist. */
+const MISSING_PATH = 'ENOENT';
+
 /**
  * Lists the `.graphql` files under a directory, at any depth.
  *
  * @param dir - The directory.
- * @returns Their paths, sorted. None when the directory is missing.
+ * @returns Their paths, sorted.
+ * @throws {@link OperationFileError} When the directory is missing.
  */
 async function graphqlFiles(dir: string): Promise<string[]> {
-  const entries = await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => []);
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true }).catch((error: unknown) => {
+    const isMissing = error instanceof Error && 'code' in error && error.code === MISSING_PATH;
+    if (isMissing) {
+      throw new OperationFileError(
+        `${dir} doesn't exist: each upstream's operations are read from a folder of its own.`,
+      );
+    }
+    throw error;
+  });
   return entries
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.graphql'))
+    .filter((entry) => entry.isFile() && entry.name.endsWith(GRAPHQL_FILE_EXTENSION))
     .map((entry) => join(entry.parentPath, entry.name))
     .sort();
 }
@@ -63,6 +76,12 @@ function spreadNames(node: OperationDefinitionNode | FragmentDefinitionNode): Se
   return names;
 }
 
+/** An operation, with the name every operation here has. */
+interface NamedOperation {
+  name: string;
+  definition: OperationDefinitionNode;
+}
+
 /**
  * Builds one operation's document from it and the fragments it reaches.
  *
@@ -71,24 +90,23 @@ function spreadNames(node: OperationDefinitionNode | FragmentDefinitionNode): Se
  * @returns The document's text.
  * @throws {@link OperationFileError} When it spreads a fragment no file defines.
  */
-function documentOf(
-  operation: OperationDefinitionNode,
-  fragments: ReadonlyMap<string, FragmentDefinitionNode>,
-): string {
+function documentOf(operation: NamedOperation, fragments: ReadonlyMap<string, FragmentDefinitionNode>): string {
   const reached = new Map<string, FragmentDefinitionNode>();
-  const pending = [...spreadNames(operation)];
-  for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
-    if (reached.has(name)) {
-      continue;
+  const pending = [...spreadNames(operation.definition)];
+  let name = pending.pop();
+  while (name !== undefined) {
+    const isNew = !reached.has(name);
+    if (isNew) {
+      const fragment = fragments.get(name);
+      if (fragment === undefined) {
+        throw new OperationFileError(`${operation.name} spreads ...${name}, which no file defines.`);
+      }
+      reached.set(name, fragment);
+      pending.push(...spreadNames(fragment));
     }
-    const fragment = fragments.get(name);
-    if (fragment === undefined) {
-      throw new OperationFileError(`${operation.name?.value} spreads ...${name}, which no file defines.`);
-    }
-    reached.set(name, fragment);
-    pending.push(...spreadNames(fragment));
+    name = pending.pop();
   }
-  const document: DocumentNode = { kind: Kind.DOCUMENT, definitions: [operation, ...reached.values()] };
+  const document: DocumentNode = { kind: Kind.DOCUMENT, definitions: [operation.definition, ...reached.values()] };
   return print(document);
 }
 
@@ -97,30 +115,33 @@ function documentOf(
  *
  * @param dir - Its directory, `web/graphql/<upstream>`.
  * @returns Its operations, by name.
- * @throws {@link OperationFileError} For an anonymous operation, a name used twice, or a missing fragment.
+ * @throws {@link OperationFileError} For a missing directory, an anonymous operation, an operation or fragment name used twice, or a missing fragment.
  */
 export async function readOperations(dir: string): Promise<Map<string, KnownOperation>> {
-  const operations: OperationDefinitionNode[] = [];
+  const operations: NamedOperation[] = [];
   const fragments = new Map<string, FragmentDefinitionNode>();
   for (const file of await graphqlFiles(dir)) {
     for (const definition of parse(await readFile(file, 'utf8')).definitions) {
       if (definition.kind === Kind.FRAGMENT_DEFINITION) {
+        if (fragments.has(definition.name.value)) {
+          throw new OperationFileError(`${dir} names two fragments ${definition.name.value}.`);
+        }
         fragments.set(definition.name.value, definition);
       } else if (definition.kind === Kind.OPERATION_DEFINITION) {
         if (definition.name === undefined) {
           throw new OperationFileError(`${file} holds an operation with no name.`);
         }
-        operations.push(definition);
+        operations.push({ name: definition.name.value, definition });
       }
     }
   }
   const known = new Map<string, KnownOperation>();
   for (const operation of operations) {
-    const name = operation.name?.value ?? '';
+    const { name, definition } = operation;
     if (known.has(name)) {
       throw new OperationFileError(`${dir} names two operations ${name}.`);
     }
-    known.set(name, { name, type: operation.operation, document: documentOf(operation, fragments) });
+    known.set(name, { name, type: definition.operation, document: documentOf(operation, fragments) });
   }
   return known;
 }
@@ -130,8 +151,8 @@ export async function readOperations(dir: string): Promise<Map<string, KnownOper
  *
  * @param root - The directory holding one directory per upstream: `web/graphql`.
  * @returns The catalogue.
+ * @throws {@link OperationFileError} When an upstream's directory is missing, or its files can't be used.
  */
 export async function readOperationCatalogue(root: string): Promise<OperationCatalogue> {
-  const [agents, models, tools] = await Promise.all(UPSTREAM_IDS.map((id) => readOperations(join(root, id))));
-  return Object.freeze({ 'agent-router': agents, 'llm-router': models, 'mcp-router': tools });
+  return byUpstreamAsync((id) => readOperations(join(root, id)));
 }

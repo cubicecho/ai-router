@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  argumentsTemplate,
   defaultSelector,
   describeSource,
   describeTimeout,
-  headersError,
   nameError,
   oauthResultOf,
   registryEntryOf,
+  SourceType,
+  schemaArgumentNames,
   serverMcpPath,
   slugify,
   sourceOf,
@@ -67,16 +69,21 @@ describe('names', () => {
   });
 });
 
-describe('headersError', () => {
-  it('skips a blank row and refuses a repeated or broken one', () => {
-    expect(headersError([{ key: '', value: '' }])).toBeUndefined();
-    expect(
-      headersError([
-        { key: 'Authorization', value: 'a' },
-        { key: 'authorization', value: 'b' },
-      ]),
-    ).toBe('Header 1: That header is listed twice.');
-    expect(headersError([{ key: 'X-A', value: 'a\nb' }])).toBe('Header 1: A header value cannot hold a line break.');
+describe('defaultSelector', () => {
+  it('starts on the first choice when there is no npm package', () => {
+    const entry = registryEntryOf({
+      name: 'io.x/y',
+      packages: [{ registryType: 'pypi', identifier: 'y' }],
+      remotes: [{ type: 'npm', url: 'https://y.example/mcp' }],
+    });
+
+    expect(entry === undefined ? '' : defaultSelector(entry)).toBe('0');
+  });
+
+  it('has nothing to start on for an entry with no choices', () => {
+    const entry = registryEntryOf({ name: 'io.x/y' });
+
+    expect(entry === undefined ? undefined : defaultSelector(entry)).toBe('');
   });
 });
 
@@ -111,6 +118,10 @@ describe('registryEntryOf', () => {
     expect(entry === undefined ? '' : defaultSelector(entry)).toBe('1');
   });
 
+  it('keeps each package’s registry type, and none for a remote', () => {
+    expect(entry?.choices.map((choice) => choice.registryType)).toEqual(['pypi', SourceType.Npm, undefined]);
+  });
+
   it('skips an entry with no name', () => {
     expect(registryEntryOf({ server: {} })).toBeUndefined();
   });
@@ -129,5 +140,25 @@ describe('describeTimeout', () => {
     expect(describeTimeout(300_000, null)).toBe('5 min');
     expect(describeTimeout(null, 90_000)).toBe('90 s (the default)');
     expect(describeTimeout(null, null)).toBe('The default');
+  });
+});
+
+describe('schemaArgumentNames', () => {
+  it('names the properties an input schema lists', () => {
+    expect(schemaArgumentNames({ type: 'object', properties: { query: {}, limit: {} } })).toEqual(['query', 'limit']);
+  });
+
+  it('names none for a schema without properties', () => {
+    expect(schemaArgumentNames(null)).toEqual([]);
+  });
+});
+
+describe('argumentsTemplate', () => {
+  it('writes each argument empty, as JSON to fill in', () => {
+    expect(JSON.parse(argumentsTemplate(['topic', 'tone']))).toEqual({ topic: '', tone: '' });
+  });
+
+  it('writes an empty object when there are none', () => {
+    expect(argumentsTemplate([])).toBe('{}');
   });
 });

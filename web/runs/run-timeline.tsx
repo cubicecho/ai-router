@@ -21,10 +21,13 @@ import {
   UserRound,
   Zap,
 } from '@/components/ui/icons';
+import { JSON_INDENT } from '@/consts';
 import { formatCount } from '@/lib/format';
+import { LINK_CLASS } from '@/lib/link';
+import { sentenceOf, shownText } from '@/lib/text';
 import { useOpenRows } from '@/lib/use-open-rows';
 import { formatDuration } from './shapes';
-import { type TimelineEntry, type TimelineEvent, timelineOf } from './timeline';
+import { EntryType, EventKind, type TimelineEntry, type TimelineEvent, type ToolEntry, timelineOf } from './timeline';
 
 /** What the timeline is given. */
 export interface RunTimelineProps {
@@ -47,9 +50,6 @@ interface TimelineRow {
   badge?: ReactElement | undefined;
 }
 
-/** How many spaces a call's arguments are indented by. */
-const JSON_INDENT = 2;
-
 /**
  * Shows JSON indented, and anything else as it is.
  *
@@ -65,23 +65,13 @@ function prettyOf(text: string): string {
 }
 
 /**
- * Capitalises the first letter, for a word the run wrote in lower case.
- *
- * @param text - Such as "turn 2".
- * @returns Such as "Turn 2".
- */
-function sentenceOf(text: string): string {
-  return `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
-}
-
-/**
  * Says how a call stands.
  *
  * @param entry - The call.
  * @param isLive - Whether the run may still answer it.
  * @returns Its badge.
  */
-function callBadge(entry: Extract<TimelineEntry, { type: 'tool' }>, isLive: boolean): ReactElement {
+function callBadge(entry: ToolEntry, isLive: boolean): ReactElement {
   if (entry.result === null) {
     return isLive ? <Badge variant="info-soft">Running</Badge> : <Badge variant="outline">No result</Badge>;
   }
@@ -93,14 +83,14 @@ function callBadge(entry: Extract<TimelineEntry, { type: 'tool' }>, isLive: bool
 }
 
 /** One call: its arguments, its server's log lines and progress, the agent run it started, and what it answered. */
-function ToolBody({ entry, isLive }: { entry: Extract<TimelineEntry, { type: 'tool' }>; isLive: boolean }) {
+function ToolBody({ entry, isLive }: { entry: ToolEntry; isLive: boolean }) {
   const { calledRunId } = entry;
   return (
     <div className="grid gap-2">
       {calledRunId === null ? null : (
         <span className="text-sm">
           Ran as{' '}
-          <Link to="/agent-router/runs/$runId" params={{ runId: calledRunId }} className="underline underline-offset-2">
+          <Link to="/agent-router/runs/$runId" params={{ runId: calledRunId }} className={LINK_CLASS}>
             run {calledRunId}
           </Link>
         </span>
@@ -139,42 +129,42 @@ function ToolBody({ entry, isLive }: { entry: Extract<TimelineEntry, { type: 'to
  */
 function rowOf(entry: TimelineEntry, isLive: boolean): TimelineRow {
   switch (entry.type) {
-    case 'exchange':
+    case EntryType.Exchange:
       return {
         icon: <ListChecks />,
         title: entry.name === '' ? 'Exchange' : `Exchange ${entry.name}`,
         body: entry.text === '' ? undefined : <Markdown content={entry.text} />,
       };
-    case 'decision':
+    case EntryType.Decision:
       return { icon: <GitBranch />, title: `Chose ${entry.text}` };
-    case 'turn':
+    case EntryType.Turn:
       return { icon: <RefreshCw />, title: sentenceOf(entry.text === '' ? 'turn' : entry.text) };
-    case 'thinking':
+    case EntryType.Thinking:
       return {
         icon: <Sparkles />,
         title: 'Thought',
         body: <Markdown content={entry.text} className="text-foreground/70" />,
       };
-    case 'output':
+    case EntryType.Output:
       return { icon: <Bot />, title: 'Wrote', body: <Markdown content={entry.text} /> };
-    case 'tool':
+    case EntryType.Tool:
       return {
         icon: <Zap />,
         title: <span className="font-mono">{entry.name}</span>,
         body: <ToolBody entry={entry} isLive={isLive} />,
         badge: callBadge(entry, isLive),
       };
-    case 'input':
+    case EntryType.Input:
       return { icon: <UserRound />, title: 'Input handed in', body: <Markdown content={entry.text} /> };
-    case 'artifact':
+    case EntryType.Artifact:
       return { icon: <File />, title: entry.text, description: entry.uri ?? undefined };
-    case 'log':
+    case EntryType.Log:
       return {
         icon: <FileText />,
         title: `${entry.name} logged`,
         body: <CodeBlock content={`${entry.level}: ${entry.text}`} wrap maxHeight="md" />,
       };
-    case 'usage': {
+    case EntryType.Usage: {
       const { usage } = entry;
       const total = `${formatCount(usage.promptTokens)} in · ${formatCount(usage.completionTokens)} out so far`;
       return usage.turn === null
@@ -185,16 +175,16 @@ function rowOf(entry: TimelineEntry, isLive: boolean): TimelineRow {
             description: total,
           };
     }
-    case 'done':
+    case EntryType.Done:
       return {
         icon: entry.ok ? <CircleCheck /> : <CircleAlert />,
         title: entry.ok ? 'Done' : 'Ended without an answer',
-        description: entry.text === '' ? undefined : entry.text,
+        description: shownText(entry.text),
       };
-    case 'note':
+    case EntryType.Note:
       return {
         icon: <Info />,
-        title: entry.kind === 'notice' ? sentenceOf(entry.text) : `${sentenceOf(entry.kind)}: ${entry.text}`,
+        title: entry.kind === EventKind.Notice ? sentenceOf(entry.text) : `${sentenceOf(entry.kind)}: ${entry.text}`,
       };
   }
 }
@@ -221,7 +211,7 @@ export function RunTimeline({ events, startedAt, isLive }: RunTimelineProps) {
           </span>
         );
         return (
-          <ListRow key={entry.key} depth={entry.exchange === '' || entry.type === 'exchange' ? 0 : 1}>
+          <ListRow key={entry.key} depth={entry.exchange === '' || entry.type === EntryType.Exchange ? 0 : 1}>
             {row.body === undefined ? (
               <ListItem
                 // Where an opening row has its chevron, so the icons line up down the list.

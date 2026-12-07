@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import {
   CopyWorkspaceDocument,
   CreateWorkspaceDocument,
@@ -6,11 +6,13 @@ import {
   type WorkspaceFieldsFragment,
 } from '@/__generated__/agent-router';
 import { NAME_HINT, NAME_PATTERN } from '@/agents/names';
+import { WORKSPACE_CHANGE_KEYS } from '@/agents/query-keys';
 import { InputField, SelectField, TextareaField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
 
 /** What the workspace dialog is given. */
 export interface WorkspaceDialogProps {
@@ -35,7 +37,7 @@ interface WorkspaceValues {
 
 /** Makes or edits a workspace: its slug, name and description. A new one may start as a copy of another. */
 export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved, copyChoices = [] }: WorkspaceDialogProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const isEdit = workspace !== null;
   const save = useMutation({
     mutationFn: async ({ copyFrom, ...values }: WorkspaceValues) => {
@@ -56,7 +58,7 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved, copyCh
       return updateWorkspace;
     },
     onSuccess: (saved) => {
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
+      void invalidate(...WORKSPACE_CHANGE_KEYS);
       onOpenChange(false);
       onSaved?.(saved);
     },
@@ -77,7 +79,7 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved, copyCh
         copyFrom: value.copyFrom,
       }),
   });
-  const canCopy = isEdit === false && copyChoices.length > 0;
+  const canCopy = !isEdit && copyChoices.length > 0;
 
   return (
     <DialogLayout
@@ -85,14 +87,8 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved, copyCh
       onOpenChange={onOpenChange}
       title={isEdit ? 'Edit workspace' : 'New workspace'}
       description="A workspace is what one app sees. Its keys say which app is calling."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
           <InputField

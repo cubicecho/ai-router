@@ -1,8 +1,9 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { CheckAgentDocument, CreateAgentDocument, SaveAgentDocument } from '@/__generated__/agent-router';
 import { NAME_HINT, NAME_PATTERN } from '@/agents/names';
+import { AGENT_CHANGE_KEYS } from '@/agents/query-keys';
 import {
   CheckboxField,
   ComboboxField,
@@ -15,14 +16,16 @@ import {
 import { DialogLayout } from '@/components/dialog-layout';
 import { EmptyState } from '@/components/empty-state';
 import { FieldRow } from '@/components/field-row';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { Section } from '@/components/section';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { FilePen, Plus, ScanSearch, Trash2 } from '@/components/ui/icons';
 import { SegmentedButton, SegmentedGroup } from '@/components/ui/segmented';
 import { useToast } from '@/components/ui/toast';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
+import { stringsOf } from '@/lib/json';
 import {
   type AgentFormValues,
   documentFrom,
@@ -33,7 +36,7 @@ import {
   type PromptPartValues,
 } from './agent-form';
 import { Findings } from './findings';
-import { documentText, parseDocument, refusalOf, STARTER_DOCUMENT, stringsOf } from './shapes';
+import { documentText, parseDocument, refusalOf, STARTER_DOCUMENT } from './shapes';
 import { useModelOptions } from './use-model-options';
 
 /** How tall the JSON box is, in lines. */
@@ -121,7 +124,7 @@ function partNameError(parts: readonly PromptPartValues[]): string | undefined {
  * whole document, and a document pasted there fills the form. Check asks the server what it thinks without saving.
  */
 export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDialogProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const navigate = useNavigate();
   const toast = useToast();
   const isNew = agent === null;
@@ -153,8 +156,7 @@ export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDial
       return { agentId: agent.id, number: saveAgent.number, warnings: stringsOf(saveAgent.warnings) } satisfies Saved;
     },
     onSuccess: (saved) => {
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
+      void invalidate(...AGENT_CHANGE_KEYS);
       onOpenChange(false);
       if (saved.warnings.length > 0) {
         toast(
@@ -177,7 +179,8 @@ export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDial
       if (document === null) {
         return undefined;
       }
-      return save.mutateAsync({ document, message: value.message.trim() || null }).catch(() => undefined);
+      const message = value.message.trim();
+      return save.mutateAsync({ document, message: message === '' ? null : message }).catch(() => undefined);
     },
     listeners: {
       // What the server said was about the document before this edit.
@@ -265,7 +268,7 @@ export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDial
                         ? `What an app sends as its model to run it. ${NAME_HINT}`
                         : `An agent's id never changes: it stays ${agent.name}.`
                     }
-                    disabled={isNew === false}
+                    disabled={!isNew}
                     required
                     validators={{
                       onChange: ({ value }) => (NAME_PATTERN.test(value.trim()) ? undefined : NAME_HINT),
@@ -349,7 +352,7 @@ export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDial
         actionSlot={
           promptEditable ? (
             <Button
-              variant="positive"
+              variant="info"
               size="sm"
               iconSlot={<Plus />}
               onClick={() => form.pushFieldValue('prompt', { ...NEW_PART })}
@@ -502,14 +505,8 @@ export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDial
           : 'Saving makes a new revision and puts it live at once. Every earlier revision stays in the history.'
       }
       size="xl"
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
           <SegmentedGroup aria-label="How to edit it" value={view} onValueChange={switchView}>
@@ -544,7 +541,7 @@ export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDial
             content="Check"
           />
           <form.SubmitButton
-            requireChanges={isNew === false}
+            requireChanges={!isNew}
             loadingLabel="Saving…"
             content={isNew ? 'Add agent' : 'Save revision'}
           />

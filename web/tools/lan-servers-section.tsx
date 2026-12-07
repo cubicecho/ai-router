@@ -17,17 +17,16 @@ import { RowMeta } from '@/components/row-meta';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Plus, Undo2, X } from '@/components/ui/icons';
+import { TOOLS_LIST_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
 import { InstallDialog } from './install-dialog';
+import { mcpKeys } from './query-keys';
 
 /** One server found on the local network. */
 type LanServer = McpLanDiscoveryFieldsFragment['servers'][number];
 
 /** How often the list is read again while the page is open: servers come and go on the network, in milliseconds. */
 const REFRESH_MS = 15_000;
-
-/** The query key of what was found. */
-const LAN_KEY = ['mcp-router', 'lan-servers'];
 
 /** What the installed servers are, for linking one already added. */
 export interface LanServersSectionProps {
@@ -44,14 +43,15 @@ export function LanServersSection({ serverIds }: LanServersSectionProps) {
   const queryClient = useQueryClient();
   const [adding, setAdding] = useState<LanServer | null>(null);
   const found = useQuery({
-    queryKey: LAN_KEY,
-    queryFn: () => request('mcp-router', McpLanServersDocument, { limit: 100 }),
+    queryKey: mcpKeys.lanServers,
+    queryFn: () => request('mcp-router', McpLanServersDocument, { limit: TOOLS_LIST_DEFAULTS.lanServerLimit }),
     refetchInterval: REFRESH_MS,
   });
   const dismiss = useMutation({
     mutationFn: (variables: { key: string; dismissed: boolean }) =>
       request('mcp-router', McpSetLanServerDismissedDocument, variables),
-    onSuccess: ({ setLanServerDismissed }) => queryClient.setQueryData(LAN_KEY, { lanServers: setLanServerDismissed }),
+    onSuccess: ({ setLanServerDismissed }) =>
+      queryClient.setQueryData(mcpKeys.lanServers, { lanServers: setLanServerDismissed }),
   });
   if (found.data?.lanServers.enabled === false) {
     return null;

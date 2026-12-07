@@ -1,12 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   DeleteProviderDocument,
   type ProviderFieldsFragment,
   ProviderModelsDocument,
-  ProvidersDocument,
 } from '@/__generated__/agent-router';
 import { ProviderDialog } from '@/agents/provider-dialog';
+import { agentKeys, PROVIDER_CHANGE_KEYS } from '@/agents/query-keys';
+import { useProviders } from '@/agents/use-providers';
 import { CardLayout } from '@/components/card-layout';
 import { CollapsibleRow } from '@/components/collapsible-row';
 import { ConfirmButton } from '@/components/confirm-button';
@@ -22,6 +23,7 @@ import { CopyButton } from '@/components/ui/copy-button';
 import { Pencil, Plus, Server } from '@/components/ui/icons';
 import { formatCount } from '@/lib/format';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
 import { useOpenRows } from '@/lib/use-open-rows';
 
 /** What a provider's models are given. */
@@ -36,7 +38,7 @@ interface ProviderModelsProps {
  */
 function ProviderModels({ providerId, providerName }: ProviderModelsProps) {
   const listings = useQuery({
-    queryKey: ['agent-router', 'providers', 'models'],
+    queryKey: agentKeys.providerModels,
     queryFn: () => request('agent-router', ProviderModelsDocument),
   });
   const models = listings.data?.providers.find((provider) => provider.id === providerId)?.models ?? [];
@@ -81,25 +83,17 @@ function ProviderModels({ providerId, providerName }: ProviderModelsProps) {
 
 /** The model servers agent-router's agents call, each with its address, whether it has a key, and its models. */
 export function ProvidersRoute() {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const [isAdding, setIsAdding] = useState(false);
   const [changing, setChanging] = useState<ProviderFieldsFragment | null>(null);
   const openRows = useOpenRows<string>();
-  const providers = useQuery({
-    queryKey: ['agent-router', 'providers'],
-    queryFn: () => request('agent-router', ProvidersDocument),
-  });
+  const providers = useProviders();
   const remove = useMutation({
     mutationFn: (name: string) => request('agent-router', DeleteProviderDocument, { name }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'providers'] });
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents', 'model-choices'] });
-    },
+    onSuccess: () => void invalidate(...PROVIDER_CHANGE_KEYS),
   });
   const rows = [...(providers.data?.providers ?? [])].sort((a, b) => a.name.localeCompare(b.name));
-  const add = (
-    <Button variant="positive" iconSlot={<Plus />} onClick={() => setIsAdding(true)} content="New provider" />
-  );
+  const add = <Button variant="info" iconSlot={<Plus />} onClick={() => setIsAdding(true)} content="New provider" />;
 
   return (
     <PageLayout

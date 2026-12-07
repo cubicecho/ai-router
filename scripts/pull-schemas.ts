@@ -13,23 +13,28 @@ import {
   lexicographicSortSchema,
   printSchema,
 } from 'graphql';
-import { credentialHeaders, UPSTREAM_GRAPHQL_PATH, UPSTREAM_IDS, UPSTREAMS } from '../server/upstreams.ts';
+import { readUpstreamTargets } from '../server/config.ts';
+import { GRAPHQL_FILE_EXTENSION } from '../server/consts.ts';
+import { credentialHeaders, UPSTREAM_GRAPHQL_PATH, UPSTREAM_IDS, UPSTREAMS, upstreamUrl } from '../server/upstreams.ts';
+import { HttpMethod, MediaType } from '../server/vocabulary.ts';
 
 /** Where the schemas are kept, relative to the repository's root. */
 const SCHEMA_DIR = new URL('../schemas/', import.meta.url);
 
+const targets = readUpstreamTargets(process.env);
+
 for (const id of UPSTREAM_IDS) {
   const definition = UPSTREAMS[id];
-  const baseUrl = process.env[definition.urlEnv];
-  if (baseUrl === undefined || baseUrl === '') {
-    console.log(`${id}: ${definition.urlEnv} is unset, keeping schemas/${id}.graphql`);
+  const { baseUrl, credential } = targets[id];
+  if (baseUrl === null) {
+    console.log(`${id}: ${definition.urlEnv} is unset, keeping schemas/${id}${GRAPHQL_FILE_EXTENSION}`);
     continue;
   }
-  const response = await fetch(new URL(UPSTREAM_GRAPHQL_PATH, baseUrl), {
-    method: 'POST',
+  const response = await fetch(upstreamUrl(baseUrl, UPSTREAM_GRAPHQL_PATH), {
+    method: HttpMethod.Post,
     headers: {
-      'content-type': 'application/json',
-      ...credentialHeaders(definition, process.env[definition.credentialEnv] || null),
+      'content-type': MediaType.Json,
+      ...credentialHeaders(definition, credential),
     },
     body: JSON.stringify({ query: getIntrospectionQuery({ descriptions: true, inputValueDeprecation: true }) }),
   });
@@ -38,6 +43,6 @@ for (const id of UPSTREAM_IDS) {
     throw new Error(`${id}: introspection failed (HTTP ${response.status}): ${body.errors?.[0]?.message ?? 'no data'}`);
   }
   const printed = printSchema(lexicographicSortSchema(buildClientSchema(body.data)));
-  await writeFile(new URL(`${id}.graphql`, SCHEMA_DIR), `${printed}\n`);
-  console.log(`${id}: wrote schemas/${id}.graphql from ${baseUrl}`);
+  await writeFile(new URL(`${id}${GRAPHQL_FILE_EXTENSION}`, SCHEMA_DIR), `${printed}\n`);
+  console.log(`${id}: wrote schemas/${id}${GRAPHQL_FILE_EXTENSION} from ${baseUrl}`);
 }

@@ -6,11 +6,11 @@ import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { RowMeta } from '@/components/row-meta';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { formatCount } from '@/lib/format';
 import { MemberModelsDialog } from './member-models-dialog';
+import { stateBadges } from './state-badges';
 import { membersWith, useSetWorkspaceMembers } from './workspace-members';
 
 /** A provider a workspace may serve, as the section reads it. */
@@ -30,10 +30,10 @@ export interface MemberProvider {
  * @returns One line for under the provider's name.
  */
 function memberLine(provider: MemberProvider, isMember: boolean, models: readonly (string | null)[] | null): string {
-  if (provider.enabled === false) {
+  if (!provider.enabled) {
     return 'This provider is off, so it serves no models anywhere.';
   }
-  if (isMember === false) {
+  if (!isMember) {
     return 'Not served here.';
   }
   const count = models?.length ?? 0;
@@ -87,7 +87,7 @@ export function WorkspaceMembersSection({ workspace, providers }: WorkspaceMembe
                     key={provider.id}
                     title={label}
                     description={memberLine(provider, isMember, member?.models ?? null)}
-                    meta={<RowMeta badgesSlot={provider.enabled ? undefined : <Badge variant="outline">Off</Badge>} />}
+                    meta={<RowMeta badgesSlot={stateBadges({ enabled: provider.enabled })} />}
                     actionSlot={
                       <>
                         {isMember ? (

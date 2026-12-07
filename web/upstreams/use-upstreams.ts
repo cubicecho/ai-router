@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { RequestError } from '@/lib/gql';
-import type { UpstreamId } from '@/lib/upstreams';
+import { RequestError, UNAUTHENTICATED } from '@/lib/gql';
+import { isRecord } from '@/lib/is-record';
+import { UPSTREAM_IDS, type UpstreamId } from '@/lib/upstreams';
 
 /** One upstream's state, as `GET /api/upstreams` answers it. Never its address or its credential. */
 export interface UpstreamStatus {
@@ -24,20 +25,42 @@ const UNAUTHORIZED = 401;
 const REFRESH_MS = 30_000;
 
 /**
+ * Whether a value is one upstream's state as the server sends it.
+ *
+ * @param value - One entry of the answer.
+ * @returns true when it names a known upstream and carries every field the pages read.
+ */
+function isUpstreamStatus(value: unknown): value is UpstreamStatus {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const { id, title, configured, credentialSet, reachable, version, urlEnv } = value;
+  const isKnown = UPSTREAM_IDS.some((upstream) => upstream === id);
+  const hasFlags = [configured, credentialSet, reachable].every((flag) => typeof flag === 'boolean');
+  const hasWords = typeof title === 'string' && typeof urlEnv === 'string';
+  return isKnown && hasFlags && hasWords && (version === null || typeof version === 'string');
+}
+
+/**
  * Reads every upstream's state.
  *
  * @returns The states.
- * @throws {@link RequestError} UNAUTHENTICATED when signed out.
+ * @throws {@link RequestError} UNAUTHENTICATED when signed out, or when the answer is not a list of states.
  */
 async function readUpstreams(): Promise<UpstreamStatus[]> {
   const response = await fetch('/api/upstreams');
   if (response.status === UNAUTHORIZED) {
-    throw new RequestError('Sign in first.', 'UNAUTHENTICATED');
+    throw new RequestError('Sign in first.', UNAUTHENTICATED);
   }
-  if (response.ok === false) {
+  if (!response.ok) {
     throw new RequestError(`The server answered HTTP ${response.status}.`, '');
   }
-  return response.json();
+  const body: unknown = await response.json();
+  const isStatusList = Array.isArray(body) && body.every(isUpstreamStatus);
+  if (!isStatusList) {
+    throw new RequestError("The server's answer is not a list of upstream states.", '');
+  }
+  return body;
 }
 
 /** Every upstream's state, refreshed while shown. */

@@ -1,8 +1,7 @@
+import { JSON_INDENT } from '@/consts';
 import { RequestError } from '@/lib/gql';
 import { isRecord } from '@/lib/is-record';
-
-/** How many spaces a document is indented by when it is shown or edited. */
-export const JSON_INDENT = 2;
+import { stringsOf } from '@/lib/json';
 
 /** The code a refused save answers with. */
 const BAD_USER_INPUT = 'BAD_USER_INPUT';
@@ -44,16 +43,6 @@ export interface DocumentFacts {
  */
 function stringOf(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
-}
-
-/**
- * Reads a list of strings, keeping only the strings.
- *
- * @param value - Anything; a revision's `warnings` or an error's `errors`.
- * @returns The strings, or `[]` when it is no list.
- */
-export function stringsOf(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 }
 
 /**
@@ -135,7 +124,8 @@ export function parseDocument(text: string): { document: Record<string, unknown>
  * @returns The errors and warnings the server listed, or null for any other failure.
  */
 export function refusalOf(error: unknown): DocumentFindings | null {
-  if (error instanceof RequestError === false || error.code !== BAD_USER_INPUT) {
+  const isRefusal = error instanceof RequestError && error.code === BAD_USER_INPUT;
+  if (!isRefusal) {
     return null;
   }
   const errors = stringsOf(error.extensions.errors);

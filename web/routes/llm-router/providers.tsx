@@ -9,13 +9,13 @@ import { ListItem } from '@/components/list-item';
 import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { RowMeta, rowNameFact } from '@/components/row-meta';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Plus, Server } from '@/components/ui/icons';
 import { formatCount } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { ProviderDialog } from '@/models/provider-dialog';
 import { llmKeys } from '@/models/query-keys';
+import { stateBadges } from '@/models/state-badges';
 import { useUsageReport } from '@/models/usage-report';
 
 /** Every model server llm-router forwards to. */
@@ -31,9 +31,7 @@ export function ProvidersRoute() {
     const summary = usage.data?.usageReport.providers.find((entry) => entry.name === name);
     return summary === undefined ? null : formatCount(summary.requests, 'call');
   };
-  const add = (
-    <Button variant="positive" iconSlot={<Plus />} onClick={() => setIsAdding(true)} content="New provider" />
-  );
+  const add = <Button variant="info" iconSlot={<Plus />} onClick={() => setIsAdding(true)} content="New provider" />;
 
   return (
     <PageLayout
@@ -71,12 +69,7 @@ export function ProvidersRoute() {
                       meta={
                         <RowMeta
                           facts={[rowNameFact(provider.displayName, provider.name), callsOf(provider.name)]}
-                          badgesSlot={
-                            <>
-                              {provider.apiKeySet ? <Badge variant="positive-soft">Key set</Badge> : null}
-                              {provider.enabled ? null : <Badge variant="outline">Off</Badge>}
-                            </>
-                          }
+                          badgesSlot={stateBadges({ enabled: provider.enabled, apiKeySet: provider.apiKeySet })}
                         />
                       }
                       linkSlot={<Link to="/llm-router/providers/$providerId" params={{ providerId: provider.id }} />}

@@ -8,10 +8,10 @@ import {
 } from '@/__generated__/llm-router';
 import { InputField, NumberField, SelectField, SwitchField, TextareaField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
-import { useInvalidate } from './invalidate';
+import { useInvalidate } from '@/lib/invalidate';
 import { NAME_HINT, NAME_PATTERN } from './names';
 import { AFFINITIES, STRATEGIES } from './pool-text';
 import { POOL_CHANGE_KEYS } from './query-keys';
@@ -109,14 +109,8 @@ export function PoolDialog({ open, onOpenChange, pool, onSaved }: PoolDialogProp
       onOpenChange={onOpenChange}
       title={isEdit ? `Edit ${pool.name}` : 'New pool'}
       description="One model name served by several targets, the router picking one for each call."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
           <InputField

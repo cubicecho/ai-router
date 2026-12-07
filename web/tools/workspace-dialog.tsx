@@ -1,58 +1,26 @@
 import { useStore } from '@tanstack/react-form';
-import { useQuery } from '@tanstack/react-query';
-import {
-  type McpServerFieldsFragment,
-  McpServersDocument,
-  type McpWorkspaceFieldsFragment,
-} from '@/__generated__/mcp-router';
+import type { McpServerFieldsFragment, McpWorkspaceFieldsFragment } from '@/__generated__/mcp-router';
 import { InputField, SwitchField, TextareaField, useAppForm } from '@/components/app-form';
 import { Collapsible } from '@/components/collapsible';
 import { DialogLayout } from '@/components/dialog-layout';
 import { EmptyState } from '@/components/empty-state';
 import { FormField } from '@/components/form-field';
+import { formWrapperSlot } from '@/components/form-wrapper';
+import { KeyValueRowsField } from '@/components/key-value-rows-field';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { LoadState } from '@/components/load-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { Switch } from '@/components/ui/switch';
-import { request } from '@/lib/gql';
-import { type KeyValueRow, recordToRows, rowsToRecord } from '@/lib/key-value';
-import { KeyValueRowsField } from './key-value-rows-field';
-import {
-  argsFromLines,
-  describeTransport,
-  headersError,
-  httpUrlError,
-  nameError,
-  STDIO,
-  STREAMABLE_HTTP,
-  slugify,
-  stringRecordOf,
-  stringsOf,
-  transportOf,
-  workspaceMcpPath,
-} from './shapes';
-import { useSaveWorkspace } from './workspace-save';
-
-/** The most servers the dialog lists to choose from: what mcp-router's cost bound allows beside their live state. */
-const SERVER_LIMIT = 200;
-
-/**
- * One server's place in the workspace while editing: whether it is in, and its overrides as typed. A list of these
- * rather than a record by id, so the form's paths stay plain.
- */
-interface MemberDraft {
-  serverId: string;
-  included: boolean;
-  /** The member's own switch, set on the workspace's page; carried through untouched. */
-  enabled: boolean;
-  env: KeyValueRow[];
-  args: string;
-  url: string;
-  headers: KeyValueRow[];
-}
+import { headersError } from '@/lib/http-headers';
+import { httpUrlError } from '@/lib/http-url';
+import { stringRecordOf, stringsOf } from '@/lib/json';
+import { recordToRows } from '@/lib/key-value';
+import { ARGUMENTS_ROWS, DESCRIPTION_ROWS } from './field-rows';
+import { useServerList } from './queries';
+import { describeTransport, nameError, STDIO, STREAMABLE_HTTP, slugify, transportOf, workspaceMcpPath } from './shapes';
+import { type MemberDraft, membersOf, useSaveWorkspace } from './workspace-save';
 
 /** What the workspace form holds. */
 interface WorkspaceFormValues {
@@ -82,34 +50,6 @@ function draftOf(serverId: string, member: McpWorkspaceFieldsFragment['members']
   };
 }
 
-/**
- * Builds the members to save from the drafts: only the overrides each server's transport takes, and none that are
- * empty or the same as the server's own.
- *
- * @param drafts - The drafts.
- * @param servers - The installed servers, by id.
- * @returns One member per included draft whose server is still installed.
- */
-function membersOf(drafts: readonly MemberDraft[], servers: ReadonlyMap<string, McpServerFieldsFragment>) {
-  return drafts.flatMap((draft) => {
-    const server = servers.get(draft.serverId);
-    if (draft.included === false || server === undefined) {
-      return [];
-    }
-    const transport = transportOf(server.transport);
-    const base = { serverId: draft.serverId, enabled: draft.enabled };
-    if (transport.type === STDIO) {
-      const env = rowsToRecord(draft.env);
-      const args = argsFromLines(draft.args);
-      return [{ ...base, ...(Object.keys(env).length > 0 ? { env } : {}), ...(args.length > 0 ? { args } : {}) }];
-    }
-    const headers = rowsToRecord(draft.headers);
-    const url = draft.url.trim();
-    const isOwnUrl = url !== '' && url !== transport.url;
-    return [{ ...base, ...(Object.keys(headers).length > 0 ? { headers } : {}), ...(isOwnUrl ? { url } : {}) }];
-  });
-}
-
 /** What the workspace dialog is given. */
 export interface WorkspaceDialogProps {
   open: boolean;
@@ -126,13 +66,9 @@ export interface WorkspaceDialogProps {
  */
 export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: WorkspaceDialogProps) {
   const isEdit = workspace !== undefined;
-  const servers = useQuery({
-    queryKey: ['mcp-router', 'servers', 'list'],
-    queryFn: () => request('mcp-router', McpServersDocument, { limit: SERVER_LIMIT }),
-    enabled: open,
-  });
+  const servers = useServerList(open);
   const serverRows = servers.data?.servers ?? [];
-  const serversById = new Map(serverRows.map((server) => [server.id, server]));
+  const transportsById = new Map(serverRows.map((server) => [server.id, transportOf(server.transport)]));
   const save = useSaveWorkspace((saved) => {
     onSaved?.(saved);
     onOpenChange(false);
@@ -149,18 +85,13 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
     onSubmit: ({ value }) => {
       const slug = value.slug.trim();
       const description = value.description.trim();
-      // Until the servers are known the members can't be rebuilt, so the workspace keeps the ones it has.
-      const members =
-        servers.data === undefined
-          ? (workspace?.members ?? []).map((member) => draftOf(member.serverId, member))
-          : value.members;
       return save.mutateAsync({
         ...(isEdit ? { id: workspace.id } : {}),
         name: value.name.trim(),
         ...(slug === '' ? {} : { slug }),
         description: description === '' ? null : description,
         enabled: value.enabled,
-        members: membersOf(members, serversById),
+        members: membersOf(value.members, transportsById, workspace?.members ?? []),
       });
     },
   });
@@ -191,14 +122,8 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
       title={isEdit ? `Edit ${workspace.name}` : 'New workspace'}
       description="A workspace serves the servers you choose at an endpoint of its own, each with what it is run with there."
       size="lg"
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
           <InputField
@@ -220,7 +145,7 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
             }
             validators={{ onChange: ({ value }) => (value.trim() === '' ? undefined : nameError(value.trim())) }}
           />
-          <TextareaField form={form} name="description" label="Description" rows={2} />
+          <TextareaField form={form} name="description" label="Description" rows={DESCRIPTION_ROWS} />
           <SwitchField
             form={form}
             name="enabled"
@@ -281,7 +206,7 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
                                       name={`members[${index}].args`}
                                       label="Arguments"
                                       description="One per line. Set, they replace the server's own."
-                                      rows={3}
+                                      rows={ARGUMENTS_ROWS}
                                       className="font-mono"
                                     />
                                   </>

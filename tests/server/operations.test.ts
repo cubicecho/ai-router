@@ -1,12 +1,16 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { buildSchema, parse, validate } from 'graphql';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { OperationFileError, readOperationCatalogue, readOperations } from '../../server/operations.ts';
 import { UPSTREAM_IDS } from '../../server/upstreams.ts';
-import { operationDir } from './helpers.ts';
+import { operationDir, removeOperationDirs } from './helpers.ts';
 
 const ROOT = path.join(import.meta.dirname, '../..');
+
+afterEach(async () => {
+  await removeOperationDirs();
+});
 
 describe('readOperations', () => {
   it('holds each operation with the fragments it reaches, and no others', async () => {
@@ -24,18 +28,48 @@ describe('readOperations', () => {
     expect(things?.document).not.toContain('Unused');
   });
 
-  it('refuses an operation with no name, a name used twice, and a missing fragment', async () => {
-    const anonymous = await operationDir({ 'a/q.graphql': '{ things { id } }' });
-    await expect(readOperations(path.join(anonymous, 'a'))).rejects.toThrow(OperationFileError);
-    const twice = await operationDir({ 'a/q.graphql': 'query A { a }', 'a/r.graphql': 'query A { b }' });
-    await expect(readOperations(path.join(twice, 'a'))).rejects.toThrow(/two operations A/);
-    const missing = await operationDir({ 'a/q.graphql': 'query A { a { ...Gone } }' });
-    await expect(readOperations(path.join(missing, 'a'))).rejects.toThrow(/Gone/);
+  it.each<{ name: string; files: Record<string, string>; problem: RegExp }>([
+    { name: 'an operation with no name', files: { 'a/q.graphql': '{ things { id } }' }, problem: /no name/ },
+    {
+      name: 'an operation name used twice',
+      files: { 'a/q.graphql': 'query A { a }', 'a/r.graphql': 'query A { b }' },
+      problem: /two operations A/,
+    },
+    { name: 'a missing fragment', files: { 'a/q.graphql': 'query A { a { ...Gone } }' }, problem: /Gone/ },
+  ])('refuses $name', async ({ files, problem }) => {
+    const dir = await operationDir(files);
+
+    const reading = readOperations(path.join(dir, 'a'));
+
+    await expect(reading).rejects.toThrow(OperationFileError);
+    await expect(reading).rejects.toThrow(problem);
   });
 
-  it('reads an upstream with no folder as none', async () => {
+  it('refuses a fragment name used twice', async () => {
+    const dir = await operationDir({
+      'a/q.graphql': 'query A { a { ...F } }\nfragment F on T { id }',
+      'a/r.graphql': 'fragment F on T { name }',
+    });
+
+    const reading = readOperations(path.join(dir, 'a'));
+
+    await expect(reading).rejects.toThrow(/two fragments F/);
+  });
+
+  it('refuses an upstream with no folder', async () => {
     const dir = await operationDir({});
-    expect((await readOperations(path.join(dir, 'nothing'))).size).toBe(0);
+
+    const reading = readOperations(path.join(dir, 'nothing'));
+
+    await expect(reading).rejects.toThrow(OperationFileError);
+  });
+
+  it('reads an upstream with an empty folder as none', async () => {
+    const dir = await operationDir({});
+
+    const operations = await readOperations(path.join(dir, 'agent-router'));
+
+    expect(operations.size).toBe(0);
   });
 });
 

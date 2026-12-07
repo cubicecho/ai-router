@@ -1,10 +1,14 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import { McpStartServerOAuthDocument } from '@/__generated__/mcp-router';
 import { Button } from '@/components/ui/button';
 import { KeyRound } from '@/components/ui/icons';
 import { useToast } from '@/components/ui/toast';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
+import { LINK_CLASS } from '@/lib/link';
+import { cn } from '@/lib/utils';
+import { mcpKeys } from './query-keys';
 import { oauthResultOf } from './shapes';
 
 /** The sign-in window's name, so a second press reuses it rather than stacking windows. */
@@ -33,7 +37,7 @@ export interface OAuthSignInButtonProps {
  * sign-in from this UI to come back.
  */
 export function OAuthSignInButton({ name, onSignedIn }: OAuthSignInButtonProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const toast = useToast();
   const popup = useRef<Window | null>(null);
   const [isWaiting, setIsWaiting] = useState(false);
@@ -46,13 +50,13 @@ export function OAuthSignInButton({ name, onSignedIn }: OAuthSignInButtonProps) 
         .startServerOAuth,
   });
 
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: ['mcp-router', 'servers'] });
+  const refresh = () => void invalidate(mcpKeys.servers);
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
 
   // A window closed without finishing posts nothing: stop waiting, and read again in case it did finish.
   useEffect(() => {
-    if (isWaiting === false) {
+    if (!isWaiting) {
       return;
     }
     const timer = window.setInterval(() => {
@@ -65,6 +69,16 @@ export function OAuthSignInButton({ name, onSignedIn }: OAuthSignInButtonProps) 
     }, CLOSED_POLL_MS);
     return () => window.clearInterval(timer);
   }, [isWaiting]);
+
+  // A login opened from the link itself is a tab that can't post back: read again each time the reader returns.
+  useEffect(() => {
+    if (blockedUrl === undefined) {
+      return;
+    }
+    const handleFocus = () => refreshRef.current();
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [blockedUrl]);
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
@@ -101,7 +115,7 @@ export function OAuthSignInButton({ name, onSignedIn }: OAuthSignInButtonProps) 
           onSignedInRef.current?.();
           return;
         }
-        const isWindowOpen = opened !== null && opened.closed === false;
+        const isWindowOpen = opened !== null && !opened.closed;
         if (isWindowOpen) {
           opened.location.href = authorizationUrl;
           setIsWaiting(true);
@@ -116,6 +130,19 @@ export function OAuthSignInButton({ name, onSignedIn }: OAuthSignInButtonProps) 
     });
   };
 
+  // Opens the login in the sign-in window on the link's own press, watched like the first; refused, the link opens it.
+  const openBlocked = (event: MouseEvent<HTMLAnchorElement>, url: string) => {
+    const opened = window.open(url, WINDOW_NAME, WINDOW_FEATURES);
+    const isRefused = opened === null || opened.closed;
+    if (isRefused) {
+      return;
+    }
+    event.preventDefault();
+    popup.current = opened;
+    setBlockedUrl(undefined);
+    setIsWaiting(true);
+  };
+
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <Button
@@ -127,7 +154,13 @@ export function OAuthSignInButton({ name, onSignedIn }: OAuthSignInButtonProps) 
         content={isWaiting ? 'Waiting for the sign-in…' : 'Sign in'}
       />
       {blockedUrl === undefined ? null : (
-        <a href={blockedUrl} target="_blank" rel="noreferrer" className="text-info text-sm underline">
+        <a
+          href={blockedUrl}
+          target="_blank"
+          rel="noreferrer"
+          onClick={(event) => openBlocked(event, blockedUrl)}
+          className={cn(LINK_CLASS, 'text-sm')}
+        >
           Your browser blocked the sign-in window. Open the login page.
         </a>
       )}

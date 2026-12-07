@@ -4,6 +4,23 @@ export interface TabSearch<TTab extends string> {
 }
 
 /**
+ * Writes a tab as the address holds it: the default tab leaves `tab` out.
+ *
+ * @typeParam TTab - The page's tabs.
+ * @param tabs - Every tab the page has, the default first.
+ * @param value - The tab asked for.
+ * @returns The search's `tab`, or null when the value names none of the tabs.
+ */
+export function tabParamOf<TTab extends string>(tabs: readonly TTab[], value: unknown): TabSearch<TTab> | null {
+  const [first] = tabs;
+  const tab = tabs.find((candidate) => candidate === value);
+  if (tab === undefined) {
+    return null;
+  }
+  return { tab: tab === first ? undefined : tab };
+}
+
+/**
  * Builds a route's `validateSearch` for a page with tabs, so a tab can be linked to and survives a reload.
  *
  * @typeParam TTab - The page's tabs.
@@ -13,11 +30,7 @@ export interface TabSearch<TTab extends string> {
 export function tabSearch<TTab extends string>(
   tabs: readonly TTab[],
 ): (search: Record<string, unknown>) => TabSearch<TTab> {
-  const [first] = tabs;
-  return (search) => {
-    const tab = tabs.find((candidate) => candidate === search.tab);
-    return { tab: tab === undefined || tab === first ? undefined : tab };
-  };
+  return (search) => tabParamOf(tabs, search.tab) ?? { tab: undefined };
 }
 
 /**

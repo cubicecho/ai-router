@@ -1,5 +1,9 @@
-// Pure readers and rules for mcp-router's JSON columns and names. Imports only types, so the node tests can load it.
-import type { KeyValueRow } from '../lib/key-value.ts';
+// Pure readers and rules for mcp-router's JSON columns and names. It imports neither React nor the generated
+// operations, so the node tests load it.
+
+import { JSON_INDENT, MS_PER_SECOND, SECONDS_PER_MINUTE } from '@/consts';
+import { isRecord } from '@/lib/is-record';
+import { recordOf, stringRecordOf, stringsOf } from '@/lib/json';
 
 /**
  * A server's JSON columns, read into the shapes mcp-router stores them in. The API serves them as plain JSON, so each
@@ -11,11 +15,16 @@ export const STDIO = 'stdio' as const;
 /** A server reached at an address over streamable HTTP. */
 export const STREAMABLE_HTTP = 'streamable-http' as const;
 
+/** Where a server came from, as its `source`'s `type` says. */
+export const SourceType = { Registry: 'registry', Npm: 'npm', Pypi: 'pypi', Remote: 'remote' } as const;
+/** One of the places a server came from. */
+export type SourceType = (typeof SourceType)[keyof typeof SourceType];
+
 /** Where a server came from. */
 export type ServerSource =
-  | { type: 'registry'; registry: string; serverName: string; version?: string | undefined }
-  | { type: 'npm' | 'pypi'; package: string; version?: string | undefined }
-  | { type: 'remote' };
+  | { type: typeof SourceType.Registry; registry: string; serverName: string; version?: string | undefined }
+  | { type: typeof SourceType.Npm | typeof SourceType.Pypi; package: string; version?: string | undefined }
+  | { type: typeof SourceType.Remote };
 
 /** How mcp-router reaches a server. */
 export type ServerTransport =
@@ -31,18 +40,6 @@ export interface EnvVarMeta {
 }
 
 /**
- * Reads a JSON value as an object.
- *
- * @param value - Anything.
- * @returns Its entries when it is a plain object; otherwise none.
- */
-export function recordOf(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null && Array.isArray(value) === false
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
-/**
  * Reads a JSON value as a string.
  *
  * @param value - Anything.
@@ -50,28 +47,6 @@ export function recordOf(value: unknown): Record<string, unknown> {
  */
 function textOf(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
-}
-
-/**
- * Reads a JSON value as a list of strings.
- *
- * @param value - Anything.
- * @returns The strings in it, in order.
- */
-export function stringsOf(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
-}
-
-/**
- * Reads a JSON value as an object of strings: env vars, headers.
- *
- * @param value - Anything.
- * @returns Its string values by name; anything else is dropped.
- */
-export function stringRecordOf(value: unknown): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(recordOf(value)).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
-  );
 }
 
 /**
@@ -83,18 +58,19 @@ export function stringRecordOf(value: unknown): Record<string, string> {
 export function sourceOf(value: unknown): ServerSource {
   const source = recordOf(value);
   const version = textOf(source.version);
-  if (source.type === 'registry') {
+  if (source.type === SourceType.Registry) {
     return {
-      type: 'registry',
+      type: SourceType.Registry,
       registry: textOf(source.registry) ?? '',
       serverName: textOf(source.serverName) ?? '',
       version,
     };
   }
-  if (source.type === 'npm' || source.type === 'pypi') {
+  // Tested in place, so `source.type` narrows to the package types.
+  if (source.type === SourceType.Npm || source.type === SourceType.Pypi) {
     return { type: source.type, package: textOf(source.package) ?? '', version };
   }
-  return { type: 'remote' };
+  return { type: SourceType.Remote };
 }
 
 /**
@@ -148,13 +124,13 @@ export function envMetaOf(value: unknown): Record<string, EnvVarMeta> {
  */
 export function describeSource(source: ServerSource): string {
   const at = (version: string | undefined) => (version === undefined ? '' : `@${version}`);
-  if (source.type === 'registry') {
+  if (source.type === SourceType.Registry) {
     return `${source.registry}: ${source.serverName}${at(source.version)}`;
   }
-  if (source.type === 'npm') {
+  if (source.type === SourceType.Npm) {
     return `npm: ${source.package}${at(source.version)}`;
   }
-  if (source.type === 'pypi') {
+  if (source.type === SourceType.Pypi) {
     return `PyPI: ${source.package}${at(source.version)}`;
   }
   return 'Added by hand';
@@ -280,11 +256,6 @@ export function workspaceMcpPath(slug: string): string {
   return `${AGGREGATE_MCP_PATH}/w/${slug}`;
 }
 
-/** Milliseconds in a second, for the timeouts the forms take in seconds. */
-export const MS_PER_SECOND = 1000;
-/** Seconds in a minute. */
-const SECONDS_PER_MINUTE = 60;
-
 /**
  * Says how long a timeout is.
  *
@@ -302,61 +273,14 @@ export function describeTimeout(ms: number | null, fallbackMs: number | null): s
   return ms === null ? `${text} (the default)` : text;
 }
 
-/** An HTTP header name: RFC 9110's token characters. */
-const HEADER_NAME_PATTERN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
-/** What a header value may not hold: a line break would start another header. */
-const LINE_BREAK = /[\r\n]/;
-
-/**
- * Checks header rows, name then value, and says what is wrong with the first that fails. A row with neither is the
- * one added and never filled in, and is skipped.
- *
- * @param rows - The rows typed.
- * @returns Such as "Header 2: Name the header.", or undefined when every row is a header.
- */
-export function headersError(rows: readonly KeyValueRow[]): string | undefined {
-  for (const [index, row] of rows.entries()) {
-    const name = row.key.trim();
-    const isBlankRow = name === '' && row.value === '';
-    if (isBlankRow) {
-      continue;
-    }
-    const sameName = rows.filter((other) => other.key.trim().toLowerCase() === name.toLowerCase());
-    let error: string | undefined;
-    if (name === '') {
-      error = 'Name the header.';
-    } else if (HEADER_NAME_PATTERN.test(name) === false) {
-      error = 'A header name, such as Authorization.';
-    } else if (sameName.length > 1) {
-      error = 'That header is listed twice.';
-    } else if (LINE_BREAK.test(row.value)) {
-      error = 'A header value cannot hold a line break.';
-    }
-    if (error !== undefined) {
-      return `Header ${index + 1}: ${error}`;
-    }
-  }
-  return undefined;
-}
-
-/**
- * Checks a URL typed for a remote server.
- *
- * @param value - The text typed.
- * @returns What is wrong with it, or undefined for an http or https URL.
- */
-export function httpUrlError(value: string): string | undefined {
-  const text = value.trim();
-  const isHttp = URL.canParse(text) && ['http:', 'https:'].includes(new URL(text).protocol);
-  return isHttp ? undefined : 'Enter an http or https URL.';
-}
-
 /** One way a registry entry can be installed: one of its packages, or one of its remotes. */
 export interface RegistryChoice {
   /** What `installServer` takes as `packageSelector`: the package's index, or `remote:<index>`. */
   selector: string;
   /** Such as "npm: @scope/pkg@1.2.0". */
   label: string;
+  /** A package's registry, such as "npm"; undefined for a remote. */
+  registryType?: string | undefined;
   /** The env vars the package declares; none for a remote. */
   envVars: (EnvVarMeta & { name: string; value?: string | undefined })[];
 }
@@ -412,9 +336,11 @@ export function registryEntryOf(value: unknown): RegistryEntry | undefined {
   const packageChoices = packages.map((raw, index): RegistryChoice => {
     const pkg = recordOf(raw);
     const version = textOf(pkg.version);
+    const registryType = textOf(pkg.registryType);
     return {
       selector: String(index),
-      label: `${textOf(pkg.registryType) ?? 'package'}: ${textOf(pkg.identifier) ?? ''}${version === undefined ? '' : `@${version}`}`,
+      label: `${registryType ?? 'package'}: ${textOf(pkg.identifier) ?? ''}${version === undefined ? '' : `@${version}`}`,
+      registryType,
       envVars: (Array.isArray(pkg.environmentVariables) ? pkg.environmentVariables : [])
         .map(registryEnvVarOf)
         .filter((envVar) => envVar !== undefined),
@@ -444,7 +370,7 @@ export function registryEntryOf(value: unknown): RegistryEntry | undefined {
  * @returns The first npm package, else the first choice; `''` when there is nothing to install.
  */
 export function defaultSelector(entry: RegistryEntry): string {
-  const npm = entry.choices.find((choice) => choice.label.startsWith('npm:'));
+  const npm = entry.choices.find((choice) => choice.registryType === SourceType.Npm);
   return npm?.selector ?? entry.choices[0]?.selector ?? '';
 }
 
@@ -470,18 +396,24 @@ export function oauthResultOf(data: unknown, server: string): OAuthResult | unde
   return isOurs ? { ok: message.ok === true, error: textOf(message.error) } : undefined;
 }
 
-/** How many spaces JSON is indented by on screen. */
-export const JSON_INDENT = 2;
-
 /**
- * Writes the arguments a tool takes as a JSON object to fill in: each property, empty.
+ * Names the properties a tool's input schema lists.
  *
  * @param schema - The tool's input schema.
- * @returns Such as `{ "query": "" }`, or `{}` when the schema names none.
+ * @returns Their names, none when the schema lists none.
  */
-export function argumentsTemplate(schema: unknown): string {
-  const properties = recordOf(recordOf(schema).properties);
-  const blank = Object.fromEntries(Object.keys(properties).map((name) => [name, '']));
+export function schemaArgumentNames(schema: unknown): string[] {
+  return Object.keys(recordOf(recordOf(schema).properties));
+}
+
+/**
+ * Writes arguments to fill in, a tool's or a prompt's, as one JSON object: each one, empty.
+ *
+ * @param names - The arguments' names.
+ * @returns Such as `{ "query": "" }`, or `{}` when there are none.
+ */
+export function argumentsTemplate(names: readonly string[]): string {
+  const blank = Object.fromEntries(names.map((name) => [name, '']));
   return JSON.stringify(blank, null, JSON_INDENT);
 }
 
@@ -494,9 +426,7 @@ export function argumentsTemplate(schema: unknown): string {
 export function jsonObjectError(text: string): string | undefined {
   try {
     const value: unknown = JSON.parse(text);
-    return typeof value === 'object' && value !== null && Array.isArray(value) === false
-      ? undefined
-      : 'Type one JSON object.';
+    return isRecord(value) ? undefined : 'Type one JSON object.';
   } catch {
     return 'That is not JSON.';
   }
