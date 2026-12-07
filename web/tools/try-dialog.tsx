@@ -6,7 +6,10 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { CodeBlock } from '@/components/ui/code';
 import { CopyButton } from '@/components/ui/copy-button';
+import { useInvalidate } from '@/lib/invalidate';
 import type { SlotNode } from '@/lib/utils';
+import type { CapabilityScope } from './capability-scope';
+import { mcpKeys } from './query-keys';
 import { prettyJson } from './shapes';
 
 /** What a try-it call answered. */
@@ -45,8 +48,8 @@ export interface TryDialogProps {
    * @returns What it answered.
    */
   run: (text: string) => Promise<TryAnswer>;
-  /** Called after each call, answered or failed: the call shows in the activity, so the caller refreshes it. */
-  onSettled: () => void;
+  /** Whose call it is. Its activity is read again after each call, answered or failed. */
+  scope: CapabilityScope;
   /** What the thing takes, drawn under the field: an input schema, a prompt's arguments. */
   referenceSlot?: SlotNode | undefined;
   /** What the submit button says: "Call it", "Read it". */
@@ -68,11 +71,16 @@ export function TryDialog({
   rows,
   validate,
   run,
-  onSettled,
+  scope,
   referenceSlot,
   submitLabel,
 }: TryDialogProps) {
-  const call = useMutation({ mutationFn: run, onSettled, meta: { quiet: true } });
+  const invalidate = useInvalidate();
+  const call = useMutation({
+    mutationFn: run,
+    onSettled: () => void invalidate(mcpKeys.scopeActivity(scope)),
+    meta: { quiet: true },
+  });
   const form = useAppForm({
     defaultValues: { input: defaultValue },
     onSubmit: ({ value }) => call.mutateAsync(value.input).catch(() => undefined),

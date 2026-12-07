@@ -424,14 +424,23 @@ export function oauthResultOf(data: unknown, server: string): OAuthResult | unde
 }
 
 /**
- * Writes the arguments a tool takes as a JSON object to fill in: each property, empty.
+ * Names the properties a tool's input schema lists.
  *
  * @param schema - The tool's input schema.
- * @returns Such as `{ "query": "" }`, or `{}` when the schema names none.
+ * @returns Their names, none when the schema lists none.
  */
-export function argumentsTemplate(schema: unknown): string {
-  const properties = recordOf(recordOf(schema).properties);
-  const blank = Object.fromEntries(Object.keys(properties).map((name) => [name, '']));
+export function schemaArgumentNames(schema: unknown): string[] {
+  return Object.keys(recordOf(recordOf(schema).properties));
+}
+
+/**
+ * Writes arguments to fill in, a tool's or a prompt's, as one JSON object: each one, empty.
+ *
+ * @param names - The arguments' names.
+ * @returns Such as `{ "query": "" }`, or `{}` when there are none.
+ */
+export function argumentsTemplate(names: readonly string[]): string {
+  const blank = Object.fromEntries(names.map((name) => [name, '']));
   return JSON.stringify(blank, null, JSON_INDENT);
 }
 
