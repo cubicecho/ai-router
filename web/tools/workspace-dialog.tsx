@@ -18,10 +18,9 @@ import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { Switch } from '@/components/ui/switch';
 import { request } from '@/lib/gql';
-import { type KeyValueRow, recordToRows, rowsToRecord } from '@/lib/key-value';
+import { recordToRows } from '@/lib/key-value';
 import { KeyValueRowsField } from './key-value-rows-field';
 import {
-  argsFromLines,
   describeTransport,
   headersError,
   httpUrlError,
@@ -34,25 +33,10 @@ import {
   transportOf,
   workspaceMcpPath,
 } from './shapes';
-import { useSaveWorkspace } from './workspace-save';
+import { type MemberDraft, membersOf, useSaveWorkspace } from './workspace-save';
 
 /** The most servers the dialog lists to choose from: what mcp-router's cost bound allows beside their live state. */
 const SERVER_LIMIT = 200;
-
-/**
- * One server's place in the workspace while editing: whether it is in, and its overrides as typed. A list of these
- * rather than a record by id, so the form's paths stay plain.
- */
-interface MemberDraft {
-  serverId: string;
-  included: boolean;
-  /** The member's own switch, set on the workspace's page; carried through untouched. */
-  enabled: boolean;
-  env: KeyValueRow[];
-  args: string;
-  url: string;
-  headers: KeyValueRow[];
-}
 
 /** What the workspace form holds. */
 interface WorkspaceFormValues {
@@ -82,34 +66,6 @@ function draftOf(serverId: string, member: McpWorkspaceFieldsFragment['members']
   };
 }
 
-/**
- * Builds the members to save from the drafts: only the overrides each server's transport takes, and none that are
- * empty or the same as the server's own.
- *
- * @param drafts - The drafts.
- * @param servers - The installed servers, by id.
- * @returns One member per included draft whose server is still installed.
- */
-function membersOf(drafts: readonly MemberDraft[], servers: ReadonlyMap<string, McpServerFieldsFragment>) {
-  return drafts.flatMap((draft) => {
-    const server = servers.get(draft.serverId);
-    if (draft.included === false || server === undefined) {
-      return [];
-    }
-    const transport = transportOf(server.transport);
-    const base = { serverId: draft.serverId, enabled: draft.enabled };
-    if (transport.type === STDIO) {
-      const env = rowsToRecord(draft.env);
-      const args = argsFromLines(draft.args);
-      return [{ ...base, ...(Object.keys(env).length > 0 ? { env } : {}), ...(args.length > 0 ? { args } : {}) }];
-    }
-    const headers = rowsToRecord(draft.headers);
-    const url = draft.url.trim();
-    const isOwnUrl = url !== '' && url !== transport.url;
-    return [{ ...base, ...(Object.keys(headers).length > 0 ? { headers } : {}), ...(isOwnUrl ? { url } : {}) }];
-  });
-}
-
 /** What the workspace dialog is given. */
 export interface WorkspaceDialogProps {
   open: boolean;
@@ -132,7 +88,7 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
     enabled: open,
   });
   const serverRows = servers.data?.servers ?? [];
-  const serversById = new Map(serverRows.map((server) => [server.id, server]));
+  const transportsById = new Map(serverRows.map((server) => [server.id, transportOf(server.transport)]));
   const save = useSaveWorkspace((saved) => {
     onSaved?.(saved);
     onOpenChange(false);
@@ -149,18 +105,13 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
     onSubmit: ({ value }) => {
       const slug = value.slug.trim();
       const description = value.description.trim();
-      // Until the servers are known the members can't be rebuilt, so the workspace keeps the ones it has.
-      const members =
-        servers.data === undefined
-          ? (workspace?.members ?? []).map((member) => draftOf(member.serverId, member))
-          : value.members;
       return save.mutateAsync({
         ...(isEdit ? { id: workspace.id } : {}),
         name: value.name.trim(),
         ...(slug === '' ? {} : { slug }),
         description: description === '' ? null : description,
         enabled: value.enabled,
-        members: membersOf(members, serversById),
+        members: membersOf(value.members, transportsById, workspace?.members ?? []),
       });
     },
   });
