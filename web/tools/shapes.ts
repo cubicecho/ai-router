@@ -15,11 +15,16 @@ export const STDIO = 'stdio' as const;
 /** A server reached at an address over streamable HTTP. */
 export const STREAMABLE_HTTP = 'streamable-http' as const;
 
+/** Where a server came from, as its `source`'s `type` says. */
+export const SourceType = { Registry: 'registry', Npm: 'npm', Pypi: 'pypi', Remote: 'remote' } as const;
+/** One of the places a server came from. */
+export type SourceType = (typeof SourceType)[keyof typeof SourceType];
+
 /** Where a server came from. */
 export type ServerSource =
-  | { type: 'registry'; registry: string; serverName: string; version?: string | undefined }
-  | { type: 'npm' | 'pypi'; package: string; version?: string | undefined }
-  | { type: 'remote' };
+  | { type: typeof SourceType.Registry; registry: string; serverName: string; version?: string | undefined }
+  | { type: typeof SourceType.Npm | typeof SourceType.Pypi; package: string; version?: string | undefined }
+  | { type: typeof SourceType.Remote };
 
 /** How mcp-router reaches a server. */
 export type ServerTransport =
@@ -53,18 +58,19 @@ function textOf(value: unknown): string | undefined {
 export function sourceOf(value: unknown): ServerSource {
   const source = recordOf(value);
   const version = textOf(source.version);
-  if (source.type === 'registry') {
+  if (source.type === SourceType.Registry) {
     return {
-      type: 'registry',
+      type: SourceType.Registry,
       registry: textOf(source.registry) ?? '',
       serverName: textOf(source.serverName) ?? '',
       version,
     };
   }
-  if (source.type === 'npm' || source.type === 'pypi') {
+  // Tested in place, so `source.type` narrows to the package types.
+  if (source.type === SourceType.Npm || source.type === SourceType.Pypi) {
     return { type: source.type, package: textOf(source.package) ?? '', version };
   }
-  return { type: 'remote' };
+  return { type: SourceType.Remote };
 }
 
 /**
@@ -118,13 +124,13 @@ export function envMetaOf(value: unknown): Record<string, EnvVarMeta> {
  */
 export function describeSource(source: ServerSource): string {
   const at = (version: string | undefined) => (version === undefined ? '' : `@${version}`);
-  if (source.type === 'registry') {
+  if (source.type === SourceType.Registry) {
     return `${source.registry}: ${source.serverName}${at(source.version)}`;
   }
-  if (source.type === 'npm') {
+  if (source.type === SourceType.Npm) {
     return `npm: ${source.package}${at(source.version)}`;
   }
-  if (source.type === 'pypi') {
+  if (source.type === SourceType.Pypi) {
     return `PyPI: ${source.package}${at(source.version)}`;
   }
   return 'Added by hand';
@@ -310,6 +316,8 @@ export interface RegistryChoice {
   selector: string;
   /** Such as "npm: @scope/pkg@1.2.0". */
   label: string;
+  /** A package's registry, such as "npm"; undefined for a remote. */
+  registryType?: string | undefined;
   /** The env vars the package declares; none for a remote. */
   envVars: (EnvVarMeta & { name: string; value?: string | undefined })[];
 }
@@ -365,9 +373,11 @@ export function registryEntryOf(value: unknown): RegistryEntry | undefined {
   const packageChoices = packages.map((raw, index): RegistryChoice => {
     const pkg = recordOf(raw);
     const version = textOf(pkg.version);
+    const registryType = textOf(pkg.registryType);
     return {
       selector: String(index),
-      label: `${textOf(pkg.registryType) ?? 'package'}: ${textOf(pkg.identifier) ?? ''}${version === undefined ? '' : `@${version}`}`,
+      label: `${registryType ?? 'package'}: ${textOf(pkg.identifier) ?? ''}${version === undefined ? '' : `@${version}`}`,
+      registryType,
       envVars: (Array.isArray(pkg.environmentVariables) ? pkg.environmentVariables : [])
         .map(registryEnvVarOf)
         .filter((envVar) => envVar !== undefined),
@@ -397,7 +407,7 @@ export function registryEntryOf(value: unknown): RegistryEntry | undefined {
  * @returns The first npm package, else the first choice; `''` when there is nothing to install.
  */
 export function defaultSelector(entry: RegistryEntry): string {
-  const npm = entry.choices.find((choice) => choice.label.startsWith('npm:'));
+  const npm = entry.choices.find((choice) => choice.registryType === SourceType.Npm);
   return npm?.selector ?? entry.choices[0]?.selector ?? '';
 }
 

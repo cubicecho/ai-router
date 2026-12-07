@@ -7,6 +7,7 @@ import { ListItem } from '@/components/list-item';
 import { RowMeta, rowNameFact } from '@/components/row-meta';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
+import { recordOf } from '@/lib/json';
 import { LINK_CLASS } from '@/lib/link';
 import { useServerList } from './queries';
 import { ServerStateBadge } from './server-state-badge';
@@ -20,8 +21,7 @@ import { memberInputOf, saveInputOf, useSaveWorkspace } from './workspace-save';
  * @returns Any of "Env vars", "Arguments", "Headers" and "URL"; an empty one doesn't count.
  */
 function overridesOf(member: McpWorkspaceFieldsFragment['members'][number]): string[] {
-  const isSet = (value: unknown) =>
-    value !== null && (Array.isArray(value) ? value.length > 0 : Object.keys(value as object).length > 0);
+  const isSet = (value: unknown) => (Array.isArray(value) ? value.length > 0 : Object.keys(recordOf(value)).length > 0);
   return [
     isSet(member.env) ? 'Env vars' : null,
     isSet(member.args) ? 'Arguments' : null,

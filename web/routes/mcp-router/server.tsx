@@ -6,6 +6,7 @@ import {
   McpRestartServerDocument,
   McpServerDocument,
   McpServerRuntimeDocument,
+  type McpServerRuntimeQuery,
   McpSignOutServerOAuthDocument,
   McpUpdateServerDocument,
   ServerRuntimeState,
@@ -34,6 +35,7 @@ import { shownText } from '@/lib/text';
 import { ActivitySection } from '@/tools/activity-section';
 import { SCOPE_SERVER } from '@/tools/capability-scope';
 import { OAuthSignInButton } from '@/tools/oauth-sign-in-button';
+import { OffBadge } from '@/tools/off-badge';
 import { PromptsSection } from '@/tools/prompts-section';
 import { mcpKeys } from '@/tools/query-keys';
 import { ResourcesSection } from '@/tools/resources-section';
@@ -54,6 +56,35 @@ import { ToolsSection } from '@/tools/tools-section';
 
 /** How often a server's live state is read again while it is starting, in milliseconds. */
 const STARTING_POLL_MS = 2000;
+
+/** A remote server's sign-in, as its live state reports it. */
+type ServerSignIn = NonNullable<McpServerRuntimeQuery['serverRuntime']['oauth']>;
+
+/**
+ * Says whether mcp-router is signed in to a remote server, and until when.
+ *
+ * @param oauth - Its sign-in.
+ * @returns Such as "Signed in until …"; just "Signed in" when it renews itself or has no end.
+ */
+function signInText({ signedIn, refreshable, expiresAt }: ServerSignIn): string {
+  if (!signedIn) {
+    return 'Not signed in';
+  }
+  if (refreshable || expiresAt === null) {
+    return 'Signed in';
+  }
+  return `Signed in until ${formatDateTime(expiresAt)}`;
+}
+
+/**
+ * Says how a remote server is reached, for its URL's row.
+ *
+ * @param headerCount - How many headers are sent with each request.
+ * @returns Such as "Streamable HTTP, with 2 headers.".
+ */
+function httpHint(headerCount: number): string {
+  return headerCount === 0 ? 'Streamable HTTP.' : `Streamable HTTP, with ${formatCount(headerCount, 'header')}.`;
+}
 
 /**
  * One MCP server, in tabs: how it runs and its live state, then the tools, resources and prompts it offers, each to
@@ -126,6 +157,7 @@ export function ServerRoute() {
   const transport = transportOf(record.transport);
   const live = runtime.data;
   const oauth = live?.oauth ?? null;
+  const needsSignIn = live?.state === ServerRuntimeState.NeedsAuth;
   const envMeta = envMetaOf(record.envMeta);
   const env = Object.entries(stringRecordOf(record.env));
   const unsetEnv = Object.entries(envMeta).filter(([envName, meta]) => {
@@ -144,9 +176,7 @@ export function ServerRoute() {
           title={
             <PageTitle
               title={title}
-              badgesSlot={
-                record.enabled ? <ServerStateBadge state={live?.state} /> : <Badge variant="outline">Off</Badge>
-              }
+              badgesSlot={record.enabled ? <ServerStateBadge state={live?.state} /> : <OffBadge />}
             />
           }
           description={shownText(record.description)}
@@ -197,7 +227,7 @@ export function ServerRoute() {
                 value="overview"
                 contentSlot={
                   <>
-                    {live?.state === ServerRuntimeState.NeedsAuth ? (
+                    {needsSignIn ? (
                       <Alert
                         variant="warning"
                         title="It asks for a sign-in"
@@ -239,7 +269,7 @@ export function ServerRoute() {
                               label="URL"
                               value={transport.url}
                               valueClassName="font-mono break-all"
-                              hint={`Streamable HTTP${Object.keys(transport.headers).length > 0 ? `, with ${formatCount(Object.keys(transport.headers).length, 'header')}` : ''}.`}
+                              hint={httpHint(Object.keys(transport.headers).length)}
                               actionSlot={<CopyButton value={transport.url} label="Copy URL" />}
                             />
                           )}
@@ -248,13 +278,7 @@ export function ServerRoute() {
                           {oauth === null ? null : (
                             <PropertyRow
                               label="Sign-in"
-                              value={
-                                oauth.signedIn
-                                  ? oauth.refreshable || oauth.expiresAt === null
-                                    ? 'Signed in'
-                                    : `Signed in until ${formatDateTime(oauth.expiresAt)}`
-                                  : 'Not signed in'
-                              }
+                              value={signInText(oauth)}
                               hint={oauth.clientId === null ? undefined : `With the client ${oauth.clientId}.`}
                               actionSlot={
                                 oauth.signedIn ? (
@@ -267,8 +291,9 @@ export function ServerRoute() {
                                     onConfirm={() => signOut.mutate()}
                                     content="Sign out"
                                   />
-                                ) : live?.state === ServerRuntimeState.NeedsAuth ? undefined : (
-                                  <OAuthSignInButton name={record.name} />
+                                ) : (
+                                  // While it asks for a sign-in, the alert above offers it.
+                                  !needsSignIn && <OAuthSignInButton name={record.name} />
                                 )
                               }
                             />

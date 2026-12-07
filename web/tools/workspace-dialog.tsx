@@ -15,6 +15,7 @@ import { Switch } from '@/components/ui/switch';
 import { httpUrlError } from '@/lib/http-url';
 import { stringRecordOf, stringsOf } from '@/lib/json';
 import { recordToRows } from '@/lib/key-value';
+import { ARGUMENTS_ROWS, DESCRIPTION_ROWS } from './field-rows';
 import { KeyValueRowsField } from './key-value-rows-field';
 import { useServerList } from './queries';
 import {
@@ -152,7 +153,7 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
             }
             validators={{ onChange: ({ value }) => (value.trim() === '' ? undefined : nameError(value.trim())) }}
           />
-          <TextareaField form={form} name="description" label="Description" rows={2} />
+          <TextareaField form={form} name="description" label="Description" rows={DESCRIPTION_ROWS} />
           <SwitchField
             form={form}
             name="enabled"
@@ -213,7 +214,7 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
                                       name={`members[${index}].args`}
                                       label="Arguments"
                                       description="One per line. Set, they replace the server's own."
-                                      rows={3}
+                                      rows={ARGUMENTS_ROWS}
                                       className="font-mono"
                                     />
                                   </>

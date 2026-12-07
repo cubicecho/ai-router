@@ -14,6 +14,7 @@ import { Plug, Plus } from '@/components/ui/icons';
 import { joinStats } from '@/lib/format';
 import { InstallDialog } from '@/tools/install-dialog';
 import { LanServersSection } from '@/tools/lan-servers-section';
+import { OffBadge } from '@/tools/off-badge';
 import { useRegistries, useServerList } from '@/tools/queries';
 import { RegistriesSection } from '@/tools/registries-section';
 import { RouterStatusSection } from '@/tools/router-status-section';
@@ -97,7 +98,7 @@ export function ServersRoute() {
                                       server.enabled ? (
                                         <ServerStateBadge state={runtimes.get(server.name)?.state} />
                                       ) : (
-                                        <Badge variant="outline">Off</Badge>
+                                        <OffBadge />
                                       )
                                     }
                                   />

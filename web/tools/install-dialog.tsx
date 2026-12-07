@@ -26,6 +26,7 @@ import { request } from '@/lib/gql';
 import { httpUrlError } from '@/lib/http-url';
 import { useInvalidate } from '@/lib/invalidate';
 import { type KeyValueRow, rowsToRecord } from '@/lib/key-value';
+import { ARGUMENTS_ROWS } from './field-rows';
 import { KeyValueRowsField } from './key-value-rows-field';
 import { useRegistries } from './queries';
 import { mcpKeys, SERVER_CHANGE_KEYS } from './query-keys';
@@ -36,6 +37,7 @@ import {
   nameError,
   type RegistryEntry,
   registryEntryOf,
+  SourceType,
   STDIO,
   STREAMABLE_HTTP,
   serverMcpPath,
@@ -43,19 +45,31 @@ import {
 } from './shapes';
 
 /** Where a server comes from: a registry, a package, or added by hand as a program or an HTTP address. */
-type InstallFrom = 'registry' | 'npm' | 'pypi' | 'program' | 'http';
+const InstallFrom = {
+  Registry: SourceType.Registry,
+  Npm: SourceType.Npm,
+  Pypi: SourceType.Pypi,
+  Program: 'program',
+  Http: 'http',
+} as const;
+/** One of the ways to add a server. */
+type InstallFrom = (typeof InstallFrom)[keyof typeof InstallFrom];
 
 /** The ways to add a server, as people read them. */
-const FROM: { value: InstallFrom; label: string }[] = [
-  { value: 'registry', label: 'From a registry' },
-  { value: 'npm', label: 'npm' },
-  { value: 'pypi', label: 'PyPI' },
-  { value: 'program', label: 'Program' },
-  { value: 'http', label: 'HTTP address' },
+const FROM: readonly { value: InstallFrom; label: string }[] = [
+  { value: InstallFrom.Registry, label: 'From a registry' },
+  { value: InstallFrom.Npm, label: 'npm' },
+  { value: InstallFrom.Pypi, label: 'PyPI' },
+  { value: InstallFrom.Program, label: 'Program' },
+  { value: InstallFrom.Http, label: 'HTTP address' },
 ];
 
+/** The ways that install a package: its name is typed. */
+const BY_PACKAGE: ReadonlySet<InstallFrom> = new Set([InstallFrom.Npm, InstallFrom.Pypi]);
 /** The ways that add a server by hand: nothing is installed, so it needs a name. */
-const BY_HAND: ReadonlySet<InstallFrom> = new Set(['program', 'http']);
+const BY_HAND: ReadonlySet<InstallFrom> = new Set([InstallFrom.Program, InstallFrom.Http]);
+/** The cursor the registry's first page is asked for with: none. */
+const FIRST_PAGE_CURSOR: string | null = null;
 
 /** A server found on the network, to start the dialog with on "HTTP address". */
 export interface FoundServerPrefill {
@@ -103,15 +117,16 @@ interface InstallValues {
 function installInput(value: InstallValues, serverName: string, prefill: FoundServerPrefill | undefined) {
   const name = value.name.trim() === '' ? null : value.name.trim();
   const env = rowsToRecord(value.env, { skipEmptyValues: true });
-  if (value.from === 'registry') {
+  if (value.from === InstallFrom.Registry) {
     return {
       name,
-      source: { type: 'registry', registry: value.registry, serverName },
+      source: { type: SourceType.Registry, registry: value.registry, serverName },
       packageSelector: value.packageSelector === '' ? null : value.packageSelector,
       env,
     };
   }
-  if (value.from === 'npm' || value.from === 'pypi') {
+  const isPackage = value.from === InstallFrom.Npm || value.from === InstallFrom.Pypi;
+  if (isPackage) {
     const version = value.version.trim();
     return {
       name,
@@ -119,10 +134,10 @@ function installInput(value: InstallValues, serverName: string, prefill: FoundSe
       env,
     };
   }
-  if (value.from === 'program') {
+  if (value.from === InstallFrom.Program) {
     return {
       name,
-      source: { type: 'remote' },
+      source: { type: SourceType.Remote },
       transport: { type: STDIO, command: value.command.trim(), args: argsFromLines(value.args) },
       env,
     };
@@ -131,7 +146,7 @@ function installInput(value: InstallValues, serverName: string, prefill: FoundSe
   const clientSecret = value.oauthClientSecret.trim();
   return {
     name,
-    source: { type: 'remote' },
+    source: { type: SourceType.Remote },
     transport: { type: STREAMABLE_HTTP, url: value.url.trim(), headers: rowsToRecord(value.headers) },
     ...(prefill === undefined ? {} : { discovered: prefill.discovered }),
     ...(clientId === '' ? {} : { oauthClient: { clientId, ...(clientSecret === '' ? {} : { clientSecret }) } }),
@@ -152,7 +167,7 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
     mutationFn: async ({ value, serverName }: { value: InstallValues; serverName: string }) => {
       const input = installInput(value, serverName, prefill);
       const { installServer } = await request('mcp-router', McpInstallServerDocument, { input });
-      if (value.from === 'http') {
+      if (value.from === InstallFrom.Http) {
         // Whether it wants a sign-in; its page offers one. A failed check is its page's to explain.
         await request('mcp-router', McpCheckServerOAuthDocument, { name: installServer.name }).catch(() => undefined);
       }
@@ -165,7 +180,7 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
     },
   });
   const defaultValues: InstallValues = {
-    from: prefill === undefined ? 'registry' : 'http',
+    from: prefill === undefined ? InstallFrom.Registry : InstallFrom.Http,
     registry: '',
     packageSelector: '',
     package: '',
@@ -196,9 +211,9 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
         cursor: pageParam,
         limit: TOOLS_LIST_DEFAULTS.registryPageSize,
       }),
-    initialPageParam: null as string | null,
+    initialPageParam: FIRST_PAGE_CURSOR,
     getNextPageParam: (page) => page.registryServers.nextCursor,
-    enabled: open && from === 'registry' && registry !== '',
+    enabled: open && from === InstallFrom.Registry && registry !== '',
   });
   const entries = (results.data?.pages ?? [])
     .flatMap((page) => page.registryServers.servers.map(registryEntryOf))
@@ -237,7 +252,9 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
         }}
         validators={{
           onChange: ({ value, fieldApi }) =>
-            fieldApi.form.getFieldValue('from') === 'registry' && value === '' ? 'Choose a registry.' : undefined,
+            fieldApi.form.getFieldValue('from') === InstallFrom.Registry && value === ''
+              ? 'Choose a registry.'
+              : undefined,
         }}
       />
       {registry === '' ? null : (
@@ -292,11 +309,11 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
             form={form}
             name="package"
             label="Package"
-            placeholder={from === 'npm' ? '@modelcontextprotocol/server-everything' : 'mcp-server-fetch'}
+            placeholder={from === InstallFrom.Npm ? '@modelcontextprotocol/server-everything' : 'mcp-server-fetch'}
             required
             validators={{
               onChange: ({ value, fieldApi }) => {
-                const isPackage = ['npm', 'pypi'].includes(fieldApi.form.getFieldValue('from'));
+                const isPackage = BY_PACKAGE.has(fieldApi.form.getFieldValue('from'));
                 return isPackage && value.trim() === '' ? 'Name the package.' : undefined;
               },
             }}
@@ -318,7 +335,9 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
         required
         validators={{
           onChange: ({ value, fieldApi }) =>
-            fieldApi.form.getFieldValue('from') === 'program' && value.trim() === '' ? 'Name the program.' : undefined,
+            fieldApi.form.getFieldValue('from') === InstallFrom.Program && value.trim() === ''
+              ? 'Name the program.'
+              : undefined,
         }}
       />
       <TextareaField
@@ -327,7 +346,7 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
         label="Arguments"
         description="One per line."
         placeholder={'-y\nsome-mcp-server'}
-        rows={3}
+        rows={ARGUMENTS_ROWS}
         className="font-mono"
       />
     </>
@@ -344,7 +363,7 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
         required
         validators={{
           onChange: ({ value, fieldApi }) =>
-            fieldApi.form.getFieldValue('from') === 'http' ? httpUrlError(value) : undefined,
+            fieldApi.form.getFieldValue('from') === InstallFrom.Http ? httpUrlError(value) : undefined,
         }}
       />
       <KeyValueRowsField
@@ -360,7 +379,7 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
         masked
         validators={{
           onChange: ({ value, fieldApi }) =>
-            fieldApi.form.getFieldValue('from') === 'http' ? headersError(value) : undefined,
+            fieldApi.form.getFieldValue('from') === InstallFrom.Http ? headersError(value) : undefined,
         }}
       />
       <Collapsible
@@ -403,10 +422,10 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
               ))}
             </SegmentedGroup>
           ) : null}
-          {from === 'registry' ? registryPart : null}
-          {from === 'npm' || from === 'pypi' ? packagePart : null}
-          {from === 'program' ? programPart : null}
-          {from === 'http' ? httpPart : null}
+          {from === InstallFrom.Registry ? registryPart : null}
+          {BY_PACKAGE.has(from) ? packagePart : null}
+          {from === InstallFrom.Program ? programPart : null}
+          {from === InstallFrom.Http ? httpPart : null}
           <form.Subscribe selector={(state) => state.values.name.trim()}>
             {(name) => (
               <InputField
@@ -431,7 +450,7 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
               />
             )}
           </form.Subscribe>
-          {from === 'http' ? null : (
+          {from === InstallFrom.Http ? null : (
             <KeyValueRowsField
               form={form}
               name="env"
@@ -453,7 +472,7 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
         <>
           <Button variant="outline" onClick={close} content="Cancel" />
           <form.SubmitButton
-            disabled={from === 'registry' && chosen === null}
+            disabled={from === InstallFrom.Registry && chosen === null}
             loadingLabel={isByHand ? 'Adding…' : 'Installing…'}
             isEdit={false}
             createLabel={isByHand ? 'Add server' : 'Install'}

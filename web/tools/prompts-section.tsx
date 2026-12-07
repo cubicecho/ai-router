@@ -23,6 +23,27 @@ const DESCRIPTIONS = {
 } as const satisfies Record<CapabilityScope['kind'], string>;
 
 /**
+ * Names the arguments a prompt takes.
+ *
+ * @param prompt - The prompt.
+ * @returns Their names, in its order.
+ */
+function argumentNamesOf(prompt: McpPromptFieldsFragment): string[] {
+  return (prompt.arguments ?? []).map((argument) => argument.name);
+}
+
+/**
+ * Lists the arguments a prompt takes, for its row.
+ *
+ * @param prompt - The prompt.
+ * @returns Such as "topic, tone"; undefined when it takes none.
+ */
+function argumentsFact(prompt: McpPromptFieldsFragment): string | undefined {
+  const names = argumentNamesOf(prompt);
+  return names.length === 0 ? undefined : names.join(', ');
+}
+
+/**
  * Checks a prompt's arguments as typed: one JSON object of strings, with every required one.
  *
  * @param prompt - The prompt.
@@ -72,14 +93,7 @@ export function PromptsSection({ scope, enabled }: CapabilitySectionProps) {
                 key={prompt.name}
                 title={prompt.title ?? prompt.name}
                 description={shownText(prompt.description)}
-                meta={
-                  <RowMeta
-                    facts={[
-                      rowNameFact(prompt.title, prompt.name),
-                      (prompt.arguments ?? []).map((argument) => argument.name).join(', ') || undefined,
-                    ]}
-                  />
-                }
+                meta={<RowMeta facts={[rowNameFact(prompt.title, prompt.name), argumentsFact(prompt)]} />}
                 actionSlot={
                   <Button
                     variant="outline"
@@ -101,7 +115,7 @@ export function PromptsSection({ scope, enabled }: CapabilitySectionProps) {
               description={trying.description ?? 'Renders the prompt now. It shows in the activity.'}
               fieldLabel="Arguments"
               fieldDescription="One JSON object of strings."
-              defaultValue={argumentsTemplate((trying.arguments ?? []).map((argument) => argument.name))}
+              defaultValue={argumentsTemplate(argumentNamesOf(trying))}
               rows={5}
               validate={(text) => promptArgumentsError(trying, text)}
               run={async (text) => ({ answer: await getPrompt(scope, trying.name, JSON.parse(text)) })}

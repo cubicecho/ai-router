@@ -18,6 +18,7 @@ import { shownText } from '@/lib/text';
 import { ActivitySection } from '@/tools/activity-section';
 import { SCOPE_WORKSPACE } from '@/tools/capability-scope';
 import { MembersSection } from '@/tools/members-section';
+import { OffBadge } from '@/tools/off-badge';
 import { PromptsSection } from '@/tools/prompts-section';
 import { mcpKeys, WORKSPACE_CHANGE_KEYS } from '@/tools/query-keys';
 import { ResourcesSection } from '@/tools/resources-section';
@@ -82,12 +83,7 @@ export function WorkspaceRoute() {
       onValueChange={showTab}
       contentSlot={
         <PageLayout
-          title={
-            <PageTitle
-              title={record.name}
-              badgesSlot={record.enabled ? undefined : <Badge variant="outline">Off</Badge>}
-            />
-          }
+          title={<PageTitle title={record.name} badgesSlot={record.enabled ? undefined : <OffBadge />} />}
           description={shownText(record.description)}
           backSlot={back}
           width="page"

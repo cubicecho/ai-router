@@ -16,6 +16,7 @@ import { TOOLS_LIST_DEFAULTS } from '@/defaults';
 import { formatCount, formatDateTime } from '@/lib/format';
 import { useInvalidate } from '@/lib/invalidate';
 import { type CapabilityScope, clearActivity, fetchActivity } from './capability-scope';
+import { PLACEHOLDER_ROWS } from './field-rows';
 import { mcpKeys } from './query-keys';
 import { prettyJson } from './shapes';
 
@@ -96,7 +97,7 @@ export function ActivitySection({ scope }: ActivitySectionProps) {
             query={activity}
             what="its activity"
             count={rows.length}
-            rows={3}
+            rows={PLACEHOLDER_ROWS}
             emptySlot={<EmptyState compact title="No calls yet." />}
           />
           {rows.length > 0 ? (

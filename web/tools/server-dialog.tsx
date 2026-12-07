@@ -15,6 +15,7 @@ import { httpUrlError } from '@/lib/http-url';
 import { useInvalidate } from '@/lib/invalidate';
 import { stringRecordOf } from '@/lib/json';
 import { type KeyValueRow, recordToRows, rowsToRecord } from '@/lib/key-value';
+import { ARGUMENTS_ROWS, DESCRIPTION_ROWS } from './field-rows';
 import { KeyValueRowsField } from './key-value-rows-field';
 import { mcpKeys } from './query-keys';
 import { argsFromLines, envMetaOf, headersError, STDIO, STREAMABLE_HTTP, serverMcpPath, transportOf } from './shapes';
@@ -145,7 +146,7 @@ export function ServerDialog({ open, onOpenChange, server, oauth }: ServerDialog
             label="Display name"
             description={`What people see. Left blank, it shows as ${server.name}.`}
           />
-          <TextareaField form={form} name="description" label="Description" rows={2} />
+          <TextareaField form={form} name="description" label="Description" rows={DESCRIPTION_ROWS} />
           {transport.type === STDIO ? (
             <>
               <InputField
@@ -160,7 +161,7 @@ export function ServerDialog({ open, onOpenChange, server, oauth }: ServerDialog
                 name="args"
                 label="Arguments"
                 description="One per line."
-                rows={3}
+                rows={ARGUMENTS_ROWS}
                 className="font-mono"
               />
               <InputField

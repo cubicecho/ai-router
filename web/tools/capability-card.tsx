@@ -5,9 +5,7 @@ import { Button } from '@/components/ui/button';
 import { RefreshCw } from '@/components/ui/icons';
 import type { SlotNode } from '@/lib/utils';
 import { type CapabilityScope, SCOPE_SERVER } from './capability-scope';
-
-/** How many placeholder rows stand in for a listing while it loads. */
-const PLACEHOLDER_ROWS = 3;
+import { PLACEHOLDER_ROWS } from './field-rows';
 
 /** What a capability section (tools, resources, prompts) is given. */
 export interface CapabilitySectionProps {
