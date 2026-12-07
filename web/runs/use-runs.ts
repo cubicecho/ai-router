@@ -49,9 +49,9 @@ export function useRunCount(where: RunFilters, enabled = true): number | undefin
 }
 
 /**
- * The time, ticking every second while something on the page is running.
+ * The time, read when the component mounts and every second after while it ticks.
  *
- * @param isTicking - Whether anything shown is running.
+ * @param isTicking - Whether it keeps up: something shown is running, or an age is shown.
  * @returns Epoch milliseconds.
  */
 export function useNow(isTicking: boolean): number {
