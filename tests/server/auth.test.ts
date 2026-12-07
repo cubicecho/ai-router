@@ -1,6 +1,7 @@
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../server/app.ts';
+import type { AuthSettings } from '../../server/auth.ts';
 import { readOperationCatalogue } from '../../server/operations.ts';
 import { bodyOf, operationDir, type Served, serve, TEST_SECRET, testConfig } from './helpers.ts';
 
@@ -21,15 +22,52 @@ let served: Served | null = null;
 afterEach(async () => {
   await served?.close();
   served = null;
+  vi.restoreAllMocks();
 });
+
+/** The provider's endpoints, as the fake names them. */
+const Endpoint = { Discovery: 'discovery', Token: 'token', Keys: 'keys' } as const;
+type Endpoint = (typeof Endpoint)[keyof typeof Endpoint];
+
+/** Each endpoint of the fake provider, by its URL. */
+const ENDPOINTS_BY_URL: Readonly<Record<string, Endpoint>> = Object.freeze({
+  [`${ISSUER}/.well-known/openid-configuration`]: Endpoint.Discovery,
+  [`${ISSUER}/token`]: Endpoint.Token,
+  [`${ISSUER}/jwks`]: Endpoint.Keys,
+});
+/** A time limit on the provider short enough for a test to wait out. */
+const SHORT_PROVIDER_TIMEOUT_MS = 50;
+
+/** How a test's fake provider differs from a working one. */
+interface FakeProvider {
+  /** Fields over the discovery document; one set to undefined is left out. */
+  discovery?: Record<string, unknown>;
+  /** An endpoint that never answers, failing only when its request is abandoned. */
+  hangs?: Endpoint;
+  /** Sign-in's limits, where the test sets them. */
+  settings?: Partial<AuthSettings>;
+}
+
+/**
+ * A request that never answers, and fails once its signal aborts.
+ *
+ * @param [signal] - The request's signal.
+ * @returns A promise that only rejects.
+ */
+function hang(signal?: AbortSignal | null): Promise<Response> {
+  return new Promise((_resolve, reject) => {
+    signal?.addEventListener('abort', () => reject(signal.reason));
+  });
+}
 
 /**
  * Serves the app beside a fake OIDC provider, which signs whatever ID token claims it is told to.
  *
  * @param claims - Claims beside the ones a valid token needs; `nonce: undefined` keeps the sign-in's.
+ * @param provider - How the provider misbehaves, where the test makes it.
  * @returns The app's origin, and the forms the token endpoint received.
  */
-async function startWithProvider(claims: Record<string, unknown> = {}) {
+async function startWithProvider(claims: Record<string, unknown> = {}, provider: FakeProvider = {}) {
   const tokenForms: URLSearchParams[] = [];
   const { privateKey, publicKey } = await generateKeyPair('RS256');
   const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256' };
@@ -38,18 +76,23 @@ async function startWithProvider(claims: Record<string, unknown> = {}) {
     new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = String(input);
-    if (url === `${ISSUER}/.well-known/openid-configuration`) {
+    const endpoint = ENDPOINTS_BY_URL[url];
+    if (endpoint !== undefined && endpoint === provider.hangs) {
+      return hang(init?.signal);
+    }
+    if (endpoint === Endpoint.Discovery) {
       return json({
         issuer: ISSUER,
         authorization_endpoint: `${ISSUER}/authorize`,
         token_endpoint: `${ISSUER}/token`,
         jwks_uri: `${ISSUER}/jwks`,
+        ...provider.discovery,
       });
     }
-    if (url === `${ISSUER}/jwks`) {
+    if (endpoint === Endpoint.Keys) {
       return json({ keys: [jwk] });
     }
-    if (url === `${ISSUER}/token`) {
+    if (endpoint === Endpoint.Token) {
       tokenForms.push(new URLSearchParams(String(init?.body)));
       const idToken = await new SignJWT({ sub: 'u1', name: 'Ada', email: 'ada@example.test', nonce, ...claims })
         .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
@@ -63,7 +106,13 @@ async function startWithProvider(claims: Record<string, unknown> = {}) {
     throw new Error(`unexpected fetch ${url}`);
   };
   const operations = await readOperationCatalogue(await operationDir({}));
-  const { app } = createApp({ config: testConfig(PROVIDER_ENV), operations, version: 't', fetch });
+  const { app } = createApp({
+    config: testConfig(PROVIDER_ENV),
+    operations,
+    version: 't',
+    fetch,
+    authSettings: provider.settings,
+  });
   served = await serve(app);
   return {
     url: served.url,
@@ -192,6 +241,39 @@ describe('sign-in', () => {
       expect(callback.headers.get('location')).toBe('/');
     },
   );
+
+  it('gives up on a provider whose discovery document never comes', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { url } = await startWithProvider(
+      {},
+      { hangs: Endpoint.Discovery, settings: { providerTimeoutMs: SHORT_PROVIDER_TIMEOUT_MS } },
+    );
+
+    const login = await fetch(`${url}/auth/login`, { redirect: 'manual' });
+
+    expect(login.headers.get('location')).toMatch(/^\/login\?error=/);
+  });
+
+  it.each([Endpoint.Token, Endpoint.Keys])('gives up on a provider whose %s endpoint never answers', async (hangs) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { url, rememberNonce } = await startWithProvider(
+      {},
+      { hangs, settings: { providerTimeoutMs: SHORT_PROVIDER_TIMEOUT_MS } },
+    );
+
+    const callback = await signIn(url, rememberNonce);
+
+    expect(callback.headers.get('location')).toMatch(/^\/login\?error=/);
+  });
+
+  it('refuses a discovery document that lacks an endpoint, before sending anyone to the provider', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { url } = await startWithProvider({}, { discovery: { jwks_uri: undefined } });
+
+    const login = await fetch(`${url}/auth/login`, { redirect: 'manual' });
+
+    expect(login.headers.get('location')).toMatch(/^\/login\?error=/);
+  });
 
   it.each(['ai_router_session=%E0%A4%A', 'ai_router_session=%'])(
     'treats a malformed cookie %s as no session',

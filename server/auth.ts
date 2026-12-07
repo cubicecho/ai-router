@@ -7,6 +7,7 @@ import { HttpStatus } from '@cubicecho/server-kit/http';
 import type { NextFunction, Request, Response, Router } from 'express';
 import express from 'express';
 import { createRemoteJWKSet, customFetch, jwtVerify, SignJWT } from 'jose';
+import { z } from 'zod';
 import type { Config, OidcConfig } from './config.ts';
 
 /** Milliseconds in a second. */
@@ -26,6 +27,8 @@ export interface AuthSettings {
   sessionSeconds: number;
   /** How long a sign-in may take at the provider, in seconds. */
   signInSeconds: number;
+  /** How long one request to the provider (discovery, token, keys) may take, in ms. */
+  providerTimeoutMs: number;
 }
 
 /** Sign-in's defaults. */
@@ -34,6 +37,7 @@ export const AUTH_DEFAULTS: Readonly<AuthSettings> = Object.freeze({
   sessionSeconds: SESSION_DAYS * SECONDS_PER_DAY,
   /** @defaultValue 10 minutes. */
   signInSeconds: 10 * 60,
+  providerTimeoutMs: 10_000,
 });
 
 /** The cookie holding a session. */
@@ -66,12 +70,18 @@ export interface SessionAnswer {
 }
 
 /** The parts of a provider's discovery document sign-in uses. */
-interface ProviderEndpoints {
-  issuer: string;
-  authorization_endpoint: string;
-  token_endpoint: string;
-  jwks_uri: string;
-}
+const ProviderEndpoints = z.object({
+  issuer: z.string(),
+  authorization_endpoint: z.url(),
+  token_endpoint: z.url(),
+  jwks_uri: z.url(),
+});
+
+/** A provider's endpoints, as its discovery document gives them. */
+type ProviderEndpoints = z.infer<typeof ProviderEndpoints>;
+
+/** The part of a token endpoint's reply sign-in uses. */
+const TokenReply = z.object({ id_token: z.string() });
 
 /** What sign-in is built from. */
 export interface AuthDeps {
@@ -183,7 +193,7 @@ export function safeNext(next: unknown): string {
  * @returns The routes and the guard.
  */
 export function createAuth({ config, fetch: send = fetch, now = Date.now, settings }: AuthDeps): Auth {
-  const { sessionSeconds, signInSeconds } = { ...AUTH_DEFAULTS, ...settings };
+  const { sessionSeconds, signInSeconds, providerTimeoutMs } = { ...AUTH_DEFAULTS, ...settings };
   const key = new TextEncoder().encode(config.sessionSecret);
   const isSecure = config.appUrl.protocol === 'https:';
   const redirectUri = new URL(CALLBACK_PATH, config.appUrl).href;
@@ -194,11 +204,11 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
   function providerEndpoints(oidc: OidcConfig): Promise<ProviderEndpoints> {
     endpoints ??= (async () => {
       const url = `${oidc.issuer.replace(/\/$/, '')}/.well-known/openid-configuration`;
-      const response = await send(url);
-      if (response.ok === false) {
+      const response = await send(url, { signal: AbortSignal.timeout(providerTimeoutMs) });
+      if (!response.ok) {
         throw new Error(`${url} answered HTTP ${response.status}`);
       }
-      return (await response.json()) as ProviderEndpoints;
+      return ProviderEndpoints.parse(await response.json());
     })();
     endpoints.catch(() => {
       endpoints = null;
@@ -313,13 +323,17 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
           redirect_uri: redirectUri,
           code_verifier: String(pending.verifier),
         }),
+        signal: AbortSignal.timeout(providerTimeoutMs),
       });
-      const tokens = (await tokenResponse.json()) as { id_token?: unknown };
-      if (tokenResponse.ok === false || typeof tokens.id_token !== 'string') {
-        throw new Error(`the token endpoint answered HTTP ${tokenResponse.status} with no id_token`);
+      if (!tokenResponse.ok) {
+        throw new Error(`the token endpoint answered HTTP ${tokenResponse.status}`);
       }
-      keys ??= createRemoteJWKSet(new URL(provider.jwks_uri), { [customFetch]: send });
-      const { payload } = await jwtVerify(tokens.id_token, keys, {
+      const { id_token: idToken } = TokenReply.parse(await tokenResponse.json());
+      keys ??= createRemoteJWKSet(new URL(provider.jwks_uri), {
+        [customFetch]: send,
+        timeoutDuration: providerTimeoutMs,
+      });
+      const { payload } = await jwtVerify(idToken, keys, {
         issuer: provider.issuer,
         audience: oidc.clientId,
         currentDate: new Date(now()),

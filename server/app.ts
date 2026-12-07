@@ -1,7 +1,7 @@
 // The Express app: sign-in, the upstream door, the upstreams' status, health, and in production the built UI.
 import { createStaticHandler, HttpStatus } from '@cubicecho/server-kit/http';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
-import { type Auth, createAuth } from './auth.ts';
+import { type AUTH_DEFAULTS, type Auth, type AuthSettings, createAuth } from './auth.ts';
 import type { Config } from './config.ts';
 import type { OperationCatalogue } from './operations.ts';
 import {
@@ -78,6 +78,8 @@ export interface AppDeps {
   fetch?: typeof fetch;
   /** The door's limits, over {@link PROXY_DEFAULTS}. */
   proxySettings?: Partial<ProxySettings>;
+  /** Sign-in's lifetimes and limits, over {@link AUTH_DEFAULTS}. */
+  authSettings?: Partial<AuthSettings>;
 }
 
 /** The app, and what shutdown needs from it. */
@@ -93,11 +95,19 @@ export interface App {
  * @param deps - The configuration, the operations and how requests leave.
  * @returns The app.
  */
-export function createApp({ config, operations, version, distDir, fetch: send = fetch, proxySettings }: AppDeps): App {
+export function createApp({
+  config,
+  operations,
+  version,
+  distDir,
+  fetch: send = fetch,
+  proxySettings,
+  authSettings,
+}: AppDeps): App {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
-  const auth = createAuth({ config, fetch: send });
+  const auth = createAuth({ config, fetch: send, settings: authSettings });
   const proxy = createProxy({ config, operations, fetch: send, settings: proxySettings });
 
   // The server's own health. An upstream being down is shown in the UI, not here: the UI still serves.
