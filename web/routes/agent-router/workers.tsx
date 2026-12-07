@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Plus } from '@/components/ui/icons';
 import { formatAgo, formatCount, formatDate, joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
+import { useNow } from '@/runs/use-runs';
 import { isLocalWorker, localFirst, workerModelsOf } from '@/workers/shapes';
 import { WorkerCommand } from '@/workers/worker-command';
 import { WorkerDialog } from '@/workers/worker-dialog';
@@ -129,7 +130,8 @@ export function WorkersRoute() {
   const rows = localFirst(workers.data?.workers ?? []);
   const givingWorker = rows.find((worker) => worker.id === givingTo);
   const hasRemote = rows.some((worker) => isLocalWorker(worker) === false);
-  const now = Date.now();
+  // Ticks so each worker's "Seen … ago" keeps up.
+  const now = useNow(true);
   const create = (
     <Button variant="positive" iconSlot={<Plus />} onClick={() => setIsCreating(true)} content="New worker" />
   );
