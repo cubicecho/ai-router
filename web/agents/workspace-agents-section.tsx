@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { DeleteWorkspaceAgentDocument, WorkspaceAgentsDocument } from '@/__generated__/agent-router';
@@ -13,6 +13,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Plus } from '@/components/ui/icons';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
+import { AGENT_CHANGE_KEYS, agentKeys } from './query-keys';
 import { displayNameOf } from './shapes';
 import { WorkspaceAgentDialog } from './workspace-agent-dialog';
 
@@ -26,18 +28,16 @@ export interface WorkspaceAgentsSectionProps {
  * it.
  */
 export function WorkspaceAgentsSection({ workspaceId }: WorkspaceAgentsSectionProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const [isAdding, setIsAdding] = useState(false);
   const entries = useQuery({
-    queryKey: ['agent-router', 'workspaces', workspaceId, 'agents'],
+    queryKey: agentKeys.workspaceAgents(workspaceId),
     queryFn: () => request('agent-router', WorkspaceAgentsDocument, { workspaceId }),
   });
   const remove = useMutation({
     mutationFn: (id: string) => request('agent-router', DeleteWorkspaceAgentDocument, { id }),
     onSuccess: () => {
-      // The whole prefix: the workspaces list counts each one's agents too.
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
+      void invalidate(...AGENT_CHANGE_KEYS);
     },
   });
   const rows = entries.data?.workspaceAgents ?? [];

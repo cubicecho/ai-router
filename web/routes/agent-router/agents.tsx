@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { AgentsDocument, type AgentsQuery } from '@/__generated__/agent-router';
 import { AgentEditorDialog } from '@/agents/agent-editor-dialog';
+import { agentKeys } from '@/agents/query-keys';
 import { factsOf } from '@/agents/shapes';
 import { CardLayout } from '@/components/card-layout';
 import { EmptyState } from '@/components/empty-state';
@@ -16,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Bot, Plus } from '@/components/ui/icons';
 import { formatCount } from '@/lib/format';
 import { request } from '@/lib/gql';
+import { shownText } from '@/lib/text';
 
 /** One agent as the list reads it. */
 type AgentRow = AgentsQuery['agents'][number];
@@ -53,7 +55,7 @@ function AgentMeta({ agent }: { agent: AgentRow }) {
 export function AgentsRoute() {
   const [isAdding, setIsAdding] = useState(false);
   const agents = useQuery({
-    queryKey: ['agent-router', 'agents'],
+    queryKey: agentKeys.agents,
     queryFn: () => request('agent-router', AgentsDocument),
   });
   const rows = agents.data?.agents ?? [];
@@ -93,7 +95,7 @@ export function AgentsRoute() {
                       <ListItem
                         key={agent.id}
                         title={facts.name ?? agent.name}
-                        description={facts.description ?? undefined}
+                        description={shownText(facts.description)}
                         meta={<AgentMeta agent={agent} />}
                         linkSlot={<Link to="/agent-router/agents/$agentId" params={{ agentId: agent.id }} />}
                       />

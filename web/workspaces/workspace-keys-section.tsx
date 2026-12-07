@@ -1,12 +1,14 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import {
   CreateWorkspaceKeyDocument,
   type KeyFieldsFragment,
   RevokeWorkspaceKeyDocument,
 } from '@/__generated__/agent-router';
+import { agentKeys } from '@/agents/query-keys';
 import { KeysCard } from '@/keys/keys-card';
 import { formatDate } from '@/lib/format';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
 
 /** What the section is given. */
 export interface WorkspaceKeysSectionProps {
@@ -27,8 +29,8 @@ function madeOf(key: KeyFieldsFragment): string {
 
 /** The keys a workspace's apps call with: one per app or device, each revoked on its own. Untitled: its tab names it. */
 export function WorkspaceKeysSection({ workspaceId, keys }: WorkspaceKeysSectionProps) {
-  const queryClient = useQueryClient();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
+  const invalidate = useInvalidate();
+  const refresh = () => invalidate(agentKeys.workspaces);
   const revoke = useMutation({
     mutationFn: (id: string) => request('agent-router', RevokeWorkspaceKeyDocument, { id }),
     onSuccess: refresh,

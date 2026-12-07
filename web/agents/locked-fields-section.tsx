@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { SaveAgentDocument } from '@/__generated__/agent-router';
 import { Section } from '@/components/section';
@@ -8,8 +8,10 @@ import { Input } from '@/components/ui/input';
 import { SwitchField } from '@/components/ui/switch-field';
 import { useToast } from '@/components/ui/toast';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
 import { isRecord } from '@/lib/is-record';
 import { fieldNameOf, listedFields, lockedFieldsOf, withLockedFields } from './locked-fields';
+import { agentKeys } from './query-keys';
 
 /** What the section is given. */
 export interface LockedFieldsSectionProps {
@@ -34,7 +36,7 @@ function saveMessage(fields: readonly string[]): string {
  * a new revision of the document, which goes live as any person's save does.
  */
 export function LockedFieldsSection({ agentId, document }: LockedFieldsSectionProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const toast = useToast();
   const saved = lockedFieldsOf(document);
   const [locked, setLocked] = useState<string[]>(saved);
@@ -53,7 +55,7 @@ export function LockedFieldsSection({ agentId, document }: LockedFieldsSectionPr
       return saveAgent;
     },
     onSuccess: async (revision) => {
-      await queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
+      await invalidate(agentKeys.agents);
       toast(
         `Saved revision ${revision.number}, and it is live. Runs hold apps to it from their next request.`,
         'positive',

@@ -1,13 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { SetWorkspaceWorkersDocument, WorkersDocument, type WorkersQuery } from '@/__generated__/agent-router';
+import { useMutation } from '@tanstack/react-query';
+import { SetWorkspaceWorkersDocument, type WorkersQuery } from '@/__generated__/agent-router';
+import { WORKER_CHANGE_KEYS } from '@/agents/query-keys';
 import { ComboboxField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { useToast } from '@/components/ui/toast';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
 import { ANY_WORKER, isLocalWorker, localFirst, offerDifferentServers, workerNamesOf } from '@/workers/shapes';
+import { useWorkers } from '@/workers/use-workers';
 
 /** One worker the dialog offers. */
 type WorkerRow = WorkersQuery['workers'][number];
@@ -51,19 +54,14 @@ export function WorkspaceWorkersDialog({
   workspaceName,
   workerIds,
 }: WorkspaceWorkersDialogProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const toast = useToast();
-  const workers = useQuery({
-    queryKey: ['agent-router', 'workers'],
-    queryFn: () => request('agent-router', WorkersDocument),
-    enabled: open,
-  });
+  const workers = useWorkers(open);
   const save = useMutation({
     mutationFn: (chosen: string[]) =>
       request('agent-router', SetWorkspaceWorkersDocument, { workspaceId, workerIds: chosen }),
     onSuccess: ({ setWorkspaceWorkers }) => {
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workers'] });
+      void invalidate(...WORKER_CHANGE_KEYS);
       close(false);
       const pinned = setWorkspaceWorkers.workers.flatMap((row) => row.worker ?? []);
       toast(
@@ -100,13 +98,7 @@ export function WorkspaceWorkersDialog({
       description="A run goes to one of these workers that offers its agent's model and is on and online, the earlier ones first when they are as busy. A run already going stays where it started."
       loading={workers.isPending}
       hasUnsavedChanges={() => !form.state.isDefaultValue}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
           <ComboboxField

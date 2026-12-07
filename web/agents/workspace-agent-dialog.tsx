@@ -1,11 +1,13 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { CreateWorkspaceAgentDocument, type WorkspaceAgentChoiceFragment } from '@/__generated__/agent-router';
 import { SelectField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { PICKER_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
+import { AGENT_CHANGE_KEYS } from './query-keys';
 import { displayNameOf } from './shapes';
 
 /** What the add dialog is given. */
@@ -19,12 +21,11 @@ export interface WorkspaceAgentDialogProps {
 
 /** Offers one more agent to the apps that call with this workspace's keys. */
 export function WorkspaceAgentDialog({ open, onOpenChange, workspaceId, choices }: WorkspaceAgentDialogProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const add = useMutation({
     mutationFn: (agentId: string) => request('agent-router', CreateWorkspaceAgentDocument, { workspaceId, agentId }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
+      void invalidate(...AGENT_CHANGE_KEYS);
       onOpenChange(false);
     },
   });
@@ -44,13 +45,7 @@ export function WorkspaceAgentDialog({ open, onOpenChange, workspaceId, choices 
       title="Add an agent"
       description="Apps with this workspace's keys may run it from their next request."
       hasUnsavedChanges={() => !form.state.isDefaultValue}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <SelectField
           form={form}

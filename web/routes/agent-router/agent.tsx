@@ -7,12 +7,13 @@ import { AgentOverview } from '@/agents/agent-overview';
 import { AgentWorkspacesSection } from '@/agents/agent-workspaces-section';
 import { DraftsSection } from '@/agents/drafts-section';
 import { HistorySection } from '@/agents/history-section';
+import { AGENT_CHANGE_KEYS, agentKeys } from '@/agents/query-keys';
 import { RevisionStanding, standingOf } from '@/agents/revisions';
 import { AGENT_TAB_LABELS, AGENT_TABS, type AgentTab } from '@/agents/search';
 import { factsOf } from '@/agents/shapes';
 import { ConfirmButton } from '@/components/confirm-button';
+import { DetailLoadPage } from '@/components/detail-load-page';
 import { DetailTabBar, DetailTabPanel, DetailTabs, useDetailTab } from '@/components/detail-tabs';
-import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { PageTitle } from '@/components/page-title';
 import { Badge } from '@/components/ui/badge';
@@ -21,6 +22,7 @@ import { ArrowLeft, Pencil } from '@/components/ui/icons';
 import { RUNS_LIST_DEFAULTS } from '@/defaults';
 import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { request } from '@/lib/gql';
+import { shownText } from '@/lib/text';
 import { RecentRunsSection } from '@/runs/recent-runs-section';
 import { useRunCount } from '@/runs/use-runs';
 
@@ -31,17 +33,14 @@ export function AgentRoute() {
   const queryClient = useQueryClient();
   const [isEditing, setIsEditing] = useState(false);
   const agent = useQuery({
-    queryKey: ['agent-router', 'agents', agentId],
+    queryKey: agentKeys.agent(agentId),
     queryFn: () => request('agent-router', AgentDocument, { id: agentId }),
   });
   const remove = useMutation({
     mutationFn: () => request('agent-router', DeleteAgentDocument, { id: agentId }),
     onSuccess: async () => {
-      const recordKey = ['agent-router', 'agents', agentId];
-      void invalidateAfterDelete(queryClient, recordKey, [
-        ['agent-router', 'agents'],
-        ['agent-router', 'workspaces'],
-      ]);
+      const recordKey = agentKeys.agent(agentId);
+      void invalidateAfterDelete(queryClient, recordKey, AGENT_CHANGE_KEYS);
       await navigate({ to: '/agent-router/agents' });
       forgetDeleted(queryClient, recordKey);
     },
@@ -62,15 +61,7 @@ export function AgentRoute() {
 
   if (record === undefined) {
     return (
-      <PageLayout
-        title="Agent"
-        backSlot={back}
-        width="page"
-        loading={agent.isPending}
-        contentSlot={
-          <LoadState query={agent} what="this agent" record={record} notFoundLabel="Agent not found" level={2} />
-        }
-      />
+      <DetailLoadPage title="Agent" backSlot={back} query={agent} what="this agent" notFoundLabel="Agent not found" />
     );
   }
 
@@ -105,7 +96,7 @@ export function AgentRoute() {
               }
             />
           }
-          description={facts.description ?? undefined}
+          description={shownText(facts.description)}
           backSlot={back}
           width="page"
           actionSlot={

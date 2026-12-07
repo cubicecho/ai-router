@@ -1,12 +1,14 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { CreateWorkerDocument } from '@/__generated__/agent-router';
 import { NAME_HINT } from '@/agents/names';
+import { agentKeys } from '@/agents/query-keys';
 import { InputField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
 import { workerNameError } from './shapes';
 import { WorkerKeyDialog } from './worker-key-dialog';
 
@@ -24,14 +26,14 @@ interface Made {
 
 /** Adds a remote worker, then shows its key once. */
 export function WorkerDialog({ open, onOpenChange }: WorkerDialogProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   // The key exists in this answer and nowhere else, so it lives only as long as the dialog.
   const [made, setMade] = useState<Made | null>(null);
   const create = useMutation({
     mutationFn: (name: string) => request('agent-router', CreateWorkerDocument, { name }),
     onSuccess: ({ createWorker }) => {
       setMade({ name: createWorker.worker.name, secret: createWorker.secret });
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workers'] });
+      void invalidate(agentKeys.workers);
     },
   });
   const form = useAppForm({
@@ -57,13 +59,7 @@ export function WorkerDialog({ open, onOpenChange }: WorkerDialogProps) {
       title="New worker"
       description="A machine that runs agent loops, with its own MCP servers, away from agent-router. It takes the runs of agents whose model it offers."
       hasUnsavedChanges={() => !form.state.isDefaultValue}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <InputField
           form={form}

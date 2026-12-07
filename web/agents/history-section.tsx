@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { type ReactElement, useState } from 'react';
 import { type AgentRevisionFieldsFragment, PromoteRevisionDocument } from '@/__generated__/agent-router';
 import { CardLayout } from '@/components/card-layout';
@@ -11,6 +11,8 @@ import { Eye, Undo2 } from '@/components/ui/icons';
 import { useToast } from '@/components/ui/toast';
 import { formatDateTime } from '@/lib/format';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
+import { agentKeys } from './query-keys';
 import { RevisionDialog } from './revision-dialog';
 import { RevisionStanding, standingOf, whoOf } from './revisions';
 
@@ -34,15 +36,15 @@ const STANDING_BADGES: Record<RevisionStanding, ReactElement> = {
  * Untitled: its tab names it.
  */
 export function HistorySection({ liveRevisionId, revisions }: HistorySectionProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const toast = useToast();
   const [viewing, setViewing] = useState<AgentRevisionFieldsFragment | null>(null);
   const promote = useMutation({
     mutationFn: (revision: AgentRevisionFieldsFragment) =>
       request('agent-router', PromoteRevisionDocument, { id: revision.id }),
     onSuccess: async (_answer, revision) => {
-      await queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
+      await invalidate(agentKeys.agents);
+      void invalidate(agentKeys.workspaces);
       toast(`Revision ${revision.number} is live. Runs use it from their next request.`, 'positive');
     },
   });

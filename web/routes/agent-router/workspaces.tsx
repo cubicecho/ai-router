@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { WorkspacesDocument, type WorkspacesQuery } from '@/__generated__/agent-router';
+import { agentKeys } from '@/agents/query-keys';
 import { CardLayout } from '@/components/card-layout';
 import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
@@ -14,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { KeyRound, Plus } from '@/components/ui/icons';
 import { formatCount } from '@/lib/format';
 import { request } from '@/lib/gql';
+import { shownText } from '@/lib/text';
 import { WorkspaceDialog } from '@/workspaces/workspace-dialog';
 
 /** One row of the workspaces list, as its query answers it. */
@@ -48,7 +50,7 @@ function metaOf(workspace: WorkspaceRow) {
 export function WorkspacesRoute() {
   const [isCreating, setIsCreating] = useState(false);
   const workspaces = useQuery({
-    queryKey: ['agent-router', 'workspaces'],
+    queryKey: agentKeys.workspaces,
     queryFn: () => request('agent-router', WorkspacesDocument),
   });
   const rows = workspaces.data?.workspaces ?? [];
@@ -88,7 +90,7 @@ export function WorkspacesRoute() {
                     <ListItem
                       key={workspace.id}
                       title={workspace.name}
-                      description={workspace.description === '' ? undefined : workspace.description}
+                      description={shownText(workspace.description)}
                       meta={metaOf(workspace)}
                       linkSlot={
                         <Link to="/agent-router/workspaces/$workspaceId" params={{ workspaceId: workspace.id }} />

@@ -1,8 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { AgentWorkspaceChoicesDocument, DeleteWorkspaceAgentDocument } from '@/__generated__/agent-router';
-import { WORKSPACE_CHOICES_KEY } from '@/agents/query-keys';
+import { AGENT_CHANGE_KEYS, agentKeys } from '@/agents/query-keys';
 import { CardLayout } from '@/components/card-layout';
 import { ConfirmButton } from '@/components/confirm-button';
 import { EmptyState } from '@/components/empty-state';
@@ -11,6 +11,7 @@ import { ListItem } from '@/components/list-item';
 import { Button } from '@/components/ui/button';
 import { Plus } from '@/components/ui/icons';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
 import type { AgentRecord } from './agent-overview';
 import { AgentWorkspaceDialog } from './agent-workspace-dialog';
 
@@ -23,17 +24,16 @@ export interface AgentWorkspacesSectionProps {
 
 /** The workspaces offering an agent: the only ones whose apps may run it. Untitled: its tab names it. */
 export function AgentWorkspacesSection({ agent, displayName }: AgentWorkspacesSectionProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const [isAdding, setIsAdding] = useState(false);
   const choices = useQuery({
-    queryKey: WORKSPACE_CHOICES_KEY,
+    queryKey: agentKeys.workspaceChoices,
     queryFn: () => request('agent-router', AgentWorkspaceChoicesDocument),
   });
   const remove = useMutation({
     mutationFn: (id: string) => request('agent-router', DeleteWorkspaceAgentDocument, { id }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
+      void invalidate(...AGENT_CHANGE_KEYS);
     },
   });
   const offeredIn = new Set(

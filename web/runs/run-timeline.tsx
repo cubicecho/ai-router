@@ -24,7 +24,7 @@ import {
 import { JSON_INDENT } from '@/consts';
 import { formatCount } from '@/lib/format';
 import { LINK_CLASS } from '@/lib/link';
-import { sentenceOf } from '@/lib/text';
+import { sentenceOf, shownText } from '@/lib/text';
 import { useOpenRows } from '@/lib/use-open-rows';
 import { formatDuration } from './shapes';
 import { type TimelineEntry, type TimelineEvent, timelineOf } from './timeline';
@@ -179,7 +179,7 @@ function rowOf(entry: TimelineEntry, isLive: boolean): TimelineRow {
       return {
         icon: entry.ok ? <CircleCheck /> : <CircleAlert />,
         title: entry.ok ? 'Done' : 'Ended without an answer',
-        description: entry.text === '' ? undefined : entry.text,
+        description: shownText(entry.text),
       };
     case 'note':
       return {

@@ -1,12 +1,14 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { CancelRunDocument, RunDocument, type RunQuery } from '@/__generated__/agent-router';
+import { agentKeys } from '@/agents/query-keys';
 import { displayNameOf } from '@/agents/shapes';
 import { CardLayout } from '@/components/card-layout';
 import { ConfirmButton } from '@/components/confirm-button';
+import { DetailLoadPage } from '@/components/detail-load-page';
 import { DetailTabBar, DetailTabPanel, DetailTabs, useDetailTab } from '@/components/detail-tabs';
 import { EmptyState } from '@/components/empty-state';
-import { LoadError, LoadState } from '@/components/load-state';
+import { LoadError } from '@/components/load-state';
 import { Markdown } from '@/components/markdown';
 import { PageLayout } from '@/components/page-layout';
 import { PropertyList, PropertyRow } from '@/components/property-list';
@@ -18,6 +20,7 @@ import { CopyButton } from '@/components/ui/copy-button';
 import { ArrowLeft } from '@/components/ui/icons';
 import { Spinner } from '@/components/ui/spinner';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
 import { isRecord } from '@/lib/is-record';
 import { LINK_CLASS } from '@/lib/link';
 import { inputMessagesOf } from '@/runs/input';
@@ -239,17 +242,17 @@ function rawEventsOf(events: readonly LiveRunEvent[]): string {
 /** One run, in tabs: what it did and answered, its facts, and its events as they came. */
 export function RunRoute() {
   const { runId } = useParams({ from: '/app/agent-router/runs/$runId' });
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const run = useQuery({
-    queryKey: ['agent-router', 'runs', runId],
+    queryKey: agentKeys.run(runId),
     queryFn: () => request('agent-router', RunDocument, { id: runId }),
     refetchInterval: (query) => (isOpen(query.state.data?.run?.status ?? '') ? RUNNING_REFETCH_MS : false),
   });
-  const live = useRunEvents(runId, () => void queryClient.invalidateQueries({ queryKey: ['agent-router', 'runs'] }));
+  const live = useRunEvents(runId, () => void invalidate(agentKeys.runs));
   const { tab, showTab } = useDetailTab(RUN_TABS);
   const cancel = useMutation({
     mutationFn: () => request('agent-router', CancelRunDocument, { id: runId }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['agent-router', 'runs'] }),
+    onSuccess: () => invalidate(agentKeys.runs),
   });
   const record = run.data?.run ?? undefined;
   const isRunning = isOpen(record?.status ?? '');
@@ -265,15 +268,7 @@ export function RunRoute() {
   );
 
   if (record === undefined) {
-    return (
-      <PageLayout
-        title="Run"
-        backSlot={back}
-        width="page"
-        loading={run.isPending}
-        contentSlot={<LoadState query={run} what="this run" record={record} notFoundLabel="Run not found" level={2} />}
-      />
-    );
+    return <DetailLoadPage title="Run" backSlot={back} query={run} what="this run" notFoundLabel="Run not found" />;
   }
 
   const answer = answerOf(record.answer);

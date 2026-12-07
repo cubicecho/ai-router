@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { RunFilterChoicesDocument, type RunFilters, RunSessionsDocument } from '@/__generated__/agent-router';
+import { agentKeys } from '@/agents/query-keys';
 import { displayNameOf } from '@/agents/shapes';
 import { CardLayout } from '@/components/card-layout';
 import { Combobox } from '@/components/combobox';
@@ -55,7 +56,7 @@ export function RunsRoute() {
   const offset = (page - 1) * perPage;
   const runs = useRuns({ where: whereOf(search), limit: perPage, offset, enabled: !isSessions });
   const sessions = useQuery({
-    queryKey: ['agent-router', 'runs', 'sessions', search.workspace, search.agent, page],
+    queryKey: agentKeys.runSessions(search.workspace, search.agent, page),
     queryFn: () =>
       request('agent-router', RunSessionsDocument, {
         workspaceId: search.workspace,
@@ -69,7 +70,7 @@ export function RunsRoute() {
     placeholderData: (previous) => previous,
   });
   const choices = useQuery({
-    queryKey: ['agent-router', 'runs', 'filter-choices'],
+    queryKey: agentKeys.runFilterChoices,
     queryFn: () => request('agent-router', RunFilterChoicesDocument),
   });
   const rows = runs.data?.runs ?? [];

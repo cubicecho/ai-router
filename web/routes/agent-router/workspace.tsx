@@ -2,11 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { DeleteWorkspaceDocument, WorkspaceDocument } from '@/__generated__/agent-router';
-import { WORKSPACE_CHOICES_KEY } from '@/agents/query-keys';
+import { agentKeys, WORKSPACE_CHANGE_KEYS } from '@/agents/query-keys';
 import { WorkspaceAgentsSection } from '@/agents/workspace-agents-section';
 import { ConfirmButton } from '@/components/confirm-button';
+import { DetailLoadPage } from '@/components/detail-load-page';
 import { DetailTabBar, DetailTabPanel, DetailTabs, useDetailTab } from '@/components/detail-tabs';
-import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { PageTitle } from '@/components/page-title';
 import { PropertyList, PropertyRow } from '@/components/property-list';
@@ -18,6 +18,7 @@ import { RUNS_LIST_DEFAULTS } from '@/defaults';
 import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { formatDate } from '@/lib/format';
 import { request } from '@/lib/gql';
+import { shownText } from '@/lib/text';
 import { RecentRunsSection } from '@/runs/recent-runs-section';
 import { workerNamesOf } from '@/workers/shapes';
 import { WORKSPACE_TABS, type WorkspaceTab } from '@/workspaces/tabs';
@@ -45,19 +46,18 @@ export function WorkspaceRoute() {
   const [isPickingWorkers, setIsPickingWorkers] = useState(false);
   const { tab, showTab } = useDetailTab(WORKSPACE_TABS);
   const workspace = useQuery({
-    queryKey: ['agent-router', 'workspaces', workspaceId],
+    queryKey: agentKeys.workspace(workspaceId),
     queryFn: () => request('agent-router', WorkspaceDocument, { id: workspaceId }),
   });
   const remove = useMutation({
     mutationFn: () => request('agent-router', DeleteWorkspaceDocument, { id: workspaceId }),
     onSuccess: async () => {
-      const recordKey = ['agent-router', 'workspaces', workspaceId];
+      const recordKey = agentKeys.workspace(workspaceId);
       // The agents list counts each agent's workspaces, and the workers list who is pinned to each worker.
       void invalidateAfterDelete(queryClient, recordKey, [
-        ['agent-router', 'workspaces'],
-        ['agent-router', 'agents'],
-        ['agent-router', 'workers'],
-        WORKSPACE_CHOICES_KEY,
+        ...WORKSPACE_CHANGE_KEYS,
+        agentKeys.agents,
+        agentKeys.workers,
       ]);
       await navigate({ to: '/agent-router/workspaces' });
       forgetDeleted(queryClient, recordKey);
@@ -76,20 +76,12 @@ export function WorkspaceRoute() {
 
   if (record === undefined) {
     return (
-      <PageLayout
-        width="page"
+      <DetailLoadPage
         title="Workspace"
         backSlot={back}
-        loading={workspace.isPending}
-        contentSlot={
-          <LoadState
-            query={workspace}
-            what="this workspace"
-            record={record}
-            notFoundLabel="Workspace not found"
-            level={2}
-          />
-        }
+        query={workspace}
+        what="this workspace"
+        notFoundLabel="Workspace not found"
       />
     );
   }
@@ -114,7 +106,7 @@ export function WorkspaceRoute() {
               badgesSlot={counts.keys === 0 ? <Badge variant="warning-soft">No keys</Badge> : null}
             />
           }
-          description={record.description === '' ? undefined : record.description}
+          description={shownText(record.description)}
           backSlot={back}
           actionSlot={
             <>

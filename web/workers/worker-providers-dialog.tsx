@@ -1,21 +1,22 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import {
   AttachProviderDocument,
   DetachProviderDocument,
-  ProvidersDocument,
   type WorkerFieldsFragment,
 } from '@/__generated__/agent-router';
-import { MODEL_CHOICES_KEY } from '@/agents/query-keys';
+import { MODEL_CHOICES_KEY, WORKER_CHANGE_KEYS } from '@/agents/query-keys';
+import { useProviders } from '@/agents/use-providers';
 import { ComboboxField, useAppForm } from '@/components/app-form';
 import { ConfirmButton } from '@/components/confirm-button';
 import { DialogLayout } from '@/components/dialog-layout';
 import { EmptyState } from '@/components/empty-state';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
 
 /** What the dialog is given. */
 export interface WorkerProvidersDialogProps {
@@ -29,25 +30,17 @@ export interface WorkerProvidersDialogProps {
  * the first given narrows it to that one. A worker running its own loop reads none of these.
  */
 export function WorkerProvidersDialog({ open, onOpenChange, worker }: WorkerProvidersDialogProps) {
-  const queryClient = useQueryClient();
-  const providers = useQuery({
-    queryKey: ['agent-router', 'providers'],
-    queryFn: () => request('agent-router', ProvidersDocument),
-    enabled: open,
-  });
-  const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workers'] });
-    void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
-    // The models a worker offers follow its providers, and so does the editor's Model field.
-    void queryClient.invalidateQueries({ queryKey: MODEL_CHOICES_KEY });
-  };
+  const invalidate = useInvalidate();
+  const providers = useProviders(open);
+  // The models a worker offers follow its providers, and so does the editor's Model field.
+  const refresh = () => void invalidate(...WORKER_CHANGE_KEYS, MODEL_CHOICES_KEY);
   const attach = useMutation({
     mutationFn: (name: string) => request('agent-router', AttachProviderDocument, { workerId: worker.id, name }),
-    onSuccess: invalidate,
+    onSuccess: refresh,
   });
   const detach = useMutation({
     mutationFn: (name: string) => request('agent-router', DetachProviderDocument, { workerId: worker.id, name }),
-    onSuccess: invalidate,
+    onSuccess: refresh,
   });
   const form = useAppForm({
     defaultValues: { name: '' },
@@ -74,13 +67,7 @@ export function WorkerProvidersDialog({ open, onOpenChange, worker }: WorkerProv
       title={`${worker.name}'s providers`}
       description="The providers its runs may call. Given none, it may call every provider agent-router has; the first one given narrows it to that one."
       hasUnsavedChanges={() => !form.state.isDefaultValue}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
           {hasOwnModels ? (

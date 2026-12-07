@@ -1,8 +1,9 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { CheckAgentDocument, CreateAgentDocument, SaveAgentDocument } from '@/__generated__/agent-router';
 import { NAME_HINT, NAME_PATTERN } from '@/agents/names';
+import { AGENT_CHANGE_KEYS } from '@/agents/query-keys';
 import {
   CheckboxField,
   ComboboxField,
@@ -15,14 +16,15 @@ import {
 import { DialogLayout } from '@/components/dialog-layout';
 import { EmptyState } from '@/components/empty-state';
 import { FieldRow } from '@/components/field-row';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { Section } from '@/components/section';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { FilePen, Plus, ScanSearch, Trash2 } from '@/components/ui/icons';
 import { SegmentedButton, SegmentedGroup } from '@/components/ui/segmented';
 import { useToast } from '@/components/ui/toast';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
 import { stringsOf } from '@/lib/json';
 import {
   type AgentFormValues,
@@ -122,7 +124,7 @@ function partNameError(parts: readonly PromptPartValues[]): string | undefined {
  * whole document, and a document pasted there fills the form. Check asks the server what it thinks without saving.
  */
 export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDialogProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const navigate = useNavigate();
   const toast = useToast();
   const isNew = agent === null;
@@ -154,8 +156,7 @@ export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDial
       return { agentId: agent.id, number: saveAgent.number, warnings: stringsOf(saveAgent.warnings) } satisfies Saved;
     },
     onSuccess: (saved) => {
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
+      void invalidate(...AGENT_CHANGE_KEYS);
       onOpenChange(false);
       if (saved.warnings.length > 0) {
         toast(
@@ -504,13 +505,7 @@ export function AgentEditorDialog({ open, onOpenChange, agent }: AgentEditorDial
       }
       size="xl"
       hasUnsavedChanges={() => !form.state.isDefaultValue}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
           <SegmentedGroup aria-label="How to edit it" value={view} onValueChange={switchView}>

@@ -1,11 +1,13 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { type AgentWorkspaceChoicesQuery, CreateWorkspaceAgentDocument } from '@/__generated__/agent-router';
 import { SelectField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
+import { formWrapperSlot } from '@/components/form-wrapper';
 import { Button } from '@/components/ui/button';
-import { FormElement } from '@/components/ui/form-element';
 import { PICKER_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
+import { AGENT_CHANGE_KEYS } from './query-keys';
 
 /** A workspace the agent could be offered in. */
 export type WorkspaceChoice = AgentWorkspaceChoicesQuery['workspaces'][number];
@@ -23,13 +25,12 @@ export interface AgentWorkspaceDialogProps {
 
 /** Offers an agent in one more workspace, so the apps calling with that workspace's keys may run it. */
 export function AgentWorkspaceDialog({ open, onOpenChange, agentId, agentName, choices }: AgentWorkspaceDialogProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const add = useMutation({
     mutationFn: (workspaceId: string) =>
       request('agent-router', CreateWorkspaceAgentDocument, { workspaceId, agentId }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
+      void invalidate(...AGENT_CHANGE_KEYS);
       onOpenChange(false);
     },
   });
@@ -46,13 +47,7 @@ export function AgentWorkspaceDialog({ open, onOpenChange, agentId, agentName, c
       title={`Offer ${agentName} in a workspace`}
       description="Apps with that workspace's keys may run it from their next request."
       hasUnsavedChanges={() => !form.state.isDefaultValue}
-      wrapperSlot={(parts, { className }) => (
-        <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
-            {parts}
-          </FormElement>
-        </form.AppForm>
-      )}
+      wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <SelectField
           form={form}
