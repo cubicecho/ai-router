@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { DeleteWorkspaceDocument, WorkspaceDocument } from '@/__generated__/agent-router';
+import { WORKSPACE_CHOICES_KEY } from '@/agents/query-keys';
 import { WorkspaceAgentsSection } from '@/agents/workspace-agents-section';
 import { ConfirmButton } from '@/components/confirm-button';
 import { DetailTabBar, DetailTabPanel, DetailTabs, useDetailTab } from '@/components/detail-tabs';
@@ -56,6 +57,7 @@ export function WorkspaceRoute() {
         ['agent-router', 'workspaces'],
         ['agent-router', 'agents'],
         ['agent-router', 'workers'],
+        WORKSPACE_CHOICES_KEY,
       ]);
       await navigate({ to: '/agent-router/workspaces' });
       forgetDeleted(queryClient, recordKey);

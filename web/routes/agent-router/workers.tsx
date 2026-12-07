@@ -7,6 +7,7 @@ import {
   WorkersDocument,
   type WorkersQuery,
 } from '@/__generated__/agent-router';
+import { MODEL_CHOICES_KEY } from '@/agents/query-keys';
 import { CardLayout } from '@/components/card-layout';
 import { ConfirmButton } from '@/components/confirm-button';
 import { EmptyState } from '@/components/empty-state';
@@ -120,7 +121,7 @@ export function WorkersRoute() {
       request('agent-router', SetWorkerEnabledDocument, { id, enabled }),
     onSuccess: () => {
       invalidate();
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents', 'model-choices'] });
+      void queryClient.invalidateQueries({ queryKey: MODEL_CHOICES_KEY });
     },
   });
   const remove = useMutation({

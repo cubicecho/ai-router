@@ -7,6 +7,7 @@ import {
   ProvidersDocument,
 } from '@/__generated__/agent-router';
 import { ProviderDialog } from '@/agents/provider-dialog';
+import { MODEL_CHOICES_KEY } from '@/agents/query-keys';
 import { CardLayout } from '@/components/card-layout';
 import { CollapsibleRow } from '@/components/collapsible-row';
 import { ConfirmButton } from '@/components/confirm-button';
@@ -93,7 +94,7 @@ export function ProvidersRoute() {
     mutationFn: (name: string) => request('agent-router', DeleteProviderDocument, { name }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['agent-router', 'providers'] });
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents', 'model-choices'] });
+      void queryClient.invalidateQueries({ queryKey: MODEL_CHOICES_KEY });
     },
   });
   const rows = [...(providers.data?.providers ?? [])].sort((a, b) => a.name.localeCompare(b.name));

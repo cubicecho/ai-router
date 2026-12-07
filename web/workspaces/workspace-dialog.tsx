@@ -6,6 +6,7 @@ import {
   type WorkspaceFieldsFragment,
 } from '@/__generated__/agent-router';
 import { NAME_HINT, NAME_PATTERN } from '@/agents/names';
+import { WORKSPACE_CHOICES_KEY } from '@/agents/query-keys';
 import { InputField, SelectField, TextareaField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { Button } from '@/components/ui/button';
@@ -57,6 +58,7 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved, copyCh
     },
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
+      void queryClient.invalidateQueries({ queryKey: WORKSPACE_CHOICES_KEY });
       onOpenChange(false);
       onSaved?.(saved);
     },

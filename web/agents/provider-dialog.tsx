@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type ProviderFieldsFragment, SetProviderDocument } from '@/__generated__/agent-router';
+import { MODEL_CHOICES_KEY } from '@/agents/query-keys';
 import { CheckboxField, InputField, PasswordField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { Button } from '@/components/ui/button';
@@ -54,7 +55,7 @@ export function ProviderDialog({ open, onOpenChange, provider }: ProviderDialogP
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['agent-router', 'providers'] });
       // The models a worker offers come from the providers, and so does the editor's Model field.
-      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents', 'model-choices'] });
+      void queryClient.invalidateQueries({ queryKey: MODEL_CHOICES_KEY });
       close(false);
     },
   });

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { AgentWorkspaceChoicesDocument, DeleteWorkspaceAgentDocument } from '@/__generated__/agent-router';
+import { WORKSPACE_CHOICES_KEY } from '@/agents/query-keys';
 import { CardLayout } from '@/components/card-layout';
 import { ConfirmButton } from '@/components/confirm-button';
 import { EmptyState } from '@/components/empty-state';
@@ -25,7 +26,7 @@ export function AgentWorkspacesSection({ agent, displayName }: AgentWorkspacesSe
   const queryClient = useQueryClient();
   const [isAdding, setIsAdding] = useState(false);
   const choices = useQuery({
-    queryKey: ['agent-router', 'workspaces', 'choices'],
+    queryKey: WORKSPACE_CHOICES_KEY,
     queryFn: () => request('agent-router', AgentWorkspaceChoicesDocument),
   });
   const remove = useMutation({

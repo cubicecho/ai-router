@@ -5,6 +5,7 @@ import {
   ProvidersDocument,
   type WorkerFieldsFragment,
 } from '@/__generated__/agent-router';
+import { MODEL_CHOICES_KEY } from '@/agents/query-keys';
 import { ComboboxField, useAppForm } from '@/components/app-form';
 import { ConfirmButton } from '@/components/confirm-button';
 import { DialogLayout } from '@/components/dialog-layout';
@@ -38,7 +39,7 @@ export function WorkerProvidersDialog({ open, onOpenChange, worker }: WorkerProv
     void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workers'] });
     void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
     // The models a worker offers follow its providers, and so does the editor's Model field.
-    void queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents', 'model-choices'] });
+    void queryClient.invalidateQueries({ queryKey: MODEL_CHOICES_KEY });
   };
   const attach = useMutation({
     mutationFn: (name: string) => request('agent-router', AttachProviderDocument, { workerId: worker.id, name }),
