@@ -23,6 +23,17 @@ import { InstallDialog } from './install-dialog';
 /** One server found on the local network. */
 type LanServer = McpLanDiscoveryFieldsFragment['servers'][number];
 
+/**
+ * Says what a found server is called.
+ *
+ * @param server - The server as discovery reports it.
+ * @returns Its title, else the name it gave itself, else the key it is announced under (all a server that wants
+ * credentials before saying anything has).
+ */
+function nameOf(server: LanServer): string {
+  return server.title ?? server.name ?? server.key;
+}
+
 /** How often the list is read again while the page is open: servers come and go on the network, in milliseconds. */
 const REFRESH_MS = 15_000;
 
@@ -90,7 +101,7 @@ export function LanServersSection({ serverIds }: LanServersSectionProps) {
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={`Hide ${server.title ?? server.cardName}`}
+          aria-label={`Hide ${nameOf(server)}`}
           iconSlot={<X />}
           onClick={() => dismiss.mutate({ key: server.key, dismissed: true })}
         />
@@ -101,8 +112,8 @@ export function LanServersSection({ serverIds }: LanServersSectionProps) {
   const rowOf = (server: LanServer) => (
     <ListItem
       key={server.key}
-      title={server.title ?? server.cardName}
-      description={server.description === '' ? server.url : server.description}
+      title={nameOf(server)}
+      description={server.url}
       meta={
         <RowMeta
           facts={[server.host, server.version === '' ? undefined : `v${server.version}`]}
@@ -144,7 +155,7 @@ export function LanServersSection({ serverIds }: LanServersSectionProps) {
               open
               onOpenChange={(open) => (open ? undefined : setAdding(null))}
               prefill={{
-                discovered: { key: adding.key, cardName: adding.cardName },
+                discovered: { key: adding.key, ...(adding.name ? { name: adding.name } : {}) },
                 name: adding.suggestedName,
                 url: adding.url,
                 headerNames: adding.requiredHeaders,

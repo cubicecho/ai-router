@@ -48,100 +48,100 @@ fragment McpActivityFields on ActivityEntry {
   result
 }
 
-query McpServerTools($name: String!, $limit: Int) {
-  serverTools(name: $name, limit: $limit) {
+query McpServerTools($id: UUID!, $limit: Int) {
+  serverTools(id: $id, limit: $limit) {
     ...McpToolFields
   }
 }
 
-query McpWorkspaceTools($slug: String!, $limit: Int) {
-  workspaceTools(slug: $slug, limit: $limit) {
+query McpWorkspaceTools($id: UUID!, $limit: Int) {
+  workspaceTools(id: $id, limit: $limit) {
     ...McpToolFields
   }
 }
 
-query McpServerResources($name: String!, $limit: Int) {
-  serverResources(name: $name, limit: $limit) {
+query McpServerResources($id: UUID!, $limit: Int) {
+  serverResources(id: $id, limit: $limit) {
     ...McpResourceListingFields
   }
 }
 
-query McpWorkspaceResources($slug: String!, $limit: Int) {
-  workspaceResources(slug: $slug, limit: $limit) {
+query McpWorkspaceResources($id: UUID!, $limit: Int) {
+  workspaceResources(id: $id, limit: $limit) {
     ...McpResourceListingFields
   }
 }
 
-query McpServerPrompts($name: String!, $limit: Int) {
-  serverPrompts(name: $name, limit: $limit) {
+query McpServerPrompts($id: UUID!, $limit: Int) {
+  serverPrompts(id: $id, limit: $limit) {
     ...McpPromptFields
   }
 }
 
-query McpWorkspacePrompts($slug: String!, $limit: Int) {
-  workspacePrompts(slug: $slug, limit: $limit) {
+query McpWorkspacePrompts($id: UUID!, $limit: Int) {
+  workspacePrompts(id: $id, limit: $limit) {
     ...McpPromptFields
   }
 }
 
-query McpServerActivity($name: String!, $limit: Int) {
-  serverActivity(name: $name, limit: $limit) {
+query McpServerActivity($id: UUID!, $limit: Int) {
+  serverActivity(id: $id, limit: $limit) {
     ...McpActivityFields
   }
 }
 
-query McpWorkspaceActivity($slug: String!, $limit: Int) {
-  workspaceActivity(slug: $slug, limit: $limit) {
+query McpWorkspaceActivity($id: UUID!, $limit: Int) {
+  workspaceActivity(id: $id, limit: $limit) {
     ...McpActivityFields
   }
 }
 
-mutation McpCallServerTool($name: String!, $tool: String!, $arguments: JSON) {
-  callServerTool(name: $name, tool: $tool, arguments: $arguments) {
+mutation McpCallServerTool($id: UUID!, $tool: String!, $arguments: JSON) {
+  callServerTool(id: $id, tool: $tool, arguments: $arguments) {
     content
     structuredContent
     isError
   }
 }
 
-mutation McpCallWorkspaceTool($slug: String!, $tool: String!, $arguments: JSON) {
-  callWorkspaceTool(slug: $slug, tool: $tool, arguments: $arguments) {
+mutation McpCallWorkspaceTool($id: UUID!, $tool: String!, $arguments: JSON) {
+  callWorkspaceTool(id: $id, tool: $tool, arguments: $arguments) {
     content
     structuredContent
     isError
   }
 }
 
-mutation McpReadServerResource($name: String!, $uri: String!) {
-  readServerResource(name: $name, uri: $uri) {
+mutation McpReadServerResource($id: UUID!, $uri: String!) {
+  readServerResource(id: $id, uri: $uri) {
     contents
   }
 }
 
-mutation McpReadWorkspaceResource($slug: String!, $uri: String!) {
-  readWorkspaceResource(slug: $slug, uri: $uri) {
+mutation McpReadWorkspaceResource($id: UUID!, $uri: String!) {
+  readWorkspaceResource(id: $id, uri: $uri) {
     contents
   }
 }
 
-mutation McpGetServerPrompt($name: String!, $prompt: String!, $arguments: JSON) {
-  getServerPrompt(name: $name, prompt: $prompt, arguments: $arguments) {
+mutation McpGetServerPrompt($id: UUID!, $prompt: String!, $arguments: JSON) {
+  getServerPrompt(id: $id, prompt: $prompt, arguments: $arguments) {
     description
     messages
   }
 }
 
-mutation McpGetWorkspacePrompt($slug: String!, $prompt: String!, $arguments: JSON) {
-  getWorkspacePrompt(slug: $slug, prompt: $prompt, arguments: $arguments) {
+mutation McpGetWorkspacePrompt($id: UUID!, $prompt: String!, $arguments: JSON) {
+  getWorkspacePrompt(id: $id, prompt: $prompt, arguments: $arguments) {
     description
     messages
   }
 }
 
-mutation McpClearServerActivity($name: String!) {
-  clearServerActivity(name: $name)
+mutation McpClearServerActivity($id: UUID!) {
+  clearServerActivity(id: $id)
 }
 
-mutation McpClearWorkspaceActivity($slug: String!) {
-  clearWorkspaceActivity(slug: $slug)
+mutation McpClearWorkspaceActivity($id: UUID!) {
+  clearWorkspaceActivity(id: $id)
 }

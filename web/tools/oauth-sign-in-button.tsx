@@ -16,7 +16,9 @@ const CLOSED_POLL_MS = 500;
 
 /** What the sign-in button is given. */
 export interface OAuthSignInButtonProps {
-  /** The remote server to sign mcp-router in to. */
+  /** The id of the remote server to sign mcp-router in to. */
+  id: string;
+  /** Its name, which the sign-in window reports back. */
   name: string;
   /** Called once the sign-in window reports success. */
   onSignedIn?: (() => void) | undefined;
@@ -32,7 +34,7 @@ export interface OAuthSignInButtonProps {
  * this page's origin and closes. That page is at mcp-router's `PUBLIC_URL`, so mcp-router needs it set for a
  * sign-in from this UI to come back.
  */
-export function OAuthSignInButton({ name, onSignedIn }: OAuthSignInButtonProps) {
+export function OAuthSignInButton({ id, name, onSignedIn }: OAuthSignInButtonProps) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const popup = useRef<Window | null>(null);
@@ -42,7 +44,7 @@ export function OAuthSignInButton({ name, onSignedIn }: OAuthSignInButtonProps) 
   onSignedInRef.current = onSignedIn;
   const start = useMutation({
     mutationFn: async () =>
-      (await request('mcp-router', McpStartServerOAuthDocument, { name, origin: window.location.origin }))
+      (await request('mcp-router', McpStartServerOAuthDocument, { id, origin: window.location.origin }))
         .startServerOAuth,
   });
 

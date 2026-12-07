@@ -95,8 +95,7 @@ export function ServerDialog({ open, onOpenChange, server, oauth }: ServerDialog
   const transport = transportOf(server.transport);
   const hasSecret = Object.values(envMetaOf(server.envMeta)).some((meta) => meta.isSecret === true);
   const save = useMutation({
-    mutationFn: (input: EditServerInput) =>
-      request('mcp-router', McpUpdateServerDocument, { name: server.name, input }),
+    mutationFn: (input: EditServerInput) => request('mcp-router', McpUpdateServerDocument, { id: server.id, input }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['mcp-router', 'servers'] });
       onOpenChange(false);
