@@ -4,11 +4,9 @@ import { SelectField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
+import { PICKER_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
 import { displayNameOf } from './shapes';
-
-/** How many agents the picker lists before it offers a search box. */
-const SEARCHABLE_FROM = 8;
 
 /** What the add dialog is given. */
 export interface WorkspaceAgentDialogProps {
@@ -60,7 +58,7 @@ export function WorkspaceAgentDialog({ open, onOpenChange, workspaceId, choices 
           label="Agent"
           placeholder={options.length === 0 ? 'Every agent is offered here already' : 'Choose an agent'}
           options={options}
-          searchable={options.length > SEARCHABLE_FROM}
+          searchable={options.length > PICKER_DEFAULTS.maxChoicesWithoutSearch}
           required
           validators={{ onChange: ({ value }) => (value === '' ? 'Choose an agent.' : undefined) }}
         />

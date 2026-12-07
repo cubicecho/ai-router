@@ -11,8 +11,9 @@ import { RowMeta, rowNameFact } from '@/components/row-meta';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Play, RefreshCw } from '@/components/ui/icons';
+import { JSON_INDENT } from '@/consts';
 import { fetchPrompts, getPrompt, SCOPE_SERVER, scopeKey } from './capability-scope';
-import { JSON_INDENT, jsonObjectError, recordOf } from './shapes';
+import { jsonObjectError, recordOf } from './shapes';
 import { type CapabilitySectionProps, offTitle } from './tools-section';
 import { TryDialog } from './try-dialog';
 

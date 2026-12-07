@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigError, readConfig } from '../../server/config.ts';
+import { AUTH_CONFIG_DEFAULTS } from '../../server/defaults.ts';
 import { TEST_SECRET } from './helpers.ts';
 
 const OIDC = { OIDC_ISSUER: 'https://id.test', OIDC_CLIENT_ID: 'ai-router', OIDC_CLIENT_SECRET: 'shh' };
@@ -17,7 +18,7 @@ describe('readConfig', () => {
 
   it('needs a long session secret with a provider', () => {
     expect(() => readConfig({ ...OIDC, SESSION_SECRET: 'short' })).toThrow(/SESSION_SECRET/);
-    expect(readConfig({ ...OIDC, SESSION_SECRET: TEST_SECRET }).oidc?.name).toBe('SSO');
+    expect(readConfig({ ...OIDC, SESSION_SECRET: TEST_SECRET }).oidc?.name).toBe(AUTH_CONFIG_DEFAULTS.providerName);
   });
 
   it('refuses part of a provider', () => {

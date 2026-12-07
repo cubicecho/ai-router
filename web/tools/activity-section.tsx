@@ -12,8 +12,9 @@ import { Button } from '@/components/ui/button';
 import { CodeBlock } from '@/components/ui/code';
 import { RefreshCw } from '@/components/ui/icons';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { TOOLS_LIST_DEFAULTS } from '@/defaults';
 import { formatCount, formatDateTime } from '@/lib/format';
-import { type CapabilityScope, clearActivity, fetchActivity, RECENT_CALLS, scopeKey } from './capability-scope';
+import { type CapabilityScope, clearActivity, fetchActivity, scopeKey } from './capability-scope';
 import { prettyJson } from './shapes';
 
 /** Where each call came in, as people read it. */
@@ -64,7 +65,7 @@ export function ActivitySection({ scope }: ActivitySectionProps) {
   return (
     <CardLayout
       level={2}
-      description={`The latest ${RECENT_CALLS} calls, kept in mcp-router's memory until it restarts.`}
+      description={`The latest ${TOOLS_LIST_DEFAULTS.recentCalls} calls, kept in mcp-router's memory until it restarts.`}
       actionSlot={
         <>
           <Button

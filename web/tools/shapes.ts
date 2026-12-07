@@ -1,4 +1,5 @@
 // Pure readers and rules for mcp-router's JSON columns and names. Imports only types, so the node tests can load it.
+import { JSON_INDENT, MS_PER_SECOND, SECONDS_PER_MINUTE } from '@/consts';
 import type { KeyValueRow } from '../lib/key-value.ts';
 
 /**
@@ -278,11 +279,6 @@ export function workspaceMcpPath(slug: string): string {
   return `${AGGREGATE_MCP_PATH}/w/${slug}`;
 }
 
-/** Milliseconds in a second, for the timeouts the forms take in seconds. */
-export const MS_PER_SECOND = 1000;
-/** Seconds in a minute. */
-const SECONDS_PER_MINUTE = 60;
-
 /**
  * Says how long a timeout is.
  *
@@ -470,9 +466,6 @@ export function oauthResultOf(data: unknown, server: string): OAuthResult | unde
   const isOurs = message.type === OAUTH_SIGN_IN && message.server === server && typeof message.ok === 'boolean';
   return isOurs ? { ok: message.ok === true, error: textOf(message.error) } : undefined;
 }
-
-/** How many spaces JSON is indented by on screen. */
-export const JSON_INDENT = 2;
 
 /**
  * Writes the arguments a tool takes as a JSON object to fill in: each property, empty.

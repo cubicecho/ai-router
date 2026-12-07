@@ -7,6 +7,8 @@ import { pipeline } from 'node:stream/promises';
 import { HttpStatus } from '@cubicecho/server-kit/http';
 import type { Request, Response } from 'express';
 import type { Config } from './config.ts';
+import { MS_PER_SECOND } from './consts.ts';
+import { PROXY_DEFAULTS, type ProxySettings } from './defaults.ts';
 import type { OperationCatalogue } from './operations.ts';
 import {
   credentialHeaders,
@@ -19,8 +21,6 @@ import {
 
 /** The statuses this door sends that the kit's `HttpStatus` doesn't name. */
 const ProxyStatus = { BadGateway: 502, GatewayTimeout: 504 } as const;
-/** Milliseconds in a second. */
-const MS_PER_SECOND = 1000;
 
 /** What a stream's `accept` names. */
 export const EVENT_STREAM = 'text/event-stream';
@@ -43,18 +43,6 @@ export const ProxyErrorCode = {
 
 /** One of {@link ProxyErrorCode}'s values. */
 export type ProxyErrorCode = (typeof ProxyErrorCode)[keyof typeof ProxyErrorCode];
-
-/** Tunable limits of the door. */
-export interface ProxySettings {
-  /** How long a query or mutation may take upstream before it is abandoned, in ms. */
-  requestTimeoutMs: number;
-}
-
-/** The door's defaults. */
-export const PROXY_DEFAULTS: Readonly<ProxySettings> = Object.freeze({
-  /** @defaultValue 60 s: a model listing or an install can be slow. */
-  requestTimeoutMs: 60_000,
-});
 
 /** What the door is built from. */
 export interface ProxyDeps {
@@ -123,7 +111,8 @@ function readBody(body: unknown): { operationName: string; variables: Record<str
  * @returns The door.
  */
 export function createProxy({ config, operations, fetch: send = fetch, settings }: ProxyDeps): UpstreamDoor {
-  const { requestTimeoutMs } = { ...PROXY_DEFAULTS, ...settings };
+  const { requestTimeoutSeconds } = { ...PROXY_DEFAULTS, ...settings };
+  const requestTimeoutMs = requestTimeoutSeconds * MS_PER_SECOND;
   const openStreams = new Set<AbortController>();
 
   async function handle(req: Request, res: Response): Promise<void> {
@@ -233,9 +222,7 @@ export function createProxy({ config, operations, fetch: send = fetch, settings 
       .status(isTimeout ? ProxyStatus.GatewayTimeout : ProxyStatus.BadGateway)
       .json(
         errorBody(
-          isTimeout
-            ? `${title} didn't answer within ${requestTimeoutMs / MS_PER_SECOND} s.`
-            : `${title} can't be reached.`,
+          isTimeout ? `${title} didn't answer within ${requestTimeoutSeconds} s.` : `${title} can't be reached.`,
           ProxyErrorCode.UpstreamFailed,
         ),
       );

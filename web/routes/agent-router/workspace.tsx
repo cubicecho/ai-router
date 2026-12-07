@@ -14,11 +14,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
 import { ArrowLeft, Pencil } from '@/components/ui/icons';
+import { RUNS_LIST_DEFAULTS } from '@/defaults';
 import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { formatDate } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { RecentRunsSection } from '@/runs/recent-runs-section';
-import { RUNS_PER_PAGE } from '@/runs/search';
 import { workerNamesOf } from '@/workers/shapes';
 import { WORKSPACE_TABS, type WorkspaceTab } from '@/workspaces/tabs';
 import { WorkspaceDialog } from '@/workspaces/workspace-dialog';
@@ -184,7 +184,7 @@ export function WorkspaceRoute() {
                 where={{ workspaceId: { eq: record.id } }}
                 search={{ workspace: record.id }}
                 hide="workspace"
-                limit={RUNS_PER_PAGE}
+                limit={RUNS_LIST_DEFAULTS.perPage}
               />
             </DetailTabPanel>
             <WorkspaceDialog open={isEditing} onOpenChange={setIsEditing} workspace={record} />

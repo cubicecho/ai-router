@@ -1,9 +1,6 @@
 import { tabSearch } from '@/lib/tab-search';
 import { type RunStatus, statusOf } from './shapes';
 
-/** How many runs a page shows. */
-export const RUNS_PER_PAGE = 25;
-
 /** The runs screen's tabs, the default first: each run, or the runs grouped by the session the app sent them under. */
 export const RUNS_TABS = ['runs', 'sessions'] as const;
 export type RunsTab = (typeof RUNS_TABS)[number];

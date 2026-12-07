@@ -1,10 +1,6 @@
 // Everything the server reads from the environment, read once at boot. Nothing else reads `process.env`.
+import { AUTH_CONFIG_DEFAULTS, HTTP_DEFAULTS } from './defaults.ts';
 import { UPSTREAM_IDS, UPSTREAMS, type UpstreamId } from './upstreams.ts';
-
-/** Where the server listens unless `PORT` says otherwise. */
-const DEFAULT_PORT = 3000;
-/** The shortest `SESSION_SECRET` accepted, in characters: `openssl rand -hex 32` gives 64. */
-const MIN_SECRET_LENGTH = 32;
 
 /** One upstream as this deployment reaches it. */
 export interface UpstreamTarget {
@@ -120,7 +116,7 @@ function readOidc(env: NodeJS.ProcessEnv): OidcConfig | null {
   if (issuer === null || clientId === null || clientSecret === null) {
     throw new ConfigError('OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET are set together or not at all.');
   }
-  return { issuer, clientId, clientSecret, name: read(env, 'OIDC_NAME') ?? 'SSO' };
+  return { issuer, clientId, clientSecret, name: read(env, 'OIDC_NAME') ?? AUTH_CONFIG_DEFAULTS.providerName };
 }
 
 /**
@@ -131,7 +127,7 @@ function readOidc(env: NodeJS.ProcessEnv): OidcConfig | null {
  * @throws {@link ConfigError} For a value that can't be used, or a deployment nobody can sign in to.
  */
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const port = Number(read(env, 'PORT') ?? DEFAULT_PORT);
+  const port = Number(read(env, 'PORT') ?? HTTP_DEFAULTS.port);
   if (!Number.isInteger(port) || port <= 0) {
     throw new ConfigError(`PORT must be a port number, not "${env.PORT}".`);
   }
@@ -144,8 +140,9 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     );
   }
   const sessionSecret = read(env, 'SESSION_SECRET') ?? '';
-  if (oidc !== null && sessionSecret.length < MIN_SECRET_LENGTH) {
-    throw new ConfigError(`SESSION_SECRET must be at least ${MIN_SECRET_LENGTH} characters: openssl rand -hex 32.`);
+  const { minSecretLength } = AUTH_CONFIG_DEFAULTS;
+  if (oidc !== null && sessionSecret.length < minSecretLength) {
+    throw new ConfigError(`SESSION_SECRET must be at least ${minSecretLength} characters: openssl rand -hex 32.`);
   }
   const upstreams = Object.fromEntries(
     UPSTREAM_IDS.map((id) => {

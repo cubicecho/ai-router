@@ -4,10 +4,8 @@ import { SelectField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
+import { PICKER_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
-
-/** How many workspaces the picker lists before it offers a search box. */
-const SEARCHABLE_FROM = 8;
 
 /** A workspace the agent could be offered in. */
 export type WorkspaceChoice = AgentWorkspaceChoicesQuery['workspaces'][number];
@@ -62,7 +60,7 @@ export function AgentWorkspaceDialog({ open, onOpenChange, agentId, agentName, c
           label="Workspace"
           placeholder={options.length === 0 ? 'Every workspace offers it already' : 'Choose a workspace'}
           options={options}
-          searchable={options.length > SEARCHABLE_FROM}
+          searchable={options.length > PICKER_DEFAULTS.maxChoicesWithoutSearch}
           required
           validators={{ onChange: ({ value }) => (value === '' ? 'Choose a workspace.' : undefined) }}
         />

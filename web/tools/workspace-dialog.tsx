@@ -17,6 +17,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { Switch } from '@/components/ui/switch';
+import { TOOLS_LIST_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
 import { recordToRows } from '@/lib/key-value';
 import { KeyValueRowsField } from './key-value-rows-field';
@@ -34,9 +35,6 @@ import {
   workspaceMcpPath,
 } from './shapes';
 import { type MemberDraft, membersOf, useSaveWorkspace } from './workspace-save';
-
-/** The most servers the dialog lists to choose from: what mcp-router's cost bound allows beside their live state. */
-const SERVER_LIMIT = 200;
 
 /** What the workspace form holds. */
 interface WorkspaceFormValues {
@@ -84,7 +82,7 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
   const isEdit = workspace !== undefined;
   const servers = useQuery({
     queryKey: ['mcp-router', 'servers', 'list'],
-    queryFn: () => request('mcp-router', McpServersDocument, { limit: SERVER_LIMIT }),
+    queryFn: () => request('mcp-router', McpServersDocument, { limit: TOOLS_LIST_DEFAULTS.serverLimit }),
     enabled: open,
   });
   const serverRows = servers.data?.servers ?? [];

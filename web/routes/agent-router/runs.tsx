@@ -11,14 +11,17 @@ import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { Button } from '@/components/ui/button';
 import { Activity, Layers, X } from '@/components/ui/icons';
+import { RUNS_LIST_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
 import { menuValueOf, storedValueOf, withEmptyOption, withOrphanOptions } from '@/lib/select-options';
 import { Pager } from '@/runs/pager';
 import { RunsList } from '@/runs/runs-list';
-import { RUNS_PER_PAGE, RUNS_TAB_LABELS, RUNS_TABS, type RunsSearch } from '@/runs/search';
+import { RUNS_TAB_LABELS, RUNS_TABS, type RunsSearch } from '@/runs/search';
 import { SessionsList } from '@/runs/sessions-list';
 import { isOpen, RUN_STATUS_CHOICES, statusOf } from '@/runs/shapes';
 import { useNow, useRuns } from '@/runs/use-runs';
+
+const { perPage } = RUNS_LIST_DEFAULTS;
 
 /** How often the Sessions tab is read again while a session on it has a run going. */
 const LIVE_REFETCH_MS = 2000;
@@ -48,15 +51,15 @@ export function RunsRoute() {
   const { tab } = useDetailTab(RUNS_TABS);
   const isSessions = tab === 'sessions';
   const page = search.page ?? 1;
-  const offset = (page - 1) * RUNS_PER_PAGE;
-  const runs = useRuns({ where: whereOf(search), limit: RUNS_PER_PAGE, offset, enabled: !isSessions });
+  const offset = (page - 1) * perPage;
+  const runs = useRuns({ where: whereOf(search), limit: perPage, offset, enabled: !isSessions });
   const sessions = useQuery({
     queryKey: ['agent-router', 'runs', 'sessions', search.workspace, search.agent, page],
     queryFn: () =>
       request('agent-router', RunSessionsDocument, {
         workspaceId: search.workspace,
         agentName: search.agent,
-        limit: RUNS_PER_PAGE,
+        limit: perPage,
         offset,
       }),
     enabled: isSessions,
@@ -162,10 +165,10 @@ export function RunsRoute() {
         }
         headerBarSlot={<DetailTabBar tabs={RUNS_TABS} labels={RUNS_TAB_LABELS} label="Runs, or sessions" />}
         footerSlot={
-          matching > RUNS_PER_PAGE ? (
+          matching > perPage ? (
             <Pager
               page={page}
-              perPage={RUNS_PER_PAGE}
+              perPage={perPage}
               shown={shown}
               total={matching}
               what={isSessions ? 'sessions' : 'runs'}

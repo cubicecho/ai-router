@@ -1,21 +1,19 @@
 // The Express app: sign-in, the upstream door, the upstreams' status, health, and in production the built UI.
 import { createStaticHandler, HttpStatus } from '@cubicecho/server-kit/http';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
-import { type AUTH_DEFAULTS, type Auth, type AuthSettings, createAuth } from './auth.ts';
+import { type Auth, createAuth } from './auth.ts';
 import type { Config } from './config.ts';
-import type { OperationCatalogue } from './operations.ts';
 import {
-  createProxy,
-  errorBody,
+  type AUTH_DEFAULTS,
+  type AuthSettings,
+  HTTP_DEFAULTS,
   type PROXY_DEFAULTS,
-  ProxyErrorCode,
   type ProxySettings,
-  type UpstreamDoor,
-} from './proxy.ts';
+} from './defaults.ts';
+import type { OperationCatalogue } from './operations.ts';
+import { createProxy, errorBody, ProxyErrorCode, type UpstreamDoor } from './proxy.ts';
 import { readUpstreamStatus } from './status.ts';
 
-/** The largest body the door takes: variables only, so small. */
-const BODY_LIMIT = '1mb';
 /** Every path the server answers itself; the rest is the UI's. */
 const SERVER_PATHS = /^\/(api|auth|healthz)(\/|$)/;
 
@@ -121,7 +119,7 @@ export function createApp({
     res.set('cache-control', 'no-store').json(await readUpstreamStatus(config.upstreams, send));
   });
 
-  app.post('/api/:upstream/graphql', auth.requirePerson, express.json({ limit: BODY_LIMIT }), (req, res) =>
+  app.post('/api/:upstream/graphql', auth.requirePerson, express.json({ limit: HTTP_DEFAULTS.bodyLimit }), (req, res) =>
     proxy.handle(req, res),
   );
 

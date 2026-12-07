@@ -17,6 +17,7 @@ import { RowMeta } from '@/components/row-meta';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Plus, Undo2, X } from '@/components/ui/icons';
+import { TOOLS_LIST_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
 import { InstallDialog } from './install-dialog';
 
@@ -45,7 +46,7 @@ export function LanServersSection({ serverIds }: LanServersSectionProps) {
   const [adding, setAdding] = useState<LanServer | null>(null);
   const found = useQuery({
     queryKey: LAN_KEY,
-    queryFn: () => request('mcp-router', McpLanServersDocument, { limit: 100 }),
+    queryFn: () => request('mcp-router', McpLanServersDocument, { limit: TOOLS_LIST_DEFAULTS.lanServerLimit }),
     refetchInterval: REFRESH_MS,
   });
   const dismiss = useMutation({

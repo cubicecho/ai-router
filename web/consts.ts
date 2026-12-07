@@ -1,0 +1,8 @@
+// Facts the UI's modules share. Imports nothing.
+
+/** Milliseconds in one second. */
+export const MS_PER_SECOND = 1000;
+/** Seconds in one minute. */
+export const SECONDS_PER_MINUTE = 60;
+/** The spaces JSON is indented by wherever it is shown or edited. */
+export const JSON_INDENT = 2;

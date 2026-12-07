@@ -31,6 +31,7 @@ shutdown and statuses. React 19 on Vite, Tailwind v4, cubeui components in `web/
 | `server/auth.ts` | OIDC sign-in with PKCE, the session cookie, `SECURE_LOCAL_NET`, the guard on `/api` |
 | `server/status.ts` | `/api/upstreams`: whether each is set up and answering |
 | `server/app.ts`, `server/index.ts` | the Express app, and boot |
+| `server/defaults.ts`, `server/consts.ts` | the server's tunable values, grouped by what they tune, and the facts its modules share |
 | `schemas/<upstream>.graphql` | each upstream's committed schema |
 | `web/graphql/<upstream>/` | the UI's operations, per upstream |
 | `web/routes/<upstream>/` | each area's pages and its `routes.tsx` |
@@ -39,6 +40,7 @@ shutdown and statuses. React 19 on Vite, Tailwind v4, cubeui components in `web/
 | `web/tools` | the Tools area's components (mcp-router) |
 | `web/upstreams` | the upstreams' state, the overview's pieces, the gate on an area |
 | `web/lib` | the client (`gql.ts`, `subscribe.ts`), the session, shared helpers |
+| `web/defaults.ts`, `web/consts.ts` | the UI's tunable values, grouped by what they tune, and the facts its modules share |
 | `tests/server`, `tests/web` | Vitest |
 
 ## Commands

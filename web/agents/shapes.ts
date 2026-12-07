@@ -1,8 +1,6 @@
+import { JSON_INDENT } from '@/consts';
 import { RequestError } from '@/lib/gql';
 import { isRecord } from '@/lib/is-record';
-
-/** How many spaces a document is indented by when it is shown or edited. */
-export const JSON_INDENT = 2;
 
 /** The code a refused save answers with. */
 const BAD_USER_INPUT = 'BAD_USER_INPUT';

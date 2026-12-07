@@ -8,13 +8,11 @@ import { ListItem } from '@/components/list-item';
 import { RowMeta, rowNameFact } from '@/components/row-meta';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
+import { TOOLS_LIST_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
 import { ServerStateBadge } from './server-state-badge';
 import { describeTransport, transportOf } from './shapes';
 import { memberInputOf, saveInputOf, useSaveWorkspace } from './workspace-save';
-
-/** The most servers read to name the members: what mcp-router's cost bound allows beside their live state. */
-const SERVER_LIMIT = 200;
 
 /**
  * Names the overrides a member carries.
@@ -45,7 +43,7 @@ export interface MembersSectionProps {
 export function MembersSection({ workspace }: MembersSectionProps) {
   const servers = useQuery({
     queryKey: ['mcp-router', 'servers', 'list'],
-    queryFn: () => request('mcp-router', McpServersDocument, { limit: SERVER_LIMIT }),
+    queryFn: () => request('mcp-router', McpServersDocument, { limit: TOOLS_LIST_DEFAULTS.serverLimit }),
   });
   const save = useSaveWorkspace();
   const byId = new Map((servers.data?.servers ?? []).map((server) => [server.id, server]));

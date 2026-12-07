@@ -1,3 +1,4 @@
+import { MS_PER_SECOND, SECONDS_PER_MINUTE } from '@/consts';
 import { formatCount } from '../lib/format';
 
 /** Where a run is in its life, as the runs table spells it. */
@@ -41,9 +42,7 @@ export function statusOf(value: unknown): RunStatus | undefined {
   return RUN_STATUS_CHOICES.find((choice) => choice.value === value)?.value;
 }
 
-/** The units a duration is written in. */
-const MS_PER_SECOND = 1000;
-const SECONDS_PER_MINUTE = 60;
+/** Minutes in one hour. */
 const MINUTES_PER_HOUR = 60;
 
 /** The longest a run is said in milliseconds before it is said in seconds. */

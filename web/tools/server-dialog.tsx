@@ -9,6 +9,7 @@ import { Collapsible } from '@/components/collapsible';
 import { DialogLayout } from '@/components/dialog-layout';
 import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
+import { MS_PER_SECOND } from '@/consts';
 import { request } from '@/lib/gql';
 import { type KeyValueRow, recordToRows, rowsToRecord } from '@/lib/key-value';
 import { KeyValueRowsField } from './key-value-rows-field';
@@ -17,7 +18,6 @@ import {
   envMetaOf,
   headersError,
   httpUrlError,
-  MS_PER_SECOND,
   STDIO,
   STREAMABLE_HTTP,
   serverMcpPath,

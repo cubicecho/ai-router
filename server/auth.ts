@@ -9,36 +9,11 @@ import express from 'express';
 import { createRemoteJWKSet, customFetch, jwtVerify, SignJWT } from 'jose';
 import { z } from 'zod';
 import type { Config, OidcConfig } from './config.ts';
+import { MS_PER_SECOND, SECONDS_PER_DAY, SECONDS_PER_MINUTE } from './consts.ts';
+import { AUTH_DEFAULTS, type AuthSettings } from './defaults.ts';
 
-/** Milliseconds in a second. */
-const MS_PER_SECOND = 1000;
-/** How many days a session lasts by default. */
-const SESSION_DAYS = 7;
-/** Seconds in a day. */
-const SECONDS_PER_DAY = 86_400;
-/** How many random bytes a state, nonce or PKCE verifier holds: 256 bits. */
-const TOKEN_BYTES = 32;
 /** The status a sign-out answers with. */
 const NO_CONTENT = 204;
-
-/** Tunable lifetimes of sign-in. */
-export interface AuthSettings {
-  /** How long a session lasts, in seconds. */
-  sessionSeconds: number;
-  /** How long a sign-in may take at the provider, in seconds. */
-  signInSeconds: number;
-  /** How long one request to the provider (discovery, token, keys) may take, in ms. */
-  providerTimeoutMs: number;
-}
-
-/** Sign-in's defaults. */
-export const AUTH_DEFAULTS: Readonly<AuthSettings> = Object.freeze({
-  /** @defaultValue 7 days. */
-  sessionSeconds: SESSION_DAYS * SECONDS_PER_DAY,
-  /** @defaultValue 10 minutes. */
-  signInSeconds: 10 * 60,
-  providerTimeoutMs: 10_000,
-});
 
 /** The cookie holding a session. */
 export const SESSION_COOKIE = 'ai_router_session';
@@ -137,10 +112,11 @@ function cookieOf(req: Request, name: string): string | null {
 /**
  * A random URL-safe string.
  *
- * @returns {@link TOKEN_BYTES} random bytes, base64url.
+ * @param bytes - How many random bytes it holds.
+ * @returns The bytes, base64url.
  */
-function randomToken(): string {
-  return randomBytes(TOKEN_BYTES).toString('base64url');
+function randomToken(bytes: number): string {
+  return randomBytes(bytes).toString('base64url');
 }
 
 /**
@@ -193,7 +169,9 @@ export function safeNext(next: unknown): string {
  * @returns The routes and the guard.
  */
 export function createAuth({ config, fetch: send = fetch, now = Date.now, settings }: AuthDeps): Auth {
-  const { sessionSeconds, signInSeconds, providerTimeoutMs } = { ...AUTH_DEFAULTS, ...settings };
+  const { sessionDays, signInMinutes, providerTimeoutMs, tokenBytes } = { ...AUTH_DEFAULTS, ...settings };
+  const sessionSeconds = sessionDays * SECONDS_PER_DAY;
+  const signInSeconds = signInMinutes * SECONDS_PER_MINUTE;
   const key = new TextEncoder().encode(config.sessionSecret);
   const isSecure = config.appUrl.protocol === 'https:';
   const redirectUri = new URL(CALLBACK_PATH, config.appUrl).href;
@@ -274,9 +252,9 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
     }
     try {
       const provider = await providerEndpoints(oidc);
-      const state = randomToken();
-      const verifier = randomToken();
-      const nonce = randomToken();
+      const state = randomToken(tokenBytes);
+      const verifier = randomToken(tokenBytes);
+      const nonce = randomToken(tokenBytes);
       const pending = await sign({ state, verifier, nonce, next: safeNext(req.query.next) }, signInSeconds);
       res.cookie(SIGN_IN_COOKIE, pending, cookieOptions(signInSeconds));
       const url = new URL(provider.authorization_endpoint);

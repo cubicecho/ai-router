@@ -1,7 +1,7 @@
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../server/app.ts';
-import type { AuthSettings } from '../../server/auth.ts';
+import type { AuthSettings } from '../../server/defaults.ts';
 import { readOperationCatalogue } from '../../server/operations.ts';
 import { bodyOf, operationDir, type Served, serve, TEST_SECRET, testConfig } from './helpers.ts';
 

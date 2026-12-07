@@ -13,6 +13,7 @@ import { RowMeta, rowNameFact } from '@/components/row-meta';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Plug, Plus } from '@/components/ui/icons';
+import { TOOLS_LIST_DEFAULTS } from '@/defaults';
 import { joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { InstallDialog } from '@/tools/install-dialog';
@@ -23,16 +24,13 @@ import { ServerStateBadge } from '@/tools/server-state-badge';
 import { SERVERS_PAGE_TAB_LABELS, SERVERS_PAGE_TABS } from '@/tools/server-tabs';
 import { describeSource, describeTransport, serverMcpPath, sourceOf, transportOf } from '@/tools/shapes';
 
-/** The most servers listed: what mcp-router's cost bound allows beside their live state. */
-const SERVER_LIMIT = 200;
-
 /** Every MCP server mcp-router serves, the servers found on the network, and the registries they come from. */
 export function ServersRoute() {
   const [isInstalling, setIsInstalling] = useState(false);
   const { tab, showTab } = useDetailTab(SERVERS_PAGE_TABS);
   const servers = useQuery({
     queryKey: ['mcp-router', 'servers', 'list'],
-    queryFn: () => request('mcp-router', McpServersDocument, { limit: SERVER_LIMIT }),
+    queryFn: () => request('mcp-router', McpServersDocument, { limit: TOOLS_LIST_DEFAULTS.serverLimit }),
   });
   // The Registries tab reads the same query, so its count costs nothing more.
   const registries = useQuery({

@@ -21,6 +21,7 @@ import { FormElement } from '@/components/ui/form-element';
 import { LoadMoreButton } from '@/components/ui/load-more-button';
 import { SearchInput } from '@/components/ui/search-input';
 import { SegmentedButton, SegmentedGroup } from '@/components/ui/segmented';
+import { TOOLS_LIST_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
 import { type KeyValueRow, rowsToRecord } from '@/lib/key-value';
 import { KeyValueRowsField } from './key-value-rows-field';
@@ -52,9 +53,6 @@ const FROM: { value: InstallFrom; label: string }[] = [
 
 /** The ways that add a server by hand: nothing is installed, so it needs a name. */
 const BY_HAND: ReadonlySet<InstallFrom> = new Set(['program', 'http']);
-
-/** How many registry entries a page of results holds. */
-const REGISTRY_PAGE = 30;
 
 /** A server found on the network, to start the dialog with on "HTTP address". */
 export interface FoundServerPrefill {
@@ -202,7 +200,7 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
         registry,
         search: search === '' ? null : search,
         cursor: pageParam,
-        limit: REGISTRY_PAGE,
+        limit: TOOLS_LIST_DEFAULTS.registryPageSize,
       }),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.registryServers.nextCursor,

@@ -21,6 +21,7 @@ import {
   UserRound,
   Zap,
 } from '@/components/ui/icons';
+import { JSON_INDENT } from '@/consts';
 import { formatCount } from '@/lib/format';
 import { useOpenRows } from '@/lib/use-open-rows';
 import { formatDuration } from './shapes';
@@ -46,9 +47,6 @@ interface TimelineRow {
   body?: ReactElement | undefined;
   badge?: ReactElement | undefined;
 }
-
-/** How many spaces a call's arguments are indented by. */
-const JSON_INDENT = 2;
 
 /**
  * Shows JSON indented, and anything else as it is.

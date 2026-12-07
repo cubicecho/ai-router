@@ -1,8 +1,8 @@
 import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { answerError, createApp } from '../../server/app.ts';
+import type { ProxySettings } from '../../server/defaults.ts';
 import { readOperationCatalogue } from '../../server/operations.ts';
-import type { ProxySettings } from '../../server/proxy.ts';
 import { bodyOf, fakeUpstreams, operationDir, type Served, serve, testConfig } from './helpers.ts';
 
 const OPERATIONS = {
@@ -175,7 +175,7 @@ describe('the upstream door', () => {
           { headers: { 'content-type': 'application/json' } },
         ),
       {},
-      { requestTimeoutMs: 20 },
+      { requestTimeoutSeconds: 0.02 },
     );
 
     const response = await post(url, 'llm-router', { operationName: 'Pools' });

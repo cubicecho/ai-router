@@ -18,10 +18,10 @@ import { PageTitle } from '@/components/page-title';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Pencil } from '@/components/ui/icons';
+import { RUNS_LIST_DEFAULTS } from '@/defaults';
 import { forgetDeleted, invalidateAfterDelete } from '@/lib/deleted-record';
 import { request } from '@/lib/gql';
 import { RecentRunsSection } from '@/runs/recent-runs-section';
-import { RUNS_PER_PAGE } from '@/runs/search';
 import { useRunCount } from '@/runs/use-runs';
 
 /** One agent, in tabs: its live revision, its drafts and history, the workspaces offering it, and its runs. */
@@ -140,7 +140,7 @@ export function AgentRoute() {
                 where={{ agentName: { eq: record.name } }}
                 search={{ agent: record.name }}
                 hide="agent"
-                limit={RUNS_PER_PAGE}
+                limit={RUNS_LIST_DEFAULTS.perPage}
               />
             </DetailTabPanel>
             {isEditing ? (
