@@ -13,6 +13,7 @@ import {
   print,
   visit,
 } from 'graphql';
+import { GRAPHQL_FILE_EXTENSION } from './consts.ts';
 import { UPSTREAM_IDS, type UpstreamId } from './upstreams.ts';
 
 /** One operation the UI may send. */
@@ -54,7 +55,7 @@ async function graphqlFiles(dir: string): Promise<string[]> {
     throw error;
   });
   return entries
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.graphql'))
+    .filter((entry) => entry.isFile() && entry.name.endsWith(GRAPHQL_FILE_EXTENSION))
     .map((entry) => join(entry.parentPath, entry.name))
     .sort();
 }

@@ -11,9 +11,8 @@ import { z } from 'zod';
 import type { Config, OidcConfig } from './config.ts';
 import { MS_PER_SECOND, SECONDS_PER_DAY, SECONDS_PER_MINUTE } from './consts.ts';
 import { AUTH_DEFAULTS, type AuthSettings } from './defaults.ts';
-
-/** The status a sign-out answers with. */
-const NO_CONTENT = 204;
+import { ErrorCode, errorBody } from './errors.ts';
+import { ExtraHttpStatus, MediaType, UrlProtocol } from './vocabulary.ts';
 
 /** The cookie holding a session. */
 export const SESSION_COOKIE = 'ai_router_session';
@@ -21,10 +20,26 @@ export const SESSION_COOKIE = 'ai_router_session';
 const SIGN_IN_COOKIE = 'ai_router_sign_in';
 /** Where the provider sends people back to. */
 export const CALLBACK_PATH = '/auth/callback';
-/** The status a missing session is refused with. */
-const UNAUTHORIZED = 401;
-/** The code the UI sends people to sign-in on. */
-export const UNAUTHENTICATED = 'UNAUTHENTICATED';
+/** Where sign-in sends people when it fails, with the reason after it. */
+const LOGIN_ERROR_PATH = '/login?error=';
+/** Where people go when there is nowhere else to send them. */
+const HOME_PATH = '/';
+/** The path every cookie here is set and cleared on. */
+const COOKIE_PATH = '/';
+/** How cookies here travel on requests from other sites: on top-level navigation only. */
+const COOKIE_SAME_SITE = 'lax' as const;
+/** The algorithm sessions and sign-ins in progress are signed with. */
+const SIGNING_ALGORITHM = 'HS256';
+/** What sign-in asks the provider for: an authorization code. */
+const OAUTH_RESPONSE_TYPE = 'code';
+/** How the code is traded for tokens. */
+const OAUTH_GRANT_TYPE = 'authorization_code';
+/** The claims sign-in asks the provider for. */
+const OIDC_SCOPE = 'openid profile email';
+/** How a PKCE challenge is made from its verifier: SHA-256, base64url. */
+const PKCE_CHALLENGE_METHOD = 'S256';
+/** The digest {@link PKCE_CHALLENGE_METHOD} names, as Web Crypto spells it. */
+const PKCE_DIGEST = 'SHA-256';
 
 /** A signed-in person, as the UI shows them. */
 export interface Person {
@@ -72,7 +87,7 @@ export interface AuthDeps {
 export interface Auth {
   /** `/auth/login`, `/auth/callback`, `/auth/logout` and `/auth/session`. */
   router: Router;
-  /** Refuses a request with no person, as GraphQL, with {@link UNAUTHENTICATED}. */
+  /** Refuses a request with no person, as GraphQL, with {@link ErrorCode.Unauthenticated}. */
   requirePerson: (req: Request, res: Response, next: NextFunction) => Promise<void>;
   /** The request's person, or null. */
   personOf: (req: Request) => Promise<Person | null>;
@@ -126,8 +141,18 @@ function randomToken(bytes: number): string {
  * @returns Its SHA-256, base64url.
  */
 async function challengeOf(verifier: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  const digest = await crypto.subtle.digest(PKCE_DIGEST, new TextEncoder().encode(verifier));
   return Buffer.from(digest).toString('base64url');
+}
+
+/**
+ * Where sign-in sends someone it failed for.
+ *
+ * @param message - What failed, for the sign-in page to show.
+ * @returns The login page's path, with the message.
+ */
+function loginErrorPath(message: string): string {
+  return `${LOGIN_ERROR_PATH}${encodeURIComponent(message)}`;
 }
 
 /** An origin no path can name, to resolve a path against. */
@@ -155,11 +180,11 @@ function staysOnOrigin(path: string): boolean {
  */
 export function safeNext(next: unknown): string {
   if (typeof next !== 'string') {
-    return '/';
+    return HOME_PATH;
   }
   const decoded = decodeOnce(next);
   const isSafe = decoded !== null && staysOnOrigin(next) && staysOnOrigin(decoded);
-  return isSafe ? next : '/';
+  return isSafe ? next : HOME_PATH;
 }
 
 /**
@@ -173,7 +198,7 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
   const sessionSeconds = sessionDays * SECONDS_PER_DAY;
   const signInSeconds = signInMinutes * SECONDS_PER_MINUTE;
   const key = new TextEncoder().encode(config.sessionSecret);
-  const isSecure = config.appUrl.protocol === 'https:';
+  const isSecure = config.appUrl.protocol === UrlProtocol.Https;
   const redirectUri = new URL(CALLBACK_PATH, config.appUrl).href;
   let endpoints: Promise<ProviderEndpoints> | null = null;
   let keys: ReturnType<typeof createRemoteJWKSet> | null = null;
@@ -197,9 +222,9 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
   function cookieOptions(maxAgeSeconds: number) {
     return {
       httpOnly: true,
-      sameSite: 'lax' as const,
+      sameSite: COOKIE_SAME_SITE,
       secure: isSecure,
-      path: '/',
+      path: COOKIE_PATH,
       maxAge: maxAgeSeconds * MS_PER_SECOND,
     };
   }
@@ -207,7 +232,7 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
   async function sign(claims: Record<string, unknown>, seconds: number): Promise<string> {
     const issuedAt = Math.floor(now() / MS_PER_SECOND);
     return new SignJWT(claims)
-      .setProtectedHeader({ alg: 'HS256' })
+      .setProtectedHeader({ alg: SIGNING_ALGORITHM })
       .setIssuedAt(issuedAt)
       .setExpirationTime(issuedAt + seconds)
       .sign(key);
@@ -218,7 +243,10 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
       return null;
     }
     try {
-      const { payload } = await jwtVerify(token, key, { algorithms: ['HS256'], currentDate: new Date(now()) });
+      const { payload } = await jwtVerify(token, key, {
+        algorithms: [SIGNING_ALGORITHM],
+        currentDate: new Date(now()),
+      });
       return payload;
     } catch {
       return null;
@@ -247,7 +275,7 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
   router.get('/auth/login', async (req, res) => {
     const oidc = config.oidc;
     if (oidc === null) {
-      res.redirect(HttpStatus.Found, '/');
+      res.redirect(HttpStatus.Found, HOME_PATH);
       return;
     }
     try {
@@ -259,30 +287,27 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
       res.cookie(SIGN_IN_COOKIE, pending, cookieOptions(signInSeconds));
       const url = new URL(provider.authorization_endpoint);
       url.search = new URLSearchParams({
-        response_type: 'code',
+        response_type: OAUTH_RESPONSE_TYPE,
         client_id: oidc.clientId,
         redirect_uri: redirectUri,
-        scope: 'openid profile email',
+        scope: OIDC_SCOPE,
         state,
         nonce,
         code_challenge: await challengeOf(verifier),
-        code_challenge_method: 'S256',
+        code_challenge_method: PKCE_CHALLENGE_METHOD,
       }).toString();
       res.redirect(HttpStatus.Found, url.href);
     } catch (error) {
       console.error('[auth] the provider could not be read:', error);
-      res.redirect(
-        HttpStatus.Found,
-        `/login?error=${encodeURIComponent('The sign-in provider could not be reached.')}`,
-      );
+      res.redirect(HttpStatus.Found, loginErrorPath('The sign-in provider could not be reached.'));
     }
   });
 
   router.get(CALLBACK_PATH, async (req, res) => {
     const oidc = config.oidc;
     const pending = await verify(cookieOf(req, SIGN_IN_COOKIE));
-    res.clearCookie(SIGN_IN_COOKIE, { path: '/' });
-    const fail = (message: string) => res.redirect(HttpStatus.Found, `/login?error=${encodeURIComponent(message)}`);
+    res.clearCookie(SIGN_IN_COOKIE, { path: COOKIE_PATH });
+    const fail = (message: string) => res.redirect(HttpStatus.Found, loginErrorPath(message));
     if (oidc === null || pending === null || typeof req.query.code !== 'string' || req.query.state !== pending.state) {
       fail('That sign-in expired or did not start here. Try again.');
       return;
@@ -292,11 +317,11 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
       const tokenResponse = await send(provider.token_endpoint, {
         method: 'POST',
         headers: {
-          'content-type': 'application/x-www-form-urlencoded',
+          'content-type': MediaType.FormUrlEncoded,
           authorization: `Basic ${Buffer.from(`${encodeURIComponent(oidc.clientId)}:${encodeURIComponent(oidc.clientSecret)}`).toString('base64')}`,
         },
         body: new URLSearchParams({
-          grant_type: 'authorization_code',
+          grant_type: OAUTH_GRANT_TYPE,
           code: req.query.code,
           redirect_uri: redirectUri,
           code_verifier: String(pending.verifier),
@@ -335,13 +360,13 @@ export function createAuth({ config, fetch: send = fetch, now = Date.now, settin
   });
 
   router.post('/auth/logout', (_req, res) => {
-    res.clearCookie(SESSION_COOKIE, { path: '/' });
-    res.status(NO_CONTENT).end();
+    res.clearCookie(SESSION_COOKIE, { path: COOKIE_PATH });
+    res.status(ExtraHttpStatus.NoContent).end();
   });
 
   async function requirePerson(req: Request, res: Response, next: NextFunction): Promise<void> {
     if ((await personOf(req)) === null) {
-      res.status(UNAUTHORIZED).json({ errors: [{ message: 'Sign in first.', extensions: { code: UNAUTHENTICATED } }] });
+      res.status(ExtraHttpStatus.Unauthorized).json(errorBody('Sign in first.', ErrorCode.Unauthenticated));
       return;
     }
     next();

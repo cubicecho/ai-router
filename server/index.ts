@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { stopOnSignals } from '@cubicecho/server-kit/http';
 import { createApp } from './app.ts';
+import { CALLBACK_PATH } from './auth.ts';
 import { ConfigError, readConfig } from './config.ts';
 import { readOperationCatalogue } from './operations.ts';
 import { UPSTREAM_IDS, UPSTREAMS } from './upstreams.ts';
@@ -45,9 +46,7 @@ if (config.secureLocalNet) {
   );
 }
 if (config.oidc !== null) {
-  console.log(
-    `[auth] sign-in through ${config.oidc.issuer}; register ${new URL('/auth/callback', config.appUrl).href}`,
-  );
+  console.log(`[auth] sign-in through ${config.oidc.issuer}; register ${new URL(CALLBACK_PATH, config.appUrl).href}`);
 }
 
 const server = app.listen(config.port, () => {

@@ -6,9 +6,11 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { HttpStatus } from '@cubicecho/server-kit/http';
 import type { Request, Response } from 'express';
+import { OperationTypeNode } from 'graphql';
 import type { Config } from './config.ts';
 import { MS_PER_SECOND } from './consts.ts';
 import { PROXY_DEFAULTS, type ProxySettings } from './defaults.ts';
+import { ErrorCode, errorBody } from './errors.ts';
 import type { OperationCatalogue } from './operations.ts';
 import {
   credentialHeaders,
@@ -18,31 +20,12 @@ import {
   type UpstreamId,
   upstreamUrl,
 } from './upstreams.ts';
+import { ExtraHttpStatus, MediaType } from './vocabulary.ts';
 
-/** The statuses this door sends that the kit's `HttpStatus` doesn't name. */
-const ProxyStatus = { BadGateway: 502, GatewayTimeout: 504 } as const;
-
-/** What a stream's `accept` names. */
-export const EVENT_STREAM = 'text/event-stream';
-
-/** The codes a refusal from this door carries in `extensions.code`, beside the upstreams' own. */
-export const ProxyErrorCode = {
-  /** No such upstream. */
-  NotFound: 'NOT_FOUND',
-  /** The operation isn't one of the UI's. */
-  UnknownOperation: 'UNKNOWN_OPERATION',
-  /** This deployment doesn't name the upstream's URL. */
-  UpstreamUnset: 'UPSTREAM_UNSET',
-  /** The upstream couldn't be reached, or answered with something other than GraphQL. */
-  UpstreamFailed: 'UPSTREAM_FAILED',
-  /** The request itself couldn't be read: not JSON, or too large. */
-  BadRequest: 'BAD_REQUEST',
-  /** This server failed; the error is in its log. */
-  InternalServerError: 'INTERNAL_SERVER_ERROR',
-} as const;
-
-/** One of {@link ProxyErrorCode}'s values. */
-export type ProxyErrorCode = (typeof ProxyErrorCode)[keyof typeof ProxyErrorCode];
+/** What a query or mutation asks an upstream to answer with. */
+const GRAPHQL_ACCEPT = `${MediaType.GraphqlResponse}, ${MediaType.Json}`;
+/** What every JSON media type's name holds. */
+const JSON_SUBTYPE = 'json';
 
 /** What the door is built from. */
 export interface ProxyDeps {
@@ -69,20 +52,6 @@ interface FailedCall {
   controller: AbortController;
   /** What the call threw. */
   error: unknown;
-}
-
-/**
- * A GraphQL answer carrying one error.
- *
- * @param message - What went wrong.
- * @param code - Its code.
- * @returns The body.
- */
-export function errorBody(
-  message: string,
-  code: ProxyErrorCode,
-): { errors: { message: string; extensions: { code: string } }[] } {
-  return { errors: [{ message, extensions: { code } }] };
 }
 
 /**
@@ -118,9 +87,7 @@ export function createProxy({ config, operations, fetch: send = fetch, settings 
   async function handle(req: Request, res: Response): Promise<void> {
     const upstreamId = String(req.params.upstream ?? '');
     if (!isUpstreamId(upstreamId)) {
-      res
-        .status(HttpStatus.NotFound)
-        .json(errorBody(`No upstream is called "${upstreamId}".`, ProxyErrorCode.NotFound));
+      res.status(HttpStatus.NotFound).json(errorBody(`No upstream is called "${upstreamId}".`, ErrorCode.NotFound));
       return;
     }
     const definition = UPSTREAMS[upstreamId];
@@ -129,21 +96,17 @@ export function createProxy({ config, operations, fetch: send = fetch, settings 
     if (body === null || operation === undefined) {
       res
         .status(HttpStatus.BadRequest)
-        .json(
-          errorBody(`${definition.title} has no operation of the UI's by that name.`, ProxyErrorCode.UnknownOperation),
-        );
+        .json(errorBody(`${definition.title} has no operation of the UI's by that name.`, ErrorCode.UnknownOperation));
       return;
     }
     const target = config.upstreams[upstreamId];
     if (target.baseUrl === null) {
       res
         .status(HttpStatus.ServiceUnavailable)
-        .json(
-          errorBody(`${definition.title} isn't set up here: set ${definition.urlEnv}.`, ProxyErrorCode.UpstreamUnset),
-        );
+        .json(errorBody(`${definition.title} isn't set up here: set ${definition.urlEnv}.`, ErrorCode.UpstreamUnset));
       return;
     }
-    const isStream = operation.type === 'subscription';
+    const isStream = operation.type === OperationTypeNode.SUBSCRIPTION;
     const controller = new AbortController();
     const timeout = isStream ? null : setTimeout(() => controller.abort(), requestTimeoutMs);
     // The browser going away stops the upstream call too.
@@ -153,8 +116,8 @@ export function createProxy({ config, operations, fetch: send = fetch, settings 
       upstream = await send(upstreamUrl(target.baseUrl, UPSTREAM_GRAPHQL_PATH), {
         method: 'POST',
         headers: {
-          'content-type': 'application/json',
-          accept: isStream ? EVENT_STREAM : 'application/graphql-response+json, application/json',
+          'content-type': MediaType.Json,
+          accept: isStream ? MediaType.EventStream : GRAPHQL_ACCEPT,
           ...credentialHeaders(definition, target.credential),
         },
         body: JSON.stringify({ query: operation.document, variables: body.variables, operationName: operation.name }),
@@ -168,7 +131,7 @@ export function createProxy({ config, operations, fetch: send = fetch, settings 
       return;
     }
     const contentType = upstream.headers.get('content-type') ?? '';
-    if (isStream && contentType.startsWith(EVENT_STREAM) && upstream.body !== null) {
+    if (isStream && contentType.startsWith(MediaType.EventStream) && upstream.body !== null) {
       await relayStream(upstream.body, res, controller);
       return;
     }
@@ -183,18 +146,15 @@ export function createProxy({ config, operations, fetch: send = fetch, settings 
       refuseFailedCall(res, { upstreamId, operationName: operation.name, controller, error });
       return;
     }
-    if (!contentType.includes('json')) {
+    if (!contentType.includes(JSON_SUBTYPE)) {
       res
-        .status(ProxyStatus.BadGateway)
+        .status(ExtraHttpStatus.BadGateway)
         .json(
-          errorBody(
-            `${definition.title} answered HTTP ${upstream.status} with no GraphQL.`,
-            ProxyErrorCode.UpstreamFailed,
-          ),
+          errorBody(`${definition.title} answered HTTP ${upstream.status} with no GraphQL.`, ErrorCode.UpstreamFailed),
         );
       return;
     }
-    res.status(upstream.status).type('application/json').send(text);
+    res.status(upstream.status).type(MediaType.Json).send(text);
   }
 
   /**
@@ -219,11 +179,11 @@ export function createProxy({ config, operations, fetch: send = fetch, settings 
     const { title } = UPSTREAMS[upstreamId];
     console.error(`[proxy] ${upstreamId} ${operationName} failed${isTimeout ? ' (time limit)' : ''}:`, error);
     res
-      .status(isTimeout ? ProxyStatus.GatewayTimeout : ProxyStatus.BadGateway)
+      .status(isTimeout ? ExtraHttpStatus.GatewayTimeout : ExtraHttpStatus.BadGateway)
       .json(
         errorBody(
           isTimeout ? `${title} didn't answer within ${requestTimeoutSeconds} s.` : `${title} can't be reached.`,
-          ProxyErrorCode.UpstreamFailed,
+          ErrorCode.UpstreamFailed,
         ),
       );
   }
@@ -235,7 +195,7 @@ export function createProxy({ config, operations, fetch: send = fetch, settings 
   ): Promise<void> {
     openStreams.add(controller);
     res.status(HttpStatus.Ok);
-    res.set({ 'content-type': EVENT_STREAM, 'cache-control': 'no-cache', 'x-accel-buffering': 'no' });
+    res.set({ 'content-type': MediaType.EventStream, 'cache-control': 'no-cache', 'x-accel-buffering': 'no' });
     res.flushHeaders();
     try {
       await pipeline(Readable.fromWeb(body as import('node:stream/web').ReadableStream), res, {

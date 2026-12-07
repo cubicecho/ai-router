@@ -1,6 +1,12 @@
 // Everything the server reads from the environment, read once at boot. Nothing else reads `process.env`.
 import { AUTH_CONFIG_DEFAULTS, HTTP_DEFAULTS } from './defaults.ts';
 import { UPSTREAM_IDS, UPSTREAMS, type UpstreamId } from './upstreams.ts';
+import { UrlProtocol } from './vocabulary.ts';
+
+/** The values, in any case, that turn a flag on. */
+const FLAG_ON_VALUES: readonly string[] = ['1', 'true', 'yes'];
+/** What `TRUST_PROXY` is set to to trust no proxy. */
+const TRUST_PROXY_OFF = 'false';
 
 /** One upstream as this deployment reaches it. */
 export interface UpstreamTarget {
@@ -51,7 +57,7 @@ export class ConfigError extends Error {
  * @returns True for `1`, `true` or `yes`, in any case.
  */
 function isOn(value: string | undefined): boolean {
-  return ['1', 'true', 'yes'].includes((value ?? '').trim().toLowerCase());
+  return FLAG_ON_VALUES.includes((value ?? '').trim().toLowerCase());
 }
 
 /**
@@ -80,7 +86,7 @@ function readUrl(env: NodeJS.ProcessEnv, name: string): URL | null {
     return null;
   }
   const url = URL.parse(value);
-  if (url === null || (url.protocol !== 'http:' && url.protocol !== 'https:')) {
+  if (url === null || (url.protocol !== UrlProtocol.Http && url.protocol !== UrlProtocol.Https)) {
     throw new ConfigError(`${name} must be an http or https URL, not "${value}".`);
   }
   return url;
@@ -93,7 +99,7 @@ function readUrl(env: NodeJS.ProcessEnv, name: string): URL | null {
  * @returns False when unset, a hop count for a number, else the value as given.
  */
 function readTrustProxy(value: string | null): boolean | number | string {
-  if (value === null || value === 'false') {
+  if (value === null || value === TRUST_PROXY_OFF) {
     return false;
   }
   return /^\d+$/.test(value) ? Number(value) : value;

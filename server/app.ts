@@ -10,8 +10,9 @@ import {
   type PROXY_DEFAULTS,
   type ProxySettings,
 } from './defaults.ts';
+import { ErrorCode, errorBody } from './errors.ts';
 import type { OperationCatalogue } from './operations.ts';
-import { createProxy, errorBody, ProxyErrorCode, type UpstreamDoor } from './proxy.ts';
+import { createProxy, type UpstreamDoor } from './proxy.ts';
 import { readUpstreamStatus } from './status.ts';
 
 /** Every path the server answers itself; the rest is the UI's. */
@@ -55,13 +56,13 @@ export function answerError(error: unknown, _req: Request, res: Response, next: 
   const type = typeof error === 'object' && error !== null && 'type' in error ? error.type : null;
   const unreadable = typeof type === 'string' ? UNREADABLE_REQUESTS[type] : undefined;
   if (unreadable !== undefined) {
-    res.status(unreadable.status).json(errorBody(unreadable.message, ProxyErrorCode.BadRequest));
+    res.status(unreadable.status).json(errorBody(unreadable.message, ErrorCode.BadRequest));
     return;
   }
   console.error('[server] a request failed:', error);
   res
     .status(HttpStatus.InternalServerError)
-    .json(errorBody('The server failed to answer. Try again.', ProxyErrorCode.InternalServerError));
+    .json(errorBody('The server failed to answer. Try again.', ErrorCode.InternalServerError));
 }
 
 /** What the app is built from. */
