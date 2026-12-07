@@ -10,7 +10,7 @@ import { DialogLayout } from '@/components/dialog-layout';
 import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
-import { useInvalidate } from './invalidate';
+import { useInvalidate } from '@/lib/invalidate';
 import { NAME_HINT, NAME_PATTERN, slugify, workspacePath } from './names';
 import { llmKeys, WORKSPACE_CHANGE_KEYS } from './query-keys';
 

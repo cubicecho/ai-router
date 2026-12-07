@@ -10,9 +10,9 @@ import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
 import { httpUrlError } from '@/lib/http-url';
+import { useInvalidate } from '@/lib/invalidate';
 import { stringRecordOf } from '@/lib/json';
 import { formatKeyValueLines, parseKeyValueLines } from '@/lib/key-value';
-import { useInvalidate } from './invalidate';
 import { NAME_HINT, NAME_PATTERN } from './names';
 import { PROVIDER_CHANGE_KEYS } from './query-keys';
 

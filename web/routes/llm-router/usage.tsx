@@ -8,7 +8,7 @@ import { PageLayout } from '@/components/page-layout';
 import { PropertyList, PropertyRow } from '@/components/property-list';
 import { formatCount, formatDuration } from '@/lib/format';
 import { request } from '@/lib/gql';
-import { useInvalidate } from '@/models/invalidate';
+import { useInvalidate } from '@/lib/invalidate';
 import { llmKeys } from '@/models/query-keys';
 import { useUsageReport } from '@/models/usage-report';
 import { CountsTable } from '@/models/usage-section';

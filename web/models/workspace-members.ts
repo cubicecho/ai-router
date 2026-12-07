@@ -5,7 +5,7 @@ import {
   type WorkspaceFieldsFragment,
 } from '@/__generated__/llm-router';
 import { request } from '@/lib/gql';
-import { useInvalidate } from './invalidate';
+import { useInvalidate } from '@/lib/invalidate';
 import { WORKSPACE_CHANGE_KEYS } from './query-keys';
 
 /** One member of a workspace, as the UI changes it. */

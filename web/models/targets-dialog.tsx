@@ -9,7 +9,7 @@ import { ListItem } from '@/components/list-item';
 import { Button } from '@/components/ui/button';
 import { ChevronDown, ChevronUp, Plus, Trash2 } from '@/components/ui/icons';
 import { request } from '@/lib/gql';
-import { useInvalidate } from './invalidate';
+import { useInvalidate } from '@/lib/invalidate';
 import { useProviderModels } from './provider-models';
 import { POOL_CHANGE_KEYS } from './query-keys';
 
