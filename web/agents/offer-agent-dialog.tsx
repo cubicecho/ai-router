@@ -7,10 +7,8 @@ import { Button } from '@/components/ui/button';
 import { PICKER_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
+import { type Offer, pairOf } from './offerings';
 import { AGENT_CHANGE_KEYS } from './query-keys';
-
-/** Which side of an offering the dialog picks: a workspace for a given agent, or an agent for a given workspace. */
-export type Offer = { picks: 'workspace'; agentId: string } | { picks: 'agent'; workspaceId: string };
 
 /** What the dialog says for the side it picks. */
 interface PickWords {
@@ -53,19 +51,6 @@ export interface OfferAgentDialogProps {
   offer: Offer;
   /** What may be picked: the workspaces not offering the agent yet, or the agents the workspace does not offer. */
   options: readonly SelectOption[];
-}
-
-/**
- * Pairs the side picked with the side given.
- *
- * @param offer - The side given.
- * @param pickedId - The id picked.
- * @returns The offering's workspace and agent.
- */
-function pairOf(offer: Offer, pickedId: string): { workspaceId: string; agentId: string } {
-  return offer.picks === 'workspace'
-    ? { workspaceId: pickedId, agentId: offer.agentId }
-    : { workspaceId: offer.workspaceId, agentId: pickedId };
 }
 
 /** Offers an agent in a workspace, so the apps calling with that workspace's keys may run it. */
