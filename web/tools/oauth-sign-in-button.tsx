@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import { McpStartServerOAuthDocument } from '@/__generated__/mcp-router';
 import { Button } from '@/components/ui/button';
 import { KeyRound } from '@/components/ui/icons';
@@ -66,6 +66,16 @@ export function OAuthSignInButton({ name, onSignedIn }: OAuthSignInButtonProps) 
     return () => window.clearInterval(timer);
   }, [isWaiting]);
 
+  // A login opened from the link itself is a tab that can't post back: read again each time the reader returns.
+  useEffect(() => {
+    if (blockedUrl === undefined) {
+      return;
+    }
+    const handleFocus = () => refreshRef.current();
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [blockedUrl]);
+
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
       const isFromOurWindow = popup.current !== null && event.source === popup.current;
@@ -116,6 +126,19 @@ export function OAuthSignInButton({ name, onSignedIn }: OAuthSignInButtonProps) 
     });
   };
 
+  // Opens the login in the sign-in window on the link's own press, watched like the first; refused, the link opens it.
+  const openBlocked = (event: MouseEvent<HTMLAnchorElement>, url: string) => {
+    const opened = window.open(url, WINDOW_NAME, WINDOW_FEATURES);
+    const isRefused = opened === null || opened.closed;
+    if (isRefused) {
+      return;
+    }
+    event.preventDefault();
+    popup.current = opened;
+    setBlockedUrl(undefined);
+    setIsWaiting(true);
+  };
+
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <Button
@@ -127,7 +150,13 @@ export function OAuthSignInButton({ name, onSignedIn }: OAuthSignInButtonProps) 
         content={isWaiting ? 'Waiting for the sign-in…' : 'Sign in'}
       />
       {blockedUrl === undefined ? null : (
-        <a href={blockedUrl} target="_blank" rel="noreferrer" className="text-info text-sm underline">
+        <a
+          href={blockedUrl}
+          target="_blank"
+          rel="noreferrer"
+          onClick={(event) => openBlocked(event, blockedUrl)}
+          className="text-info text-sm underline"
+        >
           Your browser blocked the sign-in window. Open the login page.
         </a>
       )}
