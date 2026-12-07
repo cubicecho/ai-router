@@ -4,7 +4,6 @@
 import { JSON_INDENT, MS_PER_SECOND, SECONDS_PER_MINUTE } from '@/consts';
 import { isRecord } from '@/lib/is-record';
 import { recordOf, stringRecordOf, stringsOf } from '@/lib/json';
-import type { KeyValueRow } from '../lib/key-value.ts';
 
 /**
  * A server's JSON columns, read into the shapes mcp-router stores them in. The API serves them as plain JSON, so each
@@ -272,43 +271,6 @@ export function describeTimeout(ms: number | null, fallbackMs: number | null): s
   const seconds = Math.round(value / MS_PER_SECOND);
   const text = seconds % SECONDS_PER_MINUTE === 0 ? `${seconds / SECONDS_PER_MINUTE} min` : `${seconds} s`;
   return ms === null ? `${text} (the default)` : text;
-}
-
-/** An HTTP header name: RFC 9110's token characters. */
-const HEADER_NAME_PATTERN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
-/** What a header value may not hold: a line break would start another header. */
-const LINE_BREAK = /[\r\n]/;
-
-/**
- * Checks header rows, name then value, and says what is wrong with the first that fails. A row with neither is the
- * one added and never filled in, and is skipped.
- *
- * @param rows - The rows typed.
- * @returns Such as "Header 2: Name the header.", or undefined when every row is a header.
- */
-export function headersError(rows: readonly KeyValueRow[]): string | undefined {
-  for (const [index, row] of rows.entries()) {
-    const name = row.key.trim();
-    const isBlankRow = name === '' && row.value === '';
-    if (isBlankRow) {
-      continue;
-    }
-    const sameName = rows.filter((other) => other.key.trim().toLowerCase() === name.toLowerCase());
-    let error: string | undefined;
-    if (name === '') {
-      error = 'Name the header.';
-    } else if (!HEADER_NAME_PATTERN.test(name)) {
-      error = 'A header name, such as Authorization.';
-    } else if (sameName.length > 1) {
-      error = 'That header is listed twice.';
-    } else if (LINE_BREAK.test(row.value)) {
-      error = 'A header value cannot hold a line break.';
-    }
-    if (error !== undefined) {
-      return `Header ${index + 1}: ${error}`;
-    }
-  }
-  return undefined;
 }
 
 /** One way a registry entry can be installed: one of its packages, or one of its remotes. */

@@ -6,28 +6,20 @@ import { DialogLayout } from '@/components/dialog-layout';
 import { EmptyState } from '@/components/empty-state';
 import { FormField } from '@/components/form-field';
 import { formWrapperSlot } from '@/components/form-wrapper';
+import { KeyValueRowsField } from '@/components/key-value-rows-field';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { LoadState } from '@/components/load-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { headersError } from '@/lib/http-headers';
 import { httpUrlError } from '@/lib/http-url';
 import { stringRecordOf, stringsOf } from '@/lib/json';
 import { recordToRows } from '@/lib/key-value';
 import { ARGUMENTS_ROWS, DESCRIPTION_ROWS } from './field-rows';
-import { KeyValueRowsField } from './key-value-rows-field';
 import { useServerList } from './queries';
-import {
-  describeTransport,
-  headersError,
-  nameError,
-  STDIO,
-  STREAMABLE_HTTP,
-  slugify,
-  transportOf,
-  workspaceMcpPath,
-} from './shapes';
+import { describeTransport, nameError, STDIO, STREAMABLE_HTTP, slugify, transportOf, workspaceMcpPath } from './shapes';
 import { type MemberDraft, membersOf, useSaveWorkspace } from './workspace-save';
 
 /** What the workspace form holds. */

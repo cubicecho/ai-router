@@ -13,6 +13,7 @@ import { DialogLayout } from '@/components/dialog-layout';
 import { EmptyState } from '@/components/empty-state';
 import { FieldRow } from '@/components/field-row';
 import { formWrapperSlot } from '@/components/form-wrapper';
+import { KeyValueRowsField } from '@/components/key-value-rows-field';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { LoadState } from '@/components/load-state';
@@ -23,17 +24,16 @@ import { SearchInput } from '@/components/ui/search-input';
 import { SegmentedButton, SegmentedGroup } from '@/components/ui/segmented';
 import { TOOLS_LIST_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
+import { headersError } from '@/lib/http-headers';
 import { httpUrlError } from '@/lib/http-url';
 import { useInvalidate } from '@/lib/invalidate';
 import { type KeyValueRow, rowsToRecord } from '@/lib/key-value';
 import { ARGUMENTS_ROWS } from './field-rows';
-import { KeyValueRowsField } from './key-value-rows-field';
 import { useRegistries } from './queries';
 import { mcpKeys, SERVER_CHANGE_KEYS } from './query-keys';
 import {
   argsFromLines,
   defaultSelector,
-  headersError,
   nameError,
   type RegistryEntry,
   registryEntryOf,

@@ -7,15 +7,16 @@ import {
 import { InputField, SwitchField, TextareaField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { formWrapperSlot } from '@/components/form-wrapper';
+import { KeyValueRowsField } from '@/components/key-value-rows-field';
 import { Button } from '@/components/ui/button';
 import { request } from '@/lib/gql';
+import { headersError } from '@/lib/http-headers';
 import { httpUrlError } from '@/lib/http-url';
 import { useInvalidate } from '@/lib/invalidate';
 import { stringRecordOf } from '@/lib/json';
 import { recordToRows } from '@/lib/key-value';
-import { KeyValueRowsField } from './key-value-rows-field';
 import { NAME_HINT, NAME_PATTERN } from './names';
-import { headerRowsError, headersOf } from './provider-headers';
+import { headersOf } from './provider-headers';
 import { PROVIDER_CHANGE_KEYS } from './query-keys';
 
 /** What the provider dialog is given. */
@@ -124,7 +125,7 @@ export function ProviderDialog({ open, onOpenChange, provider, onSaved }: Provid
             addLabel="Add header"
             removeLabel="Remove header"
             emptyTitle="No extra headers."
-            validators={{ onChange: ({ value }) => headerRowsError(value) }}
+            validators={{ onChange: ({ value }) => headersError(value) }}
           />
           <TextareaField form={form} name="description" label="Description" rows={2} />
           <SwitchField

@@ -8,17 +8,18 @@ import { InputField, NumberField, PasswordField, TextareaField, useAppForm } fro
 import { Collapsible } from '@/components/collapsible';
 import { DialogLayout } from '@/components/dialog-layout';
 import { formWrapperSlot } from '@/components/form-wrapper';
+import { KeyValueRowsField } from '@/components/key-value-rows-field';
 import { Button } from '@/components/ui/button';
 import { MS_PER_SECOND } from '@/consts';
 import { request } from '@/lib/gql';
+import { headersError } from '@/lib/http-headers';
 import { httpUrlError } from '@/lib/http-url';
 import { useInvalidate } from '@/lib/invalidate';
 import { stringRecordOf } from '@/lib/json';
 import { type KeyValueRow, recordToRows, rowsToRecord } from '@/lib/key-value';
 import { ARGUMENTS_ROWS, DESCRIPTION_ROWS } from './field-rows';
-import { KeyValueRowsField } from './key-value-rows-field';
 import { mcpKeys } from './query-keys';
-import { argsFromLines, envMetaOf, headersError, STDIO, STREAMABLE_HTTP, serverMcpPath, transportOf } from './shapes';
+import { argsFromLines, envMetaOf, STDIO, STREAMABLE_HTTP, serverMcpPath, transportOf } from './shapes';
 
 /** What the edit form holds. */
 interface ServerFormValues {

@@ -3,7 +3,7 @@ import { PoolsAffinityEnum, PoolsStrategyEnum } from '../../web/__generated__/ll
 import { draftTargetsOf, nextDraftKey } from '../../web/models/draft-targets.ts';
 import { NAME_PATTERN, slugify, workspacePath } from '../../web/models/names.ts';
 import { affinityLabel, poolSummary, strategyLabel } from '../../web/models/pool-text.ts';
-import { headerRowsError, headersOf } from '../../web/models/provider-headers.ts';
+import { headersOf } from '../../web/models/provider-headers.ts';
 import { membersWith } from '../../web/models/workspace-members.ts';
 
 describe('membersWith', () => {
@@ -98,25 +98,6 @@ describe('draft targets', () => {
 });
 
 describe('provider headers', () => {
-  it('skips a row left blank, and needs a name for a value', () => {
-    expect(headerRowsError([{ key: '', value: '' }])).toBeUndefined();
-    expect(
-      headerRowsError([
-        { key: 'X-A', value: '1' },
-        { key: ' ', value: '2' },
-      ]),
-    ).toBe('Header 2 has no name.');
-  });
-
-  it('refuses a name used twice', () => {
-    expect(
-      headerRowsError([
-        { key: 'X-A', value: '1' },
-        { key: ' X-A ', value: '2' },
-      ]),
-    ).toBe('X-A is listed twice; each header is sent once.');
-  });
-
   it('saves the named rows with their values trimmed', () => {
     expect(
       headersOf([

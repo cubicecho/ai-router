@@ -4,7 +4,6 @@ import {
   defaultSelector,
   describeSource,
   describeTimeout,
-  headersError,
   nameError,
   oauthResultOf,
   registryEntryOf,
@@ -67,19 +66,6 @@ describe('names', () => {
   it('gives each endpoint as a path only', () => {
     expect(serverMcpPath('github')).toBe('/mcp/github');
     expect(workspaceMcpPath('backend')).toBe('/mcp/w/backend');
-  });
-});
-
-describe('headersError', () => {
-  it('skips a blank row and refuses a repeated or broken one', () => {
-    expect(headersError([{ key: '', value: '' }])).toBeUndefined();
-    expect(
-      headersError([
-        { key: 'Authorization', value: 'a' },
-        { key: 'authorization', value: 'b' },
-      ]),
-    ).toBe('Header 1: That header is listed twice.');
-    expect(headersError([{ key: 'X-A', value: 'a\nb' }])).toBe('Header 1: A header value cannot hold a line break.');
   });
 });
 
