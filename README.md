@@ -40,6 +40,34 @@ private network, `SECURE_LOCAL_NET=1` lets anyone in without signing in. `.env.e
 What each credential can't reach stays in that service's own UI. For mcp-router, that is its settings, people and
 API keys.
 
+## The whole stack on one host
+
+`docker-compose.stack.yml` runs the UI, the three services (their published images) and one Postgres that holds a
+database for each service:
+
+```bash
+cat > .env <<EOF
+AGENT_ROUTER_ADMIN_TOKEN=$(openssl rand -hex 32)
+AGENT_ROUTER_SECRET_KEY=$(openssl rand -hex 32)
+BETTER_AUTH_SECRET=$(openssl rand -hex 32)
+SETUP_CODE=$(openssl rand -hex 16)
+SECURE_LOCAL_NET=true
+EOF
+docker compose -f docker-compose.stack.yml up -d --wait   # UI on :3000, agent-router on :3100, mcp-router on :3300
+```
+
+Sign-in works as above. llm-router stays inside the stack, because it has no auth. mcp-router needs one step by
+hand:
+
+1. Open `http://localhost:3300` and set it up with `SETUP_CODE`.
+2. Make an API key with **can manage**.
+3. Add it to `.env` as `MCP_ROUTER_API_KEY`.
+4. Run the same `up` command again.
+
+Until then, the Tools area says mcp-router isn't set up. On another host, set `APP_URL` and `MCP_ROUTER_PUBLIC_URL`
+to the addresses a browser uses. To try unreleased images, set `AGENT_ROUTER_IMAGE`, `LLM_ROUTER_IMAGE` or
+`MCP_ROUTER_IMAGE`.
+
 ## Development
 
 ```bash
