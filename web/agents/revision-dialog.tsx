@@ -1,4 +1,4 @@
-import type { AgentRevisionFieldsFragment } from '@/__generated__/graphql';
+import type { AgentRevisionFieldsFragment } from '@/__generated__/agent-router';
 import { DialogLayout } from '@/components/dialog-layout';
 import { Button } from '@/components/ui/button';
 import { CodeBlock } from '@/components/ui/code';

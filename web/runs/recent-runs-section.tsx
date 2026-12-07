@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import type { RunFilters } from '@/__generated__/graphql';
+import type { RunFilters } from '@/__generated__/agent-router';
 import { CardLayout } from '@/components/card-layout';
 import { EmptyState } from '@/components/empty-state';
 import { LoadState } from '@/components/load-state';
@@ -42,7 +42,7 @@ export function RecentRunsSection({ where, search, hide, limit = RECENT_RUNS }: 
             variant="outline"
             size="sm"
             iconSlot={<ArrowRight />}
-            linkSlot={<Link to="/agent-runs" search={search} />}
+            linkSlot={<Link to="/agent-router/runs" search={search} />}
             content="All runs"
           />
         )

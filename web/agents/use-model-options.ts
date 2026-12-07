@@ -1,49 +1,33 @@
-import { useQueries, useQuery } from '@tanstack/react-query';
-import { ModelChoicesDocument, ProviderModelsDocument } from '@/__generated__/graphql';
+import { useQuery } from '@tanstack/react-query';
+import { ModelChoicesDocument } from '@/__generated__/agent-router';
 import { describeError } from '@/lib/error-message';
 import { request } from '@/lib/gql';
 import type { SelectEntry } from '@/lib/select-options';
 import { modelOptionsOf } from './model-options';
 
+/** What the Model field says when no worker offers a model at all. */
+const NO_MODELS_NOTE = 'No worker offers a model yet. Add a provider, or start a worker that offers its own.';
+
 /**
  * Reads the Model field's choices once its menu has been opened, so an editor nobody opens the menu of asks no
- * provider for anything. Each provider's list shares its cache with the provider's Models tab.
+ * provider for its models.
  *
  * @param isOpened - Whether the menu has been opened yet.
- * @returns The entries, with a note while the pools and providers themselves are read.
+ * @returns The entries, with a note while they are read, when reading them failed, or when there are none.
  */
 export function useModelOptions(isOpened: boolean): SelectEntry[] {
   const choices = useQuery({
-    queryKey: ['agents', 'model-choices'],
-    queryFn: () => request(ModelChoicesDocument),
+    queryKey: ['agent-router', 'agents', 'model-choices'],
+    queryFn: () => request('agent-router', ModelChoicesDocument),
     enabled: isOpened,
-  });
-  const providers = choices.data?.providers ?? [];
-  const listings = useQueries({
-    queries: providers.map((provider) => ({
-      queryKey: ['providers', provider.id, 'models'],
-      queryFn: () => request(ProviderModelsDocument, { id: provider.id, refresh: false }),
-      enabled: isOpened && provider.enabled,
-      meta: { quiet: true },
-    })),
   });
 
   if (choices.error !== null) {
     return [{ note: describeError(choices.error), className: 'text-negative' }];
   }
   if (choices.data === undefined) {
-    return isOpened ? [{ note: 'Reading the pools and providers…' }] : [];
+    return isOpened ? [{ note: 'Reading the models the workers offer…' }] : [];
   }
-  return modelOptionsOf(
-    choices.data.pools,
-    providers.map((provider, at) => {
-      const listing = listings[at];
-      return {
-        name: provider.name,
-        enabled: provider.enabled,
-        models: listing?.data?.providerModels.map((model) => model.id),
-        error: listing?.error ? describeError(listing.error) : undefined,
-      };
-    }),
-  );
+  const options = modelOptionsOf(choices.data.offeredModels);
+  return options.length === 0 ? [{ note: NO_MODELS_NOTE }] : options;
 }

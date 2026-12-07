@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import type { AgentQuery } from '@/__generated__/graphql';
+import type { AgentQuery } from '@/__generated__/agent-router';
 import { PropertyList, PropertyRow } from '@/components/property-list';
 import { Section } from '@/components/section';
 import { Alert } from '@/components/ui/alert';
@@ -40,7 +40,12 @@ export function AgentOverview({ agent }: AgentOverviewProps) {
               size="sm"
               iconSlot={<RotateCcwClock />}
               linkSlot={
-                <Link to="/agents/$agentId" params={{ agentId: agent.id }} search={{ tab: 'history' }} replace />
+                <Link
+                  to="/agent-router/agents/$agentId"
+                  params={{ agentId: agent.id }}
+                  search={{ tab: 'history' }}
+                  replace
+                />
               }
               content="Open history"
             />

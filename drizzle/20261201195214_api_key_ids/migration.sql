@@ -1,1 +1,0 @@
-ALTER TABLE "apikeys" ALTER COLUMN "id" SET DEFAULT uuidv7();

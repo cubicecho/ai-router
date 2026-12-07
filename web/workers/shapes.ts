@@ -1,11 +1,11 @@
-import type { WorkerFieldsFragment } from '../__generated__/graphql';
-import { NAME_HINT, NAME_PATTERN } from '../models/names';
+import type { WorkerFieldsFragment } from '../__generated__/agent-router';
+import { NAME_HINT, NAME_PATTERN } from '../agents/names';
 
-/** The built-in worker's name: the router process itself, which has no key and is never deleted. */
+/** The built-in worker's name: agent-router's own process, which has no key and is never deleted. */
 export const LOCAL_WORKER_NAME = 'local';
 
 /**
- * Whether a worker is the built-in one, inside the router.
+ * Whether a worker is the built-in one, inside agent-router.
  *
  * @param worker - The worker.
  * @returns true for `local`.
@@ -25,7 +25,7 @@ export function workerNameError(value: string): string | undefined {
   if (NAME_PATTERN.test(name) === false) {
     return NAME_HINT;
   }
-  return name === LOCAL_WORKER_NAME ? `"${LOCAL_WORKER_NAME}" is kept for the worker inside the router.` : undefined;
+  return name === LOCAL_WORKER_NAME ? `"${LOCAL_WORKER_NAME}" is kept for the worker inside agent-router.` : undefined;
 }
 
 /**
@@ -49,15 +49,17 @@ export function workerLabelOf(worker: Pick<WorkerFieldsFragment, 'name' | 'host'
   return worker.host === null ? worker.name : `${worker.name} (${worker.host})`;
 }
 
+/** What a workspace pinned to no worker runs on. */
+export const ANY_WORKER = 'Any worker that offers the model';
+
 /**
- * Names the workers a workspace runs on.
+ * Names the workers a workspace is pinned to, in the order it prefers them.
  *
- * @param workers - Them, none for `local` alone.
- * @returns Such as "build-box, pi", sorted, or "local".
+ * @param workers - Them, in order; none for a workspace pinned to none.
+ * @returns Such as "build-box, local", or {@link ANY_WORKER}.
  */
 export function workerNamesOf(workers: readonly Pick<WorkerFieldsFragment, 'name'>[]): string {
-  const names = workers.map((worker) => worker.name).sort();
-  return names.length === 0 ? LOCAL_WORKER_NAME : names.join(', ');
+  return workers.length === 0 ? ANY_WORKER : workers.map((worker) => worker.name).join(', ');
 }
 
 /**
@@ -76,36 +78,31 @@ export function offerDifferentServers(
 }
 
 /**
- * Checks a limit of concurrent runs as the server will.
- *
- * @param value - The limit as typed, or null for none.
- * @returns What is wrong with it, or undefined.
- */
-export function concurrentRunsError(value: number | null): string | undefined {
-  const isWrong = value !== null && (Number.isInteger(value) === false || value < 1);
-  return isWrong ? 'Enter a whole number, 1 or more.' : undefined;
-}
-
-/**
- * Says how many runs a worker has going, and how many it may.
+ * Says which models a worker may run: its own loop's, the providers it is given, or every one agent-router has.
  *
  * @param worker - The worker.
- * @returns Such as "2 of 8 concurrent runs", or "2 concurrent runs, no limit".
+ * @returns One line.
  */
-export function concurrentRunsOf(worker: Pick<WorkerFieldsFragment, 'concurrentRuns' | 'concurrentRunLimit'>): string {
-  const { concurrentRuns, concurrentRunLimit } = worker;
-  return concurrentRunLimit === null
-    ? `${concurrentRuns} concurrent runs, no limit`
-    : `${concurrentRuns} of ${concurrentRunLimit} concurrent runs`;
+export function workerModelsOf(worker: Pick<WorkerFieldsFragment, 'models' | 'providers'>): string {
+  const ownModels = worker.models.filter((model): model is string => typeof model === 'string');
+  if (ownModels.length > 0) {
+    return `Its own loop: ${ownModels.join(', ')}`;
+  }
+  if (worker.providers.length > 0) {
+    return `Providers: ${worker.providers.map((provider) => provider.name).join(', ')}`;
+  }
+  return 'Every provider';
 }
 
 /** What a worker's status badge says, and the colour that repeats it. */
 export const WorkerStatus = {
-  /** The router itself: always there. */
+  /** agent-router itself: always there. */
   BuiltIn: 'built-in',
+  /** Turned off: it takes no new run, wherever it is. */
+  Off: 'off',
   /** Its channel is open: it takes runs now. */
   Online: 'online',
-  /** It has dialled in before, but its channel is closed: its workspaces' runs are refused. */
+  /** It has dialled in before, but its channel is closed: it takes no run until it is back. */
   Offline: 'offline',
   /** It has never dialled in. */
   NeverSeen: 'never-seen',
@@ -115,12 +112,17 @@ export const WorkerStatus = {
 export type WorkerStatus = (typeof WorkerStatus)[keyof typeof WorkerStatus];
 
 /**
- * Reads where a worker stands: connected now, or not, and whether it ever has been.
+ * Reads where a worker stands: turned off, or connected now, or not, and whether it ever has been.
  *
  * @param worker - The worker.
  * @returns Its status.
  */
-export function workerStatusOf(worker: Pick<WorkerFieldsFragment, 'name' | 'lastSeenAt' | 'online'>): WorkerStatus {
+export function workerStatusOf(
+  worker: Pick<WorkerFieldsFragment, 'name' | 'lastSeenAt' | 'online' | 'enabled'>,
+): WorkerStatus {
+  if (worker.enabled === false) {
+    return WorkerStatus.Off;
+  }
   if (isLocalWorker(worker)) {
     return WorkerStatus.BuiltIn;
   }
@@ -130,15 +132,18 @@ export function workerStatusOf(worker: Pick<WorkerFieldsFragment, 'name' | 'last
   return worker.lastSeenAt === null ? WorkerStatus.NeverSeen : WorkerStatus.Offline;
 }
 
+/** What the how-to writes where agent-router's address belongs: the UI never learns it. */
+export const ROUTER_URL_PLACEHOLDER = 'http://agent-router.lan:3100';
+
 /**
  * The command that starts a worker on another machine, for the how-to beside the list.
  *
- * @param routerUrl - The router's address, as the person opened the UI at.
+ * @param routerUrl - agent-router's address, as the worker reaches it.
  * @param key - The worker's key, or a placeholder for it.
  * @returns One shell line.
  */
 export function workerCommandOf(routerUrl: string, key: string): string {
-  return `AI_ROUTER_URL=${routerUrl} AI_ROUTER_WORKER_KEY=${key} WORKER_ROOT=/srv/ai-router-worker npm run worker`;
+  return `AGENT_ROUTER_URL=${routerUrl} AGENT_ROUTER_WORKER_KEY=${key} WORKER_CONFIG=./worker.json agent-router-worker`;
 }
 
 /** What the how-to writes where a key belongs, before there is one to show. */

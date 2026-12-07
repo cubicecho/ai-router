@@ -5,7 +5,7 @@ import {
   DiscardRevisionDocument,
   PromoteRevisionDocument,
   SetAgentAutoPromoteDocument,
-} from '@/__generated__/graphql';
+} from '@/__generated__/agent-router';
 import { CardLayout } from '@/components/card-layout';
 import { ConfirmButton } from '@/components/confirm-button';
 import { EmptyState } from '@/components/empty-state';
@@ -51,23 +51,26 @@ export function DraftsSection({ agentId, autoPromote, drafts }: DraftsSectionPro
   const toast = useToast();
   const [viewing, setViewing] = useState<AgentRevisionFieldsFragment | null>(null);
   const promote = useMutation({
-    mutationFn: (draft: AgentRevisionFieldsFragment) => request(PromoteRevisionDocument, { id: draft.id }),
+    mutationFn: (draft: AgentRevisionFieldsFragment) =>
+      request('agent-router', PromoteRevisionDocument, { id: draft.id }),
     onSuccess: async (_answer, draft) => {
-      await queryClient.invalidateQueries({ queryKey: ['agents'] });
-      void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+      await queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
+      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
       toast(`Revision ${draft.number} is live. Runs use it from their next request.`, 'positive');
     },
   });
   const discard = useMutation({
-    mutationFn: (draft: AgentRevisionFieldsFragment) => request(DiscardRevisionDocument, { id: draft.id }),
+    mutationFn: (draft: AgentRevisionFieldsFragment) =>
+      request('agent-router', DiscardRevisionDocument, { id: draft.id }),
     onSuccess: async (_answer, draft) => {
-      await queryClient.invalidateQueries({ queryKey: ['agents', agentId] });
+      await queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents', agentId] });
       toast(`Draft ${draft.number} is discarded.`, 'positive');
     },
   });
   const setAutoPromote = useMutation({
-    mutationFn: (value: boolean) => request(SetAgentAutoPromoteDocument, { id: agentId, autoPromote: value }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['agents', agentId] }),
+    mutationFn: (value: boolean) =>
+      request('agent-router', SetAgentAutoPromoteDocument, { id: agentId, autoPromote: value }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents', agentId] }),
   });
   const isBusy = promote.isPending || discard.isPending;
 

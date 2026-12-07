@@ -1,0 +1,79 @@
+fragment PoolFields on Pool {
+  id
+  name
+  displayName
+  description
+  enabled
+  strategy
+  affinity
+  maxLoadFactor
+  # The targets dialog saves the list whole, so it must be given all of them, past the default page.
+  targets(orderBy: { position: { direction: asc, priority: 1 } }, limit: 500) {
+    id
+    model
+    position
+    provider {
+      id
+      name
+      enabled
+    }
+  }
+}
+
+query Pools {
+  pools(orderBy: { name: { direction: asc, priority: 1 } }) {
+    id
+    name
+    displayName
+    enabled
+    strategy
+    affinity
+    targetsAggregate {
+      count
+    }
+  }
+}
+
+query Pool($id: UUID!) {
+  pool(where: { id: { eq: $id } }) {
+    ...PoolFields
+  }
+  providers(orderBy: { name: { direction: asc, priority: 1 } }) {
+    id
+    name
+  }
+}
+
+# Each target in the pool's order, with its requests in flight.
+query PoolLoad($id: UUID!) {
+  poolLoad(id: $id) {
+    provider
+    model
+    inFlight
+    available
+  }
+}
+
+mutation CreatePool($values: CreatePoolInput!) {
+  createPool(values: $values) {
+    ...PoolFields
+  }
+}
+
+mutation UpdatePool($id: UUID!, $set: UpdatePoolInput!) {
+  updatePool(where: { id: { eq: $id } }, set: $set) {
+    ...PoolFields
+  }
+}
+
+mutation DeletePool($id: UUID!) {
+  deletePool(where: { id: { eq: $id } }) {
+    id
+  }
+}
+
+mutation SetPoolTargets($poolId: UUID!, $targets: [TargetInput!]!) {
+  setPoolTargets(poolId: $poolId, targets: $targets) {
+    ...PoolFields
+  }
+}

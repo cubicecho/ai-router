@@ -1,0 +1,323 @@
+// Who may use the UI. The server holds every upstream's credential, so nothing reaches `/api` without a person:
+// one signed in through the OIDC provider, or anyone at all under SECURE_LOCAL_NET. There is no database: a session
+// is a signed cookie, and sign-in is OIDC's authorization code flow with PKCE, its state in a short-lived cookie.
+// Whoever the provider lets sign in may use the UI; its groups decide, not a list here.
+import { randomBytes } from 'node:crypto';
+import { HttpStatus } from '@cubicecho/server-kit/http';
+import type { NextFunction, Request, Response, Router } from 'express';
+import express from 'express';
+import { createRemoteJWKSet, customFetch, jwtVerify, SignJWT } from 'jose';
+import type { Config, OidcConfig } from './config.ts';
+
+/** Milliseconds in a second. */
+const MS_PER_SECOND = 1000;
+/** How many days a session lasts by default. */
+const SESSION_DAYS = 7;
+/** Seconds in a day. */
+const SECONDS_PER_DAY = 86_400;
+/** How many random bytes a state, nonce or PKCE verifier holds: 256 bits. */
+const TOKEN_BYTES = 32;
+/** The status a sign-out answers with. */
+const NO_CONTENT = 204;
+
+/** Tunable lifetimes of sign-in. */
+export interface AuthSettings {
+  /** How long a session lasts, in seconds. */
+  sessionSeconds: number;
+  /** How long a sign-in may take at the provider, in seconds. */
+  signInSeconds: number;
+}
+
+/** Sign-in's defaults. */
+export const AUTH_DEFAULTS: Readonly<AuthSettings> = Object.freeze({
+  /** @defaultValue 7 days. */
+  sessionSeconds: SESSION_DAYS * SECONDS_PER_DAY,
+  /** @defaultValue 10 minutes. */
+  signInSeconds: 10 * 60,
+});
+
+/** The cookie holding a session. */
+export const SESSION_COOKIE = 'ai_router_session';
+/** The cookie holding a sign-in in progress. */
+const SIGN_IN_COOKIE = 'ai_router_sign_in';
+/** Where the provider sends people back to. */
+export const CALLBACK_PATH = '/auth/callback';
+/** The status a missing session is refused with. */
+const UNAUTHORIZED = 401;
+/** The code the UI sends people to sign-in on. */
+export const UNAUTHENTICATED = 'UNAUTHENTICATED';
+
+/** A signed-in person, as the UI shows them. */
+export interface Person {
+  /** The provider's subject. */
+  id: string;
+  name: string;
+  email: string | null;
+}
+
+/** The person under SECURE_LOCAL_NET. */
+export const LOCAL_PERSON: Readonly<Person> = Object.freeze({ id: 'local', name: 'Local network', email: null });
+
+/** What `GET /auth/session` answers. */
+export interface SessionAnswer {
+  person: Person | null;
+  /** How people sign in here: the provider's name, or null under SECURE_LOCAL_NET alone. */
+  providerName: string | null;
+}
+
+/** The parts of a provider's discovery document sign-in uses. */
+interface ProviderEndpoints {
+  issuer: string;
+  authorization_endpoint: string;
+  token_endpoint: string;
+  jwks_uri: string;
+}
+
+/** What sign-in is built from. */
+export interface AuthDeps {
+  config: Pick<Config, 'appUrl' | 'oidc' | 'secureLocalNet' | 'sessionSecret'>;
+  /** How the provider is reached; tests pass a fake. */
+  fetch?: typeof fetch;
+  /** The clock, in ms; tests pass their own. */
+  now?: () => number;
+  settings?: Partial<AuthSettings>;
+}
+
+/** Sign-in's routes, and the guard on everything else. */
+export interface Auth {
+  /** `/auth/login`, `/auth/callback`, `/auth/logout` and `/auth/session`. */
+  router: Router;
+  /** Refuses a request with no person, as GraphQL, with {@link UNAUTHENTICATED}. */
+  requirePerson: (req: Request, res: Response, next: NextFunction) => Promise<void>;
+  /** The request's person, or null. */
+  personOf: (req: Request) => Promise<Person | null>;
+}
+
+/**
+ * Reads one cookie.
+ *
+ * @param req - The request.
+ * @param name - The cookie.
+ * @returns Its value, or null.
+ */
+function cookieOf(req: Request, name: string): string | null {
+  for (const pair of (req.headers.cookie ?? '').split(';')) {
+    const [key, ...rest] = pair.trim().split('=');
+    if (key === name) {
+      return decodeURIComponent(rest.join('='));
+    }
+  }
+  return null;
+}
+
+/**
+ * A random URL-safe string.
+ *
+ * @returns {@link TOKEN_BYTES} random bytes, base64url.
+ */
+function randomToken(): string {
+  return randomBytes(TOKEN_BYTES).toString('base64url');
+}
+
+/**
+ * The S256 challenge for a PKCE verifier.
+ *
+ * @param verifier - The verifier.
+ * @returns Its SHA-256, base64url.
+ */
+async function challengeOf(verifier: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  return Buffer.from(digest).toString('base64url');
+}
+
+/**
+ * Keeps a path on this origin, so a crafted link can't send a fresh session elsewhere.
+ *
+ * @param next - Where the UI asked to go after sign-in.
+ * @returns The path, or `/`.
+ */
+export function safeNext(next: unknown): string {
+  return typeof next === 'string' && /^\/(?!\/)/.test(next) ? next : '/';
+}
+
+/**
+ * Builds sign-in.
+ *
+ * @param deps - The configuration, and how the provider is reached.
+ * @returns The routes and the guard.
+ */
+export function createAuth({ config, fetch: send = fetch, now = Date.now, settings }: AuthDeps): Auth {
+  const { sessionSeconds, signInSeconds } = { ...AUTH_DEFAULTS, ...settings };
+  const key = new TextEncoder().encode(config.sessionSecret);
+  const isSecure = config.appUrl.protocol === 'https:';
+  const redirectUri = new URL(CALLBACK_PATH, config.appUrl).href;
+  let endpoints: Promise<ProviderEndpoints> | null = null;
+  let keys: ReturnType<typeof createRemoteJWKSet> | null = null;
+
+  /** Reads the provider's discovery document once, and again after a failure. */
+  function providerEndpoints(oidc: OidcConfig): Promise<ProviderEndpoints> {
+    endpoints ??= (async () => {
+      const url = `${oidc.issuer.replace(/\/$/, '')}/.well-known/openid-configuration`;
+      const response = await send(url);
+      if (response.ok === false) {
+        throw new Error(`${url} answered HTTP ${response.status}`);
+      }
+      return (await response.json()) as ProviderEndpoints;
+    })();
+    endpoints.catch(() => {
+      endpoints = null;
+    });
+    return endpoints;
+  }
+
+  function cookieOptions(maxAgeSeconds: number) {
+    return {
+      httpOnly: true,
+      sameSite: 'lax' as const,
+      secure: isSecure,
+      path: '/',
+      maxAge: maxAgeSeconds * MS_PER_SECOND,
+    };
+  }
+
+  async function sign(claims: Record<string, unknown>, seconds: number): Promise<string> {
+    const issuedAt = Math.floor(now() / MS_PER_SECOND);
+    return new SignJWT(claims)
+      .setProtectedHeader({ alg: 'HS256' })
+      .setIssuedAt(issuedAt)
+      .setExpirationTime(issuedAt + seconds)
+      .sign(key);
+  }
+
+  async function verify(token: string | null): Promise<Record<string, unknown> | null> {
+    if (token === null) {
+      return null;
+    }
+    try {
+      const { payload } = await jwtVerify(token, key, { algorithms: ['HS256'], currentDate: new Date(now()) });
+      return payload;
+    } catch {
+      return null;
+    }
+  }
+
+  async function personOf(req: Request): Promise<Person | null> {
+    const claims = await verify(cookieOf(req, SESSION_COOKIE));
+    if (claims !== null && typeof claims.sub === 'string') {
+      return {
+        id: claims.sub,
+        name: typeof claims.name === 'string' ? claims.name : claims.sub,
+        email: typeof claims.email === 'string' ? claims.email : null,
+      };
+    }
+    return config.secureLocalNet ? LOCAL_PERSON : null;
+  }
+
+  const router = express.Router();
+
+  router.get('/auth/session', async (req, res) => {
+    const answer: SessionAnswer = { person: await personOf(req), providerName: config.oidc?.name ?? null };
+    res.set('cache-control', 'no-store').json(answer);
+  });
+
+  router.get('/auth/login', async (req, res) => {
+    const oidc = config.oidc;
+    if (oidc === null) {
+      res.redirect(HttpStatus.Found, '/');
+      return;
+    }
+    try {
+      const provider = await providerEndpoints(oidc);
+      const state = randomToken();
+      const verifier = randomToken();
+      const nonce = randomToken();
+      const pending = await sign({ state, verifier, nonce, next: safeNext(req.query.next) }, signInSeconds);
+      res.cookie(SIGN_IN_COOKIE, pending, cookieOptions(signInSeconds));
+      const url = new URL(provider.authorization_endpoint);
+      url.search = new URLSearchParams({
+        response_type: 'code',
+        client_id: oidc.clientId,
+        redirect_uri: redirectUri,
+        scope: 'openid profile email',
+        state,
+        nonce,
+        code_challenge: await challengeOf(verifier),
+        code_challenge_method: 'S256',
+      }).toString();
+      res.redirect(HttpStatus.Found, url.href);
+    } catch (error) {
+      console.error('[auth] the provider could not be read:', error);
+      res.redirect(
+        HttpStatus.Found,
+        `/login?error=${encodeURIComponent('The sign-in provider could not be reached.')}`,
+      );
+    }
+  });
+
+  router.get(CALLBACK_PATH, async (req, res) => {
+    const oidc = config.oidc;
+    const pending = await verify(cookieOf(req, SIGN_IN_COOKIE));
+    res.clearCookie(SIGN_IN_COOKIE, { path: '/' });
+    const fail = (message: string) => res.redirect(HttpStatus.Found, `/login?error=${encodeURIComponent(message)}`);
+    if (oidc === null || pending === null || typeof req.query.code !== 'string' || req.query.state !== pending.state) {
+      fail('That sign-in expired or did not start here. Try again.');
+      return;
+    }
+    try {
+      const provider = await providerEndpoints(oidc);
+      const tokenResponse = await send(provider.token_endpoint, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          authorization: `Basic ${Buffer.from(`${encodeURIComponent(oidc.clientId)}:${encodeURIComponent(oidc.clientSecret)}`).toString('base64')}`,
+        },
+        body: new URLSearchParams({
+          grant_type: 'authorization_code',
+          code: req.query.code,
+          redirect_uri: redirectUri,
+          code_verifier: String(pending.verifier),
+        }),
+      });
+      const tokens = (await tokenResponse.json()) as { id_token?: unknown };
+      if (tokenResponse.ok === false || typeof tokens.id_token !== 'string') {
+        throw new Error(`the token endpoint answered HTTP ${tokenResponse.status} with no id_token`);
+      }
+      keys ??= createRemoteJWKSet(new URL(provider.jwks_uri), { [customFetch]: send });
+      const { payload } = await jwtVerify(tokens.id_token, keys, {
+        issuer: provider.issuer,
+        audience: oidc.clientId,
+        currentDate: new Date(now()),
+      });
+      if (payload.nonce !== pending.nonce || typeof payload.sub !== 'string') {
+        throw new Error('the ID token does not match this sign-in');
+      }
+      const name = [payload.name, payload.preferred_username, payload.email, payload.sub].find(
+        (value) => typeof value === 'string',
+      );
+      const session = await sign(
+        { sub: payload.sub, name, email: typeof payload.email === 'string' ? payload.email : null },
+        sessionSeconds,
+      );
+      res.cookie(SESSION_COOKIE, session, cookieOptions(sessionSeconds));
+      res.redirect(HttpStatus.Found, safeNext(pending.next));
+    } catch (error) {
+      console.error('[auth] sign-in failed:', error);
+      fail('Sign-in failed at the provider. Try again.');
+    }
+  });
+
+  router.post('/auth/logout', (_req, res) => {
+    res.clearCookie(SESSION_COOKIE, { path: '/' });
+    res.status(NO_CONTENT).end();
+  });
+
+  async function requirePerson(req: Request, res: Response, next: NextFunction): Promise<void> {
+    if ((await personOf(req)) === null) {
+      res.status(UNAUTHORIZED).json({ errors: [{ message: 'Sign in first.', extensions: { code: UNAUTHENTICATED } }] });
+      return;
+    }
+    next();
+  }
+
+  return { router, requirePerson, personOf };
+}

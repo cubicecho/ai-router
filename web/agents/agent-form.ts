@@ -1,8 +1,8 @@
 /**
  * The agent editor's form: the parts of a `cubicecho.agent/2` document people usually set, read out of a document
  * and written back into it. Everything else the document holds (endpoint, side tasks, hooks, a bundle, extensions,
- * a later 2.x's keys) is kept as it was. That includes `tools.servers`, which ai-router ignores: a workspace decides
- * which servers an agent uses there.
+ * a later 2.x's keys) is kept as it was. That includes `tools.servers`, which agent-router ignores: the worker a run
+ * lands on decides which servers it reaches.
  */
 
 /** How the parts are written for the model, as `promptLayout` spells them. Absent is plain. */

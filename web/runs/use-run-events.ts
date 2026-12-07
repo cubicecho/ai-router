@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RunEventsDocument, type RunEventsSubscription } from '@/__generated__/graphql';
+import { RunEventsDocument, type RunEventsSubscription } from '@/__generated__/agent-router';
 import { subscribe } from '@/lib/subscribe';
 
 /** One live event, as the subscription sends it. */
@@ -62,6 +62,7 @@ export function useRunEvents(runId: string, onEnd: () => void): RunEvents {
     setState(FollowState.Following);
     setError(null);
     const stop = subscribe(
+      'agent-router',
       RunEventsDocument,
       { runId },
       {

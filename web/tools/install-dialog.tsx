@@ -2,14 +2,13 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import {
-  InstallServerDocument,
-  type InstallServerInput,
-  MeDocument,
-  RegistriesDocument,
-  RegistryServersDocument,
-  type RegistryServersQuery,
-} from '@/__generated__/graphql';
-import { InputField, SelectField, TextareaField, useAppForm } from '@/components/app-form';
+  McpCheckServerOAuthDocument,
+  McpInstallServerDocument,
+  McpRegistriesDocument,
+  McpRegistryServersDocument,
+} from '@/__generated__/mcp-router';
+import { InputField, PasswordField, SelectField, TextareaField, useAppForm } from '@/components/app-form';
+import { Collapsible } from '@/components/collapsible';
 import { DialogLayout } from '@/components/dialog-layout';
 import { EmptyState } from '@/components/empty-state';
 import { FieldRow } from '@/components/field-row';
@@ -18,117 +17,52 @@ import { ListItem } from '@/components/list-item';
 import { LoadState } from '@/components/load-state';
 import { RowMeta, rowNameFact } from '@/components/row-meta';
 import { Button } from '@/components/ui/button';
-import { bindToForm } from '@/components/ui/form';
 import { FormElement } from '@/components/ui/form-element';
-import { KeyValueField, type KeyValueFieldProps } from '@/components/ui/key-value-field';
 import { LoadMoreButton } from '@/components/ui/load-more-button';
 import { SearchInput } from '@/components/ui/search-input';
 import { SegmentedButton, SegmentedGroup } from '@/components/ui/segmented';
 import { request } from '@/lib/gql';
-import type { KeyValueRow } from '@/lib/key-value';
-import { Role } from '@/lib/roles';
+import { type KeyValueRow, rowsToRecord } from '@/lib/key-value';
+import { KeyValueRowsField } from './key-value-rows-field';
 import {
-  envToText,
-  HEADER_NAME_PATTERN,
-  HTTP_TRANSPORT_OPTIONS,
-  type HttpTransportType,
+  argsFromLines,
+  defaultSelector,
+  headersError,
+  httpUrlError,
+  nameError,
+  type RegistryEntry,
+  registryEntryOf,
   STDIO,
   STREAMABLE_HTTP,
-  serverNameError,
-  textToEnv,
-  textToLines,
+  serverMcpPath,
+  suggestServerName,
 } from './shapes';
 
 /** Where a server comes from: a registry, a package, or added by hand as a program or an HTTP address. */
 type InstallFrom = 'registry' | 'npm' | 'pypi' | 'program' | 'http';
-
-/** One entry in a registry's search results. */
-type RegistryEntry = RegistryServersQuery['registryServers']['servers'][number];
 
 /** The ways to add a server, as people read them. */
 const FROM: { value: InstallFrom; label: string }[] = [
   { value: 'registry', label: 'From a registry' },
   { value: 'npm', label: 'npm' },
   { value: 'pypi', label: 'PyPI' },
-  { value: 'program', label: 'Program (stdio)' },
+  { value: 'program', label: 'Program' },
   { value: 'http', label: 'HTTP address' },
 ];
 
-/** The ways that add a server by hand: nothing is installed. */
+/** The ways that add a server by hand: nothing is installed, so it needs a name. */
 const BY_HAND: ReadonlySet<InstallFrom> = new Set(['program', 'http']);
 
-/** What the URL field suggests for each HTTP transport. */
-const URL_PLACEHOLDERS: Readonly<Record<HttpTransportType, string>> = Object.freeze({
-  'streamable-http': 'https://mcp.example.com/mcp',
-  sse: 'https://mcp.example.com/sse',
-});
+/** How many registry entries a page of results holds. */
+const REGISTRY_PAGE = 30;
 
-/** What a header value may not hold: a line break would start another header. */
-const LINE_BREAK = /[\r\n]/;
-
-/** What a registry entry's package or remote is, as people read it: a package's registry, or a remote's transport. */
-const CHOICE_KINDS: Readonly<Record<string, string>> = Object.freeze({
-  npm: 'npm',
-  pypi: 'PyPI',
-  ...Object.fromEntries(HTTP_TRANSPORT_OPTIONS.map((option) => [option.value, option.label])),
-});
-
-/**
- * Checks a header row's name against the others and the router's rule.
- *
- * @param name - The name typed.
- * @param rows - Every row, this one included.
- * @returns What is wrong with it, or undefined.
- */
-function headerNameError(name: string, rows: readonly KeyValueRow[]): string | undefined {
-  const trimmed = name.trim();
-  if (trimmed === '') {
-    return 'Name the header.';
-  }
-  if (HEADER_NAME_PATTERN.test(trimmed) === false) {
-    return 'A header name, such as Authorization.';
-  }
-  const sameName = rows.filter((row) => row.key.trim().toLowerCase() === trimmed.toLowerCase());
-  return sameName.length > 1 ? 'That header is listed twice.' : undefined;
-}
-
-/**
- * Checks a header row's value.
- *
- * @param value - The value typed.
- * @returns What is wrong with it, or undefined.
- */
-function headerValueError(value: string): string | undefined {
-  if (value === '') {
-    return 'Give the header a value.';
-  }
-  return LINE_BREAK.test(value) ? 'A header value cannot hold a line break.' : undefined;
-}
-
-/**
- * Checks every header row, name then value, and says what is wrong with the first that fails.
- *
- * @param rows - The rows typed.
- * @returns Such as "Header 2: Name the header.", or undefined when every row is a header.
- */
-function headersError(rows: readonly KeyValueRow[]): string | undefined {
-  for (const [index, row] of rows.entries()) {
-    const error = headerNameError(row.key, rows) ?? headerValueError(row.value);
-    if (error !== undefined) {
-      return `Header ${index + 1}: ${error}`;
-    }
-  }
-  return undefined;
-}
-
-/** The header rows, bound to the form as one field. */
-const HeadersField = bindToForm<KeyValueFieldProps, KeyValueRow[]>(KeyValueField, 'HeadersField');
-
-/** An HTTP server to start the dialog with, such as one found on the local network. */
-export interface HttpServerPrefill {
+/** A server found on the network, to start the dialog with on "HTTP address". */
+export interface FoundServerPrefill {
+  /** What mcp-router recognises it by again: its discovery key and its card's name. */
+  discovered: { key: string; cardName: string };
   name: string;
   url: string;
-  /** Headers it needs, each a row with its value left for a person to type. */
+  /** Headers it says it needs, each a row with its value left for a person to type. */
   headerNames: readonly string[];
 }
 
@@ -137,129 +71,179 @@ export interface InstallDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Opens on "HTTP address" with these filled in. Read when the dialog mounts, so key it by what it holds. */
-  prefill?: HttpServerPrefill;
+  prefill?: FoundServerPrefill | undefined;
+}
+
+/** What the install form holds. */
+interface InstallValues {
+  from: InstallFrom;
+  registry: string;
+  packageSelector: string;
+  package: string;
+  version: string;
+  command: string;
+  args: string;
+  url: string;
+  headers: KeyValueRow[];
+  oauthClientId: string;
+  oauthClientSecret: string;
+  name: string;
+  env: KeyValueRow[];
 }
 
 /**
- * Says what a registry entry's choice is.
+ * Builds what `installServer` takes from what was typed, for the way chosen.
  *
- * @param choice - One of its packages or remotes.
- * @returns Such as "npm: @scope/pkg 1.2.0".
+ * @param value - The form's values.
+ * @param serverName - The chosen registry entry's name; read only for a registry install.
+ * @param prefill - The server found on the network the dialog was opened for, if any.
+ * @returns The input.
  */
-function choiceLabel(choice: RegistryEntry['choices'][number]): string {
-  const version = choice.version === null || choice.version === undefined ? '' : ` ${choice.version}`;
-  return `${CHOICE_KINDS[choice.kind] ?? choice.kind}: ${choice.identifier}${version}`;
+function installInput(value: InstallValues, serverName: string, prefill: FoundServerPrefill | undefined) {
+  const name = value.name.trim() === '' ? null : value.name.trim();
+  const env = rowsToRecord(value.env, { skipEmptyValues: true });
+  if (value.from === 'registry') {
+    return {
+      name,
+      source: { type: 'registry', registry: value.registry, serverName },
+      packageSelector: value.packageSelector === '' ? null : value.packageSelector,
+      env,
+    };
+  }
+  if (value.from === 'npm' || value.from === 'pypi') {
+    const version = value.version.trim();
+    return {
+      name,
+      source: { type: value.from, package: value.package.trim(), ...(version === '' ? {} : { version }) },
+      env,
+    };
+  }
+  if (value.from === 'program') {
+    return {
+      name,
+      source: { type: 'remote' },
+      transport: { type: STDIO, command: value.command.trim(), args: argsFromLines(value.args) },
+      env,
+    };
+  }
+  const clientId = value.oauthClientId.trim();
+  const clientSecret = value.oauthClientSecret.trim();
+  return {
+    name,
+    source: { type: 'remote' },
+    transport: { type: STREAMABLE_HTTP, url: value.url.trim(), headers: rowsToRecord(value.headers) },
+    ...(prefill === undefined ? {} : { discovered: prefill.discovered }),
+    ...(clientId === '' ? {} : { oauthClient: { clientId, ...(clientSecret === '' ? {} : { clientSecret }) } }),
+  };
 }
 
 /**
  * Installs a server from a registry, npm or PyPI, or adds a program or an HTTP address by hand, then opens its page.
- * An admin can give an HTTP server its secret headers here; anyone else adds them later, through an admin.
+ * A new HTTP server is asked whether it wants a sign-in, which its page then offers.
  */
 export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProps) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [chosen, setChosen] = useState<RegistryEntry | null>(null);
-  const me = useQuery({ queryKey: ['me'], queryFn: () => request(MeDocument), enabled: open });
-  const isAdmin = me.data?.me.role === Role.Admin;
   const registries = useQuery({
-    queryKey: ['registries'],
-    queryFn: () => request(RegistriesDocument),
+    queryKey: ['mcp-router', 'registries'],
+    queryFn: () => request('mcp-router', McpRegistriesDocument),
     enabled: open,
   });
   const install = useMutation({
-    mutationFn: async (input: InstallServerInput) => (await request(InstallServerDocument, { input })).installServer,
+    mutationFn: async ({ value, serverName }: { value: InstallValues; serverName: string }) => {
+      const input = installInput(value, serverName, prefill);
+      const { installServer } = await request('mcp-router', McpInstallServerDocument, { input });
+      if (value.from === 'http') {
+        // Whether it wants a sign-in; its page offers one. A failed check is its page's to explain.
+        await request('mcp-router', McpCheckServerOAuthDocument, { name: installServer.name }).catch(() => undefined);
+      }
+      return installServer;
+    },
     onSuccess: (server) => {
-      void queryClient.invalidateQueries({ queryKey: ['servers'] });
+      void queryClient.invalidateQueries({ queryKey: ['mcp-router', 'servers'] });
+      void queryClient.invalidateQueries({ queryKey: ['mcp-router', 'lan-servers'] });
       onOpenChange(false);
-      void navigate({ to: '/mcp-servers/$serverId', params: { serverId: server.id } });
+      void navigate({ to: '/mcp-router/servers/$serverId', params: { serverId: server.id } });
     },
   });
+  const defaultValues: InstallValues = {
+    from: prefill === undefined ? 'registry' : 'http',
+    registry: '',
+    packageSelector: '',
+    package: '',
+    version: '',
+    command: '',
+    args: '',
+    url: prefill?.url ?? '',
+    headers: (prefill?.headerNames ?? []).map((key): KeyValueRow => ({ key, value: '' })),
+    oauthClientId: '',
+    oauthClientSecret: '',
+    name: prefill?.name ?? '',
+    env: [],
+  };
   const form = useAppForm({
-    defaultValues: {
-      from: (prefill === undefined ? 'registry' : 'http') as InstallFrom,
-      registryId: '',
-      packageSelector: null as string | null,
-      package: '',
-      version: '',
-      command: '',
-      args: '',
-      httpTransport: STREAMABLE_HTTP as HttpTransportType,
-      url: prefill?.url ?? '',
-      headers: (prefill?.headerNames ?? []).map((key): KeyValueRow => ({ key, value: '' })),
-      name: prefill?.name ?? '',
-      env: '',
-    },
-    onSubmit: ({ value }) => {
-      const name = value.name.trim() === '' ? null : value.name.trim();
-      const env = value.from === 'http' ? {} : (textToEnv(value.env).env ?? {});
-      const registry = registries.data?.registries.find((entry) => entry.id === value.registryId);
-      if (value.from === 'registry') {
-        return install.mutateAsync({
-          name,
-          source: { type: 'registry', registry: registry?.name ?? '', serverName: chosen?.name ?? '' },
-          packageSelector: value.packageSelector,
-          env,
-        });
-      }
-      if (value.from === 'npm' || value.from === 'pypi') {
-        const version = value.version.trim();
-        return install.mutateAsync({
-          name,
-          source: { type: value.from, package: value.package.trim(), version: version === '' ? null : version },
-          env,
-        });
-      }
-      if (value.from === 'program') {
-        return install.mutateAsync({
-          name,
-          source: { type: 'manual' },
-          transport: { type: STDIO, command: value.command.trim(), args: textToLines(value.args) },
-          env,
-        });
-      }
-      return install.mutateAsync({
-        name,
-        source: { type: 'manual' },
-        transport: { type: value.httpTransport, url: value.url.trim() },
-        ...(isAdmin ? { headers: value.headers.map((row) => ({ name: row.key.trim(), value: row.value })) } : {}),
-      });
-    },
+    defaultValues,
+    onSubmit: ({ value }) => install.mutateAsync({ value, serverName: chosen?.name ?? '' }),
   });
-  // What the form shows depends on these, so the page holds a copy of each the form's own setters keep up.
+  // What the form shows depends on these, so the dialog holds a copy of each the form's own setters keep up.
   const [from, setFrom] = useState<InstallFrom>(form.state.values.from);
-  const [registryId, setRegistryId] = useState(form.state.values.registryId);
+  const [registry, setRegistry] = useState('');
+  const [selector, setSelector] = useState('');
   const pickFrom = (next: InstallFrom) => {
     form.setFieldValue('from', next);
     setFrom(next);
   };
   const results = useInfiniteQuery({
-    queryKey: ['registries', registryId, 'servers', search],
+    queryKey: ['mcp-router', 'registries', registry, 'servers', search],
     queryFn: ({ pageParam }) =>
-      request(RegistryServersDocument, { registryId, search: search === '' ? null : search, cursor: pageParam }),
+      request('mcp-router', McpRegistryServersDocument, {
+        registry,
+        search: search === '' ? null : search,
+        cursor: pageParam,
+        limit: REGISTRY_PAGE,
+      }),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.registryServers.nextCursor,
-    enabled: open && from === 'registry' && registryId !== '',
-    meta: { quiet: true },
+    enabled: open && from === 'registry' && registry !== '',
   });
-  const entries = results.data?.pages.flatMap((page) => page.registryServers.servers) ?? [];
+  const entries = (results.data?.pages ?? [])
+    .flatMap((page) => page.registryServers.servers.map(registryEntryOf))
+    .filter((entry) => entry !== undefined);
   const choose = (entry: RegistryEntry) => {
     setChosen(entry);
-    form.setFieldValue('packageSelector', null);
+    const first = defaultSelector(entry);
+    form.setFieldValue('packageSelector', first);
+    fillDeclaredEnv(entry, first);
+    if (form.getFieldValue('name').trim() === '') {
+      form.setFieldValue('name', suggestServerName(entry.name));
+    }
   };
+  // The env vars a package declares start as rows, with the registry's value or default where it has one.
+  const fillDeclaredEnv = (entry: RegistryEntry, next: string) => {
+    setSelector(next);
+    const choice = entry.choices.find((candidate) => candidate.selector === next);
+    form.setFieldValue(
+      'env',
+      (choice?.envVars ?? []).map((envVar) => ({ key: envVar.name, value: envVar.value ?? '' })),
+    );
+  };
+  const chosenChoice = chosen?.choices.find((choice) => choice.selector === selector);
+  const requiredEnv = (chosenChoice?.envVars ?? []).filter((envVar) => envVar.isRequired === true);
   const isByHand = BY_HAND.has(from);
 
   const registryPart = (
     <>
       <SelectField
         form={form}
-        name="registryId"
+        name="registry"
         label="Registry"
         placeholder={registries.data?.registries.length === 0 ? 'Add a registry first' : 'Choose a registry'}
-        options={(registries.data?.registries ?? []).map((registry) => ({ value: registry.id, label: registry.name }))}
+        options={(registries.data?.registries ?? []).map((entry) => ({ value: entry.name, label: entry.name }))}
         listeners={{
           onChange: ({ value }) => {
-            setRegistryId(value);
+            setRegistry(value);
             setChosen(null);
           },
         }}
@@ -268,7 +252,7 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
             fieldApi.form.getFieldValue('from') === 'registry' && value === '' ? 'Choose a registry.' : undefined,
         }}
       />
-      {registryId === '' ? null : (
+      {registry === '' ? null : (
         <div className="grid gap-2">
           <SearchInput label="Search the registry" placeholder="Search by name" onSettledText={setSearch} />
           <LoadState
@@ -284,7 +268,7 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
               <ListItem
                 key={`${entry.name}@${entry.version ?? ''}`}
                 title={entry.title ?? entry.name}
-                description={entry.description ?? undefined}
+                description={entry.description}
                 meta={<RowMeta facts={[rowNameFact(entry.title, entry.name), entry.version]} />}
                 selected={chosen?.name === entry.name}
                 onClick={() => choose(entry)}
@@ -299,15 +283,14 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
           />
         </div>
       )}
-      {chosen === null ? null : (
+      {chosen === null || chosen.choices.length < 2 ? null : (
         <SelectField
           form={form}
           name="packageSelector"
           label={`Install ${chosen.title ?? chosen.name} as`}
-          description="Which of its packages or remotes to use."
-          options={chosen.choices.map((choice) => ({ value: choice.selector, label: choiceLabel(choice) }))}
-          clearable
-          emptyLabel="Let the router pick: npm, then PyPI, then remote"
+          description="Which of its packages or hosted addresses to use."
+          options={chosen.choices.map((choice) => ({ value: choice.selector, label: choice.label }))}
+          listeners={{ onChange: ({ value }) => fillDeclaredEnv(chosen, value) }}
         />
       )}
     </>
@@ -324,11 +307,10 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
             placeholder={from === 'npm' ? '@modelcontextprotocol/server-everything' : 'mcp-server-fetch'}
             required
             validators={{
-              onChange: ({ value, fieldApi }) =>
-                (fieldApi.form.getFieldValue('from') === 'npm' || fieldApi.form.getFieldValue('from') === 'pypi') &&
-                value.trim() === ''
-                  ? 'Name the package.'
-                  : undefined,
+              onChange: ({ value, fieldApi }) => {
+                const isPackage = ['npm', 'pypi'].includes(fieldApi.form.getFieldValue('from'));
+                return isPackage && value.trim() === '' ? 'Name the package.' : undefined;
+              },
             }}
           />
           <InputField form={form} name="version" label="Version" description="Left blank, the latest." />
@@ -343,8 +325,8 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
         form={form}
         name="command"
         label="Command"
-        placeholder="node"
-        description="The program, run as the server's own user. Never through a shell."
+        placeholder="npx"
+        description="The program mcp-router starts, never through a shell."
         required
         validators={{
           onChange: ({ value, fieldApi }) =>
@@ -355,63 +337,61 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
         form={form}
         name="args"
         label="Arguments"
-        description="One per line. A line keeps its spaces."
+        description="One per line."
+        placeholder={'-y\nsome-mcp-server'}
         rows={3}
+        className="font-mono"
       />
     </>
   );
 
-  const headersPart = isAdmin ? (
-    <HeadersField
-      form={form}
-      name="headers"
-      label="Headers"
-      description="Sent with every request, such as Authorization. They are kept as secrets and never shown again."
-      keyLabel="Name"
-      valueLabel="Value"
-      addLabel="Add header"
-      removeLabel="Remove header"
-      emptyTitle="No headers."
-      masked
-      validators={{
-        onChange: ({ value, fieldApi }) =>
-          fieldApi.form.getFieldValue('from') === 'http' ? headersError(value) : undefined,
-      }}
-    />
-  ) : (
-    <p className="text-foreground/60 text-sm">
-      Headers, such as Authorization, are secrets: an admin sets them under Secrets once it is added.
-    </p>
-  );
-
   const httpPart = (
     <>
-      <SelectField
+      <InputField
         form={form}
-        name="httpTransport"
-        label="Transport"
-        description="Streamable HTTP, unless the server still speaks only SSE, the older transport."
-        options={[...HTTP_TRANSPORT_OPTIONS]}
+        name="url"
+        label="URL"
+        placeholder="https://mcp.example.com/mcp"
+        description="A streamable HTTP server that mcp-router passes calls on to."
+        required
+        validators={{
+          onChange: ({ value, fieldApi }) =>
+            fieldApi.form.getFieldValue('from') === 'http' ? httpUrlError(value) : undefined,
+        }}
       />
-      <form.Subscribe selector={(state) => state.values.httpTransport}>
-        {(httpTransport) => (
-          <InputField
-            form={form}
-            name="url"
-            label="URL"
-            placeholder={URL_PLACEHOLDERS[httpTransport]}
-            description={httpTransport === STREAMABLE_HTTP ? undefined : 'The address of its event stream.'}
-            required
-            validators={{
-              onChange: ({ value, fieldApi }) =>
-                fieldApi.form.getFieldValue('from') === 'http' && URL.canParse(value.trim()) === false
-                  ? 'Enter an http or https URL.'
-                  : undefined,
-            }}
-          />
-        )}
-      </form.Subscribe>
-      {headersPart}
+      <KeyValueRowsField
+        form={form}
+        name="headers"
+        label="Headers"
+        description="Sent with every request, such as Authorization."
+        keyLabel="Name"
+        valueLabel="Value"
+        addLabel="Add header"
+        removeLabel="Remove header"
+        emptyTitle="No headers."
+        masked
+        validators={{
+          onChange: ({ value, fieldApi }) =>
+            fieldApi.form.getFieldValue('from') === 'http' ? headersError(value) : undefined,
+        }}
+      />
+      <Collapsible
+        title="OAuth client"
+        description="Most servers that ask for a sign-in register mcp-router on their own. Fill these in only for one that needs a client set up in advance."
+        contentClassName="flex flex-col gap-4 pt-2"
+        contentSlot={
+          <>
+            <InputField form={form} name="oauthClientId" label="Client ID" autoComplete="off" />
+            <PasswordField
+              form={form}
+              name="oauthClientSecret"
+              label="Client secret"
+              autoComplete="new-password"
+              placeholder="None"
+            />
+          </>
+        }
+      />
     </>
   );
 
@@ -419,8 +399,8 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
     <DialogLayout
       open={open}
       onOpenChange={onOpenChange}
-      title="Add a server"
-      description="Installing from npm or PyPI runs the install as the server's own user, which can take a minute."
+      title={prefill === undefined ? 'Add a server' : `Add ${prefill.name}`}
+      description="Installing from npm or PyPI downloads the package on mcp-router's host, which can take a minute."
       size="lg"
       hasUnsavedChanges={() => form.state.isDefaultValue === false}
       wrapperSlot={(parts, { className }) => (
@@ -432,46 +412,57 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
       )}
       contentSlot={
         <>
-          <SegmentedGroup aria-label="Where it comes from" value={from} onValueChange={pickFrom}>
-            {FROM.map((choice) => (
-              <SegmentedButton key={choice.value} value={choice.value}>
-                {choice.label}
-              </SegmentedButton>
-            ))}
-          </SegmentedGroup>
+          {prefill === undefined ? (
+            <SegmentedGroup aria-label="Where it comes from" value={from} onValueChange={pickFrom}>
+              {FROM.map((choice) => (
+                <SegmentedButton key={choice.value} value={choice.value}>
+                  {choice.label}
+                </SegmentedButton>
+              ))}
+            </SegmentedGroup>
+          ) : null}
           {from === 'registry' ? registryPart : null}
           {from === 'npm' || from === 'pypi' ? packagePart : null}
           {from === 'program' ? programPart : null}
           {from === 'http' ? httpPart : null}
-          <InputField
-            form={form}
-            name="name"
-            label="Name"
-            required={isByHand}
-            description={
-              isByHand
-                ? 'What a run calls it: its tools are <name>__<tool>.'
-                : 'What a run calls it: its tools are <name>__<tool>. Left blank, it is named after the package.'
-            }
-            validators={{
-              onChange: ({ value, fieldApi }) => {
-                const name = value.trim();
-                if (name === '') {
-                  return BY_HAND.has(fieldApi.form.getFieldValue('from')) ? 'Name it.' : undefined;
+          <form.Subscribe selector={(state) => state.values.name.trim()}>
+            {(name) => (
+              <InputField
+                form={form}
+                name="name"
+                label="Name"
+                required={isByHand}
+                description={
+                  name === '' || nameError(name) !== undefined
+                    ? 'Its endpoint is /mcp/<name>, and its tools <name>__<tool> through the gathered one.'
+                    : `Its endpoint is ${serverMcpPath(name)}.${isByHand ? '' : ' Left blank, it is named after the package.'}`
                 }
-                return serverNameError(name);
-              },
-            }}
-          />
+                validators={{
+                  onChange: ({ value, fieldApi }) => {
+                    const typed = value.trim();
+                    if (typed === '') {
+                      return BY_HAND.has(fieldApi.form.getFieldValue('from')) ? 'Name it.' : undefined;
+                    }
+                    return nameError(typed);
+                  },
+                }}
+              />
+            )}
+          </form.Subscribe>
           {from === 'http' ? null : (
-            <TextareaField
+            <KeyValueRowsField
               form={form}
               name="env"
               label="Environment"
-              description="One per line, as NAME=value. They are shown here, so set secret ones under Secrets once it is added."
-              placeholder={envToText({ LOG_LEVEL: 'info' })}
-              rows={3}
-              validators={{ onChange: ({ value }) => textToEnv(value).error ?? undefined }}
+              description={
+                requiredEnv.length === 0
+                  ? 'Env vars the program is started with.'
+                  : `Env vars the program is started with. It needs ${requiredEnv.map((envVar) => envVar.name).join(', ')}.`
+              }
+              keyLabel="Variable"
+              valueLabel="Value"
+              addLabel="Add variable"
+              removeLabel="Remove variable"
             />
           )}
         </>
@@ -481,8 +472,9 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
           <Button variant="outline" onClick={close} content="Cancel" />
           <form.SubmitButton
             disabled={from === 'registry' && chosen === null}
-            loadingLabel="Installing…"
-            content={isByHand ? 'Add server' : 'Install'}
+            loadingLabel={isByHand ? 'Adding…' : 'Installing…'}
+            isEdit={false}
+            createLabel={isByHand ? 'Add server' : 'Install'}
           />
         </>
       )}

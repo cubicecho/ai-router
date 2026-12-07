@@ -1,47 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { modelOptionsOf, type ProviderChoice } from '../../web/agents/model-options.ts';
-
-/**
- * Makes a provider that has answered.
- *
- * @param name - Its name.
- * @param models - What it serves.
- * @returns The provider.
- */
-function answered(name: string, models: string[]): ProviderChoice {
-  return { name, enabled: true, models, error: undefined };
-}
+import { modelOptionsOf } from '../../web/agents/model-options.ts';
 
 describe("the agent editor's Model field", () => {
-  it('offers each pool by name, then each model as <provider>/<model> under its provider', () => {
-    const options = modelOptionsOf(
-      [{ name: 'fast', enabled: true }],
-      [answered('ollama', ['qwen3:8b', 'qwen3:32b']), answered('openai', ['gpt-5'])],
-    );
-    expect(options.map((option) => ('value' in option ? [option.value, option.group] : option))).toEqual([
-      ['fast', 'Pools'],
-      ['ollama/qwen3:8b', 'ollama'],
-      ['ollama/qwen3:32b', 'ollama'],
-      ['openai/gpt-5', 'openai'],
+  it('offers each model by the ref an agent names it with, under its provider or pool', () => {
+    const options = modelOptionsOf([
+      { ref: 'fast', id: 'fast', provider: 'fast', available: true },
+      { ref: 'ollama/qwen3:8b', id: 'qwen3:8b', provider: 'ollama', available: true },
+      { ref: 'openai/gpt-5', id: 'gpt-5', provider: 'openai', available: true },
+    ]);
+    expect(options.map((option) => ('value' in option ? [option.value, option.label, option.group] : option))).toEqual([
+      ['fast', 'fast', 'fast'],
+      ['ollama/qwen3:8b', 'qwen3:8b', 'ollama'],
+      ['openai/gpt-5', 'gpt-5', 'openai'],
     ]);
   });
 
-  it('keeps a turned-off pool, saying why it would not run', () => {
-    const [pool] = modelOptionsOf([{ name: 'slow', enabled: false }], []);
-    expect(pool).toMatchObject({ value: 'slow', hint: expect.stringContaining('Turned off') });
+  it('keeps a model no worker can take a run on now, saying why', () => {
+    const [option] = modelOptionsOf([{ ref: 'box/llama', id: 'llama', provider: 'box', available: false }]);
+    expect(option).toMatchObject({ value: 'box/llama', hint: expect.stringContaining('No worker') });
   });
 
-  it('puts a note, never a choice, for a provider still answering, failing or turned off', () => {
-    const options = modelOptionsOf(
-      [],
-      [
-        { name: 'busy', enabled: true, models: undefined, error: undefined },
-        { name: 'down', enabled: true, models: undefined, error: 'connection refused' },
-        { name: 'off', enabled: false, models: undefined, error: undefined },
-      ],
-    );
-    expect(options.every((option) => 'note' in option)).toBe(true);
-    expect(options).toHaveLength(3);
-    expect(options[1]).toMatchObject({ note: 'down: connection refused', className: 'text-negative' });
+  it('says nothing about a model a worker can take a run on now', () => {
+    const [option] = modelOptionsOf([{ ref: 'box/llama', id: 'llama', provider: 'box', available: true }]);
+    expect(option).toMatchObject({ hint: undefined });
   });
 });

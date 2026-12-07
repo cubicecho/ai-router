@@ -1,25 +1,31 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { type ProviderFieldsFragment, SetProviderApiKeyDocument } from '@/__generated__/graphql';
+import { useMutation } from '@tanstack/react-query';
+import { type ProviderFieldsFragment, SetProviderApiKeyDocument } from '@/__generated__/llm-router';
 import { PasswordField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { request } from '@/lib/gql';
+import { useInvalidate } from './invalidate';
+import { llmKeys } from './query-keys';
 
 /** What the key dialog is given. */
 export interface ApiKeyDialogProps {
+  /** Whether the dialog is showing. */
   open: boolean;
+  /** Called when the dialog asks to open or close. */
   onOpenChange: (open: boolean) => void;
+  /** The provider whose key is set. */
   provider: ProviderFieldsFragment;
 }
 
 /** Sets or clears a provider's key. The key is never shown again: only whether one is set. */
 export function ApiKeyDialog({ open, onOpenChange, provider }: ApiKeyDialogProps) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const setKey = useMutation({
-    mutationFn: (apiKey: string | null) => request(SetProviderApiKeyDocument, { id: provider.id, apiKey }),
+    mutationFn: (apiKey: string | null) =>
+      request('llm-router', SetProviderApiKeyDocument, { id: provider.id, apiKey }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['providers'] });
+      void invalidate(llmKeys.providers);
       onOpenChange(false);
     },
   });
@@ -33,7 +39,7 @@ export function ApiKeyDialog({ open, onOpenChange, provider }: ApiKeyDialogProps
       open={open}
       onOpenChange={onOpenChange}
       title={`${provider.name}'s key`}
-      description="Sent as Authorization: Bearer with every call. Once saved it is never shown again."
+      description="Sent as Authorization: Bearer with every call to it. Once saved it is never shown again."
       hasUnsavedChanges={() => form.state.isDefaultValue === false}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>

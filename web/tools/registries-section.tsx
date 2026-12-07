@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { DeleteRegistryDocument, RegistriesDocument, type RegistryFieldsFragment } from '@/__generated__/graphql';
+import {
+  McpDeleteRegistryDocument,
+  McpRegistriesDocument,
+  type McpRegistryFieldsFragment,
+} from '@/__generated__/mcp-router';
 import { CardLayout } from '@/components/card-layout';
 import { ConfirmButton } from '@/components/confirm-button';
 import { EmptyState } from '@/components/empty-state';
@@ -16,11 +20,14 @@ import { RegistryDialog } from './registry-dialog';
 export function RegistriesSection() {
   const queryClient = useQueryClient();
   // undefined is closed, null is adding, a registry is editing it.
-  const [editing, setEditing] = useState<RegistryFieldsFragment | null | undefined>(undefined);
-  const registries = useQuery({ queryKey: ['registries'], queryFn: () => request(RegistriesDocument) });
+  const [editing, setEditing] = useState<McpRegistryFieldsFragment | null | undefined>(undefined);
+  const registries = useQuery({
+    queryKey: ['mcp-router', 'registries'],
+    queryFn: () => request('mcp-router', McpRegistriesDocument),
+  });
   const remove = useMutation({
-    mutationFn: (id: string) => request(DeleteRegistryDocument, { id }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['registries'] }),
+    mutationFn: (id: string) => request('mcp-router', McpDeleteRegistryDocument, { id }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['mcp-router', 'registries'] }),
   });
   const rows = registries.data?.registries ?? [];
   const add = (
@@ -30,7 +37,7 @@ export function RegistriesSection() {
   return (
     <CardLayout
       level={2}
-      description="Catalogues of MCP servers to install from. Installed servers keep working if one is deleted."
+      description="Catalogues of MCP servers to install from, such as the official one. Installed servers keep working if one is deleted."
       actionSlot={rows.length > 0 ? add : undefined}
       contentSlot={
         <>

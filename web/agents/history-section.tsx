@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type ReactElement, useState } from 'react';
-import { type AgentRevisionFieldsFragment, PromoteRevisionDocument } from '@/__generated__/graphql';
+import { type AgentRevisionFieldsFragment, PromoteRevisionDocument } from '@/__generated__/agent-router';
 import { CardLayout } from '@/components/card-layout';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
@@ -38,10 +38,11 @@ export function HistorySection({ liveRevisionId, revisions }: HistorySectionProp
   const toast = useToast();
   const [viewing, setViewing] = useState<AgentRevisionFieldsFragment | null>(null);
   const promote = useMutation({
-    mutationFn: (revision: AgentRevisionFieldsFragment) => request(PromoteRevisionDocument, { id: revision.id }),
+    mutationFn: (revision: AgentRevisionFieldsFragment) =>
+      request('agent-router', PromoteRevisionDocument, { id: revision.id }),
     onSuccess: async (_answer, revision) => {
-      await queryClient.invalidateQueries({ queryKey: ['agents'] });
-      void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+      await queryClient.invalidateQueries({ queryKey: ['agent-router', 'agents'] });
+      void queryClient.invalidateQueries({ queryKey: ['agent-router', 'workspaces'] });
       toast(`Revision ${revision.number} is live. Runs use it from their next request.`, 'positive');
     },
   });

@@ -1,5 +1,4 @@
 node_modules
-data
 dist
 __generated__
 .git
@@ -10,6 +9,3 @@ coverage
 *.local
 *.log
 .claude
-spikes
-dist-worker
-*.tgz

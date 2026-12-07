@@ -6,14 +6,5 @@
       "@/*": ["./web/*"]
     }
   },
-  "include": [
-    "server",
-    "worker",
-    "scripts",
-    "tests",
-    "vitest.config.ts",
-    "drizzle.config.ts",
-    "codegen.ts",
-    "vite.config.ts"
-  ]
+  "include": ["server", "scripts", "tests", "vitest.config.ts", "codegen.ts", "vite.config.ts"]
 }

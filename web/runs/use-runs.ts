@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { type RunFilters, RunsDocument } from '@/__generated__/graphql';
+import { type RunFilters, RunsDocument } from '@/__generated__/agent-router';
 import { request } from '@/lib/gql';
 import { RUNS_PER_PAGE } from './search';
 import { isOpen } from './shapes';
@@ -27,9 +27,9 @@ export interface RunsPage {
  */
 export function useRuns({ where, limit, offset, enabled = true }: RunsPage) {
   return useQuery({
-    queryKey: ['runs', where, limit, offset],
+    queryKey: ['agent-router', 'runs', where, limit, offset],
     enabled,
-    queryFn: () => request(RunsDocument, { where, limit, offset }),
+    queryFn: () => request('agent-router', RunsDocument, { where, limit, offset }),
     refetchInterval: (query) => (query.state.data?.runs.some((run) => isOpen(run.status)) ? LIVE_REFETCH_MS : false),
     placeholderData: (previous) => previous,
   });

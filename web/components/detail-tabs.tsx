@@ -21,8 +21,8 @@ function useAnySearch() {
   return useSearch({ strict: false });
 }
 
-/** Every tab any detail page's route takes in `?tab=`. */
-type RouteTab = NonNullable<ReturnType<typeof useAnySearch>['tab']>;
+/** A tab a detail page's route takes in `?tab=`: each route checks its own with `tabSearch`. */
+type RouteTab = string;
 
 /** The open tab, and the way to open another. */
 export interface DetailTab<TTab extends RouteTab> {
@@ -57,7 +57,11 @@ export function useDetailTab<TTab extends RouteTab>(
       return;
     }
     // The default tab leaves `tab` out, as `tabSearch` would.
-    void navigate({ to: '.', search: (prev) => ({ ...prev, tab: next === first ? undefined : next }), replace: true });
+    void navigate({
+      to: '.',
+      search: (prev: Record<string, unknown>) => ({ ...prev, tab: next === first ? undefined : next }),
+      replace: true,
+    });
   };
   return { tab, showTab };
 }

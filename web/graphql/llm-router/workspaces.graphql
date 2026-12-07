@@ -1,0 +1,96 @@
+fragment WorkspaceFields on Workspace {
+  id
+  name
+  slug
+  path
+  description
+  enabled
+  members(limit: 500) {
+    id
+    providerId
+    enabled
+    models
+  }
+  pools(orderBy: { name: { direction: asc, priority: 1 } }, limit: 500) {
+    id
+  }
+}
+
+query Workspaces {
+  workspaces(orderBy: { name: { direction: asc, priority: 1 } }) {
+    id
+    name
+    slug
+    path
+    enabled
+    membersAggregate(where: { enabled: { eq: true } }) {
+      count
+    }
+    poolsAggregate {
+      count
+    }
+  }
+}
+
+# The workspace, with every provider and pool it may serve, for its switches.
+query Workspace($id: UUID!) {
+  workspace(where: { id: { eq: $id } }) {
+    ...WorkspaceFields
+  }
+  providers(orderBy: { name: { direction: asc, priority: 1 } }) {
+    id
+    name
+    displayName
+    enabled
+  }
+  pools(orderBy: { name: { direction: asc, priority: 1 } }) {
+    id
+    name
+    displayName
+    enabled
+  }
+}
+
+# What the workspace serves now, from its enabled members.
+query WorkspaceModels($id: UUID!) {
+  workspaceModels(id: $id) {
+    models {
+      id
+      provider
+    }
+    skipped {
+      provider
+      error
+    }
+  }
+}
+
+mutation CreateWorkspace($values: CreateWorkspaceInput!) {
+  createWorkspace(values: $values) {
+    ...WorkspaceFields
+  }
+}
+
+mutation UpdateWorkspace($id: UUID!, $set: UpdateWorkspaceInput!) {
+  updateWorkspace(where: { id: { eq: $id } }, set: $set) {
+    ...WorkspaceFields
+  }
+}
+
+mutation DeleteWorkspace($id: UUID!) {
+  deleteWorkspace(where: { id: { eq: $id } }) {
+    id
+  }
+}
+
+mutation SetWorkspaceMembers($workspaceId: UUID!, $members: [MemberInput!]!) {
+  setWorkspaceMembers(workspaceId: $workspaceId, members: $members) {
+    ...WorkspaceFields
+  }
+}
+
+mutation SetWorkspacePools($workspaceId: UUID!, $poolIds: [UUID!]!) {
+  setWorkspacePools(workspaceId: $workspaceId, poolIds: $poolIds) {
+    ...WorkspaceFields
+  }
+}

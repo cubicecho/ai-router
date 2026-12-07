@@ -1,0 +1,43 @@
+// Refreshes the committed schemas, `schemas/<upstream>.graphql`, by introspecting each upstream the environment names
+// (the same `*_URL` and credential variables the server reads). An upstream left unset keeps the schema it has.
+//
+//   AGENT_ROUTER_URL=http://localhost:3100 npm run schemas:pull
+//
+// Introspection must be open to this caller: agent-router opens it outside production or under SECURE_LOCAL_NET.
+// Commit the result, then `npm run codegen` and fix whatever no longer type-checks.
+import { writeFile } from 'node:fs/promises';
+import {
+  buildClientSchema,
+  getIntrospectionQuery,
+  type IntrospectionQuery,
+  lexicographicSortSchema,
+  printSchema,
+} from 'graphql';
+import { credentialHeaders, UPSTREAM_GRAPHQL_PATH, UPSTREAM_IDS, UPSTREAMS } from '../server/upstreams.ts';
+
+/** Where the schemas are kept, relative to the repository's root. */
+const SCHEMA_DIR = new URL('../schemas/', import.meta.url);
+
+for (const id of UPSTREAM_IDS) {
+  const definition = UPSTREAMS[id];
+  const baseUrl = process.env[definition.urlEnv];
+  if (baseUrl === undefined || baseUrl === '') {
+    console.log(`${id}: ${definition.urlEnv} is unset, keeping schemas/${id}.graphql`);
+    continue;
+  }
+  const response = await fetch(new URL(UPSTREAM_GRAPHQL_PATH, baseUrl), {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      ...credentialHeaders(definition, process.env[definition.credentialEnv] || null),
+    },
+    body: JSON.stringify({ query: getIntrospectionQuery({ descriptions: true, inputValueDeprecation: true }) }),
+  });
+  const body = (await response.json()) as { data?: IntrospectionQuery; errors?: { message: string }[] };
+  if (body.data === undefined) {
+    throw new Error(`${id}: introspection failed (HTTP ${response.status}): ${body.errors?.[0]?.message ?? 'no data'}`);
+  }
+  const printed = printSchema(lexicographicSortSchema(buildClientSchema(body.data)));
+  await writeFile(new URL(`${id}.graphql`, SCHEMA_DIR), `${printed}\n`);
+  console.log(`${id}: wrote schemas/${id}.graphql from ${baseUrl}`);
+}

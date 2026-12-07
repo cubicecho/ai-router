@@ -16,10 +16,9 @@ export default defineConfig({
   server: {
     ...UI,
     proxy: {
-      '^/graphql(\\?|$)': { target: API, changeOrigin: true },
+      '/api': { target: API, changeOrigin: true },
+      '/auth': { target: API, changeOrigin: false },
       '/healthz': { target: API, changeOrigin: true },
-      '/sso': { target: API, changeOrigin: true },
-      '/api/auth': { target: API, changeOrigin: true },
     },
   },
   preview: UI,

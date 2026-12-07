@@ -1,15 +1,9 @@
 node_modules
 dist
-# The worker package and its tarball: npm run pack:worker.
-dist-worker/
-*.tgz
 .env
 .env.local
 *.local
 coverage/
 __generated__
-# The PGlite store and anything else written at runtime (DATA_DIR in development).
-data/
 .DS_Store
 .claude/
-.data/

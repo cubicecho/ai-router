@@ -1,11 +1,7 @@
 import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
-import { print } from 'graphql';
-import { RequestError } from './gql.ts';
-import { sessionToken } from './session.ts';
+import { operationNameOf, RequestError } from './gql.ts';
 import { readFrames } from './sse.ts';
-
-/** Where subscriptions go: the same endpoint as every other operation. */
-const ENDPOINT = '/graphql';
+import { type UpstreamId, upstreamEndpoint } from './upstreams.ts';
 
 /** What Yoga names a frame that carries a result. */
 const NEXT_EVENT = 'next';
@@ -51,32 +47,31 @@ function resultOf<TResult>(data: string): TResult {
 }
 
 /**
- * Follows one subscription over server-sent events, as graphql-yoga serves them on `/graphql`, with the session as a
- * bearer token.
+ * Follows one subscription over server-sent events, streamed through the server from the upstream's graphql-yoga.
  *
  * @typeParam TResult - What each result holds.
  * @typeParam TVariables - What the subscription takes.
+ * @param upstream - Which upstream the subscription was written for.
  * @param document - The subscription, from codegen.
  * @param variables - Its variables.
  * @param handlers - Who hears its results and its end.
  * @returns A function that stops following. Neither `onError` nor `onComplete` is called after it.
  */
 export function subscribe<TResult, TVariables>(
+  upstream: UpstreamId,
   document: TypedDocumentNode<TResult, TVariables>,
   variables: TVariables,
   handlers: SubscriptionHandlers<TResult>,
 ): () => void {
   const controller = new AbortController();
   const follow = async (): Promise<void> => {
-    const token = sessionToken();
-    const response = await fetch(ENDPOINT, {
+    const response = await fetch(upstreamEndpoint(upstream), {
       method: 'POST',
-      headers: {
-        accept: 'text/event-stream',
-        'content-type': 'application/json',
-        ...(token === null ? {} : { authorization: `Bearer ${token}` }),
-      },
-      body: JSON.stringify({ query: print(document), variables }),
+      headers: { accept: 'text/event-stream', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        operationName: operationNameOf(document as TypedDocumentNode<unknown, never>),
+        variables,
+      }),
       signal: controller.signal,
     });
     const isStream = response.headers.get('content-type')?.startsWith('text/event-stream') ?? false;

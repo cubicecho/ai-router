@@ -1,12 +1,14 @@
 // Who saved a revision and where it stands, as the agent page shows them.
 
-/** Who saved a revision, as the history reads it: a person, or an agent's run for a workspace. */
+/** Who saved a revision, as the history reads it: a person, or an agent's run for a workspace. agent-router keeps no people. */
 export interface RevisionSaver {
-  /** The person, or null for a run's save and once their account is gone. */
-  creator: { name: string | null; email: string } | null;
-  /** The workspace whose run saved it, or null for a person's save and once it is gone. */
+  /** The workspace whose run saved it, or null for a person's save. */
+  savedByWorkspaceId: string | null;
+  /** The agent whose run saved it, or null for a person's save. */
+  savedByAgentId: string | null;
+  /** That workspace, or null for a person's save and once it is gone. */
   savedByWorkspace: { name: string } | null;
-  /** The agent whose run saved it, or null for a person's save and once it is gone. */
+  /** That agent, or null for a person's save and once it is gone. */
   savedByAgent: { name: string } | null;
 }
 
@@ -17,17 +19,14 @@ const REMOVED = 'removed';
  * Names who saved a revision.
  *
  * @param revision - The revision's saver.
- * @returns The person's name or email, "workspace X · agent Y" for a run, or "Someone since removed".
+ * @returns "workspace X · agent Y" for a run's save, or "a person" for anyone signed in to agent-router.
  */
-export function whoOf({ creator, savedByWorkspace, savedByAgent }: RevisionSaver): string {
-  if (creator !== null) {
-    return creator.name ?? creator.email;
-  }
-  const isRunSave = savedByWorkspace !== null || savedByAgent !== null;
+export function whoOf({ savedByWorkspaceId, savedByAgentId, savedByWorkspace, savedByAgent }: RevisionSaver): string {
+  const isRunSave = savedByWorkspaceId !== null || savedByAgentId !== null;
   if (isRunSave) {
     return `workspace ${savedByWorkspace?.name ?? REMOVED} · agent ${savedByAgent?.name ?? REMOVED}`;
   }
-  return 'Someone since removed';
+  return 'a person';
 }
 
 /** Where a revision stands: the one live, live once and since replaced, or a draft never live. */

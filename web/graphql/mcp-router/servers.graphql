@@ -1,0 +1,122 @@
+# Installed servers, their live state, and what a key that may manage servers changes on them. mcp-router bounds
+# an operation's cost, so a list's `limit` is kept to what it allows.
+
+fragment McpServerFields on Server {
+  id
+  name
+  displayName
+  description
+  enabled
+  source
+  transport
+  env
+  envMeta
+  idleTimeoutMs
+  callTimeoutMs
+  discovered
+  updatedAt
+}
+
+fragment McpServerRuntimeFields on ServerRuntime {
+  name
+  state
+  pid
+  startedAt
+  lastError
+  toolCount
+  callCount
+  lastCalledAt
+  oauth {
+    signedIn
+    expiresAt
+    refreshable
+    clientId
+    hasClientSecret
+  }
+}
+
+query McpServers($limit: Int) {
+  servers(limit: $limit, orderBy: { name: { direction: asc, priority: 0 } }) {
+    ...McpServerFields
+  }
+  serverRuntimes(limit: $limit) {
+    ...McpServerRuntimeFields
+  }
+}
+
+query McpServer($id: UUID!) {
+  server(where: { id: { eq: $id } }) {
+    ...McpServerFields
+    memberships(limit: 100) {
+      id
+      enabled
+      workspace {
+        id
+        name
+        slug
+      }
+    }
+  }
+}
+
+query McpServerRuntime($name: String!) {
+  serverRuntime(name: $name) {
+    ...McpServerRuntimeFields
+  }
+}
+
+query McpRouterStatus {
+  routerStatus {
+    version
+    uptimeSeconds
+    serverCount
+    runningCount
+    idleTimeoutMs
+    mcpOpen
+    lanAdvertise
+    lanDiscovery
+  }
+}
+
+mutation McpInstallServer($input: InstallServerInput!) {
+  installServer(input: $input) {
+    ...McpServerFields
+  }
+}
+
+mutation McpUpdateServer($name: String!, $input: EditServerInput!) {
+  updateServer(name: $name, input: $input) {
+    ...McpServerFields
+  }
+}
+
+mutation McpDeleteServer($name: String!) {
+  deleteServer(name: $name) {
+    id
+  }
+}
+
+mutation McpRestartServer($name: String!) {
+  restartServer(name: $name) {
+    ...McpServerRuntimeFields
+  }
+}
+
+mutation McpCheckServerOAuth($name: String!) {
+  checkServerOAuth(name: $name) {
+    ...McpServerRuntimeFields
+  }
+}
+
+mutation McpStartServerOAuth($name: String!, $origin: String!) {
+  startServerOAuth(name: $name, origin: $origin) {
+    authorizationUrl
+    signedIn
+  }
+}
+
+mutation McpSignOutServerOAuth($name: String!) {
+  signOutServerOAuth(name: $name) {
+    ...McpServerRuntimeFields
+  }
+}

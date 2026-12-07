@@ -1,140 +1,77 @@
-import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
-import { ModelPricesDocument, ProviderModelsDocument } from '@/__generated__/graphql';
 import { CardLayout } from '@/components/card-layout';
 import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { LoadState } from '@/components/load-state';
-import { RowMeta } from '@/components/row-meta';
-import { Button } from '@/components/ui/button';
+import { Alert } from '@/components/ui/alert';
 import { CopyButton } from '@/components/ui/copy-button';
-import { RefreshCw } from '@/components/ui/icons';
-import { request } from '@/lib/gql';
-import type { Price } from './cost';
-import { PriceDialog } from './price-dialog';
+import type { SlotNode } from '@/lib/utils';
 
-const PRICE = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
-
-/**
- * Writes a model's price for its row.
- *
- * @param price - The price.
- * @returns Both prices, per million tokens.
- */
-function priceLine(price: Price): string {
-  return `${PRICE.format(price.inputPerMillion)} in, ${PRICE.format(price.outputPerMillion)} out per million tokens`;
+/** A model listing, as the section reads it. */
+export interface ModelListing {
+  /** Each model by the id a client asks for: `<provider>/<model id at the provider>`. */
+  models: readonly { id: string }[];
+  /** Each provider whose listing failed, so it adds nothing. */
+  skipped: readonly { provider: string; error: string }[];
 }
 
 /** What the models section is given. */
 export interface ModelsSectionProps {
-  providerId: string;
-  /** The provider's name, which an agent puts before each model. */
-  providerName: string;
+  /** The listing query: the section draws its loading and failed states, then its rows. */
+  query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown };
+  /** The listing, once it has landed. */
+  listing: ModelListing | undefined;
+  /** One line on where the listing comes from. */
+  description: string;
+  /** What the body says when the listing holds no models and skipped no provider. */
+  emptyTitle: string;
+  /** The header's far end: a Refresh button. */
+  actionSlot?: SlotNode;
 }
 
 /**
- * What a provider serves now, asked of its own model list, each as an agent names it, with the price people gave
- * it. A priced model the list no longer has stays, so its price can be cleared. Untitled: it is the Models tab's
- * whole pane, and the tab names it.
- *
- * @param props - The provider.
- * @returns The section.
+ * The models a provider or a workspace serves now, each by the id a client asks for, with any provider that could
+ * not be listed. Untitled: it is a Models tab's whole pane, and the tab names it.
  */
-export function ModelsSection({ providerId, providerName }: ModelsSectionProps) {
-  // A ref, not state: Refresh refetches in the same click, before a render could hand the query a new function.
-  const refresh = useRef(false);
-  const models = useQuery({
-    queryKey: ['providers', providerId, 'models'],
-    queryFn: () => request(ProviderModelsDocument, { id: providerId, refresh: refresh.current }),
-    meta: { quiet: true },
-  });
-  const prices = useQuery({
-    queryKey: ['prices', 'provider', providerId],
-    queryFn: () => request(ModelPricesDocument, { providerId }),
-  });
-  const [pricing, setPricing] = useState<string | null>(null);
-  const priceOf = (model: string): Price | null =>
-    prices.data?.modelPrices.find((price) => price.model === model) ?? null;
-  const listed = models.data?.providerModels ?? [];
-  const unlisted = (prices.data?.modelPrices ?? [])
-    .filter((price) => listed.some((model) => model.id === price.model) === false)
-    .map((price) => ({ id: price.model, ownedBy: null }));
-  const rows = [...listed, ...unlisted];
-
-  const body = () => {
-    return (
-      <>
-        <LoadState
-          compact
-          query={models}
-          what="its models"
-          count={rows.length}
-          rows={3}
-          emptySlot={<EmptyState compact title="It lists no models." />}
-        />
-        <List
-          label="Models"
-          contentSlot={rows.map((model) => {
-            const modelId = `${providerName}/${model.id}`;
-            const price = priceOf(model.id);
-            return (
-              <ListItem
-                key={model.id}
-                title={modelId}
-                titleClassName="font-mono"
-                description={price === null ? undefined : priceLine(price)}
-                meta={<RowMeta facts={[model.ownedBy]} />}
-                actionSlot={
-                  <>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setPricing(model.id)}
-                      content={price === null ? 'Set price' : 'Price'}
-                    />
-                    <CopyButton value={modelId} label={`Copy ${modelId}`} />
-                  </>
-                }
-              />
-            );
-          })}
-        />
-      </>
-    );
-  };
-
+export function ModelsSection({ query, listing, description, emptyTitle, actionSlot }: ModelsSectionProps) {
+  const models = listing?.models ?? [];
+  const skipped = listing?.skipped ?? [];
   return (
     <CardLayout
       level={2}
-      description="What it serves now, from its own model list. An agent names each one as it is written here."
-      actionSlot={
-        <Button
-          variant="outline"
-          size="sm"
-          iconSlot={<RefreshCw />}
-          loading={models.isFetching}
-          onClick={() => {
-            refresh.current = true;
-            void models.refetch();
-          }}
-          content="Refresh"
-        />
-      }
+      description={description}
+      actionSlot={actionSlot}
       contentSlot={
         <>
-          {body()}
-          {pricing === null ? null : (
-            <PriceDialog
-              key={pricing}
-              open
-              onOpenChange={(open) => setPricing(open ? pricing : null)}
-              providerId={providerId}
-              modelId={`${providerName}/${pricing}`}
-              model={pricing}
-              price={priceOf(pricing)}
+          <LoadState
+            compact
+            query={query}
+            what="its models"
+            count={models.length + skipped.length}
+            rows={3}
+            emptySlot={<EmptyState compact title={emptyTitle} />}
+          />
+          {skipped.map((failure) => (
+            <Alert
+              key={failure.provider}
+              variant="warning"
+              title={`Could not list ${failure.provider}'s models`}
+              description={failure.error}
             />
-          )}
+          ))}
+          {models.length > 0 ? (
+            <List
+              label="Models"
+              contentSlot={models.map((model) => (
+                <ListItem
+                  key={model.id}
+                  title={model.id}
+                  titleClassName="font-mono"
+                  actionSlot={<CopyButton value={model.id} label={`Copy ${model.id}`} />}
+                />
+              ))}
+            />
+          ) : null}
         </>
       }
     />
