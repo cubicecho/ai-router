@@ -1,3 +1,33 @@
+# [0.32.0](https://github.com/cubicecho/ai-router/compare/v0.31.0...v0.32.0) (2026-12-07)
+
+### Bug Fixes
+
+* **agents:** keep the choice queries' keys clear of record ids ([c4cb2ed](https://github.com/cubicecho/ai-router/commit/c4cb2ed25f496baf4d486b8509965f9e6f2d176e))
+* **agents:** refresh the lists a workspace delete or a draft discard changes ([b988d3d](https://github.com/cubicecho/ai-router/commit/b988d3d78da3da0cc3b83341216e5af6fe61aac3))
+* **auth:** limit how long a provider request may take, and check its replies ([a74e179](https://github.com/cubicecho/ai-router/commit/a74e179058ac58ae2344c54b7264e3b7dcfbd91e))
+* **auth:** read a cookie with malformed escapes as no cookie ([0bffab7](https://github.com/cubicecho/ai-router/commit/0bffab71d534ec57d366bacca1eebaab9ef650a4))
+* **auth:** refuse a next path that a browser reads as another origin ([5289738](https://github.com/cubicecho/ai-router/commit/5289738ddf28fe0de85450cd07382516df26f660))
+* **login:** say what the operator sets when sign-in isn't set up ([623b7c6](https://github.com/cubicecho/ai-router/commit/623b7c68b4c6994e70a2eb49bd413a1c8402bf41))
+* **models:** accept only an http or https base URL for a provider ([eb78981](https://github.com/cubicecho/ai-router/commit/eb78981b5623f418369e7c7364ea135f99d4ff78))
+* **models:** ask before clearing a provider's API key ([a0e6f31](https://github.com/cubicecho/ai-router/commit/a0e6f31f52265758058e37b19eb33482057d6629))
+* **models:** edit a pool's targets in a form that asks before discarding changes ([72333b1](https://github.com/cubicecho/ai-router/commit/72333b11f8b6d1a8c4f162f17b7e67e7f2c8ff19))
+* **operations:** stop boot on a missing operations folder or a repeated fragment ([0dfbade](https://github.com/cubicecho/ai-router/commit/0dfbade68e83b496388d9fcb07bcded9aa17ff31))
+* **proxy:** answer a failed upstream call in the door's format, and log it ([a3da049](https://github.com/cubicecho/ai-router/commit/a3da0499eefd965be7318e5997e388dd48b71f59))
+* **server:** answer every unhandled error as GraphQL, not Express's HTML ([357b8ce](https://github.com/cubicecho/ai-router/commit/357b8ce855afd3b9b29a6f4e82e4a63ac50997ce))
+* **tools:** ask before turning an MCP server or workspace off ([99c1c53](https://github.com/cubicecho/ai-router/commit/99c1c53d84feb137f1d6139a69af8fdcb7d7a2ec))
+* **tools:** keep workspace members whose server the dialog doesn't know ([b87b228](https://github.com/cubicecho/ai-router/commit/b87b228d5e1cd83daea68d1a3cb7c630a3d27042))
+* **tools:** learn when a sign-in from the blocked-window link finishes ([6cb89bd](https://github.com/cubicecho/ai-router/commit/6cb89bd65f72772a82ba989e04dc0b124f5c090d))
+* **upstreams:** keep the base URL's path when joining an upstream's paths ([bb5c4de](https://github.com/cubicecho/ai-router/commit/bb5c4de72eb556f49c982a3ac73f1d5531294edc))
+* **web:** come back to the page's tab and filters after signing in ([d802c31](https://github.com/cubicecho/ai-router/commit/d802c31028e3c8d033fa238a6eadb0d9d9f1af86))
+* **web:** leave a deleted record's page without asking for the record again ([210298d](https://github.com/cubicecho/ai-router/commit/210298d57b5de91ff724ecd26b522e2782e838a9))
+* **workers:** read the clock in an effect, not during render ([0778785](https://github.com/cubicecho/ai-router/commit/0778785b39e9bcc94d010473f05e039c4440ccc8))
+
+### Features
+
+* **deploy:** give mcp-router its key from .env, with no setup by hand ([899a360](https://github.com/cubicecho/ai-router/commit/899a36076f5fc871011a1f3bd300444065afe793))
+* **deploy:** run the UI and its three services together from docker-compose.stack.yml ([e394354](https://github.com/cubicecho/ai-router/commit/e3943546ba3974330aa49db6337babf0387210b5))
+* **models:** edit a provider's headers as name and value rows ([542e86a](https://github.com/cubicecho/ai-router/commit/542e86a6ef3a68d145b48e6ecb5fecfc167bb51a))
+
 # [0.31.0](https://github.com/cubicecho/ai-router/compare/v0.30.0...v0.31.0) (2026-12-07)
 
 ### Features
