@@ -1,5 +1,6 @@
+import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../../server/app.ts';
+import { answerError, createApp } from '../../server/app.ts';
 import { readOperationCatalogue } from '../../server/operations.ts';
 import type { ProxySettings } from '../../server/proxy.ts';
 import { bodyOf, fakeUpstreams, operationDir, type Served, serve, testConfig } from './helpers.ts';
@@ -60,6 +61,9 @@ function post(url: string, upstream: string, body: unknown, headers: Record<stri
     body: JSON.stringify(body),
   });
 }
+
+/** A body twice the door's 1 MB limit. */
+const OVERSIZED_BYTES = 2 * 1024 * 1024;
 
 const json = (body: unknown, init: ResponseInit = {}) =>
   new Response(JSON.stringify(body), { ...init, headers: { 'content-type': 'application/json' } });
@@ -206,6 +210,47 @@ describe('the upstream door', () => {
     expect((await bodyOf(response)).errors[0].extensions.code).toBe('UNAUTHENTICATED');
     expect((await fetch(`${url}/api/upstreams`)).status).toBe(401);
     expect(sent).toHaveLength(0);
+  });
+});
+
+describe('an error no route handles', () => {
+  it.each([
+    { name: 'malformed JSON', body: '{"operationName":', status: 400 },
+    {
+      name: 'a body over the limit',
+      body: JSON.stringify({ operationName: 'x'.repeat(OVERSIZED_BYTES) }),
+      status: 413,
+    },
+  ])('refuses $name as GraphQL with BAD_REQUEST', async ({ body, status }) => {
+    const { url, sent } = await start(() => json({ data: {} }));
+
+    const response = await fetch(`${url}/api/agent-router/graphql`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+    });
+
+    expect(response.status).toBe(status);
+    expect((await bodyOf(response)).errors[0].extensions.code).toBe('BAD_REQUEST');
+    expect(sent).toHaveLength(0);
+  });
+
+  it('answers a thrown handler as GraphQL with INTERNAL_SERVER_ERROR, and logs it', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const app = express();
+    app.get('/boom', async () => {
+      throw new Error('http://agents.test said no');
+    });
+    app.use(answerError);
+    served = await serve(app);
+
+    const response = await fetch(`${served.url}/boom`);
+
+    expect(response.status).toBe(500);
+    const body = await bodyOf(response);
+    expect(body.errors[0].extensions.code).toBe('INTERNAL_SERVER_ERROR');
+    expect(JSON.stringify(body)).not.toContain('agents.test');
+    expect(logged).toHaveBeenCalledWith(expect.any(String), expect.any(Error));
   });
 });
 

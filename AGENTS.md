@@ -74,8 +74,9 @@ docker compose up
 - **The server stores nothing.** A session is a signed cookie. Don't add a database for a feature: it belongs in an
   upstream.
 - **Error formats:** the door answers GraphQL's `{ errors: [{ message, extensions: { code } }] }`, its own codes
-  being `UNAUTHENTICATED`, `UNKNOWN_OPERATION`, `UPSTREAM_UNSET`, `UPSTREAM_FAILED` and `NOT_FOUND`; an upstream's
-  answer is relayed unchanged.
+  being `UNAUTHENTICATED`, `UNKNOWN_OPERATION`, `UPSTREAM_UNSET`, `UPSTREAM_FAILED`, `NOT_FOUND`, `BAD_REQUEST`
+  (a body that isn't JSON or is too large) and `INTERNAL_SERVER_ERROR` (logged here, never detailed); an upstream's
+  answer is relayed unchanged. Every error, thrown anywhere, answers in this format, never as HTML.
 
 ## Git
 

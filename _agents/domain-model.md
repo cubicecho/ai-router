@@ -47,7 +47,10 @@ workspaces are three different things). The UI shows each in its own area and ne
   `UNKNOWN_OPERATION`, before any call. A query text from the browser is never read.
 - **Nothing reaches `/api` without a person.** Refused with 401 and `UNAUTHENTICATED`.
 - **An upstream that isn't set up is a page saying so,** and its operations answer 503 `UPSTREAM_UNSET`. One that
-  can't be reached answers 502 `UPSTREAM_FAILED`; its pages say what failed where they load.
+  can't be reached answers 502 `UPSTREAM_FAILED`, or 504 past the time limit; its pages say what failed where they
+  load. The failure itself is logged here, and the browser gets a fixed message.
+- **Every error is GraphQL's error format,** never Express's HTML: a body that isn't JSON or is too large is 400 or
+  413 `BAD_REQUEST`, and anything else 500 `INTERNAL_SERVER_ERROR`, logged here.
 - **Sign-in is whoever the provider allows.** No allow list here.
 - **The server stores nothing.** No database, no volume.
 - **Operation names are unique per upstream,** and every operation is named.

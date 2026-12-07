@@ -1,10 +1,17 @@
 // The Express app: sign-in, the upstream door, the upstreams' status, health, and in production the built UI.
-import { createStaticHandler } from '@cubicecho/server-kit/http';
-import express, { type Express } from 'express';
+import { createStaticHandler, HttpStatus } from '@cubicecho/server-kit/http';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { type Auth, createAuth } from './auth.ts';
 import type { Config } from './config.ts';
 import type { OperationCatalogue } from './operations.ts';
-import { createProxy, type PROXY_DEFAULTS, type ProxySettings, type UpstreamDoor } from './proxy.ts';
+import {
+  createProxy,
+  errorBody,
+  type PROXY_DEFAULTS,
+  ProxyErrorCode,
+  type ProxySettings,
+  type UpstreamDoor,
+} from './proxy.ts';
 import { readUpstreamStatus } from './status.ts';
 
 /** The largest body the door takes: variables only, so small. */
@@ -20,6 +27,43 @@ const SERVER_PATHS = /^\/(api|auth|healthz)(\/|$)/;
  */
 export function isServerPath(path: string): boolean {
   return SERVER_PATHS.test(path);
+}
+
+/** How each kind of unreadable request is refused, by the `type` Express's body parser gives its error. */
+const UNREADABLE_REQUESTS: Readonly<Record<string, { status: number; message: string }>> = Object.freeze({
+  'entity.parse.failed': { status: HttpStatus.BadRequest, message: 'The request is not valid JSON.' },
+  'entity.too.large': { status: HttpStatus.PayloadTooLarge, message: 'The request is too large.' },
+  'encoding.unsupported': { status: HttpStatus.BadRequest, message: "The request's encoding is not supported." },
+  'charset.unsupported': { status: HttpStatus.BadRequest, message: "The request's charset is not supported." },
+});
+
+/**
+ * Answers an error no route handled as GraphQL, in place of Express's HTML page.
+ *
+ * @param error - What a route or the body parser threw.
+ * @param _req - Unused.
+ * @param res - The response.
+ * @param next - Express's own handler, for a response already under way.
+ *
+ * @remarks
+ * An unreadable request is refused with `BAD_REQUEST`. Anything else is logged here and answered 500
+ * `INTERNAL_SERVER_ERROR` with a fixed message, so nothing about an upstream reaches the browser.
+ */
+export function answerError(error: unknown, _req: Request, res: Response, next: NextFunction): void {
+  if (res.headersSent) {
+    next(error);
+    return;
+  }
+  const type = typeof error === 'object' && error !== null && 'type' in error ? error.type : null;
+  const unreadable = typeof type === 'string' ? UNREADABLE_REQUESTS[type] : undefined;
+  if (unreadable !== undefined) {
+    res.status(unreadable.status).json(errorBody(unreadable.message, ProxyErrorCode.BadRequest));
+    return;
+  }
+  console.error('[server] a request failed:', error);
+  res
+    .status(HttpStatus.InternalServerError)
+    .json(errorBody('The server failed to answer. Try again.', ProxyErrorCode.InternalServerError));
 }
 
 /** What the app is built from. */
@@ -81,6 +125,8 @@ export function createApp({ config, operations, version, distDir, fetch: send = 
       serveUi(req, res);
     });
   }
+
+  app.use(answerError);
 
   return { app, proxy, auth };
 }

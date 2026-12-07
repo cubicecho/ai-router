@@ -35,6 +35,10 @@ export const ProxyErrorCode = {
   UpstreamUnset: 'UPSTREAM_UNSET',
   /** The upstream couldn't be reached, or answered with something other than GraphQL. */
   UpstreamFailed: 'UPSTREAM_FAILED',
+  /** The request itself couldn't be read: not JSON, or too large. */
+  BadRequest: 'BAD_REQUEST',
+  /** This server failed; the error is in its log. */
+  InternalServerError: 'INTERNAL_SERVER_ERROR',
 } as const;
 
 /** One of {@link ProxyErrorCode}'s values. */
