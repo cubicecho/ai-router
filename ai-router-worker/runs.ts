@@ -3,8 +3,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import type { RunEventInput } from '@cubicecho/agent-core';
 import { type Assignment, Harness, RunError, type RunFinish, RunOutcome } from '../protocol/worker.ts';
-import type { WorkerSettings } from './defaults.ts';
+import type { ClaudeHarnessSettings, WorkerSettings } from './defaults.ts';
 import { Delivery, type Doors } from './doors.ts';
+import { type ClaudeHarness, createClaudeHarness } from './harness/claude.ts';
+import type { HarnessReport, HarnessRun } from './harness/harness.ts';
 import { FromChildType, fromChildSchema, type ToChild, ToChildType } from './harness/ipc.ts';
 
 /** The program each `agent-core` run's child runs. */
@@ -16,6 +18,8 @@ export interface RunHostOptions {
   doors: Doors;
   /** The working directory of every run. */
   root: string;
+  /** The `claude` harness's executable and permission mode, when the worker offers it. */
+  claude: { command: string; permissionMode: string; settings: ClaudeHarnessSettings } | null;
   /** Hears that a run ended, so a slot is free. */
   onFree: () => void;
   /** Event batching, the kill grace, the stop deadline. */
@@ -38,6 +42,21 @@ export interface RunHost {
    */
   input(runId: string, text: string): void;
   /**
+   * Types an attached person's keys into a `claude` run's terminal.
+   *
+   * @param runId - The run, or a finished run whose Claude Code is still open.
+   * @param data - The keys, as raw bytes.
+   */
+  keys(runId: string, data: Buffer): void;
+  /**
+   * Resizes a `claude` run's terminal.
+   *
+   * @param runId - The run, or a finished run whose Claude Code is still open.
+   * @param cols - Columns.
+   * @param rows - Rows.
+   */
+  resize(runId: string, cols: number, rows: number): void;
+  /**
    * Kills a run's child. The run finishes `failed`, with the reason as its error.
    *
    * @param runId - The run.
@@ -51,7 +70,8 @@ export interface RunHost {
    */
   ids(): string[];
   /**
-   * Kills every child and finishes each run as `failed`, "worker stopped".
+   * Kills every child and finishes each run as `failed`, "worker stopped". Claude Code kept open for a person is
+   * stopped too.
    *
    * @returns Resolves once each is finished, or the stop deadline passed.
    */
@@ -60,9 +80,7 @@ export interface RunHost {
 
 /** One run the worker holds. */
 interface HeldRun {
-  child: ChildProcess;
-  /** How the child said the run ended, once it has. */
-  finish: RunFinish | undefined;
+  harness: HarnessRun;
   /** Why the worker stopped it, when it did. */
   stoppedFor: RunError | undefined;
   /** Whether the app no longer has the run here, so nothing more is sent for it. */
@@ -72,21 +90,76 @@ interface HeldRun {
 }
 
 /**
+ * Runs one assignment on the `agent-core` harness, as a child process.
+ *
+ * @param assignment - The run.
+ * @param root - The child's working directory.
+ * @param killGraceMs - How long the child gets after SIGTERM before it is killed.
+ * @param report - Hears its events and its end.
+ * @returns The run.
+ */
+function startAgentCore(assignment: Assignment, root: string, killGraceMs: number, report: HarnessReport): HarnessRun {
+  const child: ChildProcess = fork(AGENT_CORE_HARNESS, [], {
+    cwd: root,
+    // Its own process group: a Ctrl-C reaches the worker, which then stops and reports each run.
+    detached: true,
+    stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+  });
+  let finish: RunFinish | undefined;
+  const send = (message: ToChild): void => {
+    if (child.connected) {
+      child.send(message);
+    }
+  };
+  child.on('message', (raw: unknown) => {
+    const parsed = fromChildSchema.safeParse(raw);
+    if (!parsed.success) {
+      console.warn(`[ai-router-worker] run ${assignment.runId}'s harness sent a message the worker can't read`);
+      return;
+    }
+    const message = parsed.data;
+    if (message.type === FromChildType.Event) {
+      report.event(message.event);
+    } else {
+      finish = message.finish;
+    }
+  });
+  child.once('error', (error) =>
+    console.error(`[ai-router-worker] run ${assignment.runId}'s harness: ${error.message}`),
+  );
+  child.once('close', (code, signal) => {
+    report.end(finish, `the harness exited with ${signal ?? `code ${code}`} before the run finished`);
+  });
+  send({ type: ToChildType.Start, assignment });
+  return {
+    input: (text) => send({ type: ToChildType.Input, text }),
+    stop: () => {
+      child.kill('SIGTERM');
+      const force = setTimeout(() => child.kill('SIGKILL'), killGraceMs);
+      force.unref();
+      child.once('exit', () => clearTimeout(force));
+    },
+  };
+}
+
+/**
  * Starts the runs the worker claims, each as a child process, and reports them to the app.
  *
- * @param options - The doors, the working directory, and the settings.
+ * @param options - The doors, the working directory, the `claude` harness's setup, and the settings.
  * @returns The host.
  */
 export function createRunHost(options: RunHostOptions): RunHost {
-  const { doors, root, onFree, settings } = options;
+  const { doors, root, claude, onFree, settings } = options;
   const runs = new Map<string, HeldRun>();
-
-  const kill = (child: ChildProcess): void => {
-    child.kill('SIGTERM');
-    const force = setTimeout(() => child.kill('SIGKILL'), settings.killGraceMs);
-    force.unref();
-    child.once('exit', () => clearTimeout(force));
-  };
+  const claudeHarness: ClaudeHarness | undefined =
+    claude === null
+      ? undefined
+      : createClaudeHarness({
+          ...claude,
+          root,
+          postTerminal: doors.terminal,
+          killGraceMs: settings.killGraceMs,
+        });
 
   const eventQueue = (runId: string, held: HeldRun) => {
     let pending: RunEventInput[] = [];
@@ -99,7 +172,7 @@ export function createRunHost(options: RunHostOptions): RunHost {
         if (delivery === Delivery.RunGone) {
           console.warn(`[ai-router-worker] the app no longer has run ${runId}: stopping it`);
           held.isGone = true;
-          kill(held.child);
+          held.harness.stop();
         }
       }
       pending = [];
@@ -123,18 +196,18 @@ export function createRunHost(options: RunHostOptions): RunHost {
     };
   };
 
-  const finishOf = (held: HeldRun, code: number | null, signal: NodeJS.Signals | null): RunFinish => {
-    if (held.finish !== undefined) {
-      return held.finish;
+  const finishOf = (held: HeldRun, finish: RunFinish | undefined, why: string): RunFinish => {
+    if (finish !== undefined) {
+      return finish;
     }
-    const error = held.stoppedFor ?? `the harness exited with ${signal ?? `code ${code}`} before the run finished`;
-    return { outcome: RunOutcome.Failed, error, messages: [] };
+    return { outcome: RunOutcome.Failed, error: held.stoppedFor ?? why, messages: [] };
   };
 
-  const send = (held: HeldRun, message: ToChild): void => {
-    if (held.child.connected) {
-      held.child.send(message);
+  const launch = (assignment: Assignment, report: HarnessReport): HarnessRun | undefined => {
+    if (assignment.harness === Harness.AgentCore) {
+      return startAgentCore(assignment, root, settings.killGraceMs, report);
     }
+    return claudeHarness?.start(assignment, report);
   };
 
   const start = (assignment: Assignment): void => {
@@ -143,57 +216,39 @@ export function createRunHost(options: RunHostOptions): RunHost {
       console.warn(`[ai-router-worker] ignoring a second assignment of run ${runId}, which is still going here`);
       return;
     }
-    if (assignment.harness !== Harness.AgentCore) {
-      const error = `this worker can't run the ${assignment.harness} harness yet`;
+    let settle: (ending: { finish: RunFinish | undefined; why: string }) => void = () => undefined;
+    // A promise settles once, so a harness that reports its end twice is heard once.
+    const ending = new Promise<{ finish: RunFinish | undefined; why: string }>((resolve) => {
+      settle = resolve;
+    });
+    const harness = launch(assignment, {
+      event: (event) => events.push(event),
+      end: (finish, why) => settle({ finish, why }),
+    });
+    if (harness === undefined) {
+      const error = `this worker doesn't offer the ${assignment.harness} harness`;
       void doors.finish(runId, { outcome: RunOutcome.Failed, error, messages: [] }).finally(onFree);
       return;
     }
-    const child = fork(AGENT_CORE_HARNESS, [], {
-      cwd: root,
-      // Its own process group: a Ctrl-C reaches the worker, which then stops and reports each run.
-      detached: true,
-      stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
-    });
-    const held: HeldRun = { child, finish: undefined, stoppedFor: undefined, isGone: false, done: Promise.resolve() };
+    const held: HeldRun = { harness, stoppedFor: undefined, isGone: false, done: Promise.resolve() };
     const events = eventQueue(runId, held);
+    held.done = ending
+      .then(async ({ finish, why }) => {
+        const result = finishOf(held, finish, why);
+        await events.drain();
+        if (held.isGone) {
+          return;
+        }
+        const outcome = result.outcome === RunOutcome.Failed ? `failed: ${result.error}` : result.outcome;
+        console.log(`[ai-router-worker] run ${runId} ${outcome}`);
+        await doors.finish(runId, result);
+      })
+      .finally(() => {
+        runs.delete(runId);
+        onFree();
+      });
     runs.set(runId, held);
     console.log(`[ai-router-worker] run ${runId} started: task ${assignment.taskId} in ${assignment.space}`);
-
-    child.on('message', (raw: unknown) => {
-      const parsed = fromChildSchema.safeParse(raw);
-      if (!parsed.success) {
-        console.warn(`[ai-router-worker] run ${runId}'s harness sent a message the worker can't read`);
-        return;
-      }
-      const message = parsed.data;
-      if (message.type === FromChildType.Event) {
-        events.push(message.event);
-      } else {
-        held.finish = message.finish;
-      }
-    });
-    held.done = new Promise<void>((resolve) => {
-      child.once('error', (error) => console.error(`[ai-router-worker] run ${runId}'s harness: ${error.message}`));
-      child.once('close', (code, signal) => {
-        const finish = finishOf(held, code, signal);
-        void events
-          .drain()
-          .then(async () => {
-            if (held.isGone) {
-              return;
-            }
-            const result = finish.outcome === RunOutcome.Failed ? `failed: ${finish.error}` : finish.outcome;
-            console.log(`[ai-router-worker] run ${runId} ${result}`);
-            await doors.finish(runId, finish);
-          })
-          .finally(() => {
-            runs.delete(runId);
-            resolve();
-            onFree();
-          });
-      });
-    });
-    send(held, { type: ToChildType.Start, assignment });
   };
 
   const cancel = (runId: string, reason: RunError): void => {
@@ -202,7 +257,7 @@ export function createRunHost(options: RunHostOptions): RunHost {
       return;
     }
     held.stoppedFor ??= reason;
-    kill(held.child);
+    held.harness.stop();
   };
 
   return {
@@ -213,7 +268,15 @@ export function createRunHost(options: RunHostOptions): RunHost {
         console.warn(`[ai-router-worker] ignoring input for run ${runId}, which this worker doesn't hold`);
         return;
       }
-      send(held, { type: ToChildType.Input, text });
+      held.harness.input(text);
+    },
+    keys: (runId, data) => {
+      if (claudeHarness?.keys(runId, data) !== true) {
+        console.warn(`[ai-router-worker] ignoring keys for run ${runId}, which has no terminal here`);
+      }
+    },
+    resize: (runId, cols, rows) => {
+      claudeHarness?.resize(runId, cols, rows);
     },
     cancel,
     ids: () => [...runs.keys()],
@@ -222,6 +285,7 @@ export function createRunHost(options: RunHostOptions): RunHost {
       for (const [runId] of going) {
         cancel(runId, RunError.WorkerStopped);
       }
+      claudeHarness?.stop();
       const deadline = delay(settings.stopDeadlineMs, undefined, { ref: false });
       await Promise.race([Promise.all(going.map(([, held]) => held.done)), deadline]);
     },

@@ -2,7 +2,12 @@ import { errorMessage } from '@cubicecho/agent-core';
 import { type ChannelMessage, ChannelMessageType, type Hello, RunError } from '../protocol/worker.ts';
 import { type Channel, openChannel } from './channel.ts';
 import type { WorkerConfig } from './config.ts';
-import { WORKER_DEFAULTS, type WorkerSettings } from './defaults.ts';
+import {
+  CLAUDE_HARNESS_DEFAULTS,
+  type ClaudeHarnessSettings,
+  WORKER_DEFAULTS,
+  type WorkerSettings,
+} from './defaults.ts';
 import { createDoors } from './doors.ts';
 import { createRunHost } from './runs.ts';
 
@@ -16,6 +21,8 @@ export interface WorkerDeps {
   fetch?: typeof globalThis.fetch;
   /** Settings that replace `WORKER_DEFAULTS`. */
   settings?: Partial<WorkerSettings>;
+  /** Settings that replace `CLAUDE_HARNESS_DEFAULTS`. */
+  claudeSettings?: Partial<ClaudeHarnessSettings>;
 }
 
 /** A worker that is running. */
@@ -76,7 +83,11 @@ export function startWorker(config: WorkerConfig, deps: WorkerDeps = {}): Runnin
       });
   };
 
-  const runs = createRunHost({ doors, root: config.root, onFree: claim, settings });
+  const claude =
+    config.claude === null
+      ? null
+      : { ...config.claude, settings: { ...CLAUDE_HARNESS_DEFAULTS, ...deps.claudeSettings } };
+  const runs = createRunHost({ doors, root: config.root, claude, onFree: claim, settings });
 
   const hello = async (): Promise<string> => {
     const said: Hello = {
@@ -100,8 +111,11 @@ export function startWorker(config: WorkerConfig, deps: WorkerDeps = {}): Runnin
       runs.input(message.runId, message.text);
     } else if (message.type === ChannelMessageType.Cancel) {
       runs.cancel(message.runId, RunError.Cancelled);
+    } else if (message.type === ChannelMessageType.Keys) {
+      runs.keys(message.runId, Buffer.from(message.data, 'base64'));
+    } else if (message.type === ChannelMessageType.Resize) {
+      runs.resize(message.runId, message.cols, message.rows);
     }
-    // `keys` and `resize` are for the `claude` harness, which this worker doesn't run yet.
   };
 
   const channel: Channel = openChannel({

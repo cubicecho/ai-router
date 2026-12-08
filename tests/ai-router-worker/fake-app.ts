@@ -28,12 +28,14 @@ export interface FakeApp {
   hellos: Hello[];
   events: Map<string, RunEventInput[]>;
   finishes: Map<string, RunFinish>;
+  /** Each run's terminal output, as posted. */
+  terminal: Map<string, string>;
   /** The chat completion requests, in order. */
   modelCalls: { messages: ChatMessage[] }[];
   /** Answers each chat completion. */
   model: ModelScript;
   /** Queues a task for the next claim, and returns its assignment. */
-  queue(messages?: ChatMessage[]): Assignment;
+  queue(messages?: ChatMessage[], overrides?: Partial<Assignment>): Assignment;
   /** Writes a message on every open channel. */
   push(message: ChannelMessage): void;
   /** Ends every open channel. */
@@ -122,9 +124,10 @@ export async function startFakeApp(): Promise<FakeApp> {
     hellos: [],
     events: new Map(),
     finishes: new Map(),
+    terminal: new Map(),
     modelCalls: [],
     model: (_request, response) => streamAnswer(response, 'Hello there'),
-    queue: (messages = [{ role: 'user', content: 'Say hello.' }]) => {
+    queue: (messages = [{ role: 'user', content: 'Say hello.' }], overrides = {}) => {
       const assignment: Assignment = {
         runId: randomUUIDv7(),
         taskId: randomUUIDv7(),
@@ -136,6 +139,7 @@ export async function startFakeApp(): Promise<FakeApp> {
         modelsUrl: `${app.url}/s/${SPACE}/v1`,
         mcpUrl: `${app.url}/s/${SPACE}/mcp`,
         harnessSession: null,
+        ...overrides,
       };
       assignments.push(assignment);
       return assignment;
@@ -161,7 +165,7 @@ export async function startFakeApp(): Promise<FakeApp> {
 
   const server = createServer(async (request, response) => {
     const path = request.url ?? '';
-    const runDoor = /^\/workers\/runs\/([^/]+)\/(events|finish)$/.exec(path);
+    const runDoor = /^\/workers\/runs\/([^/]+)\/(events|finish|terminal)$/.exec(path);
     if (request.method === 'POST' && path === '/workers/hello') {
       app.hellos.push(helloSchema.parse(await readJson(request)));
       response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ workerId: WORKER_ID }));
@@ -180,6 +184,15 @@ export async function startFakeApp(): Promise<FakeApp> {
       }
     } else if (request.method === 'POST' && runDoor !== null) {
       const [, runId = '', door] = runDoor;
+      if (door === 'terminal') {
+        let bytes = '';
+        for await (const chunk of request) {
+          bytes += String(chunk);
+        }
+        app.terminal.set(runId, (app.terminal.get(runId) ?? '') + bytes);
+        response.writeHead(200).end();
+        return;
+      }
       const body = await readJson(request);
       if (door === 'events') {
         const { events } = runEventsBatchSchema.parse(body);

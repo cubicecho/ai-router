@@ -35,6 +35,7 @@ function start(): RunningWorker {
     maxRuns: 1,
     root: process.cwd(),
     harnesses: [{ name: Harness.AgentCore, models: [] }],
+    claude: null,
     version: '0.0.0-test',
   };
   worker = startWorker(config, { settings: SETTINGS });
@@ -129,7 +130,7 @@ describe('the worker', () => {
 
     expect(finish).toMatchObject({ outcome: RunOutcome.Failed, error: RunError.Cancelled });
     await vi.waitFor(() => expect(isModelCallClosed).toBe(true));
-    expect(worker?.runs()).toEqual([]);
+    await vi.waitFor(() => expect(worker?.runs()).toEqual([]));
   });
 
   it('says hello again with the runs it holds when the channel comes back', async () => {

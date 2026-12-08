@@ -1,17 +1,22 @@
 import { accessSync, constants, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { hostname } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { z } from 'zod';
 import { Harness, type OfferedHarness } from '../protocol/worker.ts';
-import { WORKER_DEFAULTS } from './defaults.ts';
+import { CLAUDE_HARNESS_DEFAULTS, WORKER_DEFAULTS } from './defaults.ts';
 import { workerVersion } from './version.ts';
 
 /** Where a Linux machine keeps its stable id. Mounted read-only into a container, it groups the machine's workers. */
 const MACHINE_ID_FILE = '/etc/machine-id';
 /** The executable the `claude` harness runs. */
 const CLAUDE_COMMAND = 'claude';
-/** The value of `WORKER_ENABLE_CLAUDE` that offers the `claude` harness. */
-const ENABLED = '1';
+/** The value of `WORKER_ENABLE_CLAUDE` that keeps the `claude` harness off. */
+const DISABLED = '0';
+/** The native module the `claude` harness runs Claude Code's terminal in. */
+const PTY_MODULE = 'node-pty';
+/** The permission modes Claude Code takes. */
+const PERMISSION_MODES = ['default', 'manual', 'acceptEdits', 'plan', 'auto', 'dontAsk', 'bypassPermissions'] as const;
 
 /** What the worker runs with, read from its environment. */
 export interface WorkerConfig {
@@ -29,6 +34,11 @@ export interface WorkerConfig {
   root: string;
   /** The harnesses it offers in its hello. */
   harnesses: OfferedHarness[];
+  /**
+   * How it runs the `claude` harness, or null when it doesn't offer it: the executable found on `PATH`, and
+   * `WORKER_CLAUDE_PERMISSION_MODE`.
+   */
+  claude: { command: string; permissionMode: string } | null;
   /** The worker's version, said in its hello. */
   version: string;
 }
@@ -48,14 +58,10 @@ export class WorkerConfigError extends Error {
 export function readWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
   const appUrl = readAppUrl(env.AI_ROUTER_URL);
   const host = hostname();
-  const claudePath = findOnPath(CLAUDE_COMMAND, env.PATH ?? '');
-  const isClaudeOffered = claudePath !== undefined && env.WORKER_ENABLE_CLAUDE === ENABLED;
-  if (claudePath !== undefined && !isClaudeOffered) {
-    console.log(`[ai-router-worker] found ${claudePath}; set WORKER_ENABLE_CLAUDE=1 to offer the claude harness`);
-  }
+  const claude = readClaude(env);
   const harnesses: OfferedHarness[] = [{ name: Harness.AgentCore, models: [] }];
-  if (isClaudeOffered) {
-    harnesses.push({ name: Harness.Claude, models: [] });
+  if (claude !== null) {
+    harnesses.push({ name: Harness.Claude, models: [...CLAUDE_HARNESS_DEFAULTS.models] });
   }
   return {
     appUrl,
@@ -65,6 +71,7 @@ export function readWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
     maxRuns: readMaxRuns(env.WORKER_MAX_RUNS),
     root: nonEmpty(env.WORKER_ROOT) ?? process.cwd(),
     harnesses,
+    claude,
     version: workerVersion(),
   };
 }
@@ -93,6 +100,36 @@ function readAppUrl(value: string | undefined): string {
     throw new WorkerConfigError('Set AI_ROUTER_URL to the app\'s address, such as "http://ai-router.lan:3000".');
   }
   return parsed.data.replace(/\/+$/, '');
+}
+
+/**
+ * Reads whether and how the worker offers the `claude` harness.
+ *
+ * @param env - The environment.
+ * @returns The executable and permission mode, or null when `claude` is not on `PATH`, node-pty is not installed, or
+ * `WORKER_ENABLE_CLAUDE` is `0`.
+ * @throws {WorkerConfigError} When `WORKER_CLAUDE_PERMISSION_MODE` is not one of Claude Code's modes.
+ */
+function readClaude(env: NodeJS.ProcessEnv): WorkerConfig['claude'] {
+  const command = findOnPath(CLAUDE_COMMAND, env.PATH ?? '');
+  const isOff = env.WORKER_ENABLE_CLAUDE?.trim() === DISABLED;
+  if (command === undefined || isOff) {
+    return null;
+  }
+  try {
+    createRequire(import.meta.url).resolve(PTY_MODULE);
+  } catch {
+    console.warn(`[ai-router-worker] found ${command}, but ${PTY_MODULE} is not installed: not offering claude`);
+    return null;
+  }
+  const given = nonEmpty(env.WORKER_CLAUDE_PERMISSION_MODE) ?? CLAUDE_HARNESS_DEFAULTS.permissionMode;
+  const parsed = z.enum(PERMISSION_MODES).safeParse(given);
+  if (!parsed.success) {
+    throw new WorkerConfigError(
+      `Set WORKER_CLAUDE_PERMISSION_MODE to one of ${PERMISSION_MODES.join(', ')}, not "${given}".`,
+    );
+  }
+  return { command, permissionMode: parsed.data };
 }
 
 /**
