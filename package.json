@@ -14,22 +14,26 @@
     "codegen": "node scripts/write-schema.ts && graphql-codegen",
     "check": "npm run codegen && npm run check:biome && npm run check:types",
     "check:biome": "biome check --write .",
-    "check:types": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p web/tsconfig.json",
+    "check:types": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p web/tsconfig.json && tsc --noEmit -p ai-router-worker/tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "dev": "concurrently -n server,web -c cyan,magenta \"npm:dev:server\" \"npm:dev:web\"",
     "dev:server": "PORT=3001 node --env-file-if-exists=.env --watch server/index.ts",
     "dev:web": "vite",
     "db:up": "docker compose -f docker-compose.dev.yml up -d --wait",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "ai-router-worker": "node ai-router-worker/main.ts"
   },
   "overrides": {
     "graphql": "$graphql"
   },
   "dependencies": {
+    "@cubicecho/agent-core": "^9.0.0",
     "@cubicecho/server-kit": "^0.32.0",
+    "@modelcontextprotocol/client": "^2.4.0",
     "@vantreeseba/drizzle-graphql": "19.0.0",
     "drizzle-orm": "1.0.0-rc.5",
+    "eventsource-parser": "^3.1.1",
     "express": "^5.3.0",
     "graphql": "16.13.2",
     "graphql-yoga": "^6.1.1",

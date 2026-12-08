@@ -1,0 +1,184 @@
+/**
+ * The worker protocol: what a worker and the app say to each other, shared by both ends.
+ *
+ * @remarks
+ * A worker says hello, then holds one server-sent event stream open, the channel, which carries what the app asks of
+ * it. Each SSE event's `data` is one {@link ChannelMessage} as JSON; a heartbeat is an SSE comment line. Everything
+ * the worker says goes up as an ordinary JSON request. This file imports nothing but zod and agent-core's types.
+ */
+import type { AgentLoopOptions, LoopUsage, RunEventInput } from '@cubicecho/agent-core';
+import { z } from 'zod';
+
+/** Where the worker doors are mounted on the app. */
+export const WORKERS_PATH = '/workers';
+
+/** How often the app writes a heartbeat on an open channel. */
+export const WORKER_HEARTBEAT_MS = 15_000;
+
+/** The doors, as Express route patterns. */
+export const WORKER_ROUTES = {
+  hello: `${WORKERS_PATH}/hello`,
+  channel: `${WORKERS_PATH}/:workerId/channel`,
+  claim: `${WORKERS_PATH}/:workerId/claim`,
+  events: `${WORKERS_PATH}/runs/:runId/events`,
+  finish: `${WORKERS_PATH}/runs/:runId/finish`,
+  terminal: `${WORKERS_PATH}/runs/:runId/terminal`,
+} as const;
+
+/** The doors' paths, filled in, for the worker to call. */
+export const WORKER_DOORS = {
+  hello: (): string => WORKER_ROUTES.hello,
+  channel: (workerId: string): string => `${WORKERS_PATH}/${encodeURIComponent(workerId)}/channel`,
+  claim: (workerId: string): string => `${WORKERS_PATH}/${encodeURIComponent(workerId)}/claim`,
+  events: (runId: string): string => `${WORKERS_PATH}/runs/${encodeURIComponent(runId)}/events`,
+  finish: (runId: string): string => `${WORKERS_PATH}/runs/${encodeURIComponent(runId)}/finish`,
+  terminal: (runId: string): string => `${WORKERS_PATH}/runs/${encodeURIComponent(runId)}/terminal`,
+} as const;
+
+/** What a run runs on. */
+export const Harness = {
+  /** agent-core's loop, calling models at the assignment's `modelsUrl`. */
+  AgentCore: 'agent-core',
+  /** Claude Code in its terminal. */
+  Claude: 'claude',
+} as const;
+export type Harness = (typeof Harness)[keyof typeof Harness];
+
+/** How a run ended, which sets its task's status. */
+export const RunOutcome = {
+  /** The turn ended normally: the task waits for a reply. */
+  Idle: 'idle',
+  /** The agent asked a person something; the question is the last assistant message. */
+  NeedsYou: 'needs_you',
+  /** The run failed; `error` says why. */
+  Failed: 'failed',
+} as const;
+export type RunOutcome = (typeof RunOutcome)[keyof typeof RunOutcome];
+
+/** The errors a worker finishes a run with when the run did not fail by itself. */
+export const RunError = {
+  /** The app cancelled the run. */
+  Cancelled: 'cancelled',
+  /** The worker was stopped while it held the run. */
+  WorkerStopped: 'worker stopped',
+} as const;
+export type RunError = (typeof RunError)[keyof typeof RunError];
+
+/** What the channel carries. */
+export const ChannelMessageType = {
+  /** A task is queued that this worker may be able to take: try `claim`. */
+  Wake: 'wake',
+  /** Steering text for a run; it joins the conversation at the next turn. */
+  Input: 'input',
+  /** Raw keystrokes (base64) from an attached person. Step 4. */
+  Keys: 'keys',
+  /** The attached terminal's size. Step 4. */
+  Resize: 'resize',
+  /** Stop the run and finish it `failed`, with the error `cancelled`. */
+  Cancel: 'cancel',
+} as const;
+export type ChannelMessageType = (typeof ChannelMessageType)[keyof typeof ChannelMessageType];
+
+/** One message of a conversation, in OpenAI chat format, as agent-core reads it. */
+export type ChatMessage = AgentLoopOptions['messages'][number];
+
+const chatMessageShape = z.looseObject({ role: z.enum(['system', 'developer', 'user', 'assistant', 'tool']) });
+const runEventShape = z.looseObject({ kind: z.string().min(1) });
+
+/** A chat message: checked for its role, the rest kept as sent. */
+export const chatMessageSchema = z.custom<ChatMessage>((value) => chatMessageShape.safeParse(value).success, {
+  message: 'Expected an OpenAI chat message with a role.',
+});
+
+/** One of agent-core's run events, as the worker reports it. The app numbers it (`seq`). */
+export const runEventInputSchema = z.custom<RunEventInput>((value) => runEventShape.safeParse(value).success, {
+  message: "Expected an agent-core run event with a 'kind'.",
+});
+
+/** A harness a worker offers, with the models it can run on it. */
+export const offeredHarnessSchema = z.object({
+  name: z.enum(Harness),
+  /** Empty means any model the space offers: `agent-core` calls the space's own `/v1`. */
+  models: z.array(z.string().min(1)),
+});
+export type OfferedHarness = z.infer<typeof offeredHarnessSchema>;
+
+/** `POST /workers/hello`: who the worker is and what it can run. */
+export const helloSchema = z.object({
+  name: z.string().min(1),
+  /** The machine it runs on: its machine id, or its hostname. */
+  machine: z.string().min(1),
+  version: z.string().min(1),
+  harnesses: z.array(offeredHarnessSchema),
+  /** The spaces it serves; `null` means any. */
+  spaces: z.array(z.string().min(1)).nullable(),
+  maxConcurrentRuns: z.int().positive(),
+  /** The runs it still holds. The app ends any run it gave this worker that isn't here. */
+  runs: z.array(z.string().min(1)),
+});
+export type Hello = z.infer<typeof helloSchema>;
+
+/** The answer to a hello. */
+export const helloAnswerSchema = z.object({ workerId: z.string().min(1) });
+export type HelloAnswer = z.infer<typeof helloAnswerSchema>;
+
+/** `GET /workers/:workerId/channel`: one SSE event's data. */
+export const channelMessageSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal(ChannelMessageType.Wake) }),
+  z.object({ type: z.literal(ChannelMessageType.Input), runId: z.string().min(1), text: z.string() }),
+  z.object({ type: z.literal(ChannelMessageType.Keys), runId: z.string().min(1), data: z.string() }),
+  z.object({
+    type: z.literal(ChannelMessageType.Resize),
+    runId: z.string().min(1),
+    cols: z.int().positive(),
+    rows: z.int().positive(),
+  }),
+  z.object({ type: z.literal(ChannelMessageType.Cancel), runId: z.string().min(1) }),
+]);
+export type ChannelMessage = z.infer<typeof channelMessageSchema>;
+
+/** `POST /workers/:workerId/claim`'s answer: one task to run. 204 means there is none. */
+export const assignmentSchema = z.object({
+  runId: z.string().min(1),
+  taskId: z.string().min(1),
+  space: z.string().min(1),
+  harness: z.enum(Harness),
+  model: z.string().min(1),
+  systemPrompt: z.string().nullable(),
+  /** The task's conversation so far, ending with the newest user message. */
+  messages: z.array(chatMessageSchema),
+  /** `<app>/s/<space>/v1`: where `agent-core` calls models. */
+  modelsUrl: z.url(),
+  /** `<app>/s/<space>/mcp`: the space's tools. */
+  mcpUrl: z.url(),
+  /** What the last run's `finish` returned; for `claude`, the session to resume. */
+  harnessSession: z.string().nullable(),
+});
+export type Assignment = z.infer<typeof assignmentSchema>;
+
+/** `POST /workers/runs/:runId/events`. */
+export const runEventsBatchSchema = z.object({ events: z.array(runEventInputSchema) });
+export type RunEventsBatch = z.infer<typeof runEventsBatchSchema>;
+
+/** What a run spent, as agent-core counts it. */
+export const runUsageSchema = z.object({
+  promptTokens: z.number().nonnegative(),
+  completionTokens: z.number().nonnegative(),
+  totalTokens: z.number().nonnegative(),
+  cachedTokens: z.number().nonnegative().optional(),
+  cacheReported: z.boolean().optional(),
+}) satisfies z.ZodType<Partial<LoopUsage>>;
+export type RunUsage = z.infer<typeof runUsageSchema>;
+
+/** `POST /workers/runs/:runId/finish`: how the run ended. */
+export const runFinishSchema = z.object({
+  outcome: z.enum(RunOutcome),
+  /** Why it failed, on `failed` only. */
+  error: z.string().optional(),
+  /** The messages this run added to the conversation, in order: steering input, answers, tool calls and results. */
+  messages: z.array(chatMessageSchema),
+  usage: runUsageSchema.optional(),
+  /** What the next run of the task gets back as `harnessSession`. */
+  harnessSession: z.string().optional(),
+});
+export type RunFinish = z.infer<typeof runFinishSchema>;
