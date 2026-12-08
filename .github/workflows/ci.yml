@@ -14,15 +14,37 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 26, cache: npm }
       - run: npm ci
-      # Generated files aren't in the tree, so codegen runs before anything reads them. It checks every operation
-      # against its upstream's committed schema.
+      # Generated files aren't in the tree, so codegen runs before anything reads them. It reprints schema.graphql,
+      # which must then match the committed one.
       - run: npm run codegen
+      - name: schema.graphql is current
+        run: git diff --exit-code schema.graphql
       - name: Lint
         run: npx biome ci .
       - name: Typecheck
         run: npm run check:types
       - name: Test
         run: npm test
+
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_USER: ai-router, POSTGRES_PASSWORD: ai-router, POSTGRES_DB: ai-router }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U ai-router" --health-interval 2s --health-retries 30
+    env:
+      DATABASE_URL: postgres://ai-router:ai-router@127.0.0.1:5432/ai-router
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - name: The migrations apply
+        run: npx drizzle-kit migrate
+      - name: The migrations match the tables
+        run: npx drizzle-kit generate | tee /dev/stderr | grep -q "No schema changes"
 
   boot:
     runs-on: ubuntu-latest
@@ -37,14 +59,14 @@ jobs:
           tags: ai-router
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      # No service is reachable here: the UI still boots, serves, and says so.
-      - name: Start the image
-        run: docker run -d --name ai-router -p 3000:3000 -e SECURE_LOCAL_NET=1 -e LLM_ROUTER_URL=http://127.0.0.1:9 ai-router
-      - name: /healthz answers, the UI is served, and the service it names shows as configured
+      - name: Start the app and its Postgres
+        run: AI_ROUTER_IMAGE=ai-router docker compose up -d --no-build
+      - name: /healthz answers, the default space exists, and the UI is served
         run: |
-          for i in $(seq 30); do curl -fsS http://127.0.0.1:3000/healthz && break; sleep 1; done
-          curl -fsS http://127.0.0.1:3000/overview | grep -q '<div id="root">'
-          curl -fsS http://127.0.0.1:3000/api/upstreams | grep -q '"configured":true'
+          for i in $(seq 60); do curl -fsS http://127.0.0.1:3000/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:3000/graphql -H 'content-type: application/json' \
+            -d '{"query":"{ spaces { slug } }"}' | grep -q '"slug":"default"'
+          curl -fsS http://127.0.0.1:3000/spaces | grep -q '<div id="root">'
       - name: Logs
         if: failure()
-        run: docker logs ai-router
+        run: docker compose logs

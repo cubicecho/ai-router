@@ -3,7 +3,7 @@
   "version": "0.32.1",
   "private": true,
   "license": "MIT",
-  "description": "One UI over agent-router, llm-router and mcp-router: agents, models and tools, through a small server that keeps their credentials.",
+  "description": "One app where tasks get done: spaces, tasks, the workers that run them, and the models and MCP servers they use.",
   "type": "module",
   "engines": {
     "node": ">=26"
@@ -11,29 +11,34 @@
   "scripts": {
     "build": "npm run codegen && vite build",
     "start": "NODE_ENV=production node server/index.ts",
-    "codegen": "graphql-codegen",
-    "schemas:pull": "node --env-file-if-exists=.env scripts/pull-schemas.ts",
+    "codegen": "node scripts/write-schema.ts && graphql-codegen",
     "check": "npm run codegen && npm run check:biome && npm run check:types",
     "check:biome": "biome check --write .",
     "check:types": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p web/tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "dev": "concurrently -n server,web -c cyan,magenta \"npm:dev:server\" \"npm:dev:web\"",
-    "dev:server": "PORT=3001 APP_URL=http://localhost:3000 node --env-file-if-exists=.env --watch server/index.ts",
-    "dev:web": "vite"
+    "dev:server": "PORT=3001 node --env-file-if-exists=.env --watch server/index.ts",
+    "dev:web": "vite",
+    "db:up": "docker compose -f docker-compose.dev.yml up -d --wait",
+    "db:generate": "drizzle-kit generate"
   },
   "overrides": {
     "graphql": "$graphql"
   },
   "dependencies": {
-    "@cubicecho/server-kit": "^0.31.0",
+    "@cubicecho/server-kit": "^0.32.0",
+    "@vantreeseba/drizzle-graphql": "19.0.0",
+    "drizzle-orm": "1.0.0-rc.5",
     "express": "^5.3.0",
     "graphql": "16.13.2",
-    "jose": "^6.2.17",
+    "graphql-yoga": "^6.1.1",
+    "postgres": "^4.2.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",
+    "@electric-sql/pglite": "^0.5.17",
     "@fontsource-variable/geist": "^5.3.0",
     "@graphql-codegen/cli": "^8.0.0",
     "@graphql-codegen/typed-document-node": "^8.0.0",
@@ -53,6 +58,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "concurrently": "^10.0.7",
+    "drizzle-kit": "1.0.0-rc.5",
     "lucide-react": "^1.82.0",
     "radix-ui": "^1.8.1",
     "react": "^19.3.1",

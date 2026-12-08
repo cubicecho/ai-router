@@ -1,190 +1,87 @@
-// Everything the server reads from the environment, read once at boot. Nothing else reads `process.env`.
-import { AUTH_CONFIG_DEFAULTS, HTTP_DEFAULTS } from './defaults.ts';
-import { byUpstream, UPSTREAMS, type UpstreamId } from './upstreams.ts';
-import { UrlProtocol } from './vocabulary.ts';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { z } from 'zod';
+import { MAX_PORT } from './consts.ts';
+import { LISTEN_DEFAULTS, SEALING_DEFAULTS } from './defaults.ts';
 
-/** The values, in any case, that turn a flag on. */
-const FLAG_ON_VALUES: readonly string[] = ['1', 'true', 'yes'];
-/** What `TRUST_PROXY` is set to to trust no proxy. */
-const TRUST_PROXY_OFF = 'false';
-/** A `TRUST_PROXY` that counts hops rather than naming addresses. */
-const HOP_COUNT = /^\d+$/;
+// The environment, read once at boot. Only `index.ts` calls `readConfig`; everything else is handed what it needs.
 
-/** One upstream as this deployment reaches it. */
-export interface UpstreamTarget {
-  /** Its base URL, without `/graphql`. Null when unset: its pages say so, and its operations answer 503. */
-  baseUrl: URL | null;
-  /** Its credential, or null for none. */
-  credential: string | null;
-}
+/** What `version()` answers when package.json cannot be read. */
+const UNKNOWN_VERSION = 'unknown';
 
-/** Sign-in through an OpenID Connect provider. */
-export interface OidcConfig {
-  /** The issuer, whose `/.well-known/openid-configuration` is read at boot. */
-  issuer: string;
-  clientId: string;
-  clientSecret: string;
-  /** What the sign-in button calls the provider. */
-  name: string;
-}
+/** The repository's root, where package.json, drizzle/ and dist/ sit. */
+export const ROOT = path.resolve(import.meta.dirname, '..');
 
-/** The server's configuration. */
+const envSchema = z.object({
+  DATABASE_URL: z
+    .string({ error: 'DATABASE_URL is required: a postgres:// URL. `npm run db:up` starts one on 127.0.0.1:5442.' })
+    .refine((value) => /^postgres(ql)?:\/\//.test(value), 'DATABASE_URL must be a postgres:// URL.'),
+  PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(LISTEN_DEFAULTS.port),
+  AI_ROUTER_SECRET_KEY: z
+    .string()
+    .min(
+      SEALING_DEFAULTS.minSecretLength,
+      `AI_ROUTER_SECRET_KEY must be at least ${SEALING_DEFAULTS.minSecretLength} characters, such as one from \`openssl rand -hex 32\`.`,
+    )
+    .optional(),
+  NODE_ENV: z.string().optional(),
+});
+
+/** What the server runs with. */
 export interface Config {
+  databaseUrl: string;
   port: number;
-  /** Production serves the built UI from `dist/`; development leaves that to Vite. */
+  /** What sealed secrets are sealed with. Null: the key the first start made and keeps in the `settings` row. */
+  secretKey: string | null;
+  /** Whether GraphiQL is off and the built web app is served. */
   isProduction: boolean;
-  /** Where people open the UI, and where sign-in comes back to. */
-  appUrl: URL;
-  /** Signs session cookies. */
-  sessionSecret: string;
-  /** Whoever opens the UI is signed in, with no provider: for a private network only. */
-  secureLocalNet: boolean;
-  /** Sign-in, or null when only {@link Config.secureLocalNet} lets people in. */
-  oidc: OidcConfig | null;
-  /** Express's `trust proxy`, for `X-Forwarded-*`. */
-  trustProxy: boolean | number | string;
-  /** Each upstream, by id. */
-  upstreams: Readonly<Record<UpstreamId, UpstreamTarget>>;
 }
 
-/** A setting that can't be used; boot prints it and stops. */
+/** The environment is wrong: the message says which variable, and how to fix it. */
 export class ConfigError extends Error {
-  override name = 'ConfigError';
+  /**
+   * @param message - What is wrong.
+   */
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConfigError';
+  }
 }
 
 /**
- * Reads a boolean flag.
- *
- * @param value - The variable's value.
- * @returns True for `1`, `true` or `yes`, in any case.
- */
-function isOn(value: string | undefined): boolean {
-  return FLAG_ON_VALUES.includes((value ?? '').trim().toLowerCase());
-}
-
-/**
- * Finds a variable, treating an empty one as unset.
+ * Reads the config from the environment.
  *
  * @param env - The environment.
- * @param name - The variable.
- * @returns Its trimmed value, or null.
+ * @returns The config.
+ * @throws {@link ConfigError} naming every variable that is wrong.
  */
-function findVariable(env: NodeJS.ProcessEnv, name: string): string | null {
-  const value = env[name]?.trim();
-  const isUnset = value === undefined || value === '';
-  return isUnset ? null : value;
-}
-
-/**
- * Finds a URL variable.
- *
- * @param env - The environment.
- * @param name - The variable.
- * @returns The URL, or null when unset.
- * @throws {@link ConfigError} When it is set but not an http(s) URL.
- */
-function findUrl(env: NodeJS.ProcessEnv, name: string): URL | null {
-  const value = findVariable(env, name);
-  if (value === null) {
-    return null;
+export function readConfig(env: NodeJS.ProcessEnv): Config {
+  // An empty variable is an unset one, as a compose file's `FOO=` leaves it.
+  const given = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined && value !== ''));
+  const parsed = envSchema.safeParse(given);
+  if (!parsed.success) {
+    throw new ConfigError(parsed.error.issues.map(({ message }) => message).join('\n'));
   }
-  const url = URL.parse(value);
-  const isHttp = url !== null && (url.protocol === UrlProtocol.Http || url.protocol === UrlProtocol.Https);
-  if (!isHttp) {
-    throw new ConfigError(`${name} must be an http or https URL, not "${value}".`);
-  }
-  return url;
-}
-
-/**
- * Reads `TRUST_PROXY` as Express takes it.
- *
- * @param value - The variable's value.
- * @returns False when unset, a hop count for a number, else the value as given.
- */
-function readTrustProxy(value: string | null): boolean | number | string {
-  const trustsNone = value === null || value === TRUST_PROXY_OFF;
-  if (trustsNone) {
-    return false;
-  }
-  const isHopCount = HOP_COUNT.test(value);
-  return isHopCount ? Number(value) : value;
-}
-
-/**
- * Reads the OIDC settings, all or none.
- *
- * @param env - The environment.
- * @returns The provider, or null when none is set.
- * @throws {@link ConfigError} When only some are set.
- */
-function readOidc(env: NodeJS.ProcessEnv): OidcConfig | null {
-  const issuer = findVariable(env, 'OIDC_ISSUER');
-  const clientId = findVariable(env, 'OIDC_CLIENT_ID');
-  const clientSecret = findVariable(env, 'OIDC_CLIENT_SECRET');
-  const isUnset = issuer === null && clientId === null && clientSecret === null;
-  if (isUnset) {
-    return null;
-  }
-  const isPartial = issuer === null || clientId === null || clientSecret === null;
-  if (isPartial) {
-    throw new ConfigError('OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET are set together or not at all.');
-  }
-  const name = findVariable(env, 'OIDC_NAME') ?? AUTH_CONFIG_DEFAULTS.providerName;
-  return { issuer, clientId, clientSecret, name };
-}
-
-/**
- * Reads where each upstream runs, and its credential.
- *
- * @param env - The environment.
- * @returns Each upstream as this deployment reaches it.
- * @throws {@link ConfigError} When an upstream's URL is set but not an http(s) URL.
- */
-export function readUpstreamTargets(env: NodeJS.ProcessEnv): Readonly<Record<UpstreamId, UpstreamTarget>> {
-  return byUpstream((id) => {
-    const { urlEnv, credentialEnv } = UPSTREAMS[id];
-    return { baseUrl: findUrl(env, urlEnv), credential: findVariable(env, credentialEnv) };
-  });
-}
-
-/**
- * Reads the configuration.
- *
- * @param env - The environment; the process's by default.
- * @returns The configuration.
- * @throws {@link ConfigError} For a value that can't be used, or a deployment nobody can sign in to.
- */
-export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const port = Number(findVariable(env, 'PORT') ?? HTTP_DEFAULTS.port);
-  const isPortNumber = Number.isInteger(port) && port > 0;
-  if (!isPortNumber) {
-    throw new ConfigError(`PORT must be a port number, not "${env.PORT}".`);
-  }
-  const isProduction = env.NODE_ENV === 'production';
-  const secureLocalNet = isOn(env.SECURE_LOCAL_NET);
-  const oidc = readOidc(env);
-  const nobodyCanSignIn = oidc === null && !secureLocalNet;
-  if (nobodyCanSignIn) {
-    throw new ConfigError(
-      'Nobody could sign in: set OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET, or SECURE_LOCAL_NET=1.',
-    );
-  }
-  const sessionSecret = findVariable(env, 'SESSION_SECRET') ?? '';
-  const { minSecretLength } = AUTH_CONFIG_DEFAULTS;
-  const isSecretTooShort = oidc !== null && sessionSecret.length < minSecretLength;
-  if (isSecretTooShort) {
-    throw new ConfigError(`SESSION_SECRET must be at least ${minSecretLength} characters: openssl rand -hex 32.`);
-  }
-  const upstreams = readUpstreamTargets(env);
+  const values = parsed.data;
   return {
-    port,
-    isProduction,
-    appUrl: findUrl(env, 'APP_URL') ?? new URL(`http://localhost:${port}`),
-    sessionSecret,
-    secureLocalNet,
-    oidc,
-    trustProxy: readTrustProxy(findVariable(env, 'TRUST_PROXY')),
-    upstreams,
+    databaseUrl: values.DATABASE_URL,
+    port: values.PORT,
+    secretKey: values.AI_ROUTER_SECRET_KEY ?? null,
+    isProduction: values.NODE_ENV === 'production',
   };
+}
+
+/**
+ * The release that is running, from package.json.
+ *
+ * @returns The version, or a placeholder when the manifest cannot be read.
+ */
+export function version(): string {
+  try {
+    const manifest: unknown = createRequire(import.meta.url)(path.join(ROOT, 'package.json'));
+    const isNamed = typeof manifest === 'object' && manifest !== null && 'version' in manifest;
+    return isNamed && typeof manifest.version === 'string' ? manifest.version : UNKNOWN_VERSION;
+  } catch {
+    return UNKNOWN_VERSION;
+  }
 }

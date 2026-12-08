@@ -1,0 +1,41 @@
+import { id, timestamps } from '@cubicecho/server-kit/columns';
+import { sql } from 'drizzle-orm';
+import { check, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { ServerKind } from '../../servers/vocabulary.ts';
+import { isWordOf, wordsOf } from '../vocabulary-column.ts';
+
+/** Names and their sealed values: a server's environment or its HTTP headers. */
+export type SealedEntries = Record<string, string>;
+
+/** An MCP server: a URL, or a command the app runs, with its secrets. */
+export const servers = pgTable(
+  'servers',
+  {
+    id: id(),
+    /** What its tools are prefixed with in a space's `/mcp`, such as `github`. */
+    name: text('name').notNull(),
+    kind: text('kind', { enum: wordsOf(ServerKind) }).notNull(),
+    /** Where it answers, for a `url` server. */
+    url: text('url'),
+    /** What starts it, for a `command` server. */
+    command: text('command'),
+    /** The command's arguments. */
+    args: jsonb('args').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    /** The command's environment: each value sealed. Never served; the names are, as `envNames`. */
+    envSealed: jsonb('env_sealed').$type<SealedEntries>().notNull().default(sql`'{}'::jsonb`),
+    /** Headers sent to a `url` server: each value sealed. Never served; the names are, as `headerNames`. */
+    headersSealed: jsonb('headers_sealed').$type<SealedEntries>().notNull().default(sql`'{}'::jsonb`),
+    ...timestamps(),
+  },
+  (table) => [
+    uniqueIndex('uq_servers_name').on(table.name),
+    check('ck_servers_kind', isWordOf(table.kind, ServerKind)),
+    check(
+      'ck_servers_reach',
+      sql`(${table.kind} = ${sql.raw(`'${ServerKind.Url}'`)} and ${table.url} is not null) or (${table.kind} = ${sql.raw(`'${ServerKind.Command}'`)} and ${table.command} is not null)`,
+    ),
+  ],
+);
+
+/** A server row as read. */
+export type Server = typeof servers.$inferSelect;

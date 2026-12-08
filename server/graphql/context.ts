@@ -1,0 +1,9 @@
+import type { DB } from '../db/client.ts';
+import type { SecretBox } from '../secrets/secret-box.ts';
+
+/** What every resolver reads. There is no caller: the MVP has no auth. */
+export interface GraphQLContext {
+  db: DB;
+  /** Seals what a mutation stores as a secret. */
+  box: SecretBox;
+}
