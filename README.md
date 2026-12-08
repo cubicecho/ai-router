@@ -54,7 +54,7 @@ BETTER_AUTH_SECRET=$(openssl rand -hex 32)
 SETUP_CODE=$(openssl rand -hex 16)
 SECURE_LOCAL_NET=true
 EOF
-docker compose -f docker-compose.stack.yml up -d --wait   # UI on :3000, agent-router on :3100, mcp-router on :3300
+docker compose -f docker-compose.stack.yml up -d --wait   # UI on :3000, agent-router on :3100, mcp-router on :3300, Symphony on :3400
 ```
 
 Sign-in works as above. llm-router stays inside the stack, because it has no auth. Nothing is set up by hand:
@@ -63,6 +63,15 @@ mcp-router makes `MCP_ROUTER_API_KEY` a key that manages its servers and workspa
 keys. On another host, set `APP_URL` and `MCP_ROUTER_PUBLIC_URL`
 to the addresses a browser uses. To try unreleased images, set `AGENT_ROUTER_IMAGE`, `LLM_ROUTER_IMAGE` or
 `MCP_ROUTER_IMAGE`.
+
+[Symphony](https://github.com/cubicecho/symphony) runs beside them on `:3400`. On every `up`, `symphony-setup` adds the
+three services to it as upstreams and installs the
+[ai-workspace package](https://github.com/cubicecho/symphony/tree/main/examples/ai-workspace): one Workspace stored in
+all three under one id, with a page to list, create and edit them. Symphony's upstreams reference the services'
+credentials from its environment, so they never reach its database. **It has no sign-in yet**: anyone who can open
+`:3400` can use the three services through it, so publish it only on a network you trust (`SYMPHONY_PORT`). Its
+database is made by `databases`, which on every `up` creates any service's database that is missing, so it also
+works on a stack whose Postgres started before Symphony was added.
 
 ## Development
 

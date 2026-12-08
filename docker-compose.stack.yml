@@ -6,6 +6,10 @@
 #
 # Nothing is set up by hand: each service takes its credential from .env, and the UI is given the same one.
 # mcp-router makes MCP_ROUTER_API_KEY a key that manages its servers and workspaces, with no one signed in to it.
+#
+# Symphony (:3400) runs beside them with the three services added as its upstreams and the ai-workspace package
+# installed: one Workspace across all three. It has no sign-in yet, so anyone who can open it can use the services
+# through it with the stack's credentials: publish SYMPHONY_PORT only on a network you trust.
 name: ai-router-stack
 
 x-healthcheck: &healthcheck
@@ -116,6 +120,74 @@ services:
           "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
 
+  # Web UIs over the three services' GraphQL APIs (github.com/cubicecho/symphony). Its upstreams send the services'
+  # credentials through header references to the SYMPHONY_UPSTREAM_ variables below, so they stay in .env and never
+  # reach Symphony's database.
+  symphony:
+    image: ${SYMPHONY_IMAGE:-ghcr.io/cubicecho/symphony:latest}
+    restart: unless-stopped
+    depends_on:
+      databases: { condition: service_completed_successfully }
+      agent-router: { condition: service_healthy }
+      llm-router: { condition: service_healthy }
+      mcp-router: { condition: service_healthy }
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOST: 0.0.0.0
+      DATABASE_URL: postgres://symphony:${POSTGRES_PASSWORD:-ai_router}@postgres:5432/symphony
+      # Seals secret upstream headers. Unset, an upstream header can't be marked secret.
+      SYMPHONY_SECRET_KEY: ${SYMPHONY_SECRET_KEY:-}
+      # The key agents send to Symphony's /mcp. Unset, /mcp is shut.
+      SYMPHONY_MCP_KEY: ${SYMPHONY_MCP_KEY:-}
+      SYMPHONY_UPSTREAM_AGENT_ROUTER_TOKEN: ${AGENT_ROUTER_ADMIN_TOKEN:?set AGENT_ROUTER_ADMIN_TOKEN, e.g. openssl rand -hex 32}
+      SYMPHONY_UPSTREAM_MCP_ROUTER_KEY: ${MCP_ROUTER_API_KEY:?set MCP_ROUTER_API_KEY, e.g. openssl rand -hex 32}
+    ports:
+      - "${SYMPHONY_PORT:-3400}:3000"
+    healthcheck:
+      <<: *healthcheck
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+
+  # Once per `up`: adds the three services to Symphony as upstreams and installs (or updates) the ai-workspace
+  # package. Both are saves by name, so running it again changes nothing.
+  symphony-setup:
+    image: ${SYMPHONY_IMAGE:-ghcr.io/cubicecho/symphony:latest}
+    restart: "no"
+    depends_on:
+      symphony: { condition: service_healthy }
+    environment:
+      SYMPHONY_URL: http://symphony:3000/graphql
+      SYMPHONY_PACKAGE: ${SYMPHONY_PACKAGE:-github:cubicecho/symphony/examples/ai-workspace@main}
+    configs:
+      - source: symphony-setup
+        target: /setup.mjs
+    entrypoint: ["node", "/setup.mjs"]
+
+  # Once per `up`: makes any service's role and database that is missing, so a service added to the stack after
+  # Postgres first started (Symphony) gets one too. The same script runs on Postgres's first start.
+  databases:
+    image: postgres:18-alpine
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:-ai_router}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ai_router}
+    configs:
+      - source: init-databases
+        target: /init-databases.sh
+        mode: 0555
+    entrypoint: ["/init-databases.sh"]
+
   postgres:
     image: postgres:18-alpine
     restart: unless-stopped
@@ -141,14 +213,57 @@ volumes:
   mcp_router_data:
 
 configs:
-  # One role and one database per service, made on Postgres's first start. Each role owns its database, so the
-  # service's migrations run as it.
+  # One role and one database per service, each role owning its database so the service's migrations run as it.
+  # Run on Postgres's first start (over its socket) and by `databases` on every `up` (over TCP, PGHOST set); each
+  # statement runs only for what is missing.
   init-databases:
     content: |
       #!/bin/sh
       set -eu
-      for service in agent_router mcp_router llm_router; do
+      for service in agent_router mcp_router llm_router symphony; do
         psql -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d postgres \
-          -c "CREATE ROLE $$service LOGIN PASSWORD '$$POSTGRES_PASSWORD'" \
-          -c "CREATE DATABASE $$service OWNER $$service"
+          -v service="$$service" -v password="$$POSTGRES_PASSWORD" <<'SQL'
+      SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'service', :'password')
+        WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'service')\gexec
+      SELECT format('CREATE DATABASE %I OWNER %I', :'service', :'service')
+        WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'service')\gexec
+      SQL
       done
+
+  # Adds the services to Symphony, fetches their schemas, and installs the ai-workspace package, through Symphony's
+  # admin GraphQL API. agent-router lets its admin token introspect from 0.21.0. The
+  # headers reference SYMPHONY_UPSTREAM_ variables set on Symphony, so no credential is sent or stored here.
+  symphony-setup:
+    content: |
+      const url = process.env.SYMPHONY_URL;
+      const upstreams = [
+        { name: 'agent-router', url: 'http://agent-router:3100/graphql',
+          headers: [{ name: 'Authorization', value: 'Bearer $${env:SYMPHONY_UPSTREAM_AGENT_ROUTER_TOKEN}' }] },
+        { name: 'llm-router', url: 'http://llm-router:3000/graphql', headers: [] },
+        { name: 'mcp-router', url: 'http://mcp-router:3000/graphql',
+          headers: [{ name: 'x-api-key', value: '$${env:SYMPHONY_UPSTREAM_MCP_ROUTER_KEY}' }] },
+      ];
+      async function call(query, variables) {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ query, variables }),
+        });
+        const body = await response.json();
+        if (body.errors?.length) {
+          throw new Error(body.errors.map((error) => [error.message, ...(error.extensions?.problems ?? [])].join('; ')).join('\n'));
+        }
+        return body.data;
+      }
+      for (const input of upstreams) {
+        const saved = await call('mutation ($$input: SaveUpstreamInput!) { saveUpstream(input: $$input) { id } }', { input });
+        // A save that updates an upstream doesn't introspect it again, and a new one's first try may have failed.
+        await call('mutation ($$id: ID!) { refreshSchema(id: $$id) { id } }', { id: saved.saveUpstream.id });
+        console.log(`upstream $${input.name} saved and its schema fetched`);
+      }
+      const installed = await call(
+        'mutation ($$source: String!) { installPackage(source: $$source) { package { name version commit } } }',
+        { source: process.env.SYMPHONY_PACKAGE },
+      );
+      const { name, version, commit } = installed.installPackage.package;
+      console.log(`package $${name} $${version} installed at $${commit ?? 'a local directory'}`);
