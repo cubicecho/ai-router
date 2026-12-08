@@ -550,6 +550,9 @@ type Mutation {
 
   """Replaces the headers sent to a server, each value sealed at rest."""
   setServerHeaders(headers: [SecretEntryInput!]!, id: UUID!): Server!
+
+  """Connects to a server as it is saved, lists its tools, and hangs up."""
+  testServer(id: ID!): ServerTest!
   updateProvider(set: UpdateProviderInput!, where: ProviderFilters!): Provider
   updateProviders(set: UpdateProviderInput!, where: ProviderFilters): [Provider!]!
 
@@ -1777,6 +1780,26 @@ input ServerOrderBy {
   name: InnerOrder
   updatedAt: InnerOrder
   url: InnerOrder
+}
+
+"""What testing a server found."""
+type ServerTest {
+  """
+  Why it failed, the child's stderr where it wrote any. Null when it worked.
+  """
+  error: String
+
+  """Whether it connected and listed its tools."""
+  ok: Boolean!
+
+  """Its tools, by the names the server gives them. Empty when it failed."""
+  tools: [ServerTool!]!
+}
+
+"""One tool a server offers."""
+type ServerTool {
+  description: String!
+  name: String!
 }
 
 enum ServersKindEnum {

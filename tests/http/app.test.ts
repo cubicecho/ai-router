@@ -1,4 +1,5 @@
 import type { Server } from 'node:http';
+import { HttpStatus } from '@cubicecho/server-kit/http';
 import { createApp } from '../../server/app.ts';
 import { HTTP_NOT_IMPLEMENTED } from '../../server/consts.ts';
 import { closeTestDb, createTestBox, createTestDb, portOf, type TestDb } from '../helpers.ts';
@@ -34,7 +35,16 @@ describe('the app over HTTP', () => {
     expect(await response.json()).toEqual({ data: { spaces: [] } });
   });
 
-  it.each(['/s/default/v1/chat/completions', '/s/default/mcp', '/workers/hello', '/runs/abc/events'])(
+  it('mounts a space’s /mcp, which answers 404 for a space that does not exist', async () => {
+    const response = await fetch(`${base}/s/nowhere/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    expect(response.status).toBe(HttpStatus.NotFound);
+  });
+
+  it.each(['/s/default/v1/chat/completions', '/workers/hello', '/runs/abc/events'])(
     'answers 501 on %s until its step',
     async (path) => {
       const response = await fetch(`${base}${path}`, { method: 'POST' });
