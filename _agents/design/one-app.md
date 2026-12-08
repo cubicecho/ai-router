@@ -26,7 +26,7 @@ it saves time.
 | **Task** | The thing that drives everything: a session of work in a space, with a title, its conversation (every message, from you and from the agent), a runner, and a status. It is started from the UI, an app (`/v1`, `/mcp`), or later telos or a cron. It lives on after it's done, and a new message reopens it. |
 | **Task status** | `queued` (waiting for a worker) → `running` → `needs you` (the agent asked a person) / `idle` (the turn ended; reply to continue) → `done` (you or the app closed it) / `failed` / `cancelled`. |
 | **Run** | One pickup of a task by a worker: from the moment it claims the task to the end of that turn. It is recorded with its events (messages, tool calls, results), tokens, worker and harness. A task has one run per turn or retry, so its timeline is all its runs in order. |
-| **Worker** | A program on a machine (a process or a container with its own limits) that dials in, says which spaces, harnesses and models it serves, and **claims queued tasks** it can run. Each run is a child process. It lives in ai-router's `worker/`, kept separable. |
+| **Worker** | A program on a machine (a process or a container with its own limits) that dials in, says which spaces, harnesses and models it serves, and **claims queued tasks** it can run. Each run is a child process. It lives in ai-router's `ai-router-worker/` (package `@cubicecho/ai-router-worker`), kept separable. |
 | **Machine** | A computer. It groups its workers. |
 | **Harness** | What a run runs on: `agent-core` (our loop, with models from providers) or `claude` (Claude Code in its TUI, on your plan). A `claude` task keeps its Claude session id, so the next run resumes it. |
 | **Provider** | An OpenAI-compatible model server: a URL and a key. |
@@ -84,7 +84,7 @@ These come later, if wanted:
 - **`@cubicecho/server-kit`** for errors, the logger, health, shutdown, database boot and operation limits. No auth.
 - `@cubicecho/agent-core` for the loop.
 - React and Vite with cubeui for the UI.
-- **The worker in `worker/`,** its own npm package and Docker image. It imports only its own code, agent-core and
+- **The worker in `ai-router-worker/`** (`@cubicecho/ai-router-worker`), its own npm package and Docker image. It imports only its own code, agent-core and
   the shared `protocol` file, so it can be extracted later for ai-router and agent-router to share.
 - **New dependencies need your approval when they come up:** `node-pty` for `claude`, and xterm.js for Attach.
 
