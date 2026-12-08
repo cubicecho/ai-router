@@ -425,6 +425,48 @@ input JSONPathFilter {
   startsWith: String
 }
 
+"""What the router has found on the local network."""
+type LanDiscovery {
+  """
+  Whether it watches the network (MDNS_DISCOVER). Off, providers is empty.
+  """
+  enabled: Boolean!
+
+  """
+  What other hosts announce now, by name. The router's own announcement is left out.
+  """
+  providers: [LanProvider!]!
+}
+
+"""
+A provider another host on the local network announces. Only offered: anything on the LAN can announce, so a person adds it.
+"""
+type LanProvider {
+  """The OpenAI base URL to add it with, version path included."""
+  baseUrl: String!
+
+  """The announcing host's mDNS name, such as nas.local."""
+  host: String!
+  kind: LanProviderKind!
+
+  """How many models it lists, or null when it wants a key before listing."""
+  modelCount: Int
+
+  """
+  Its mDNS instance name, unique on the network, such as LLM Router on nas.
+  """
+  name: String!
+
+  """Names of the headers it needs, never their values. Empty when none."""
+  requiredHeaders: [String!]!
+}
+
+"""Whether a provider found on the local network serves models or agents."""
+enum LanProviderKind {
+  AGENTS
+  MODELS
+}
+
 """One provider's place in a workspace."""
 input MemberInput {
   enabled: Boolean = true
@@ -444,7 +486,12 @@ type ModelListing {
 type ModelUsage implements Counts {
   inputTokens: Float!
   outputTokens: Float!
+
+  """The name of the provider that served it."""
   provider: String!
+
+  """The id of the provider that served it."""
+  providerId: UUID!
   requests: Float!
   upstreamId: String!
 }
@@ -465,6 +512,24 @@ type Mutation {
 
   """Deletes every usage row. Cannot be undone."""
   resetUsage: Boolean!
+
+  """
+  Creates a pool, or changes the one named name, with its targets, in one transaction. A new pool needs a name.
+  targets left out are kept; given, they replace the pool's whole, in this order.
+  """
+  savePool(name: String, targets: [SaveTargetInput!], values: SavePoolInput!): Pool!
+
+  """
+  Creates a provider, or changes the one named name, with its API key, in one transaction. A new provider needs a
+  name and a baseUrl. apiKey left out keeps the stored key; null or empty removes it. The key is never served back.
+  """
+  saveProvider(apiKey: String, name: String, values: SaveProviderInput!): Provider!
+
+  """
+  Creates a workspace, or changes the one whose slug is slug, with its members and pools, in one transaction. A new
+  workspace needs a name and a slug. members or pools left out are kept; given, they replace the workspace's whole.
+  """
+  saveWorkspace(members: [SaveMemberInput!], pools: [String!], slug: String, values: SaveWorkspaceInput!): Workspace!
 
   """Replaces a pool's targets with exactly these, in this order."""
   setPoolTargets(poolId: UUID!, targets: [TargetInput!]!): Pool!
@@ -548,6 +613,18 @@ type Pool {
   ): [PoolTarget!]!
   targetsAggregate(where: PoolTargetFilters): PoolTargetAggregate!
   updatedAt: DateTime!
+  usage(
+    """
+    Keyset pagination: only return related rows strictly after this cursor (a row's `cursor` field from a previous page of this relation, under the same orderBy).
+    """
+    after: String
+    distinct: [UsageDistinctColumn!]
+    limit: Int
+    offset: Int
+    orderBy: UsageOrderBy
+    where: UsageFilters
+  ): [Usage!]!
+  usageAggregate(where: UsageFilters): UsageAggregate!
   workspaces(
     """
     Keyset pagination: only return related rows strictly after this cursor (a row's `cursor` field from a previous page of this relation, under the same orderBy).
@@ -664,6 +741,7 @@ input PoolFilters {
   strategy: PoolsStrategyEnumFilter
   targets: PoolTargetListRelationFilter
   updatedAt: DateTimeFilter
+  usage: UsageListRelationFilter
   workspaces: WorkspaceListRelationFilter
 }
 
@@ -1292,10 +1370,17 @@ input ProviderOrderBy {
 type Query {
   """The models the global /v1 serves."""
   globalModels: ModelListing!
+
+  """
+  The providers other hosts announce on the local network, to offer under Add provider.
+  """
+  lanDiscovery: LanDiscovery!
   pool(offset: Int, orderBy: PoolOrderBy, where: PoolFilters): Pool
 
-  """Each of a pool's targets, in order, with its requests in flight."""
-  poolLoad(id: UUID!): [TargetLoad!]!
+  """
+  Each of a pool's targets, in order, with its requests in flight. The pool is named by its id or its name.
+  """
+  poolLoad(id: UUID, name: String): [TargetLoad!]!
   poolTarget(offset: Int, orderBy: PoolTargetOrderBy, where: PoolTargetFilters): PoolTarget
   poolTargets(
     """
@@ -1348,9 +1433,10 @@ type Query {
   provider(offset: Int, orderBy: ProviderOrderBy, where: ProviderFilters): Provider
 
   """
-  A provider's models, as it lists them now, or the provider under skipped when it cannot be listed. refresh skips the short cache.
+  A provider's models, as it lists them now, or the provider under skipped when it cannot be listed. refresh skips the
+  short cache. The provider is named by its id or its name, one of the two.
   """
-  providerModels(id: UUID!, refresh: Boolean = false): ModelListing!
+  providerModels(id: UUID, name: String, refresh: Boolean = false): ModelListing!
   providers(
     """
     Keyset pagination: only return rows strictly after this cursor (a row's `cursor` field from a previous page, under the same orderBy).
@@ -1434,9 +1520,9 @@ type Query {
   ): [WorkspaceMemberGroupBy!]!
 
   """
-  The models a workspace serves, from its enabled members. A member that cannot be listed is skipped.
+  The models a workspace serves, from its enabled members. A member that cannot be listed is skipped. By id or slug.
   """
-  workspaceModels(id: UUID!): ModelListing!
+  workspaceModels(id: UUID, slug: String): ModelListing!
   workspacePool(offset: Int, orderBy: WorkspacePoolOrderBy, where: WorkspacePoolFilters): WorkspacePool
   workspacePools(
     """
@@ -1502,6 +1588,57 @@ type RouterStatus {
   uptimeSeconds: Int!
   version: String!
   workspaceCount: Int!
+}
+
+"""One provider's place in a workspace, by the provider's name."""
+input SaveMemberInput {
+  enabled: Boolean = true
+
+  """The provider's model ids the workspace exposes. Left out, all of them."""
+  models: [String!]
+  provider: String!
+}
+
+"""
+A pool's columns, for savePool. On a change, one left out is kept; a null maxLoadFactor turns bounded load off.
+"""
+input SavePoolInput {
+  affinity: PoolsAffinityEnum
+  description: String
+  displayName: String
+  enabled: Boolean
+  maxLoadFactor: Float
+  name: String
+  strategy: PoolsStrategyEnum
+}
+
+"""
+A provider's columns, for saveProvider. On a change, one left out is kept; null clears a nullable one.
+"""
+input SaveProviderInput {
+  baseUrl: String
+  description: String
+  displayName: String
+  enabled: Boolean
+  headers: JSON
+  name: String
+}
+
+"""One place a pool can send a request, by the provider's name."""
+input SaveTargetInput {
+  """The model's id at the provider."""
+  model: String!
+  provider: String!
+}
+
+"""
+A workspace's columns, for saveWorkspace. On a change, one left out is kept: a rename keeps the slug.
+"""
+input SaveWorkspaceInput {
+  description: String
+  enabled: Boolean
+  name: String
+  slug: String
 }
 
 """A provider whose listing failed, so it adds nothing."""
@@ -1635,8 +1772,29 @@ type TargetLoad {
 
   """Requests sent to it that have not finished."""
   inFlight: Int!
+
+  """
+  When a request sent to it, through a pool or directly, last got its answer or failed. Null when none has since the router started.
+  """
+  lastCheckedAt: DateTime
+
+  """Why that request failed."""
+  lastFailure: String
+
+  """
+  When a request sent to it last failed, since the router started. A failure does not make the pool skip it.
+  """
+  lastFailureAt: DateTime
+
+  """
+  Whether that request was answered: false when the provider could not be reached, timed out, answered 5xx or 429, or broke off. Null when none has been sent.
+  """
+  lastOk: Boolean
   model: String!
   provider: String!
+
+  """Why the pool skips it; null while it is available."""
+  unavailableReason: String
 }
 
 """
@@ -1721,6 +1879,8 @@ type Usage {
   inputTokens: Float!
   model: String!
   outputTokens: Float!
+  pool(where: PoolFilters): Pool
+  poolId: UUID
   provider(where: ProviderFilters): Provider!
   providerId: UUID!
   requests: Int!
@@ -1757,6 +1917,7 @@ type UsageCountDistinctAggregate {
   inputTokens: Int!
   model: Int!
   outputTokens: Int!
+  poolId: Int!
   providerId: Int!
   requests: Int!
   workspaceId: Int!
@@ -1769,6 +1930,7 @@ input UsageCountDistinctHaving {
   inputTokens: AggregateNumberFilter
   model: AggregateNumberFilter
   outputTokens: AggregateNumberFilter
+  poolId: AggregateNumberFilter
   providerId: AggregateNumberFilter
   requests: AggregateNumberFilter
   workspaceId: AggregateNumberFilter
@@ -1781,6 +1943,7 @@ type UsageCountNonNullAggregate {
   inputTokens: Int!
   model: Int!
   outputTokens: Int!
+  poolId: Int!
   providerId: Int!
   requests: Int!
   workspaceId: Int!
@@ -1793,6 +1956,7 @@ input UsageCountNonNullHaving {
   inputTokens: AggregateNumberFilter
   model: AggregateNumberFilter
   outputTokens: AggregateNumberFilter
+  poolId: AggregateNumberFilter
   providerId: AggregateNumberFilter
   requests: AggregateNumberFilter
   workspaceId: AggregateNumberFilter
@@ -1806,6 +1970,7 @@ enum UsageDistinctColumn {
   inputTokens
   model
   outputTokens
+  poolId
   providerId
   requests
   workspaceId
@@ -1826,6 +1991,10 @@ input UsageFilters {
   inputTokens: FloatFilter
   model: StringFilter
   outputTokens: FloatFilter
+
+  """Matches rows whose pool matches these filters"""
+  pool: PoolFilters
+  poolId: IdFilter
 
   """Matches rows whose provider matches these filters"""
   provider: ProviderFilters
@@ -1856,6 +2025,7 @@ enum UsageGroupByColumn {
   inputTokens
   model
   outputTokens
+  poolId
   providerId
   requests
   workspaceId
@@ -1871,6 +2041,7 @@ type UsageGroupKeys {
   inputTokens: Float
   model: String
   outputTokens: Float
+  poolId: UUID
   providerId: UUID
   requests: Int
   workspaceId: UUID
@@ -1938,6 +2109,10 @@ input UsageOrderBy {
   model: InnerOrder
   outputTokens: InnerOrder
 
+  """Order by columns of the related pool row"""
+  pool: PoolOrderBy
+  poolId: InnerOrder
+
   """Order by columns of the related provider row"""
   provider: ProviderOrderBy
   providerId: InnerOrder
@@ -1949,9 +2124,10 @@ input UsageOrderBy {
 }
 
 """
-Every provider that has been called, and every workspace that has been called through.
+Every provider that has been called, every workspace that has been called through, and every pool that has been asked for. A deleted workspace's or pool's counts stay under their provider only.
 """
 type UsageReport {
+  pools: [UsageSummary!]!
   providers: [UsageSummary!]!
   workspaces: [UsageSummary!]!
 }
@@ -1969,14 +2145,17 @@ input UsageSumHaving {
 }
 
 """
-A provider's or a workspace's counts: all-time totals, by model, and by recent day, newest first.
+A provider's, a workspace's or a pool's counts: all-time totals, by model, and by recent day, newest first.
 """
 type UsageSummary implements Counts {
   days: [DayUsage!]!
+
+  """The provider's, workspace's or pool's id, which a rename keeps."""
+  id: UUID!
   inputTokens: Float!
   models: [ModelUsage!]!
 
-  """The provider's name or the workspace's slug."""
+  """The provider's name, the workspace's slug or the pool's name."""
   name: String!
   outputTokens: Float!
   requests: Float!
