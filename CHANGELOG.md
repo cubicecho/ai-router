@@ -1,3 +1,9 @@
+## [0.32.1](https://github.com/cubicecho/ai-router/compare/v0.32.0...v0.32.1) (2026-12-08)
+
+### Bug Fixes
+
+* **tools:** address mcp-router 7's servers and workspaces by id ([c53a2e0](https://github.com/cubicecho/ai-router/commit/c53a2e0dcd8bd371122cb7e4bcd7c222edae097b))
+
 # [0.32.0](https://github.com/cubicecho/ai-router/compare/v0.31.0...v0.32.0) (2026-12-07)
 
 ### Bug Fixes
