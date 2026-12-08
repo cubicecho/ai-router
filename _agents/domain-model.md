@@ -15,7 +15,7 @@ machines pick them up; you watch each task's runs live and steer them.
 | Concept | What it is | Owner |
 | --- | --- | --- |
 | **Space** | Where tasks get done, named by a slug in the URL (`/s/<slug>/…`). It has its tasks, the models and servers its tasks may use, its runners, the workers that serve it, and an optional system prompt. | `spaces`; `server/spaces/` |
-| **Space model** | A provider's model a space may use. | `space_models` |
+| **Space model** | A provider's model a space may use, named `<provider>/<model>` on its `/v1`. | `space_models`; `server/models/` |
 | **Space server** | A server whose tools a space may use. | `space_servers` |
 | **Runner** | A way a space's tasks run: a harness and a model, optionally tied to one worker or machine. At most one per space is the default. | `space_runners` |
 | **Space worker** | A worker listed as serving a space. | `space_workers` |
@@ -27,14 +27,15 @@ machines pick them up; you watch each task's runs live and steer them.
 | **Worker** | A program on a machine that dials in, says which spaces, harnesses and models it serves, and claims queued tasks. The package is `@cubicecho/ai-router-worker` in `ai-router-worker/`. Table only so far. | `workers`; `server/workers/` |
 | **Machine** | A computer. It groups its workers. | `machines` |
 | **Harness** | What a run runs on: `agent-core` (our loop) or `claude` (Claude Code in its terminal). | `Harness` in `server/runs/vocabulary.ts` |
-| **Provider** | An OpenAI-compatible model server: a name, a base URL and a sealed API key. | `providers`; `server/providers/` |
+| **Provider** | An OpenAI-compatible model server: a name, a base URL and a sealed API key. `testProvider` asks it for its models. | `providers`; `server/providers/` |
 | **Server** | An MCP server: a URL, or a command the app runs with its arguments, with a sealed environment and sealed headers. | `servers`; `server/servers/` |
 | **Sealing key** | What secrets are sealed with: `AI_ROUTER_SECRET_KEY`, or one the first start made and keeps in the `settings` row. | `server/secrets/` |
 
 ## Actors
 
 - **A person**, through the web app and `/graphql`. There is no auth: whoever reaches the port is this actor.
-- **An app**, through a space's `/s/<space>/v1` and `/s/<space>/mcp` (step 2; 501 now).
+- **An app**, through a space's `/s/<space>/v1` (its provider models, and its runners once the tasks plug in) and
+  `/s/<space>/mcp` (step 2; 501 now).
 - **A worker**, through `/workers/*` (step 3; 501 now). It reaches models and tools only through its space's doors.
 - **The server at boot**: migrates, makes the sealing key and the `default` space.
 
@@ -47,7 +48,9 @@ machines pick them up; you watch each task's runs live and steer them.
 
 ## Invariants
 
-- A sealed value is never served, logged or sent to a worker.
+- A sealed value is never served, logged or sent to a worker. A provider's key is opened only to call that provider.
+- A space's `/v1` forwards only the provider models its `space_models` list; another provider model is refused
+  (`model_not_offered`).
 - A space's slug is unique and made of lower-case letters, digits and dashes.
 - A space has at most one default runner (`uq_space_runners_space_id_default`).
 - A `url` server has a URL; a `command` server has a command (`ck_servers_reach`).

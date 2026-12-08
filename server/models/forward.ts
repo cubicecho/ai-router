@@ -1,0 +1,72 @@
+import { errorMessage } from '@cubicecho/server-kit/graphql';
+import type { Response as ExpressResponse } from 'express';
+import { MS_PER_SECOND } from '../consts.ts';
+import type { Provider } from '../db/tables/providers.ts';
+import { PROVIDER_CALL_DEFAULTS } from '../defaults.ts';
+import { JSON_CONTENT_TYPE, providerHeaders, providerUrl } from '../providers/reach.ts';
+import type { SecretBox } from '../secrets/secret-box.ts';
+import { DoorFailure, refuse } from './failures.ts';
+import { relayAnswer } from './relay.ts';
+
+/** The provider's path for a chat completion, under its base URL. */
+const CHAT_COMPLETIONS_PATH = 'chat/completions';
+
+/** One chat call sent on to a provider. */
+export interface ProviderCall {
+  provider: Provider;
+  /** The model as the provider names it; it replaces the body's `<provider>/<model>`. */
+  model: string;
+  /** The caller's body, as it came. */
+  body: Record<string, unknown>;
+  /** The caller's `Accept`, when it sent one. */
+  accept: string | undefined;
+  /** Opens the provider's key. */
+  box: SecretBox;
+  /** Aborts the call when the caller goes away. */
+  callerGone: AbortSignal;
+}
+
+/**
+ * Sends a chat completion on to its provider, and relays the answer: a stream untouched, a JSON answer as it came,
+ * a provider's own error included.
+ *
+ * @param call - The provider, the model, the body and the caller's signal.
+ * @param response - The caller's response, not started.
+ *
+ * @remarks
+ * A provider that can't be reached is a 502, and one that sends no headers within
+ * `PROVIDER_CALL_DEFAULTS.responseTimeoutSeconds` a 504. A caller that left is answered nothing.
+ */
+export async function forwardToProvider(call: ProviderCall, response: ExpressResponse): Promise<void> {
+  const { provider, callerGone } = call;
+  const { responseTimeoutSeconds } = PROVIDER_CALL_DEFAULTS;
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), responseTimeoutSeconds * MS_PER_SECOND);
+  let answer: Response;
+  try {
+    answer = await fetch(providerUrl(provider, CHAT_COMPLETIONS_PATH), {
+      method: 'POST',
+      headers: {
+        ...providerHeaders(provider, call.box),
+        accept: call.accept ?? JSON_CONTENT_TYPE,
+        'content-type': JSON_CONTENT_TYPE,
+      },
+      body: JSON.stringify({ ...call.body, model: call.model }),
+      signal: AbortSignal.any([callerGone, deadline.signal]),
+    });
+  } catch (error) {
+    if (callerGone.aborted) {
+      return;
+    }
+    if (deadline.signal.aborted) {
+      const said = `Provider "${provider.name}" did not answer within ${responseTimeoutSeconds} s.`;
+      refuse(response, DoorFailure.UpstreamTimeout, said);
+      return;
+    }
+    refuse(response, DoorFailure.UpstreamFailed, `Provider "${provider.name}" failed: ${errorMessage(error)}`);
+    return;
+  } finally {
+    clearTimeout(timer);
+  }
+  await relayAnswer(answer, response);
+}

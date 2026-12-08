@@ -784,6 +784,20 @@ input ProviderOrderBy {
   updatedAt: InnerOrder
 }
 
+"""What a provider said when asked for its models."""
+type ProviderTest {
+  """Why it failed; null when it answered."""
+  error: String
+
+  """
+  The models it lists, by its own names, such as qwen3:32b. Empty when it failed.
+  """
+  models: [String!]!
+
+  """Whether it answered with a model list."""
+  ok: Boolean!
+}
+
 type Query {
   machine(offset: Int, orderBy: MachineOrderBy, where: MachineFilters): Machine
   machines(
@@ -1085,6 +1099,11 @@ type Query {
     """Filters the rows before they are grouped."""
     where: TaskFilters
   ): [TaskGroupBy!]!
+
+  """
+  Asks a provider for its models now (GET <baseUrl>/models, with its key). A failure is told in error.
+  """
+  testProvider(id: UUID!): ProviderTest!
   worker(offset: Int, orderBy: WorkerOrderBy, where: WorkerFilters): Worker
   workers(
     """

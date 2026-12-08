@@ -52,3 +52,28 @@ export const FIRST_START_DEFAULTS: Readonly<FirstStartSettings> = Object.freeze(
   defaultSpaceSlug: 'default',
   defaultSpaceName: 'Default',
 });
+
+/** Calls to a provider: the models door's forwarding, and `testProvider`. */
+export interface ProviderCallSettings {
+  /** How long a provider may take to start answering a chat call (its headers), in seconds. A stream then runs on. */
+  responseTimeoutSeconds: number;
+  /** How long `testProvider` waits for a provider's model list, in seconds. */
+  testTimeoutSeconds: number;
+}
+
+/** The provider call defaults. */
+export const PROVIDER_CALL_DEFAULTS: Readonly<ProviderCallSettings> = Object.freeze({
+  responseTimeoutSeconds: 600,
+  testTimeoutSeconds: 10,
+});
+
+/** The models door, `/s/<space>/v1`. */
+export interface ModelsDoorSettings {
+  /** The largest chat body it takes, as `express.json` reads it. A call carries the whole conversation. */
+  bodyLimit: string;
+}
+
+/** The models door's defaults. */
+export const MODELS_DOOR_DEFAULTS: Readonly<ModelsDoorSettings> = Object.freeze({
+  bodyLimit: '32mb',
+});
