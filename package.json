@@ -20,13 +20,17 @@
     "test:watch": "vitest",
     "dev": "concurrently -n server,web -c cyan,magenta \"npm:dev:server\" \"npm:dev:web\"",
     "dev:server": "PORT=3001 APP_URL=http://localhost:3000 node --env-file-if-exists=.env --watch server/index.ts",
-    "dev:web": "vite"
+    "dev:web": "vite",
+    "ai-router-worker": "node ai-router-worker/main.ts"
   },
   "overrides": {
     "graphql": "$graphql"
   },
   "dependencies": {
+    "@cubicecho/agent-core": "^9.0.0",
     "@cubicecho/server-kit": "^0.31.0",
+    "@modelcontextprotocol/client": "^2.4.0",
+    "eventsource-parser": "^3.1.1",
     "express": "^5.3.0",
     "graphql": "16.13.2",
     "jose": "^6.2.17",

@@ -1,0 +1,126 @@
+import { errorMessage } from '@cubicecho/agent-core';
+import { type ChannelMessage, ChannelMessageType, type Hello, RunError } from '../protocol/worker.ts';
+import { type Channel, openChannel } from './channel.ts';
+import type { WorkerConfig } from './config.ts';
+import { WORKER_DEFAULTS, type WorkerSettings } from './defaults.ts';
+import { createDoors } from './doors.ts';
+import { createRunHost } from './runs.ts';
+
+/** What the worker talks to besides its config. Tests pass stand-ins. */
+export interface WorkerDeps {
+  /**
+   * Makes every request to the app.
+   *
+   * @defaultValue `globalThis.fetch`
+   */
+  fetch?: typeof globalThis.fetch;
+  /** Settings that replace `WORKER_DEFAULTS`. */
+  settings?: Partial<WorkerSettings>;
+}
+
+/** A worker that is running. */
+export interface RunningWorker {
+  /**
+   * Names the runs it holds now.
+   *
+   * @returns Their ids.
+   */
+  runs(): string[];
+  /**
+   * Stops it: drops the channel, kills every run's child and finishes each run as `failed`.
+   *
+   * @returns Resolves once that is done, or the stop deadline passed.
+   */
+  stop(): Promise<void>;
+}
+
+/**
+ * Starts a worker: it says hello, holds its channel open, and claims tasks while it is under its limit.
+ *
+ * @param config - The app, who the worker is, and what it runs.
+ * @param [deps] - Stand-ins for what it talks to, and settings.
+ * @returns The running worker.
+ */
+export function startWorker(config: WorkerConfig, deps: WorkerDeps = {}): RunningWorker {
+  const { fetch = globalThis.fetch } = deps;
+  const settings = { ...WORKER_DEFAULTS, ...deps.settings };
+  const doors = createDoors(config.appUrl, settings, fetch);
+  let workerId: string | undefined;
+  let isStopping = false;
+  let claiming: Promise<void> | undefined;
+  let isClaimWanted = false;
+
+  const claimWhileFree = async (): Promise<void> => {
+    do {
+      isClaimWanted = false;
+      while (!isStopping && workerId !== undefined && runs.ids().length < config.maxRuns) {
+        const assignment = await doors.claim(workerId);
+        if (assignment === undefined) {
+          break;
+        }
+        runs.start(assignment);
+      }
+    } while (isClaimWanted);
+  };
+
+  /** Claims tasks until the worker is full or the app has none; a call while claiming claims again after. */
+  const claim = (): void => {
+    if (claiming !== undefined) {
+      isClaimWanted = true;
+      return;
+    }
+    claiming = claimWhileFree()
+      .catch((error) => console.error(`[ai-router-worker] could not claim a task: ${errorMessage(error)}`))
+      .finally(() => {
+        claiming = undefined;
+      });
+  };
+
+  const runs = createRunHost({ doors, root: config.root, onFree: claim, settings });
+
+  const hello = async (): Promise<string> => {
+    const said: Hello = {
+      name: config.name,
+      machine: config.machine,
+      version: config.version,
+      harnesses: config.harnesses,
+      spaces: config.spaces,
+      maxConcurrentRuns: config.maxRuns,
+      runs: runs.ids(),
+    };
+    const answer = await doors.hello(said);
+    workerId = answer.workerId;
+    return doors.channelUrl(answer.workerId);
+  };
+
+  const onMessage = (message: ChannelMessage): void => {
+    if (message.type === ChannelMessageType.Wake) {
+      claim();
+    } else if (message.type === ChannelMessageType.Input) {
+      runs.input(message.runId, message.text);
+    } else if (message.type === ChannelMessageType.Cancel) {
+      runs.cancel(message.runId, RunError.Cancelled);
+    }
+    // `keys` and `resize` are for the `claude` harness, which this worker doesn't run yet.
+  };
+
+  const channel: Channel = openChannel({
+    hello,
+    onOpen: () => {
+      console.log(`[ai-router-worker] connected to ${config.appUrl} as ${config.name} (${workerId})`);
+      claim();
+    },
+    onMessage,
+    fetch,
+    settings,
+  });
+
+  return {
+    runs: () => runs.ids(),
+    stop: async () => {
+      isStopping = true;
+      await channel.close();
+      await runs.stop();
+    },
+  };
+}

@@ -1,0 +1,165 @@
+import { accessSync, constants, readFileSync } from 'node:fs';
+import { hostname } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { z } from 'zod';
+import { Harness, type OfferedHarness } from '../protocol/worker.ts';
+import { WORKER_DEFAULTS } from './defaults.ts';
+import { workerVersion } from './version.ts';
+
+/** Where a Linux machine keeps its stable id. Mounted read-only into a container, it groups the machine's workers. */
+const MACHINE_ID_FILE = '/etc/machine-id';
+/** The executable the `claude` harness runs. */
+const CLAUDE_COMMAND = 'claude';
+/** The value of `WORKER_ENABLE_CLAUDE` that offers the `claude` harness. */
+const ENABLED = '1';
+
+/** What the worker runs with, read from its environment. */
+export interface WorkerConfig {
+  /** The app, with no trailing slash. `AI_ROUTER_URL`. */
+  appUrl: string;
+  /** This worker's name. `WORKER_NAME`. */
+  name: string;
+  /** The machine it runs on. `WORKER_MACHINE`. */
+  machine: string;
+  /** The spaces it serves, or null for any. `WORKER_SPACES`. */
+  spaces: string[] | null;
+  /** The most runs at once. `WORKER_MAX_RUNS`. */
+  maxRuns: number;
+  /** The working directory of every run. `WORKER_ROOT`. */
+  root: string;
+  /** The harnesses it offers in its hello. */
+  harnesses: OfferedHarness[];
+  /** The worker's version, said in its hello. */
+  version: string;
+}
+
+/** The worker's environment was set wrong; the message says how to fix it. */
+export class WorkerConfigError extends Error {
+  name = 'WorkerConfigError';
+}
+
+/**
+ * Reads the worker's config from its environment.
+ *
+ * @param env - The environment.
+ * @returns The config.
+ * @throws {WorkerConfigError} When `AI_ROUTER_URL` is missing or not a URL, or `WORKER_MAX_RUNS` is not a whole number above 0.
+ */
+export function readWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
+  const appUrl = readAppUrl(env.AI_ROUTER_URL);
+  const host = hostname();
+  const claudePath = findOnPath(CLAUDE_COMMAND, env.PATH ?? '');
+  const isClaudeOffered = claudePath !== undefined && env.WORKER_ENABLE_CLAUDE === ENABLED;
+  if (claudePath !== undefined && !isClaudeOffered) {
+    console.log(`[ai-router-worker] found ${claudePath}; set WORKER_ENABLE_CLAUDE=1 to offer the claude harness`);
+  }
+  const harnesses: OfferedHarness[] = [{ name: Harness.AgentCore, models: [] }];
+  if (isClaudeOffered) {
+    harnesses.push({ name: Harness.Claude, models: [] });
+  }
+  return {
+    appUrl,
+    name: nonEmpty(env.WORKER_NAME) ?? host,
+    machine: nonEmpty(env.WORKER_MACHINE) ?? readMachineId() ?? host,
+    spaces: readSpaces(env.WORKER_SPACES),
+    maxRuns: readMaxRuns(env.WORKER_MAX_RUNS),
+    root: nonEmpty(env.WORKER_ROOT) ?? process.cwd(),
+    harnesses,
+    version: workerVersion(),
+  };
+}
+
+/**
+ * The value, or nothing when it is absent or blank.
+ *
+ * @param value - An environment variable.
+ * @returns It trimmed, or undefined.
+ */
+function nonEmpty(value: string | undefined): string | undefined {
+  const trimmed = value?.trim() ?? '';
+  return trimmed === '' ? undefined : trimmed;
+}
+
+/**
+ * Reads `AI_ROUTER_URL`.
+ *
+ * @param value - Its value.
+ * @returns The URL with no trailing slash.
+ * @throws {WorkerConfigError} When it is missing or not an http(s) URL.
+ */
+function readAppUrl(value: string | undefined): string {
+  const parsed = z.url({ protocol: /^https?$/ }).safeParse(nonEmpty(value));
+  if (!parsed.success) {
+    throw new WorkerConfigError('Set AI_ROUTER_URL to the app\'s address, such as "http://ai-router.lan:3000".');
+  }
+  return parsed.data.replace(/\/+$/, '');
+}
+
+/**
+ * Reads `WORKER_SPACES`.
+ *
+ * @param value - Its value: space slugs, comma-separated.
+ * @returns The slugs, or null for any space when it is unset or empty.
+ */
+function readSpaces(value: string | undefined): string[] | null {
+  const spaces = (value ?? '')
+    .split(',')
+    .map((space) => space.trim())
+    .filter((space) => space !== '');
+  return spaces.length === 0 ? null : spaces;
+}
+
+/**
+ * Reads `WORKER_MAX_RUNS`.
+ *
+ * @param value - Its value.
+ * @returns The number, or the default when unset.
+ * @throws {WorkerConfigError} When it is set to anything but a whole number above 0.
+ */
+function readMaxRuns(value: string | undefined): number {
+  const given = nonEmpty(value);
+  if (given === undefined) {
+    return WORKER_DEFAULTS.maxRuns;
+  }
+  const parsed = z.coerce.number().int().positive().safeParse(given);
+  if (!parsed.success) {
+    throw new WorkerConfigError(`Set WORKER_MAX_RUNS to a whole number above 0, not "${given}".`);
+  }
+  return parsed.data;
+}
+
+/**
+ * Reads the machine's id.
+ *
+ * @returns The contents of `/etc/machine-id`, or undefined where it can't be read.
+ */
+function readMachineId(): string | undefined {
+  try {
+    return nonEmpty(readFileSync(MACHINE_ID_FILE, 'utf8'));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Finds an executable on a `PATH`.
+ *
+ * @param command - Its name.
+ * @param path - The `PATH` value.
+ * @returns Its full path, or undefined when no directory holds it.
+ */
+export function findOnPath(command: string, path: string): string | undefined {
+  for (const directory of path.split(delimiter)) {
+    if (directory === '') {
+      continue;
+    }
+    const candidate = join(directory, command);
+    try {
+      accessSync(candidate, constants.X_OK);
+      return candidate;
+    } catch {
+      // Not here: try the next directory.
+    }
+  }
+  return undefined;
+}
