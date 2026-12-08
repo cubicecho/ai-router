@@ -40,7 +40,7 @@ export function createApp({ db, box, isProduction, staticDir }: AppDeps): Expres
     const health = await checkHealth(db, version());
     response.status(health.ok ? HttpStatus.Ok : HttpStatus.ServiceUnavailable).json(health);
   });
-  app.use(SPACE_DOORS_PATH, createSpaceDoors());
+  app.use(SPACE_DOORS_PATH, createSpaceDoors({ db, box }));
   app.use(WORKERS_PATH, createWorkerDoors());
   app.use(RUNS_PATH, createRunDoors());
   if (staticDir !== undefined) {
