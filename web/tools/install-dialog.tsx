@@ -73,8 +73,8 @@ const FIRST_PAGE_CURSOR: string | null = null;
 
 /** A server found on the network, to start the dialog with on "HTTP address". */
 export interface FoundServerPrefill {
-  /** What mcp-router recognises it by again: its discovery key and its card's name. */
-  discovered: { key: string; cardName: string };
+  /** What mcp-router recognises it by again: its discovery key and the name it gave itself. */
+  discovered: { key: string; name: string | null };
   name: string;
   url: string;
   /** Headers it says it needs, each a row with its value left for a person to type. */
@@ -169,7 +169,7 @@ export function InstallDialog({ open, onOpenChange, prefill }: InstallDialogProp
       const { installServer } = await request('mcp-router', McpInstallServerDocument, { input });
       if (value.from === InstallFrom.Http) {
         // Whether it wants a sign-in; its page offers one. A failed check is its page's to explain.
-        await request('mcp-router', McpCheckServerOAuthDocument, { name: installServer.name }).catch(() => undefined);
+        await request('mcp-router', McpCheckServerOAuthDocument, { id: installServer.id }).catch(() => undefined);
       }
       return installServer;
     },

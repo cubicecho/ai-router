@@ -90,7 +90,7 @@ export function LanServersSection({ serverIds }: LanServersSectionProps) {
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={`Hide ${server.title ?? server.cardName}`}
+          aria-label={`Hide ${server.title ?? server.name ?? server.key}`}
           iconSlot={<X />}
           onClick={() => dismiss.mutate({ key: server.key, dismissed: true })}
         />
@@ -101,14 +101,16 @@ export function LanServersSection({ serverIds }: LanServersSectionProps) {
   const rowOf = (server: LanServer) => (
     <ListItem
       key={server.key}
-      title={server.title ?? server.cardName}
-      description={server.description === '' ? server.url : server.description}
+      title={server.title ?? server.name ?? server.key}
+      description={server.url}
       meta={
         <RowMeta
-          facts={[server.host, server.version === '' ? undefined : `v${server.version}`]}
+          facts={[server.host, server.version === null || server.version === '' ? undefined : `v${server.version}`]}
           badgesSlot={
             server.requiredHeaders.length > 0 ? (
               <Badge variant="outline">Needs {server.requiredHeaders.join(', ')}</Badge>
+            ) : server.needsCredentials ? (
+              <Badge variant="outline">Needs credentials</Badge>
             ) : undefined
           }
         />
@@ -144,7 +146,7 @@ export function LanServersSection({ serverIds }: LanServersSectionProps) {
               open
               onOpenChange={(open) => (open ? undefined : setAdding(null))}
               prefill={{
-                discovered: { key: adding.key, cardName: adding.cardName },
+                discovered: { key: adding.key, name: adding.name ?? null },
                 name: adding.suggestedName,
                 url: adding.url,
                 headerNames: adding.requiredHeaders,

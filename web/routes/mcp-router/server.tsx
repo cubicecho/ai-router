@@ -102,16 +102,14 @@ export function ServerRoute() {
     queryFn: () => request('mcp-router', McpServerDocument, { id: serverId }),
   });
   const record = server.data?.server ?? undefined;
-  const name = record?.name ?? '';
   const runtime = useQuery({
     queryKey: mcpKeys.serverRuntime(serverId),
-    queryFn: async () => (await request('mcp-router', McpServerRuntimeDocument, { name })).serverRuntime,
-    enabled: name !== '',
+    queryFn: async () => (await request('mcp-router', McpServerRuntimeDocument, { id: serverId })).serverRuntime,
     refetchInterval: (query) => (query.state.data?.state === ServerRuntimeState.Starting ? STARTING_POLL_MS : false),
   });
   const refresh = () => invalidate(mcpKeys.servers);
   const remove = useMutation({
-    mutationFn: () => request('mcp-router', McpDeleteServerDocument, { name }),
+    mutationFn: () => request('mcp-router', McpDeleteServerDocument, { id: serverId }),
     onSuccess: async () => {
       // Its workspaces lose it as a member.
       void invalidateAfterDelete(queryClient, mcpKeys.server(serverId), [mcpKeys.servers, mcpKeys.workspaces]);
@@ -120,15 +118,16 @@ export function ServerRoute() {
     },
   });
   const restart = useMutation({
-    mutationFn: () => request('mcp-router', McpRestartServerDocument, { name }),
+    mutationFn: () => request('mcp-router', McpRestartServerDocument, { id: serverId }),
     onSettled: refresh,
   });
   const switchOn = useMutation({
-    mutationFn: (enabled: boolean) => request('mcp-router', McpUpdateServerDocument, { name, input: { enabled } }),
+    mutationFn: (enabled: boolean) =>
+      request('mcp-router', McpUpdateServerDocument, { id: serverId, input: { enabled } }),
     onSuccess: refresh,
   });
   const signOut = useMutation({
-    mutationFn: () => request('mcp-router', McpSignOutServerOAuthDocument, { name }),
+    mutationFn: () => request('mcp-router', McpSignOutServerOAuthDocument, { id: serverId }),
     onSuccess: refresh,
   });
   const back = (
@@ -232,7 +231,7 @@ export function ServerRoute() {
                         variant="warning"
                         title="It asks for a sign-in"
                         description="It won't answer until mcp-router is signed in to it. The login opens in a new window."
-                        actionSlot={<OAuthSignInButton name={record.name} />}
+                        actionSlot={<OAuthSignInButton id={record.id} name={record.name} />}
                       />
                     ) : null}
                     {live?.lastError === null || live?.lastError === undefined ? null : (
@@ -293,7 +292,7 @@ export function ServerRoute() {
                                   />
                                 ) : (
                                   // While it asks for a sign-in, the alert above offers it.
-                                  !needsSignIn && <OAuthSignInButton name={record.name} />
+                                  !needsSignIn && <OAuthSignInButton id={record.id} name={record.name} />
                                 )
                               }
                             />

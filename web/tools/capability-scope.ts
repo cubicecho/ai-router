@@ -20,12 +20,12 @@ import { TOOLS_LIST_DEFAULTS } from '@/defaults';
 import { request } from '@/lib/gql';
 
 // What a server and a workspace both offer (tools, resources, prompts and the calls recorded), asked of either the
-// same way. A server is named by its name; a workspace by its slug, and its members' tools come prefixed
+// same way, by its id. A workspace's members' tools come prefixed
 // `<server>__`, as its endpoint names them.
 
-/** A server's own tools, by its name. */
+/** A server's own tools. */
 export const SCOPE_SERVER = 'server' as const;
-/** A workspace's members' tools, by its slug. */
+/** A workspace's members' tools. */
 export const SCOPE_WORKSPACE = 'workspace' as const;
 
 /** Whose tools, resources, prompts and calls a section shows. */
@@ -44,8 +44,8 @@ const LIST_LIMIT = 500;
  */
 export async function fetchTools(scope: CapabilityScope) {
   return scope.kind === SCOPE_SERVER
-    ? (await request('mcp-router', McpServerToolsDocument, { name: scope.name, limit: LIST_LIMIT })).serverTools
-    : (await request('mcp-router', McpWorkspaceToolsDocument, { slug: scope.slug, limit: LIST_LIMIT })).workspaceTools;
+    ? (await request('mcp-router', McpServerToolsDocument, { id: scope.id, limit: LIST_LIMIT })).serverTools
+    : (await request('mcp-router', McpWorkspaceToolsDocument, { id: scope.id, limit: LIST_LIMIT })).workspaceTools;
 }
 
 /**
@@ -56,8 +56,8 @@ export async function fetchTools(scope: CapabilityScope) {
  */
 export async function fetchResources(scope: CapabilityScope) {
   return scope.kind === SCOPE_SERVER
-    ? (await request('mcp-router', McpServerResourcesDocument, { name: scope.name, limit: LIST_LIMIT })).serverResources
-    : (await request('mcp-router', McpWorkspaceResourcesDocument, { slug: scope.slug, limit: LIST_LIMIT }))
+    ? (await request('mcp-router', McpServerResourcesDocument, { id: scope.id, limit: LIST_LIMIT })).serverResources
+    : (await request('mcp-router', McpWorkspaceResourcesDocument, { id: scope.id, limit: LIST_LIMIT }))
         .workspaceResources;
 }
 
@@ -69,9 +69,8 @@ export async function fetchResources(scope: CapabilityScope) {
  */
 export async function fetchPrompts(scope: CapabilityScope) {
   return scope.kind === SCOPE_SERVER
-    ? (await request('mcp-router', McpServerPromptsDocument, { name: scope.name, limit: LIST_LIMIT })).serverPrompts
-    : (await request('mcp-router', McpWorkspacePromptsDocument, { slug: scope.slug, limit: LIST_LIMIT }))
-        .workspacePrompts;
+    ? (await request('mcp-router', McpServerPromptsDocument, { id: scope.id, limit: LIST_LIMIT })).serverPrompts
+    : (await request('mcp-router', McpWorkspacePromptsDocument, { id: scope.id, limit: LIST_LIMIT })).workspacePrompts;
 }
 
 /**
@@ -83,8 +82,8 @@ export async function fetchPrompts(scope: CapabilityScope) {
 export async function fetchActivity(scope: CapabilityScope) {
   const limit = TOOLS_LIST_DEFAULTS.recentCalls;
   return scope.kind === SCOPE_SERVER
-    ? (await request('mcp-router', McpServerActivityDocument, { name: scope.name, limit })).serverActivity
-    : (await request('mcp-router', McpWorkspaceActivityDocument, { slug: scope.slug, limit })).workspaceActivity;
+    ? (await request('mcp-router', McpServerActivityDocument, { id: scope.id, limit })).serverActivity
+    : (await request('mcp-router', McpWorkspaceActivityDocument, { id: scope.id, limit })).workspaceActivity;
 }
 
 /**
@@ -97,9 +96,8 @@ export async function fetchActivity(scope: CapabilityScope) {
  */
 export async function callTool(scope: CapabilityScope, tool: string, args: unknown) {
   return scope.kind === SCOPE_SERVER
-    ? (await request('mcp-router', McpCallServerToolDocument, { name: scope.name, tool, arguments: args }))
-        .callServerTool
-    : (await request('mcp-router', McpCallWorkspaceToolDocument, { slug: scope.slug, tool, arguments: args }))
+    ? (await request('mcp-router', McpCallServerToolDocument, { id: scope.id, tool, arguments: args })).callServerTool
+    : (await request('mcp-router', McpCallWorkspaceToolDocument, { id: scope.id, tool, arguments: args }))
         .callWorkspaceTool;
 }
 
@@ -112,8 +110,8 @@ export async function callTool(scope: CapabilityScope, tool: string, args: unkno
  */
 export async function readResource(scope: CapabilityScope, uri: string) {
   return scope.kind === SCOPE_SERVER
-    ? (await request('mcp-router', McpReadServerResourceDocument, { name: scope.name, uri })).readServerResource
-    : (await request('mcp-router', McpReadWorkspaceResourceDocument, { slug: scope.slug, uri })).readWorkspaceResource;
+    ? (await request('mcp-router', McpReadServerResourceDocument, { id: scope.id, uri })).readServerResource
+    : (await request('mcp-router', McpReadWorkspaceResourceDocument, { id: scope.id, uri })).readWorkspaceResource;
 }
 
 /**
@@ -126,9 +124,9 @@ export async function readResource(scope: CapabilityScope, uri: string) {
  */
 export async function getPrompt(scope: CapabilityScope, prompt: string, args: unknown) {
   return scope.kind === SCOPE_SERVER
-    ? (await request('mcp-router', McpGetServerPromptDocument, { name: scope.name, prompt, arguments: args }))
+    ? (await request('mcp-router', McpGetServerPromptDocument, { id: scope.id, prompt, arguments: args }))
         .getServerPrompt
-    : (await request('mcp-router', McpGetWorkspacePromptDocument, { slug: scope.slug, prompt, arguments: args }))
+    : (await request('mcp-router', McpGetWorkspacePromptDocument, { id: scope.id, prompt, arguments: args }))
         .getWorkspacePrompt;
 }
 
@@ -139,8 +137,8 @@ export async function getPrompt(scope: CapabilityScope, prompt: string, args: un
  */
 export async function clearActivity(scope: CapabilityScope): Promise<void> {
   if (scope.kind === SCOPE_SERVER) {
-    await request('mcp-router', McpClearServerActivityDocument, { name: scope.name });
+    await request('mcp-router', McpClearServerActivityDocument, { id: scope.id });
     return;
   }
-  await request('mcp-router', McpClearWorkspaceActivityDocument, { slug: scope.slug });
+  await request('mcp-router', McpClearWorkspaceActivityDocument, { id: scope.id });
 }

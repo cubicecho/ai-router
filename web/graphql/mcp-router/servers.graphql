@@ -59,8 +59,8 @@ query McpServer($id: UUID!) {
   }
 }
 
-query McpServerRuntime($name: String!) {
-  serverRuntime(name: $name) {
+query McpServerRuntime($id: UUID!) {
+  serverRuntime(id: $id) {
     ...McpServerRuntimeFields
   }
 }
@@ -84,39 +84,39 @@ mutation McpInstallServer($input: InstallServerInput!) {
   }
 }
 
-mutation McpUpdateServer($name: String!, $input: EditServerInput!) {
-  updateServer(name: $name, input: $input) {
+mutation McpUpdateServer($id: UUID!, $input: EditServerInput!) {
+  updateServer(id: $id, input: $input) {
     ...McpServerFields
   }
 }
 
-mutation McpDeleteServer($name: String!) {
-  deleteServer(name: $name) {
+mutation McpDeleteServer($id: UUID!) {
+  deleteServer(id: $id) {
     id
   }
 }
 
-mutation McpRestartServer($name: String!) {
-  restartServer(name: $name) {
+mutation McpRestartServer($id: UUID!) {
+  restartServer(id: $id) {
     ...McpServerRuntimeFields
   }
 }
 
-mutation McpCheckServerOAuth($name: String!) {
-  checkServerOAuth(name: $name) {
+mutation McpCheckServerOAuth($id: UUID!) {
+  checkServerOAuth(id: $id) {
     ...McpServerRuntimeFields
   }
 }
 
-mutation McpStartServerOAuth($name: String!, $origin: String!) {
-  startServerOAuth(name: $name, origin: $origin) {
+mutation McpStartServerOAuth($id: UUID!, $origin: String!) {
+  startServerOAuth(id: $id, origin: $origin) {
     authorizationUrl
     signedIn
   }
 }
 
-mutation McpSignOutServerOAuth($name: String!) {
-  signOutServerOAuth(name: $name) {
+mutation McpSignOutServerOAuth($id: UUID!) {
+  signOutServerOAuth(id: $id) {
     ...McpServerRuntimeFields
   }
 }
