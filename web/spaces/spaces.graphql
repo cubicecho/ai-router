@@ -1,0 +1,16 @@
+query Spaces {
+  spaces(orderBy: { name: { direction: asc, priority: 1 } }) {
+    id
+    slug
+    name
+  }
+}
+
+query SpaceBySlug($slug: String!) {
+  space(where: { slug: { eq: $slug } }) {
+    id
+    slug
+    name
+    systemPrompt
+  }
+}

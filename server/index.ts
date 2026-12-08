@@ -1,68 +1,54 @@
-// Boot: read the configuration and the UI's operations, then listen. Stops on SIGTERM or SIGINT.
-import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { DatabaseBootError } from '@cubicecho/server-kit/db';
 import { stopOnSignals } from '@cubicecho/server-kit/http';
 import { createApp } from './app.ts';
-import { CALLBACK_PATH } from './auth.ts';
-import { ConfigError, readConfig } from './config.ts';
-import { OperationFileError, readOperationCatalogue } from './operations.ts';
-import { UPSTREAM_IDS, UPSTREAMS } from './upstreams.ts';
+import { ConfigError, ROOT, readConfig } from './config.ts';
+import { openDatabase } from './db/client.ts';
+import { LISTEN_DEFAULTS } from './defaults.ts';
+import { firstStart } from './first-start.ts';
 
-const root = new URL('../', import.meta.url);
+// Boot only: read the environment, ready Postgres, build the app, listen, and stop cleanly on a signal.
 
-/**
- * Runs one step of boot, and stops with its message when the setup it reads can't be used.
- *
- * @typeParam T - What the step gives.
- * @param label - What the message is printed under, such as `config`.
- * @param step - The step.
- * @returns What the step gave.
- */
-async function bootStep<T>(label: string, step: () => T | Promise<T>): Promise<T> {
-  try {
-    return await step();
-  } catch (error) {
-    const isSetupError = error instanceof ConfigError || error instanceof OperationFileError;
-    if (isSetupError) {
-      console.error(`[${label}] ${error.message}`);
-      process.exit(1);
-    }
-    throw error;
+let config: ReturnType<typeof readConfig>;
+try {
+  config = readConfig(process.env);
+} catch (error) {
+  if (error instanceof ConfigError) {
+    console.error(`[config] ${error.message}`);
+    process.exit(1);
   }
+  throw error;
 }
 
-const config = await bootStep('config', () => readConfig());
-const operations = await bootStep('operations', () =>
-  readOperationCatalogue(fileURLToPath(new URL('web/graphql/', root))),
-);
-const { version } = JSON.parse(await readFile(new URL('package.json', root), 'utf8')) as { version: string };
-const { app, proxy } = createApp({
-  config,
-  operations,
-  version,
-  distDir: config.isProduction ? fileURLToPath(new URL('dist/', root)) : undefined,
-});
-
-for (const id of UPSTREAM_IDS) {
-  const definition = UPSTREAMS[id];
-  const target = config.upstreams[id];
-  if (target.baseUrl === null) {
-    console.warn(`[upstreams] ${id}: ${definition.urlEnv} is unset, so its pages say so.`);
-    continue;
+const database = openDatabase(config.databaseUrl, config.isProduction);
+try {
+  // Before migrating, so a server that is too old is refused with nothing changed.
+  await database.prepare();
+} catch (error) {
+  if (error instanceof DatabaseBootError) {
+    console.error(`[db] ${error.message}`);
+    process.exit(1);
   }
-  const credential = target.credential === null ? `no credential (${definition.credentialNote})` : 'with a credential';
-  console.log(`[upstreams] ${id}: ${target.baseUrl.origin}, ${credential}, ${operations[id].size} operations`);
+  throw error;
 }
-if (config.secureLocalNet) {
-  console.warn(
-    '[auth] SECURE_LOCAL_NET is on: whoever opens the UI is signed in, and acts with every upstream credential.',
-  );
+// At boot, so `docker compose up` on a fresh volume is the whole install.
+await database.migrate();
+
+const { box, madeDefaultSpace } = await firstStart(database.db, config.secretKey);
+if (madeDefaultSpace) {
+  console.log('[spaces] made the default space');
 }
-if (config.oidc !== null) {
-  console.log(`[auth] sign-in through ${config.oidc.issuer}; register ${new URL(CALLBACK_PATH, config.appUrl).href}`);
+if (config.secretKey === null) {
+  console.log('[secrets] sealing with the key kept in the database; set AI_ROUTER_SECRET_KEY to keep it elsewhere');
 }
 
-const server = app.listen(config.port, () => {
-  console.log(`[http] ai-router ${version} on :${config.port}, for ${config.appUrl.origin}`);
+const app = createApp({
+  db: database.db,
+  box,
+  isProduction: config.isProduction,
+  ...(config.isProduction ? { staticDir: path.join(ROOT, 'dist') } : {}),
 });
-stopOnSignals(server, { cutOff: () => proxy.closeStreams() });
+const server = app.listen(config.port, LISTEN_DEFAULTS.host, () => {
+  console.log(`[server] ready on port ${config.port}, over ${database.location}. No auth: trusted networks only.`);
+});
+stopOnSignals(server, { after: database.close });

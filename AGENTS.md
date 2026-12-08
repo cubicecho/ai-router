@@ -1,89 +1,101 @@
 # AGENTS.md — ai-router
 
-ai-router is **one UI over three services deployed elsewhere**: agent-router (agents, runs, workspaces, workers),
-llm-router (model providers, pools, usage) and mcp-router (MCP servers and their workspaces). It owns no data. A small
-server of its own keeps each service's credential and forwards only the UI's own GraphQL operations, so the browser
-never holds a service's address or key.
+ai-router is **one app where tasks get done**: spaces hold tasks, workers on people's machines claim and run them,
+and the models (providers) and MCP servers a space allows are set up once, in the app. It is a greenfield rewrite;
+the build order is in [`_agents/design/one-app.md`](_agents/design/one-app.md) (steps 1–4), and the worker's wire is
+in [`_agents/design/worker-protocol.md`](_agents/design/worker-protocol.md). Step 1 (this layout) is done.
 
-It takes Symphony's ideas (`../symphony`: upstreams with server-side credentials, cached schemas, a checked proxy)
-and hard-codes them for this one case. The three upstreams, their schemas, their operations and their pages are code,
-not configuration.
+- **Concepts, actors and invariants:** [`_agents/domain-model.md`](_agents/domain-model.md). Use its words: Space,
+  Task, Run, Worker, Machine, Harness, Provider, Server, Runner.
+- **How cubicecho code is built:** the `cubicecho-backend`, `cubicecho-server-kit`, `cubicecho_typescript`,
+  `coding-standards`, `cubicecho_frontend` and `cubeui` skills. Load them before writing code.
 
-- **Concepts, actors, flow and invariants:** [`_agents/domain-model.md`](_agents/domain-model.md). Use its terms.
-- **Decisions and what comes next:** [`PLAN.md`](PLAN.md), then the GitHub issues.
-- **The services' own docs:** `../agent-router/_agents/docs/`, `../llm-router/README.md`,
-  `../mcp/mcp-router/docs/api.md`.
-- **How cubicecho UIs are built:** the `cubicecho_frontend`, `cubeui`, `cubicecho_typescript` and `coding-standards`
-  skills on the skills server. Load them before writing UI code.
+## Stack
 
-## Stack and layout
+Node 26 running TypeScript directly, Express 5, graphql-yoga, Drizzle (1.0 rc, `postgres` driver) on Postgres 18,
+`@vantreeseba/drizzle-graphql` for the generated schema, `@cubicecho/server-kit` for database boot, columns, errors,
+operation limits, health, shutdown and static files. React 19 on Vite, Tailwind v4, cubeui (vendored in
+`web/components/`), TanStack Router, Query and Form, GraphQL codegen. Vitest on PGlite with the real migrations.
 
-Node 26 running TypeScript directly, Express 5, `jose` for sessions, `@cubicecho/server-kit/http` for static files,
-shutdown and statuses. React 19 on Vite, Tailwind v4, cubeui components in `web/components/` (vendored in
-`web/components/ui/`), TanStack Router, Query and Form, GraphQL codegen. Vitest. No database.
+## Layout
 
 | Path | Holds |
 | --- | --- |
-| `server/upstreams.ts` | the three upstreams: ids, env variables, how each takes its credential |
-| `server/config.ts` | everything read from the environment, once |
-| `server/operations.ts` | the catalogue: each upstream's operations, read at boot from `web/graphql/<upstream>/` |
-| `server/proxy.ts` | the door, `POST /api/<upstream>/graphql`, and its SSE streaming |
-| `server/auth.ts` | OIDC sign-in with PKCE, the session cookie, `SECURE_LOCAL_NET`, the guard on `/api` |
-| `server/status.ts` | `/api/upstreams`: whether each is set up and answering |
-| `server/app.ts`, `server/index.ts` | the Express app, and boot |
-| `server/defaults.ts`, `server/consts.ts` | the server's tunable values, grouped by what they tune, and the facts its modules share |
-| `server/errors.ts`, `server/vocabulary.ts` | the door's error codes and `errorBody`, and the protocol words several modules share |
-| `schemas/<upstream>.graphql` | each upstream's committed schema |
-| `web/graphql/<upstream>/` | the UI's operations, per upstream |
-| `web/routes/<upstream>/` | each area's pages and its `routes.tsx` |
-| `web/agents`, `web/runs`, `web/workers`, `web/workspaces`, `web/keys` | the Agents area's components (agent-router) |
-| `web/models` | the Models area's components (llm-router) |
-| `web/tools` | the Tools area's components (mcp-router) |
-| `web/upstreams` | the upstreams' state, the overview's pieces, the gate on an area |
-| `web/lib` | the client (`gql.ts`, `subscribe.ts`), the session, shared helpers |
-| `web/defaults.ts`, `web/consts.ts` | the UI's tunable values, grouped by what they tune, and the facts its modules share |
-| `tests/server`, `tests/web` | Vitest |
+| `server/index.ts` | boot only: config, `prepareDatabase`, migrations, first start, listen, `stopOnSignals` |
+| `server/app.ts` | `createApp(deps)`: `/graphql`, `/healthz`, the doors, the web app. Never listens |
+| `server/config.ts` | the environment, read once by `index.ts` (zod); `ROOT`, `version()` |
+| `server/defaults.ts`, `server/consts.ts` | tunables grouped by concept (`<CONCEPT>_DEFAULTS`), and shared facts |
+| `server/first-start.ts` | what every start does after migrating: the sealing key and the `default` space |
+| `server/db/` | `client.ts` (`DB`, `openDatabase`, `MIGRATIONS`), `schema.ts`, `relations.ts`, `tables/` (one table per file), `vocabulary-column.ts`, `errors.ts` |
+| `server/graphql/` | `build-schema.ts` (`createSchema`), `extensions.ts` (`SCHEMA_EXTENSIONS`), `schema-extension.ts` (the `SchemaExtension` type), `handler.ts`, `context.ts`, helpers |
+| `server/<concept>/` | `providers`, `servers`, `spaces`, `tasks`, `runs`, `workers`: each concept's `graphql.ts`, `vocabulary.ts`, doors and logic |
+| `server/secrets/` | `secret-box.ts` (AES-256-GCM sealing), `sealing-key.ts` |
+| `server/http/` | `not-built.ts`, the 501 a door answers until its step |
+| `drizzle/` | the generated migrations, committed |
+| `schema.graphql` | the printed schema (`npm run codegen`), committed so a change shows in review |
+| `scripts/write-schema.ts` | prints it |
+| `web/` | the UI: `main.tsx`, `router.tsx`, `shell/` (the frame, its places), `routes/` (one file per page), `<concept>/` (its `.graphql` operations, query keys, components), `lib/gql.ts` (the client), `components/` (cubeui, vendored) |
+| `tests/` | Vitest, in the same folders as `server/`: `helpers.ts` (PGlite), `graphql-client.ts` |
+| `protocol/worker.ts` | the worker wire's zod schemas, shared with the worker. Not this step's |
+| `ai-router-worker/`, `tests/ai-router-worker/` | the worker package, `@cubicecho/ai-router-worker`. Not this step's; it imports only itself, agent-core and `protocol/` |
+
+## Adding to the GraphQL schema
+
+The CRUD is generated from the tables. Each concept folder owns one `SchemaExtension` in `server/<concept>/graphql.ts`
+(`providersGraphQL`, `serversGraphQL`, `spacesGraphQL`, `tasksGraphQL`, `runsGraphQL`, `workersGraphQL`):
+
+- `hiddenColumns`: columns kept off the generated types and inputs (every sealed secret);
+- `handWrittenTables`: tables with no generated create or update (the doors or hand-written mutations write them);
+- `writeHooks`: drizzle-graphql `onWrite` hooks by table;
+- `constraintMessages`: what a broken unique index or check constraint is told as, by its name;
+- `extend(schema)`: SDL through `extendSchema`, then resolvers set with `objectType(schema, 'Type').getFields()`.
+
+Put hand-written resolvers in files of the concept's folder and wire them into its `extend`. `server/graphql/extensions.ts`
+changes only when a new concept folder appears. Then `npm run codegen` and commit `schema.graphql`.
 
 ## Commands
 
 ```bash
-npm run dev           # server on :3001 (watch) + Vite on :3000
-npm run check         # codegen, biome, tsc
-npm test              # vitest
-npm run codegen       # typed documents from the committed schemas; CODEGEN_UPSTREAM=<id> for one
-npm run schemas:pull  # refresh schemas/ from the deployments the env names; commit the result
-docker compose up
+npm run dev          # server on :3001 (watch) + Vite on :3000; needs DATABASE_URL (.env)
+npm run db:up        # Postgres 18 on 127.0.0.1:5442
+npm run check        # codegen (schema.graphql + web types), biome (writes fixes), tsc
+npm test             # vitest on PGlite
+npm run db:generate  # the next migration after a table change; commit it
+npm run build        # codegen + the web bundle
+docker compose up    # the app and Postgres
 ```
 
 ## Things that are easy to get wrong
 
-- **The browser talks only to this server.** Never put an upstream's URL or credential in the UI, a response, a log
-  line the UI shows, or an error. Show an endpoint as a path relative to its service (`/w/<slug>/v1`, `/mcp/<name>`).
-- **Only named operations from `web/graphql/<upstream>/` are forwarded.** Add one there, run codegen, and call it
-  with `request('<upstream>', SomeDocument, variables)`. The server reads the files at boot, so the Docker image copies
-  `web/graphql`. Never forward a query text from the browser, and never add a passthrough.
-- **One upstream per document.** A document is typed from one schema and sent to one upstream. Import it from
-  `@/__generated__/<upstream>` and pass that same upstream to `request`. Areas never import each other's components.
-- **Query keys start with the upstream** (`['llm-router', 'pools']`), so two areas never share a cache entry.
-- **A schema change upstream is a commit here:** `npm run schemas:pull` against a deployment, commit
-  `schemas/`, then fix what codegen and `tsc` report. The operations test validates every operation against it.
-- **Each upstream keeps its words.** Three services each have "workspaces" and "providers"; each area shows its
-  own, and nothing joins them across services.
-- **The credential decides what a page can do.** mcp-router's "can manage" key reaches servers, workspaces and
-  registries, never its settings, people or keys; agent-router's admin token reaches everything there; llm-router has
-  no auth. Build only what the credential reaches.
-- **Every person acts with every credential.** There are no roles here. Sign-in is whoever the OIDC provider
-  allows; `SECURE_LOCAL_NET` lets anyone on the network in.
-- **The server stores nothing.** A session is a signed cookie. Don't add a database for a feature: it belongs in an
-  upstream.
-- **Error formats:** the door answers GraphQL's `{ errors: [{ message, extensions: { code } }] }`, its own codes
-  being `UNAUTHENTICATED`, `UNKNOWN_OPERATION`, `UPSTREAM_UNSET`, `UPSTREAM_FAILED`, `NOT_FOUND`, `BAD_REQUEST`
-  (a body that isn't JSON or is too large) and `INTERNAL_SERVER_ERROR` (logged here, never detailed); an upstream's
-  answer is relayed unchanged. Every error, thrown anywhere, answers in this format, never as HTML.
+- **No auth in the MVP.** Nothing checks a caller. Don't add a half-measure (a token here, a header there); auth is a
+  later decision for the whole app. Docs say "trusted network only".
+- **Sealed secrets never leave.** A provider's key and a server's env and headers are sealed with the sealing key
+  before they are stored, never served, never logged. GraphQL serves only `hasApiKey`, `envNames` and `headerNames`,
+  and writes them through `setProviderApiKey`, `setServerEnv` and `setServerHeaders`. A new secret column goes in its
+  concept's `hiddenColumns`; `tests/providers/graphql.test.ts` checks the printed schema for sealed names.
+- **Workers only use the space doors.** A run gets `modelsUrl` (`/s/<space>/v1`) and `mcpUrl` (`/s/<space>/mcp`),
+  never a provider key or a server config.
+- **Vocabularies are `as const` objects** in the concept's `vocabulary.ts` (`TaskStatus`, `RunStatus`, `Harness`,
+  `MessageRole`, `ServerKind`). A stored one is a `text` column with `wordsOf(...)` and a `ck_<table>_<column>` check
+  built by `isWordOf(...)`. Adding a word is a migration.
+- **Migrations are generated and committed.** Edit a table, `npm run db:generate`, review the SQL. Never edit one
+  that has shipped.
+- **Only `server/index.ts` reads the environment** (through `readConfig`). Everything else is handed what it needs.
+- **The `settings` row is the server's**: excluded from the schema; it holds the generated sealing key.
 
-## Git
+## Always
 
-- Conventional Commits; semantic-release derives versions and image tags from them on `main`.
-- No `Co-Authored-By` trailers or other AI attribution.
 - `npm run check && npm test` before every commit.
-- A commit that changes a concept, an actor or an invariant updates `_agents/domain-model.md` in the same commit.
+- Conventional Commits.
+- A commit that changes a concept, an actor or an invariant updates `_agents/domain-model.md`.
+
+## Ask first
+
+- A new dependency (the design names `node-pty` and xterm.js for step 4).
+- A change to `.releaserc.json` or `release.yml`.
+
+## Never
+
+- `Co-Authored-By` trailers or other AI attribution.
+- Edit the version or `CHANGELOG.md`: releases write those.
+- Commit what is generated, other than `drizzle/` and `schema.graphql`: `web/__generated__/`, `dist/`.

@@ -1,87 +1,54 @@
 # ai-router
 
-One UI for the agents, models and tools a network's apps use, over three services deployed separately:
+One app where tasks get done. You open a **space**, give it tasks, and **workers** on your machines pick them up
+and run them with the models and MCP servers the space allows. You watch each task's runs live and steer them.
 
-| Area | Service | What you manage there |
-| --- | --- | --- |
-| **Agents** | [agent-router](https://github.com/cubicecho/agent-router) | agents and their revisions, runs and their events, workspaces and their keys, workers, providers |
-| **Models** | [llm-router](https://github.com/cubicecho/llm-router) | model servers, pools that spread one model over several, workspaces, usage |
-| **Tools** | [mcp-router](https://github.com/cubicecho/mcp-router) | MCP servers from registries, npm, PyPI or by hand, and the workspaces that group them |
+**Status: rebuilding.** This is step 1 of a greenfield rewrite: the app, its database, its GraphQL API and the UI
+shell. Models and tools (`/s/<space>/v1`, `/s/<space>/mcp`), tasks and the worker (`@cubicecho/ai-router-worker`)
+arrive in the next steps; until then those doors answer `501`. The design is in
+[`_agents/design/one-app.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/design/one-app.md).
 
-ai-router keeps no data. A small server in front of the UI holds each service's credential and forwards only the
-UI's own GraphQL operations, checked against each service's committed schema. Your browser talks to that server
-alone, and never sees a service's address or key.
+> **No auth.** Anyone who can reach the port can use and change everything, and run commands through the servers
+> you add. Run it only on a network you trust, and never expose the port to the internet.
 
-**Status: rewritten as a UI.** Up to 0.29, ai-router was the services themselves. Apps that called its `/v1` and `/mcp`
-now call agent-router.
-
-## Quick start
+## Install
 
 ```bash
-cp .env.example .env    # point it at the three services, and pick a way to sign in
-docker compose up       # http://localhost:3000
+docker compose up    # http://localhost:3000
 ```
 
-Each service needs a URL and, where it has auth, a credential:
+That starts the app and Postgres 18, with a volume for its data. The first start applies the migrations, makes the
+`default` space, and makes the key that seals secrets.
 
-| Service | URL | Credential |
+## Configuration
+
+| Variable | Default | What it does |
 | --- | --- | --- |
-| agent-router | `AGENT_ROUTER_URL` | `AGENT_ROUTER_ADMIN_TOKEN`: the token agent-router was started with |
-| llm-router | `LLM_ROUTER_URL` | none yet (llm-router 2.x has no auth) |
-| mcp-router | `MCP_ROUTER_URL` | `MCP_ROUTER_API_KEY`: the key mcp-router was started with (6.1+), or an API key an mcp-router admin made with **can manage** |
+| `DATABASE_URL` | required (compose sets it) | A `postgres://` URL. Postgres 18 or later. |
+| `AI_ROUTER_SECRET_KEY` | unset | Seals providers' API keys and servers' env and headers at rest; at least 16 characters, such as `openssl rand -hex 32`. Unset, the first start makes one and keeps it in the database, so anyone with the database can open the secrets. Changing it leaves the secrets sealed before unreadable. |
+| `PORT` | `3000` | The port the app listens on. |
 
-A service left unset shows a page saying how to set it up, and the rest work. The **Overview** page says which
-services answer.
+## Doors
 
-People sign in through an OpenID Connect provider (`OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`,
-`SESSION_SECRET`). Whoever the provider lets in may use the UI, and acts with every service's credential. On a
-private network, `SECURE_LOCAL_NET=1` lets anyone in without signing in. `.env.example` explains every setting.
-
-What each credential can't reach stays in that service's own UI. For mcp-router, that is its settings, people and
-API keys.
-
-## The whole stack on one host
-
-`docker-compose.stack.yml` runs the UI, the three services (their published images) and one Postgres that holds a
-database for each service:
-
-```bash
-cat > .env <<EOF
-AGENT_ROUTER_ADMIN_TOKEN=$(openssl rand -hex 32)
-AGENT_ROUTER_SECRET_KEY=$(openssl rand -hex 32)
-MCP_ROUTER_API_KEY=$(openssl rand -hex 32)
-BETTER_AUTH_SECRET=$(openssl rand -hex 32)
-SETUP_CODE=$(openssl rand -hex 16)
-SECURE_LOCAL_NET=true
-EOF
-docker compose -f docker-compose.stack.yml up -d --wait   # UI on :3000, agent-router on :3100, mcp-router on :3300
-```
-
-Sign-in works as above. llm-router stays inside the stack, because it has no auth. Nothing is set up by hand:
-mcp-router makes `MCP_ROUTER_API_KEY` a key that manages its servers and workspaces, and the UI sends the same one.
-`SETUP_CODE` is only for signing in to mcp-router's own UI (`http://localhost:3300`), for its settings, people and
-keys. On another host, set `APP_URL` and `MCP_ROUTER_PUBLIC_URL`
-to the addresses a browser uses. To try unreleased images, set `AGENT_ROUTER_IMAGE`, `LLM_ROUTER_IMAGE` or
-`MCP_ROUTER_IMAGE`.
+| Path | What |
+| --- | --- |
+| `/` | The web app. |
+| `/graphql` | The GraphQL API the web app uses: spaces, providers, servers, tasks, runs, machines and workers. |
+| `/healthz` | `{ ok, version }`; 503 when Postgres doesn't answer. |
+| `/s/<space>/v1`, `/s/<space>/mcp` | A space's OpenAI-compatible and MCP doors. Step 2. |
+| `/workers/*`, `/runs/*` | Where workers dial in, and where runs are followed live. Step 3. |
 
 ## Development
 
 ```bash
 npm install
-cp .env.example .env    # SECURE_LOCAL_NET=1 and at least one service URL
-npm run dev             # UI on http://localhost:3000, its server on :3001
-npm run check && npm test
+npm run db:up    # Postgres 18 on 127.0.0.1:5442
+cp .env.example .env
+npm run dev      # the server on :3001, Vite on :3000
 ```
 
-When a service's schema changes, refresh this repo's copy and commit it:
-
-```bash
-AGENT_ROUTER_URL=http://localhost:3100 npm run schemas:pull
-npm run codegen         # then fix what no longer type-checks
-```
-
-How it is put together, and what not to break, is in [AGENTS.md](AGENTS.md) and
-[`_agents/domain-model.md`](_agents/domain-model.md).
+`npm run check && npm test` before every commit. More in
+[`AGENTS.md`](https://github.com/cubicecho/ai-router/blob/main/AGENTS.md).
 
 ## Licence
 

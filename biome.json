@@ -7,7 +7,15 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/dist", "!**/__generated__", "!schemas", "!package-lock.json", "!**/*.md"]
+    "includes": [
+      "**",
+      "!**/dist",
+      "!**/__generated__",
+      "!**/drizzle",
+      "!schema.graphql",
+      "!package-lock.json",
+      "!**/*.md"
+    ]
   },
   "formatter": {
     "enabled": true,

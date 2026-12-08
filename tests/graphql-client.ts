@@ -1,0 +1,76 @@
+import { type ExecutionResult, type GraphQLSchema, graphql } from 'graphql';
+import { createSchema } from '../server/graphql/build-schema.ts';
+import type { GraphQLContext } from '../server/graphql/context.ts';
+import type { SecretBox } from '../server/secrets/secret-box.ts';
+import type { TestDb } from './helpers.ts';
+
+// Runs operations against the served schema in-process, over the test database.
+
+/** Each test database's schema, built once. */
+const schemas = new WeakMap<TestDb, GraphQLSchema>();
+
+/** The first error of a refused operation. */
+export interface RefusedOperation {
+  message: string;
+  /** `extensions.code`, to compare with `ErrorCode`. */
+  code: unknown;
+}
+
+/** Runs operations. */
+export interface TestClient {
+  /** Executes an operation and returns the raw result. */
+  run: (query: string, variables?: Record<string, unknown>) => Promise<ExecutionResult>;
+  /** Runs and returns `data`. Throws the first error's original cause, so a failure reads as the real bug. */
+  // biome-ignore lint/suspicious/noExplicitAny: each test reads the fields its own query asked for
+  expectOk: (query: string, variables?: Record<string, unknown>) => Promise<any>;
+  /** Runs and returns the first error. Throws on success. */
+  expectError: (query: string, variables?: Record<string, unknown>) => Promise<RefusedOperation>;
+}
+
+/**
+ * The schema over a test database, built once per database.
+ *
+ * @param db - The test database.
+ * @returns The schema.
+ */
+export function schemaOf(db: TestDb): GraphQLSchema {
+  const known = schemas.get(db);
+  if (known !== undefined) {
+    return known;
+  }
+  const schema = createSchema(db);
+  schemas.set(db, schema);
+  return schema;
+}
+
+/**
+ * Makes a client over a test database.
+ *
+ * @param db - The test database.
+ * @param box - The secret box mutations seal with.
+ * @returns The client.
+ */
+export function createClient(db: TestDb, box: SecretBox): TestClient {
+  const contextValue: GraphQLContext = { db, box };
+  const run: TestClient['run'] = (query, variables) =>
+    graphql({ schema: schemaOf(db), source: query, contextValue, variableValues: variables });
+  return {
+    run,
+    expectOk: async (query, variables) => {
+      const result = await run(query, variables);
+      const [first] = result.errors ?? [];
+      if (first !== undefined) {
+        throw first.originalError ?? first;
+      }
+      return result.data;
+    },
+    expectError: async (query, variables) => {
+      const result = await run(query, variables);
+      const [error] = result.errors ?? [];
+      if (error === undefined) {
+        throw new Error('Expected an error, got a successful result.');
+      }
+      return { message: error.message, code: error.extensions.code };
+    },
+  };
+}

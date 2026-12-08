@@ -4,7 +4,9 @@
 export const MS_PER_SECOND = 1000;
 /** Seconds in one minute. */
 export const SECONDS_PER_MINUTE = 60;
+/** Milliseconds in one minute. */
+export const MS_PER_MINUTE = 60_000;
 /** The spaces JSON is indented by wherever it is shown or edited. */
 export const JSON_INDENT = 2;
-/** The app's name, as its brand and its sign-in page say it. */
+/** The app's name, as its brand says it. */
 export const APP_NAME = 'ai-router';

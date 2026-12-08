@@ -1,27 +1,36 @@
-# The UI, in front of agent-router, llm-router and mcp-router deployed elsewhere. `docker compose up`.
-# It keeps no data: point it at the three services, and give it their credentials.
+# ai-router and its Postgres: `docker compose up`, then open http://localhost:3000.
+# No auth: anyone who can reach the port can use and change everything. Run it only on a network you trust.
 name: ai-router
 services:
   ai-router:
     image: ${AI_ROUTER_IMAGE:-ai-router}
     build: .
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment:
-      APP_URL: ${APP_URL:-http://localhost:3000}
-      TRUST_PROXY: ${TRUST_PROXY:-false}
-      # Sign-in: an OIDC provider, or SECURE_LOCAL_NET on a private network.
-      SESSION_SECRET: ${SESSION_SECRET:-}
-      OIDC_ISSUER: ${OIDC_ISSUER:-}
-      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
-      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
-      OIDC_NAME: ${OIDC_NAME:-}
-      SECURE_LOCAL_NET: ${SECURE_LOCAL_NET:-false}
-      # The three services. A service left unset shows a page saying so.
-      AGENT_ROUTER_URL: ${AGENT_ROUTER_URL:-}
-      AGENT_ROUTER_ADMIN_TOKEN: ${AGENT_ROUTER_ADMIN_TOKEN:-}
-      LLM_ROUTER_URL: ${LLM_ROUTER_URL:-}
-      LLM_ROUTER_TOKEN: ${LLM_ROUTER_TOKEN:-}
-      MCP_ROUTER_URL: ${MCP_ROUTER_URL:-}
-      MCP_ROUTER_API_KEY: ${MCP_ROUTER_API_KEY:-}
+      DATABASE_URL: postgres://ai-router:ai-router@postgres:5432/ai-router
+      # Seals providers' keys and servers' secrets. Unset, the first start makes one and keeps it in Postgres.
+      AI_ROUTER_SECRET_KEY: ${AI_ROUTER_SECRET_KEY:-}
     ports:
       - "${PORT:-3000}:3000"
+
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ai-router
+      POSTGRES_PASSWORD: ai-router
+      POSTGRES_DB: ai-router
+    volumes:
+      # Postgres 18 keeps its data under a folder per major, so the volume is mounted one level up.
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ai-router -d ai-router"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres:

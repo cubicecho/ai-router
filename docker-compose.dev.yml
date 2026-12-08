@@ -1,0 +1,21 @@
+# A Postgres for `npm run dev`: `npm run db:up`, then DATABASE_URL=postgres://ai-router:ai-router@127.0.0.1:5442/ai-router
+name: ai-router-dev
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: ai-router
+      POSTGRES_PASSWORD: ai-router
+      POSTGRES_DB: ai-router
+    ports:
+      - "127.0.0.1:5442:5432"
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ai-router -d ai-router"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres:
