@@ -4,10 +4,10 @@ fragment McpLanDiscoveryFields on LanDiscovery {
   enabled
   servers {
     key
-    cardName
+    name
     title
-    description
     version
+    needsCredentials
     host
     url
     requiredHeaders
