@@ -1,62 +1,62 @@
 # Domain model
 
-ai-router is a **UI only**. It owns no data: everything it shows and changes lives in three services deployed
-elsewhere, and it reaches them through a small server of its own that keeps their credentials.
+ai-router is **one app where tasks get done**. It keeps every concept in its own Postgres: the spaces and their
+tasks, the runs that did them, the workers that ran them, and the providers and servers they used. This file says
+what the code does now (step 1 of [`design/one-app.md`](design/one-app.md)); where a concept has only its table so
+far, it says so.
 
 ## Purpose
 
-One place for a person to run the agents, models and tools a network's apps use, without each service needing a UI
-of its own, and without the browser ever holding a service's address or credential.
+One install, one set of concepts, one place to watch work: you open a space and see its tasks; workers on your
+machines pick them up; you watch each task's runs live and steer them.
 
 ## Concepts
 
 | Concept | What it is | Owner |
 | --- | --- | --- |
-| **Upstream** | One of the three services: `agent-router`, `llm-router`, `mcp-router`. The list is fixed in code (`server/upstreams.ts`, `web/lib/upstreams.ts`); a deployment only says where each runs and gives its credential. | code |
-| **Area** | The UI's part for one upstream, named for what it serves: Agents (agent-router), Models (llm-router), Tools (mcp-router). Its pages are under `/<upstream>/…` and its sidebar section names both. | code |
-| **Committed schema** | `schemas/<upstream>.graphql`, a snapshot of the upstream's GraphQL schema, refreshed by `npm run schemas:pull` and committed. Codegen types the UI from it, and a test validates every operation against it. | this repo |
-| **Operation** | A named GraphQL query, mutation or subscription in `web/graphql/<upstream>/`. The UI sends only its name and variables; the server sends the document it read from the same file. | this repo |
-| **Credential** | What the server sends an upstream: agent-router's admin token (Bearer), mcp-router's API key made with "can manage" (`x-api-key`), llm-router's token when it has auth. Read from the environment, never shown. | the deployment |
-| **Person** | Who is using the UI: signed in through the OIDC provider, or "Local network" under `SECURE_LOCAL_NET`. Every person acts with every credential. | the provider |
-| **Session** | A signed cookie (`ai_router_session`), HS256 with `SESSION_SECRET`. No database: signing out clears it, and changing the secret ends every session. | the server |
-
-Each upstream keeps its own concepts and words (agent-router's workspaces, llm-router's workspaces and mcp-router's
-workspaces are three different things). The UI shows each in its own area and never joins them.
+| **Space** | Where tasks get done, named by a slug in the URL (`/s/<slug>/…`). It has its tasks, the models and servers its tasks may use, its runners, the workers that serve it, and an optional system prompt. | `spaces`; `server/spaces/` |
+| **Space model** | A provider's model a space may use. | `space_models` |
+| **Space server** | A server whose tools a space may use. | `space_servers` |
+| **Runner** | A way a space's tasks run: a harness and a model, optionally tied to one worker or machine. At most one per space is the default. | `space_runners` |
+| **Space worker** | A worker listed as serving a space. | `space_workers` |
+| **Task** | A session of work in a space: a title, its conversation, a runner and a status. It lives on after it is done, and a new message reopens it. Table only so far. | `tasks`, `task_messages`; `server/tasks/` |
+| **Task status** | `queued` → `running` → `needs_you` / `idle` → `done` / `failed` / `cancelled`. | `TaskStatus` in `server/tasks/vocabulary.ts` |
+| **Message** | One entry of a task's conversation, numbered from 1, in OpenAI chat's shape, with a role (`system`, `user`, `assistant`, `tool`). | `task_messages` |
+| **Run** | One pickup of a task by a worker, from its claim to the end of that turn, with its events, usage, worker and harness. Status `running` → `completed` / `needs_you` / `failed` / `cancelled`. Table only so far. | `runs`, `run_events`; `server/runs/` |
+| **Run event** | One event of a run, as agent-core shapes it (`text`, `thinking`, `tool_call`, `tool_result`, `status`, `error`, `usage`), numbered by the app. | `run_events` |
+| **Worker** | A program on a machine that dials in, says which spaces, harnesses and models it serves, and claims queued tasks. The package is `@cubicecho/ai-router-worker` in `ai-router-worker/`. Table only so far. | `workers`; `server/workers/` |
+| **Machine** | A computer. It groups its workers. | `machines` |
+| **Harness** | What a run runs on: `agent-core` (our loop) or `claude` (Claude Code in its terminal). | `Harness` in `server/runs/vocabulary.ts` |
+| **Provider** | An OpenAI-compatible model server: a name, a base URL and a sealed API key. | `providers`; `server/providers/` |
+| **Server** | An MCP server: a URL, or a command the app runs with its arguments, with a sealed environment and sealed headers. | `servers`; `server/servers/` |
+| **Sealing key** | What secrets are sealed with: `AI_ROUTER_SECRET_KEY`, or one the first start made and keeps in the `settings` row. | `server/secrets/` |
 
 ## Actors
 
-- **A person** signs in and works in the areas.
-- **The server** (`server/`) answers sign-in, forwards operations, reports each upstream's state, and serves the
-  built UI.
-- **An upstream** answers its operations with its own permissions, as the credential allows.
+- **A person**, through the web app and `/graphql`. There is no auth: whoever reaches the port is this actor.
+- **An app**, through a space's `/s/<space>/v1` and `/s/<space>/mcp` (step 2; 501 now).
+- **A worker**, through `/workers/*` (step 3; 501 now). It reaches models and tools only through its space's doors.
+- **The server at boot**: migrates, makes the sealing key and the `default` space.
 
-## Flow
+## Lifecycles
 
-1. The browser asks `/auth/session`. With no person, the UI shows sign-in, which is a full-page visit to
-   `/auth/login`, the provider, and back to `/auth/callback`.
-2. A page sends `POST /api/<upstream>/graphql` with `{ operationName, variables }`.
-3. The server checks the person, looks the operation up in that upstream's catalogue, and posts the document with
-   the upstream's credential. Nothing else from the browser's request goes on.
-4. The answer is relayed as it came. A subscription is streamed through as server-sent events.
+- **First start:** migrations apply; if `AI_ROUTER_SECRET_KEY` is unset and the `settings` row has no key, one is
+  made and kept; if there is no space, `default` is made. Each later start changes nothing.
+- **A provider's key / a server's env and headers:** written only through `setProviderApiKey`, `setServerEnv`,
+  `setServerHeaders`, sealed before they are stored; read back only as `hasApiKey`, `envNames`, `headerNames`.
 
 ## Invariants
 
-- **The browser never sees an upstream's address or credential.** `/api/upstreams` says only whether each is set
-  up, holds a credential, and answers.
-- **Only the UI's own operations reach an upstream.** A name the catalogue lacks is refused with
-  `UNKNOWN_OPERATION`, before any call. A query text from the browser is never read.
-- **Nothing reaches `/api` without a person.** Refused with 401 and `UNAUTHENTICATED`.
-- **An upstream that isn't set up is a page saying so,** and its operations answer 503 `UPSTREAM_UNSET`. One that
-  can't be reached answers 502 `UPSTREAM_FAILED`, or 504 past the time limit; its pages say what failed where they
-  load. The failure itself is logged here, and the browser gets a fixed message.
-- **Every error is GraphQL's error format,** never Express's HTML: a body that isn't JSON or is too large is 400 or
-  413 `BAD_REQUEST`, and anything else 500 `INTERNAL_SERVER_ERROR`, logged here.
-- **Sign-in is whoever the provider allows.** No allow list here.
-- **The server stores nothing.** No database, no volume.
-- **Operation and fragment names are unique per upstream,** and every operation is named. Boot stops when a name
-  is used twice or an upstream's folder under `web/graphql` is missing.
+- A sealed value is never served, logged or sent to a worker.
+- A space's slug is unique and made of lower-case letters, digits and dashes.
+- A space has at most one default runner (`uq_space_runners_space_id_default`).
+- A `url` server has a URL; a `command` server has a command (`ck_servers_reach`).
+- A task's messages are numbered 1, 2, … without repeats (`uq_task_messages_task_id_seq`); only the app writes them.
+- Runs, run events, workers and machines are written only by the app's doors, never by generated mutations.
+- Deleting a space deletes its tasks, runners and links; deleting a task deletes its messages and runs.
 
 ## Glossary
 
-- **Door:** `POST /api/<upstream>/graphql`, the browser's one way to an upstream.
-- **Catalogue:** each upstream's operations by name, read at boot (`server/operations.ts`).
+- **Door:** an HTTP entry point other than `/graphql`: `/s/<space>/v1`, `/s/<space>/mcp`, `/workers/*`, `/runs/*`.
+- **Sealed:** encrypted at rest with the sealing key (AES-256-GCM). Owner: `server/secrets/secret-box.ts`.
+- **Step:** one of the four build steps in the design. Step 1 is the app, its tables, its schema and the UI shell.
