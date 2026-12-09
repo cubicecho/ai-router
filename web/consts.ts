@@ -10,3 +10,5 @@ export const MS_PER_MINUTE = 60_000;
 export const JSON_INDENT = 2;
 /** The app's name, as its brand says it. */
 export const APP_NAME = 'ai-router';
+/** The space the app makes on its first start, and opens on. */
+export const DEFAULT_SPACE = 'default';
