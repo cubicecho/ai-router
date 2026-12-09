@@ -1,9 +1,13 @@
 import { createLink, Outlet, useRouterState } from '@tanstack/react-router';
+import { useState } from 'react';
 import { AppBarItem, Sidebar, SidebarItem } from '@/components/sidebar';
 import { SidebarLayout } from '@/components/split-layout';
-import { Route } from '@/components/ui/icons';
+import { Route, Settings } from '@/components/ui/icons';
 import { APP_NAME } from '@/consts';
-import { PLACES } from '@/shell/places';
+import { SETTINGS_PATH, settingsTabAt, spaceSlugAt } from '@/shell/nav';
+import { SpacesMenu } from '@/shell/spaces-menu';
+import { SpacesSection } from '@/shell/spaces-section';
+import { NewSpaceDialog } from '@/spaces/new-space';
 
 // The row and the bar's icon name no router; the router supplies the `href` and the click.
 const SidebarLink = createLink(SidebarItem);
@@ -19,32 +23,47 @@ function Brand() {
   );
 }
 
-/** The frame every page renders inside: the sidebar on a wide screen, a bar on a narrow one. */
+/**
+ * The frame every page renders inside: on a wide screen a sidebar of the spaces with Settings at its foot, on a
+ * narrow one a bar with a spaces menu and a Settings icon.
+ *
+ * @returns The shell, with the page in it.
+ */
 export function AppShell() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const isActive = (to: string): boolean => pathname.startsWith(to);
+  const [isCreatingSpace, setIsCreatingSpace] = useState(false);
+  const currentSlug = spaceSlugAt(pathname);
+  const isInSettings = settingsTabAt(pathname) !== undefined;
+  const openNewSpace = () => setIsCreatingSpace(true);
   return (
-    <SidebarLayout
-      className="h-svh w-screen overflow-hidden bg-background text-foreground"
-      sidebarPosition="start"
-      sidebarWidth="auto"
-      divider="none"
-      sidebarHideBelow="md"
-      sidebarSlot={
-        <Sidebar
-          label="Main"
-          headerSlot={<Brand />}
-          contentSlot={PLACES.map(({ to, label, icon: Icon }) => (
-            <SidebarLink key={to} to={to} label={label} iconSlot={<Icon />} active={isActive(to)} />
-          ))}
-        />
-      }
-      brandSlot={<Route className="size-4" aria-label={APP_NAME} />}
-      navSlot={PLACES.map(({ to, label, icon: Icon }) => (
-        <BarLink key={to} to={to} label={label} iconSlot={<Icon />} active={isActive(to)} />
-      ))}
-      navLabel="Main"
-      contentSlot={<Outlet />}
-    />
+    <>
+      <SidebarLayout
+        className="h-svh w-screen overflow-hidden bg-background text-foreground"
+        sidebarPosition="start"
+        sidebarWidth="auto"
+        divider="none"
+        sidebarHideBelow="md"
+        sidebarSlot={
+          <Sidebar
+            label="Main"
+            headerSlot={<Brand />}
+            contentSlot={<SpacesSection currentSlug={currentSlug} onCreate={openNewSpace} />}
+            footerSlot={
+              <SidebarLink to={SETTINGS_PATH} label="Settings" iconSlot={<Settings />} active={isInSettings} />
+            }
+          />
+        }
+        brandSlot={<Route className="size-4" aria-label={APP_NAME} />}
+        navSlot={
+          <>
+            <SpacesMenu currentSlug={currentSlug} onCreate={openNewSpace} />
+            <BarLink to={SETTINGS_PATH} label="Settings" iconSlot={<Settings />} active={isInSettings} />
+          </>
+        }
+        navLabel="Main"
+        contentSlot={<Outlet />}
+      />
+      {isCreatingSpace ? <NewSpaceDialog onOpenChange={setIsCreatingSpace} /> : null}
+    </>
   );
 }

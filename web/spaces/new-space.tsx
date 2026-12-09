@@ -13,7 +13,7 @@ import { SPACES_QUERY_KEYS } from '@/spaces/query-keys';
 import { slugError, slugFromName } from '@/spaces/settings/slug';
 
 /** What the new-space dialog is given. */
-interface NewSpaceDialogProps {
+export interface NewSpaceDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
@@ -23,7 +23,7 @@ interface NewSpaceDialogProps {
  * @param props - The close.
  * @returns The dialog.
  */
-function NewSpaceDialog({ onOpenChange }: NewSpaceDialogProps) {
+export function NewSpaceDialog({ onOpenChange }: NewSpaceDialogProps) {
   const invalidate = useInvalidate();
   const navigate = useNavigate();
   const create = useMutation({

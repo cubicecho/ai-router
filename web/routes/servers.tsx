@@ -5,13 +5,13 @@ import { CardLayout } from '@/components/card-layout';
 import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
 import { LoadState } from '@/components/load-state';
-import { PageLayout } from '@/components/page-layout';
 import { Button } from '@/components/ui/button';
 import { Plus, Server } from '@/components/ui/icons';
 import { request } from '@/lib/gql';
 import { SERVERS_QUERY_KEYS } from '@/servers/query-keys';
 import { ServerDialog } from '@/servers/server-dialog';
 import { ServerRow } from '@/servers/server-row';
+import { SettingsTabLayout } from '@/shell/settings-tab-layout';
 
 /** Which dialog is open: none, a new server, or one server by id. */
 type Editing = { kind: 'none' } | { kind: 'new' } | { kind: 'edit'; server: ServerFieldsFragment };
@@ -25,9 +25,7 @@ export function ServersRoute() {
     <Button variant="info" iconSlot={<Plus />} onClick={() => setEditing({ kind: 'new' })} content="New server" />
   );
   return (
-    <PageLayout
-      width="page"
-      title="Servers"
+    <SettingsTabLayout
       description="MCP servers, set up once with their secrets. A space picks which of them its /mcp offers."
       actionSlot={rows.length > 0 ? add : undefined}
       contentSlot={

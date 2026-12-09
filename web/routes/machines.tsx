@@ -3,7 +3,6 @@ import { MachinesDocument } from '@/__generated__/graphql';
 import { CardLayout } from '@/components/card-layout';
 import { List } from '@/components/list';
 import { LoadState } from '@/components/load-state';
-import { PageLayout } from '@/components/page-layout';
 import { CodeBlock } from '@/components/ui/code';
 import { CopyButton } from '@/components/ui/copy-button';
 import { MS_PER_SECOND } from '@/consts';
@@ -14,6 +13,7 @@ import { useNow } from '@/lib/use-now';
 import { MACHINES_QUERY_KEYS } from '@/machines/query-keys';
 import { workerCommandsFor } from '@/machines/worker-facts';
 import { WorkerRow } from '@/machines/worker-row';
+import { SettingsTabLayout } from '@/shell/settings-tab-layout';
 
 /** How to start a worker, for the page with none. */
 function StartAWorker() {
@@ -60,9 +60,7 @@ export function MachinesRoute() {
   const runs = machines.data?.runs ?? [];
   const now = useNow(rows.length > 0);
   return (
-    <PageLayout
-      width="page"
-      title="Machines"
+    <SettingsTabLayout
       description="The computers your workers run on, each with its workers: online or not, what they serve, and what they are running."
       contentSlot={
         <>
