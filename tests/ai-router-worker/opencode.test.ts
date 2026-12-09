@@ -1,0 +1,333 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import type { ServerResponse } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { RunEventKind } from '@cubicecho/agent-core';
+import { findOnPath, type WorkerConfig } from '../../ai-router-worker/config.ts';
+import { type RunningWorker, startWorker } from '../../ai-router-worker/worker.ts';
+import {
+  type Assignment,
+  ChannelMessageType,
+  type ChatMessage,
+  Harness,
+  RunError,
+  RunOutcome,
+} from '../../protocol/worker.ts';
+import { type FakeApp, startFakeApp, streamAnswer } from './fake-app.ts';
+
+// The `opencode` harness against the real opencode binary, with the fake app as its `/v1` and MCP door. Skipped where
+// opencode is not on PATH.
+
+/** The real binary, when this machine has it. */
+const OPENCODE = findOnPath('opencode', process.env.PATH ?? '');
+/** How long a run may take: the worker starts `opencode serve` at its first run. */
+const RUN_TIMEOUT_MS = 30_000;
+
+const SETTINGS = {
+  reconnectMinMs: 50,
+  reconnectMaxMs: 200,
+  eventFlushMs: 10,
+  sendRetryMs: 10,
+  killGraceMs: 1_000,
+  stopDeadlineMs: 8_000,
+};
+
+/** A chat completion request as opencode sends it. */
+interface ModelCall {
+  messages: ChatMessage[];
+  tools?: { function: { name: string } }[];
+}
+
+let app: FakeApp;
+let worker: RunningWorker | undefined;
+let root: string;
+
+/**
+ * Streams a call of one tool as an OpenAI-compatible chat completion.
+ *
+ * @param response - The response to write.
+ * @param name - The tool.
+ * @param args - Its arguments.
+ */
+function streamToolCall(response: ServerResponse, name: string, args: object): void {
+  response.writeHead(200, { 'content-type': 'text/event-stream' });
+  const chunk = (delta: object, finishReason: string | null): string =>
+    `data: ${JSON.stringify({
+      id: 'chatcmpl-1',
+      object: 'chat.completion.chunk',
+      created: 0,
+      model: 'fake',
+      choices: [{ index: 0, delta, finish_reason: finishReason }],
+    })}\n\n`;
+  const call = { index: 0, id: 'call_1', type: 'function', function: { name, arguments: JSON.stringify(args) } };
+  response.write(chunk({ role: 'assistant', tool_calls: [call] }, null));
+  response.write(chunk({}, 'tool_calls'));
+  response.end('data: [DONE]\n\n');
+}
+
+/**
+ * Starts a worker that offers `opencode`, the real one.
+ *
+ * @returns The worker.
+ */
+function start(): RunningWorker {
+  const config: WorkerConfig = {
+    appUrl: app.url,
+    name: 'test-worker',
+    machine: 'test-machine',
+    workspaces: null,
+    maxRuns: 1,
+    root,
+    harnesses: [{ name: Harness.OpenCode, models: [] }],
+    claude: null,
+    opencode: { command: OPENCODE ?? 'opencode' },
+    version: '0.0.0-test',
+  };
+  worker = startWorker(config, { settings: SETTINGS, opencodeSettings: { terminalFlushMs: 20 } });
+  return worker;
+}
+
+/**
+ * Queues an `opencode` task.
+ *
+ * @param messages - The task's conversation.
+ * @param overrides - Fields of the assignment to change.
+ * @returns The assignment.
+ */
+function queue(messages: ChatMessage[], overrides: Partial<Assignment> = {}): Assignment {
+  return app.queue(messages, { harness: Harness.OpenCode, model: 'fake/model-1', ...overrides });
+}
+
+/**
+ * Waits for a run's finish.
+ *
+ * @param runId - The run.
+ * @returns The finish.
+ */
+function finishOf(runId: string) {
+  return vi.waitFor(
+    () => {
+      const finish = app.finishes.get(runId);
+      expect(finish).toBeDefined();
+      return finish;
+    },
+    { timeout: RUN_TIMEOUT_MS, interval: 50 },
+  );
+}
+
+/**
+ * The calls opencode made to the model, as it sent them.
+ *
+ * @returns The calls.
+ */
+function modelCalls(): ModelCall[] {
+  return app.modelCalls as ModelCall[];
+}
+
+/** Wakes the worker to claim what was queued. */
+function wake(): void {
+  app.push({ type: ChannelMessageType.Wake });
+}
+
+describe.skipIf(OPENCODE === undefined)('the opencode harness', () => {
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'opencode-worker-'));
+  });
+
+  beforeEach(async () => {
+    app = await startFakeApp();
+    start();
+    await vi.waitFor(() => expect(app.hellos.length).toBeGreaterThan(0), { timeout: RUN_TIMEOUT_MS });
+  });
+
+  afterEach(async () => {
+    await worker?.stop();
+    worker = undefined;
+    await app.close();
+  });
+
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it(
+    'runs a task to idle with only the workspace tools, the system prompt, its answer, usage and session',
+    async () => {
+      expect(app.hellos[0]?.harnesses).toEqual([{ name: Harness.OpenCode, models: [] }]);
+      app.model = (_request, response) => streamAnswer(response, 'Hello there');
+      const assignment = queue([{ role: 'user', content: 'Say hello.' }]);
+      wake();
+      const finish = await finishOf(assignment.runId);
+      expect(finish).toMatchObject({
+        outcome: RunOutcome.Idle,
+        messages: [{ role: 'assistant', content: 'Hello there' }],
+        usage: { promptTokens: 10, completionTokens: 2, totalTokens: 12 },
+      });
+      expect(finish?.harnessSession).toMatch(/^ses/);
+      const [call] = modelCalls();
+      // opencode's own tools are denied; its question tool is the one it keeps.
+      expect(call?.tools?.map((tool) => tool.function.name)).toEqual(['question']);
+      expect(String(call?.messages[0]?.content)).toContain('Be brief.');
+      const kinds = (app.events.get(assignment.runId) ?? []).map((event) => event.kind);
+      expect(kinds).toEqual(expect.arrayContaining([RunEventKind.Turn, RunEventKind.Output, RunEventKind.Usage]));
+    },
+    RUN_TIMEOUT_MS * 2,
+  );
+
+  it(
+    "resumes the task's session on its next run, sending only the new message",
+    async () => {
+      app.model = (_request, response) => streamAnswer(response, `Answer ${app.modelCalls.length}`);
+      const first = queue([{ role: 'user', content: 'One.' }]);
+      wake();
+      const done = await finishOf(first.runId);
+      const next = queue(
+        [
+          { role: 'user', content: 'One.' },
+          { role: 'assistant', content: 'Answer 1' },
+          { role: 'user', content: 'Two.' },
+        ],
+        { taskId: first.taskId, harnessSession: done?.harnessSession ?? null },
+      );
+      wake();
+      const finish = await finishOf(next.runId);
+      expect(finish).toMatchObject({
+        outcome: RunOutcome.Idle,
+        messages: [{ role: 'assistant', content: 'Answer 2' }],
+        harnessSession: done?.harnessSession,
+      });
+      const spoken = modelCalls()[1]?.messages.filter((message) => message.role !== 'system');
+      expect(spoken?.map((message) => [message.role, message.content])).toEqual([
+        ['user', 'One.'],
+        ['assistant', 'Answer 1'],
+        ['user', 'Two.'],
+      ]);
+    },
+    RUN_TIMEOUT_MS * 2,
+  );
+
+  it(
+    'replays the conversation into a new session when it has none',
+    async () => {
+      app.model = (_request, response) => streamAnswer(response, 'Picked up');
+      const assignment = queue([
+        { role: 'user', content: 'One.' },
+        { role: 'assistant', content: 'Answer 1' },
+        { role: 'user', content: 'Two.' },
+      ]);
+      wake();
+      expect(await finishOf(assignment.runId)).toMatchObject({ outcome: RunOutcome.Idle });
+      const user = modelCalls()[0]?.messages.find((message) => message.role === 'user');
+      expect(user?.content).toBe('The conversation so far:\n\nUser: One.\n\nYou: Answer 1\n\nUser: Two.');
+    },
+    RUN_TIMEOUT_MS * 2,
+  );
+
+  it(
+    'ends needs_you on a question, and the next run answers it',
+    async () => {
+      app.model = (request, response) => {
+        const isAnswered = request.messages.at(-1)?.role === 'tool';
+        if (isAnswered) {
+          streamAnswer(response, 'Red it is');
+          return;
+        }
+        streamToolCall(response, 'question', {
+          questions: [{ question: 'Which colour?', header: 'Colour', options: [{ label: 'Red', description: 'red' }] }],
+        });
+      };
+      const asked = queue([{ role: 'user', content: 'Pick a colour with me.' }]);
+      wake();
+      const waiting = await finishOf(asked.runId);
+      expect(waiting).toMatchObject({ outcome: RunOutcome.NeedsYou });
+      expect(waiting?.messages.at(-1)).toEqual({ role: 'assistant', content: 'Which colour?' });
+
+      const answer = queue(
+        [
+          { role: 'user', content: 'Pick a colour with me.' },
+          { role: 'assistant', content: 'Which colour?' },
+          { role: 'user', content: 'Red, please' },
+        ],
+        { taskId: asked.taskId, harnessSession: waiting?.harnessSession ?? null },
+      );
+      wake();
+      expect(await finishOf(answer.runId)).toMatchObject({
+        outcome: RunOutcome.Idle,
+        messages: [{ role: 'assistant', content: 'Red it is' }],
+      });
+      expect(String(modelCalls().at(-1)?.messages.at(-1)?.content)).toContain('Red, please');
+    },
+    RUN_TIMEOUT_MS * 2,
+  );
+
+  it(
+    'steers a running turn with input',
+    async () => {
+      let isHeld = true;
+      app.model = async (request, response) => {
+        if (isHeld) {
+          isHeld = false;
+          await new Promise((resolve) => setTimeout(resolve, 1_500));
+        }
+        streamAnswer(response, `Seen ${request.messages.filter((message) => message.role === 'user').length}`);
+      };
+      const assignment = queue([{ role: 'user', content: 'Start.' }]);
+      wake();
+      await vi.waitFor(() => expect(app.modelCalls.length).toBe(1), { timeout: RUN_TIMEOUT_MS });
+      app.push({ type: ChannelMessageType.Input, runId: assignment.runId, text: 'Also this.' });
+      const finish = await finishOf(assignment.runId);
+      expect(finish?.outcome).toBe(RunOutcome.Idle);
+      expect(finish?.messages).toContainEqual({ role: 'user', content: 'Also this.' });
+      const inputs = (app.events.get(assignment.runId) ?? []).filter((event) => event.kind === RunEventKind.Input);
+      expect(inputs).toMatchObject([{ text: 'Also this.' }]);
+    },
+    RUN_TIMEOUT_MS * 2,
+  );
+
+  it(
+    'interrupts a run that is cancelled',
+    async () => {
+      app.model = async (_request, response) => {
+        await new Promise((resolve) => setTimeout(resolve, 5_000));
+        if (!response.destroyed) {
+          streamAnswer(response, 'Too late');
+        }
+      };
+      const assignment = queue([{ role: 'user', content: 'Take your time.' }]);
+      wake();
+      await vi.waitFor(() => expect(app.modelCalls.length).toBe(1), { timeout: RUN_TIMEOUT_MS });
+      app.push({ type: ChannelMessageType.Cancel, runId: assignment.runId });
+      expect(await finishOf(assignment.runId)).toMatchObject({
+        outcome: RunOutcome.Failed,
+        error: RunError.Cancelled,
+      });
+    },
+    RUN_TIMEOUT_MS * 2,
+  );
+
+  it(
+    "opens opencode's terminal on the session when someone attaches, and closes it with the run",
+    async () => {
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      app.model = async (_request, response) => {
+        await held;
+        streamAnswer(response, 'Done');
+      };
+      const assignment = queue([{ role: 'user', content: 'Wait for me.' }]);
+      wake();
+      await vi.waitFor(() => expect(app.modelCalls.length).toBe(1), { timeout: RUN_TIMEOUT_MS });
+      app.push({ type: ChannelMessageType.Resize, runId: assignment.runId, cols: 100, rows: 30 });
+      await vi.waitFor(() => expect(app.terminal.get(assignment.runId) ?? '').toContain('Wait for me.'), {
+        timeout: RUN_TIMEOUT_MS,
+        interval: 50,
+      });
+      release();
+      expect(await finishOf(assignment.runId)).toMatchObject({ outcome: RunOutcome.Idle });
+      await vi.waitFor(() => expect(app.terminalClosed).toContain(assignment.runId), { timeout: RUN_TIMEOUT_MS });
+    },
+    RUN_TIMEOUT_MS * 2,
+  );
+});

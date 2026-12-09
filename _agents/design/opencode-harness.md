@@ -98,7 +98,7 @@ own workspace.
    | --- | --- |
    | `session.step.started` | `turn` |
    | `session.text.ended` | `output` (the whole text) |
-   | `session.reasoning.ended` | `thinking` |
+   | `session.reasoning.ended` | `thinking` (not seen in the spike: the scripted model sends no reasoning) |
    | `session.tool.input.started` | (remembers the call's name) |
    | `session.tool.called` | `tool-call` (`id`, `name`, `text` = input as JSON) |
    | `session.tool.success` / `session.tool.failed` | `tool-result` (`ok` true / false, `text` = its text content) |
@@ -133,16 +133,18 @@ worker stops it (SIGTERM, then SIGKILL after the grace) when it stops.
 ## Attach
 
 `opencode --server <url> --session <id>` with `OPENCODE_PASSWORD` in its environment draws the session in the TUI
-(checked in a pty; a wrong password exits with "rejected the password"). The worker spawns it in node-pty for the
-run, in the task's folder, and wires it to the same terminal doors as `claude`: output to `postTerminal`, keys and
-resizes from the channel, `postTerminalClosed` when it exits. It is a second client of the session; the run does not
-depend on it, and a person can type into it. It is closed when the run ends, so Attach is live only while a run is
-going.
+(checked in a pty; a wrong password exits with "rejected the password"). The worker opens it in node-pty at the first
+resize or keys the app sends for a running `opencode` run (someone attached), in the task's folder, and wires it to
+the same terminal doors as `claude`: output to `postTerminal`, keys and resizes from the channel, `postTerminalClosed`
+when it exits. It is a second client of the session; the run does not depend on it, and a person can type into it.
+It is closed when the run ends, so Attach is live only while a run is going. The web app's Attach button and harness
+labels for `opencode` wait for the UI branch.
 
 ## Offering it
 
-`opencode` is offered in the hello when `opencode` is on `PATH`, node-pty is installed, and `WORKER_ENABLE_OPENCODE`
-is not `0`, with models `[]` (any), like agent-core. Its session lives in the worker's `<root>/.opencode`, so the
+`opencode` is offered in the hello when `opencode` is on `PATH` and `WORKER_ENABLE_OPENCODE` is not `0`, with models
+`[]` (any), like agent-core. Without node-pty it still runs; only Attach is missing. A runner on `opencode` names its
+model `<provider>/<model>`, checked like an agent-core one. Its session lives in the worker's `<root>/.opencode`, so the
 claim's session affinity (`SESSION_HARNESSES` in `server/tasks/claim.ts`) covers it as it does `claude`.
 
 ## Corrections to the plan
@@ -164,6 +166,18 @@ claim's session affinity (`SESSION_HARNESSES` in `server/tasks/claim.ts`) covers
 **Not needed, and not written.** Everything the plan gave the plugin is covered by HTTP and config: the system prompt
 by instruction entries, the workspace's MCP server by the task's `opencode.jsonc`, and `needs_you` by the event
 stream. So no `@opencode/plugin` dependency was added.
+
+## Tests
+
+- `tests/ai-router-worker/opencode-messages.test.ts`: the mapping of messages, events, usage and the task config, with
+  no binary.
+- `tests/ai-router-worker/opencode.test.ts`: the worker against the fake app and the real binary: idle with only the
+  question tool offered and the system prompt in, resume with only the new message, replay into a new session,
+  `needs_you` on a question and the next run answering it, steering, cancel, and Attach. About 25 s.
+- `tests/e2e/opencode.test.ts`: the app, the worker program, a scripted provider and the stdio MCP fixture: a tool call
+  through `/mcp/w`, `idle`, and the second run in the same session. Cancel and `needs_you` are left to the worker test,
+  since the scripted provider answers at once and has no question.
+- Both binary tests skip when `opencode` is not on `PATH`, so CI (which has none) runs only the first.
 
 ## Not checked
 
