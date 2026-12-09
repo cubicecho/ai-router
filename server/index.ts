@@ -51,4 +51,9 @@ const app = createApp({
 const server = app.listen(config.port, LISTEN_DEFAULTS.host, () => {
   console.log(`[server] ready on port ${config.port}, over ${database.location}. No auth: trusted networks only.`);
 });
-stopOnSignals(server, { after: database.close });
+stopOnSignals(server, {
+  after: async () => {
+    await app.closeDoors();
+    await database.close();
+  },
+});

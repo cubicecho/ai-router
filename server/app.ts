@@ -20,13 +20,19 @@ export interface AppDeps {
   staticDir?: string;
 }
 
+/** The Express app, and how to close what its doors keep open (MCP servers' children and connections). */
+export type App = Express & {
+  /** Closes the doors' open connections and children. Called once, on shutdown, before the database closes. */
+  closeDoors: () => Promise<void>;
+};
+
 /**
  * Builds the Express app: /graphql, /healthz, the doors, and the web app.
  *
  * @param deps - What the app talks to.
- * @returns The app, not listening.
+ * @returns The app, not listening, with {@link App.closeDoors} for shutdown.
  */
-export function createApp({ db, box, isProduction, staticDir }: AppDeps): Express {
+export function createApp({ db, box, isProduction, staticDir }: AppDeps): App {
   const app = express();
   app.disable('x-powered-by');
   const graphql = createGraphQLHandler({ db, box, isProduction });
@@ -40,11 +46,12 @@ export function createApp({ db, box, isProduction, staticDir }: AppDeps): Expres
     const health = await checkHealth(db, version());
     response.status(health.ok ? HttpStatus.Ok : HttpStatus.ServiceUnavailable).json(health);
   });
-  app.use(SPACE_DOORS_PATH, createSpaceDoors({ db, box }));
+  const spaceDoors = createSpaceDoors({ db, box });
+  app.use(SPACE_DOORS_PATH, spaceDoors);
   app.use(WORKERS_PATH, createWorkerDoors());
   app.use(RUNS_PATH, createRunDoors());
   if (staticDir !== undefined) {
     app.use(createStaticHandler(staticDir));
   }
-  return app;
+  return Object.assign(app, { closeDoors: spaceDoors.close });
 }

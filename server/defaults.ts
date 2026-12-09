@@ -77,3 +77,23 @@ export interface ModelsDoorSettings {
 export const MODELS_DOOR_DEFAULTS: Readonly<ModelsDoorSettings> = Object.freeze({
   bodyLimit: '32mb',
 });
+
+/** Reaching the MCP servers a space's `/mcp` offers tools from. */
+export interface ToolsSettings {
+  /** How long connecting to a server may take: the handshake and its tool list together. */
+  connectTimeoutMs: number;
+  /** How long one tool call may take on a server. */
+  callTimeoutMs: number;
+  /** How long `testServer` waits for a server to connect and list its tools. */
+  testTimeoutMs: number;
+  /** The largest JSON-RPC body `/mcp` reads. */
+  maxRequestBodyBytes: number;
+}
+
+/** The tools' defaults. */
+export const TOOLS_DEFAULTS: Readonly<ToolsSettings> = Object.freeze({
+  connectTimeoutMs: 15_000,
+  callTimeoutMs: 300_000,
+  testTimeoutMs: 15_000,
+  maxRequestBodyBytes: 4_194_304,
+});
