@@ -1,8 +1,8 @@
 # Tasks
 
-A task is a session of work in a workspace: a title, its conversation, a runner and a status. People start and steer
-tasks through `/graphql`; apps do it through a workspace's `/v1` and `/mcp`. Workers claim them through `/workers`
-([workers.md](workers.md)).
+A task is a session of work in a workspace: a title, its conversation, a runner and a status. Apps start and steer
+tasks through a workspace's `/v1` and `/mcp`; `/graphql` only reads them (the generated `tasks`, `runs` and
+`runEvents`) and deletes them. Workers claim them through `/workers` ([workers.md](workers.md)).
 
 ## Lifecycle
 
@@ -13,13 +13,13 @@ tasks through `/graphql`; apps do it through a workspace's `/v1` and `/mcp`. Wor
 - `idle` / `needs_you` / `done` / `failed` / `cancelled` → `queued`: a new message.
 - any → `done`: close.
 
-| Action | GraphQL | What happens |
+| Action | In `server/tasks/service.ts` | What happens |
 | --- | --- | --- |
-| Start | `startTask(workspace, message, title, runnerId)` | A `queued` task with the message as its first. Left out, the title is the message's first line (up to 80 characters) and the workspace's runner picks it. |
-| Send | `sendToTask(taskId, text)` | **Running:** the text goes to the run's worker as `input` (steering). It is not stored then: it comes back in the run's finish, with what the run added. Refused (CONFLICT) while the worker is offline. **Any other status:** the message is stored and the task is `queued`. |
-| Stop | `stopTask(taskId)` | Queued or running only. The task and its run are `cancelled`, and the worker gets `cancel`. A Claude Code kept open after its last `claude` run is released. |
-| Close | `closeTask(taskId)` | `done`. A running run is cancelled first, and a Claude Code kept open after its last `claude` run is released. |
-| Retry | `retryTask(taskId)` | Failed or cancelled only: `queued`. |
+| Start | `startTask(runtime, { workspace, message, title, runnerId })` | A `queued` task with the message as its first. Left out, the title is the message's first line (up to 80 characters) and the workspace's runner picks it. |
+| Send | `sendToTask(runtime, taskId, text)` | **Running:** the text goes to the run's worker as `input` (steering). It is not stored then: it comes back in the run's finish, with what the run added. Refused (CONFLICT) while the worker is offline. **Any other status:** the message is stored and the task is `queued`. |
+| Stop | `stopTask(runtime, taskId)` | Queued or running only. The task and its run are `cancelled`, and the worker gets `cancel`. A Claude Code kept open after its last `claude` run is released. |
+| Close | `closeTask(runtime, taskId)` | `done`. A running run is cancelled first, and a Claude Code kept open after its last `claude` run is released. |
+| Retry | `retryTask(runtime, taskId)` | Failed or cancelled only: `queued`. |
 
 Every time a task becomes `queued`, each online worker that may serve its workspace gets `wake` on its channel, the
 worker holding its Claude Code session first.
@@ -81,40 +81,8 @@ It refuses (BAD_USER_INPUT) a harness that is neither `agent-core` nor `claude`,
 model that names no provider or one that doesn't exist, and a `default` that isn't picked; nothing changes then.
 Runners have no generated create or update.
 
-
-Subscriptions over SSE on `/graphql` (send `accept: text/event-stream`):
-
-- `taskChanged(workspace: String!): Task!` — any task of the workspace, each time it changes.
-- `runEventAdded(taskId: ID!): RunEvent!` — each event of the task's runs once stored, in order. It follows from the
-  moment it starts: read `history { runs { id timeline { … } } }` first.
-
-`Run.timeline` is a run's events in order with each stretch of `thinking` or `output` (one exchange, not nested)
-joined into one event carrying the `seq` of its last, so a run of thousands of tokens reads as a few blocks. It is
-unpaged, and needs `id` selected beside it. Live events whose `seq` is at or below the last one read are already in it.
-
-`Worker.online` says whether a worker's channel is open. All of this is in one process's memory: one replica only.
-
-## History
-
-`Task.history(before: String, limit: Int): TaskHistory!` reads a task's runs a page at a time, newest page first:
-
-```graphql
-history(limit: 10) {
-  runs { id status startedAt endedAt handedSeq timeline { seq kind data } }  # the page's runs, oldest first
-  messages { id seq runId role content }                                    # by seq
-  before    # the next, older page's cursor; null when there is none
-  hasMore
-}
-```
-
-- A page is the newest `limit` runs (10 unless asked, at most 50; below 1 is refused) older than `before`, by
-  `startedAt` then `id`. Each brings its whole `timeline`, which is why it is paged by runs.
-- Its `messages` are those its runs' finishes stored (`runId` is one of them), and the **prompts** (`runId` null) that
-  came before them: a prompt is on the page of the first run handed it (its seq is at most that run's `handedSeq`).
-  The newest page also has the prompts no run has been handed yet, such as a reply still queued; the oldest has the
-  first message.
-- `before` is opaque: pass the one a page gave. Anything else is refused with `BAD_USER_INPUT`.
-- A page costs its runs times what one run's selection costs, as the generated lists do.
+`Worker.online` says whether a worker's channel is open, and `Run.terminalOpen` whether a run's terminal is
+([attach.md](attach.md)). Both are in one process's memory: one replica only.
 
 ## `/s/<workspace>/v1`: runners as models
 
