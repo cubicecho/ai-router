@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { MachinesDocument } from '@/__generated__/graphql';
 import { CardLayout } from '@/components/card-layout';
+import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
 import { LoadState } from '@/components/load-state';
 import { CodeBlock } from '@/components/ui/code';
@@ -10,11 +11,13 @@ import { MS_PER_SECOND } from '@/consts';
 import { MACHINES_PAGE_DEFAULTS } from '@/defaults';
 import { formatCount, joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
+import { matchesSearch } from '@/lib/search';
 import { useNow } from '@/lib/use-now';
 import { type AttachedRun, takeoverOf } from '@/machines/attached-run';
 import { MACHINES_QUERY_KEYS } from '@/machines/query-keys';
 import { workerCommandsFor } from '@/machines/worker-facts';
 import { WorkerRow } from '@/machines/worker-row';
+import { ListSearchBar, useListSearch } from '@/shell/list-search';
 import { SettingsTabLayout } from '@/shell/settings-tab-layout';
 
 // xterm is only needed once someone attaches.
@@ -64,6 +67,10 @@ export function MachinesRoute() {
     refetchInterval: MACHINES_PAGE_DEFAULTS.pollSeconds * MS_PER_SECOND,
   });
   const rows = machines.data?.machines ?? [];
+  const search = useListSearch();
+  const shown = rows.filter((machine) =>
+    matchesSearch(search.query, [machine.name, ...machine.workers.map((worker) => worker.name)]),
+  );
   const runs = machines.data?.runs ?? [];
   const now = useNow(rows.length > 0);
   // Held, not read from the poll: the dialog stays open after its run ends.
@@ -80,7 +87,17 @@ export function MachinesRoute() {
       contentSlot={
         <>
           <LoadState query={machines} what="the machines" count={rows.length} emptySlot={<StartAWorker />} />
-          {rows.map((machine) => {
+          {rows.length > 0 ? (
+            <ListSearchBar
+              label="Search machines and workers"
+              search={search}
+              status={`${shown.length} of ${formatCount(rows.length, 'machine')}`}
+            />
+          ) : null}
+          {rows.length > 0 && shown.length === 0 ? (
+            <EmptyState compact title={`No machines or workers match “${search.query}”.`} />
+          ) : null}
+          {shown.map((machine) => {
             const online = machine.workers.filter((worker) => worker.online).length;
             return (
               <CardLayout

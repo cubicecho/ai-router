@@ -7,20 +7,25 @@ import { List } from '@/components/list';
 import { LoadState } from '@/components/load-state';
 import { Button } from '@/components/ui/button';
 import { Plug, Plus } from '@/components/ui/icons';
+import { formatCount } from '@/lib/format';
 import { request } from '@/lib/gql';
+import { matchesSearch } from '@/lib/search';
 import { ProviderDialog } from '@/providers/provider-dialog';
 import { ProviderRow } from '@/providers/provider-row';
 import { PROVIDERS_QUERY_KEYS } from '@/providers/query-keys';
+import { ListSearchBar, useListSearch } from '@/shell/list-search';
 import { SettingsTabLayout } from '@/shell/settings-tab-layout';
 
 /** Which dialog is open: none, a new provider, or one provider by id. */
 type Editing = { kind: 'none' } | { kind: 'new' } | { kind: 'edit'; provider: ProviderFieldsFragment };
 
-/** The model providers: add, edit, test and delete. */
+/** The model providers: search, add, edit, test and delete. */
 export function ProvidersRoute() {
   const providers = useQuery({ queryKey: PROVIDERS_QUERY_KEYS.list, queryFn: () => request(ProvidersDocument) });
   const [editing, setEditing] = useState<Editing>({ kind: 'none' });
   const rows = providers.data?.providers ?? [];
+  const search = useListSearch();
+  const shown = rows.filter((provider) => matchesSearch(search.query, [provider.name, provider.baseUrl]));
   const add = (
     <Button variant="info" iconSlot={<Plus />} onClick={() => setEditing({ kind: 'new' })} content="New provider" />
   );
@@ -44,20 +49,30 @@ export function ProvidersRoute() {
             }
           />
           {rows.length > 0 ? (
+            <ListSearchBar
+              label="Search providers"
+              search={search}
+              status={`${shown.length} of ${formatCount(rows.length, 'provider')}`}
+            />
+          ) : null}
+          {rows.length > 0 ? (
             <CardLayout
               level={2}
               title="All providers"
+              emptySlot={<EmptyState compact title={`No providers match “${search.query}”.`} />}
               contentSlot={
-                <List
-                  label="Providers"
-                  contentSlot={rows.map((provider) => (
-                    <ProviderRow
-                      key={provider.id}
-                      provider={provider}
-                      onEdit={() => setEditing({ kind: 'edit', provider })}
-                    />
-                  ))}
-                />
+                shown.length === 0 ? null : (
+                  <List
+                    label="Providers"
+                    contentSlot={shown.map((provider) => (
+                      <ProviderRow
+                        key={provider.id}
+                        provider={provider}
+                        onEdit={() => setEditing({ kind: 'edit', provider })}
+                      />
+                    ))}
+                  />
+                )
               }
             />
           ) : null}

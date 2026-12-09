@@ -1,4 +1,5 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from '@tanstack/react-router';
+import { listSearchOf } from '@/lib/search';
 import { AppShell } from '@/shell/app-shell';
 import { FIRST_SETTINGS_TAB, MOVED_TO_SETTINGS, OLD_WORKSPACE_LISTS, SETTINGS_PATH } from '@/shell/nav';
 
@@ -84,18 +85,21 @@ const generalRoute = createRoute({
 const providersRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: 'providers',
+  validateSearch: listSearchOf,
   component: lazyRouteComponent(() => import('@/routes/providers'), 'ProvidersRoute'),
 });
 
 const serversRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: 'servers',
+  validateSearch: listSearchOf,
   component: lazyRouteComponent(() => import('@/routes/servers'), 'ServersRoute'),
 });
 
 const machinesRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: 'machines',
+  validateSearch: listSearchOf,
   component: lazyRouteComponent(() => import('@/routes/machines'), 'MachinesRoute'),
 });
 
