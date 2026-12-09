@@ -1,16 +1,10 @@
 import { id, moment } from '@cubicecho/server-kit/columns';
 import { check, index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import type { RunUsage } from '../../../protocol/worker.ts';
 import { Harness, RunStatus } from '../../runs/vocabulary.ts';
 import { isWordOf, wordsOf } from '../vocabulary-column.ts';
 import { tasks } from './tasks.ts';
 import { workers } from './workers.ts';
-
-/** Tokens a run used, as agent-core reports them. */
-export interface RunUsage {
-  inputTokens?: number;
-  outputTokens?: number;
-  [key: string]: unknown;
-}
 
 /** One pickup of a task by a worker: from its claim to the end of that turn. */
 export const runs = pgTable(
@@ -32,6 +26,7 @@ export const runs = pgTable(
       .default(RunStatus.Running),
     /** Why it failed. Null otherwise. */
     error: text('error'),
+    /** What it spent, as its worker's finish reported it. */
     usage: jsonb('usage').$type<RunUsage>(),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
     /** Null while it runs. */
