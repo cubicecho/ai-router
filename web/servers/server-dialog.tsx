@@ -124,6 +124,7 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
   const initialKind: ServerKindValue = server?.kind ?? 'url';
   const save = useMutation({
     mutationFn: (values: ServerSave) => saveServer(server, values),
+    meta: { success: 'Saved' },
     onSuccess: () => {
       void invalidate(SERVERS_QUERY_KEYS.all);
       onOpenChange(false);

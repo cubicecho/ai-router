@@ -24,6 +24,7 @@ export function DeleteWorkspaceCard({ workspace }: DeleteWorkspaceCardProps) {
   const navigate = useNavigate();
   const remove = useMutation({
     mutationFn: () => request(DeleteWorkspaceDocument, { id: workspace.id }),
+    meta: { success: 'Deleted' },
     onSuccess: async () => {
       // Off the page first, so its own query is not asked again for a workspace that is gone.
       await navigate({ to: '/workspaces' });

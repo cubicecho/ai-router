@@ -9,7 +9,6 @@ import { Section } from '@/components/section';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
-import { useToast } from '@/components/ui/toast';
 import { joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
@@ -184,7 +183,6 @@ function providerModels(providerName: string, answer: ProviderModels, scope: Har
  */
 export function RunnersCard({ workspace, providers, machines }: RunnersCardProps) {
   const invalidate = useInvalidate();
-  const toast = useToast();
   const workers = machines.flatMap((machine) => machine.workers);
   const inScope = workersInScope(workers, new Set(workspace.workers.map((worker) => worker.id)));
   const claudeScope = workers.length === 0 ? ANYTHING : harnessScope(inScope, 'claude');
@@ -215,10 +213,8 @@ export function RunnersCard({ workspace, providers, machines }: RunnersCardProps
         workspace: workspace.slug,
         runners: picked.map(pickOf).filter((pick) => pick !== null),
       }),
-    onSuccess: async () => {
-      await invalidate(WORKSPACES_QUERY_KEYS.all);
-      toast('Saved', 'positive');
-    },
+    onSuccess: () => invalidate(WORKSPACES_QUERY_KEYS.all),
+    meta: { success: 'Saved' },
   });
   const saved = workspace.runners.flatMap(({ harness, model, name }) =>
     isHarness(harness) ? [{ key: pickKey({ harness, model }), name }] : [],

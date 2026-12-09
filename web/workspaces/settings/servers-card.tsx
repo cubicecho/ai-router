@@ -7,7 +7,6 @@ import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { useToast } from '@/components/ui/toast';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { WORKSPACES_QUERY_KEYS } from '@/workspaces/query-keys';
@@ -33,17 +32,14 @@ interface ServerToggle {
  */
 export function ServersCard({ workspace, servers }: ServersCardProps) {
   const invalidate = useInvalidate();
-  const toast = useToast();
   const used = new Set(workspace.servers.map((server) => server.id));
   const toggle = useMutation({
     mutationFn: async ({ serverId, isOn }: ServerToggle) => {
       const variables = { workspaceId: workspace.id, serverId };
       await (isOn ? request(AddWorkspaceServerDocument, variables) : request(RemoveWorkspaceServerDocument, variables));
     },
-    onSuccess: async () => {
-      await invalidate(WORKSPACES_QUERY_KEYS.all);
-      toast('Saved', 'positive');
-    },
+    onSuccess: () => invalidate(WORKSPACES_QUERY_KEYS.all),
+    meta: { success: 'Saved' },
   });
   return (
     <CardLayout

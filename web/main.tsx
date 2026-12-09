@@ -10,18 +10,30 @@ import './index.css';
 
 declare module '@tanstack/react-query' {
   interface Register {
-    mutationMeta: { quiet?: boolean };
+    mutationMeta: {
+      /** Leaves a failure to be said where the mutation is: a dialog that shows it. */
+      quiet?: boolean;
+      /** What a success is told as, in a positive toast: "Saved", "Deleted". Left out, a success says nothing. */
+      success?: string;
+    };
   }
 }
 
-/** The query client, under the toast provider so a failed mutation can say so. */
+/** The query client, under the toast provider so every mutation can say how it went. */
 function App() {
   const toast = useToast();
   const [queryClient] = useState(
     () =>
       new QueryClient({
-        // A mutation that says its failure somewhere better sets `meta: { quiet: true }`.
+        // Every mutation's outcome: its failure, unless it says it somewhere better (`meta: { quiet: true }`), and its
+        // success when it names one (`meta: { success: 'Saved' }`).
         mutationCache: new MutationCache({
+          onSuccess: (_data, _variables, _context, mutation) => {
+            const success = mutation.meta?.success;
+            if (success !== undefined) {
+              toast(success, 'positive');
+            }
+          },
           onError: (error, _variables, _context, mutation) => {
             const isQuiet = mutation.meta?.quiet === true;
             if (!isQuiet) {

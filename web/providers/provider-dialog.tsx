@@ -61,6 +61,7 @@ export function ProviderDialog({ open, onOpenChange, provider }: ProviderDialogP
   const hasApiKey = provider?.hasApiKey ?? false;
   const save = useMutation({
     mutationFn: (values: ProviderSave) => saveProvider(provider, values),
+    meta: { success: 'Saved' },
     onSuccess: () => {
       void invalidate(PROVIDERS_QUERY_KEYS.all);
       onOpenChange(false);

@@ -28,6 +28,7 @@ export function NewWorkspaceDialog({ onOpenChange }: NewWorkspaceDialogProps) {
   const navigate = useNavigate();
   const create = useMutation({
     mutationFn: (values: { name: string; slug: string }) => request(CreateWorkspaceDocument, { values }),
+    meta: { success: 'Created' },
     onSuccess: async ({ createWorkspace }) => {
       await invalidate(WORKSPACES_QUERY_KEYS.all);
       onOpenChange(false);

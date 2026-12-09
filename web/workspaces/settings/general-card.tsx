@@ -3,7 +3,6 @@ import { UpdateWorkspaceDocument } from '@/__generated__/graphql';
 import { InputField, useAppForm } from '@/components/app-form';
 import { CardLayout } from '@/components/card-layout';
 import { formWrapperSlot } from '@/components/form-wrapper';
-import { useToast } from '@/components/ui/toast';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { WORKSPACES_QUERY_KEYS } from '@/workspaces/query-keys';
@@ -22,13 +21,10 @@ export interface GeneralCardProps {
  */
 export function GeneralCard({ workspace }: GeneralCardProps) {
   const invalidate = useInvalidate();
-  const toast = useToast();
   const save = useMutation({
     mutationFn: (set: { name: string }) => request(UpdateWorkspaceDocument, { id: workspace.id, set }),
-    onSuccess: async () => {
-      await invalidate(WORKSPACES_QUERY_KEYS.all);
-      toast('Saved', 'positive');
-    },
+    onSuccess: () => invalidate(WORKSPACES_QUERY_KEYS.all),
+    meta: { success: 'Saved' },
   });
   const form = useAppForm({
     defaultValues: { name: workspace.name },

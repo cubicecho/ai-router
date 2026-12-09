@@ -8,7 +8,6 @@ import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { PropertyList, PropertyRow } from '@/components/property-list';
 import { Switch } from '@/components/ui/switch';
-import { useToast } from '@/components/ui/toast';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { SettingsTabLayout } from '@/shell/settings-tab-layout';
@@ -24,13 +23,10 @@ export function GeneralRoute() {
   const features = useFeatures();
   const appInfo = useAppInfo();
   const invalidate = useInvalidate();
-  const toast = useToast();
   const toggle = useMutation({
     mutationFn: ({ feature, isOn }: FeatureToggle) => request(SetFeaturesDocument, { ...features, [feature]: isOn }),
-    onSuccess: async () => {
-      await invalidate(APP_QUERY_KEYS.app);
-      toast('Saved', 'positive');
-    },
+    onSuccess: () => invalidate(APP_QUERY_KEYS.app),
+    meta: { success: 'Saved' },
   });
   return (
     <SettingsTabLayout

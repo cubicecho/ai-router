@@ -33,6 +33,7 @@ function WorkspaceRow({ workspace }: WorkspaceRowProps) {
   const invalidate = useInvalidate();
   const remove = useMutation({
     mutationFn: () => request(DeleteWorkspaceDocument, { id: workspace.id }),
+    meta: { success: 'Deleted' },
     onSuccess: () => invalidate(WORKSPACES_QUERY_KEYS.all),
   });
   const isDefault = workspace.slug === DEFAULT_WORKSPACE;

@@ -6,9 +6,11 @@ import { DialogLayout } from '@/components/dialog-layout';
 import { ListItem } from '@/components/list-item';
 import { LoadError } from '@/components/load-state';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/toast';
 import { formatCount, joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
+import { testOutcome } from '@/lib/test-outcome';
 import { SERVERS_QUERY_KEYS } from '@/servers/query-keys';
 import { argsFromText, textFromArgs } from '@/servers/server-draft';
 import { ServerTestResult } from '@/servers/server-test';
@@ -52,14 +54,20 @@ function secretsOf(server: ServerFieldsFragment): string | null {
  */
 export function ServerRow({ server, onEdit }: ServerRowProps) {
   const invalidate = useInvalidate();
+  const toast = useToast();
   const [isShowingTest, setIsShowingTest] = useState(false);
   const test = useMutation({
     mutationFn: async () => (await request(TestServerDocument, { id: server.id })).testServer,
-    // Said in the dialog, not a toast.
+    onSuccess: (answer) => {
+      const { message, tone } = testOutcome(server.name, answer, answer.tools.length, 'tool');
+      toast(message, tone);
+    },
+    // A failed request is said in the dialog, not a toast.
     meta: { quiet: true },
   });
   const remove = useMutation({
     mutationFn: () => request(DeleteServerDocument, { id: server.id }),
+    meta: { success: 'Deleted' },
     onSuccess: () => void invalidate(SERVERS_QUERY_KEYS.all),
   });
   const runTest = () => {

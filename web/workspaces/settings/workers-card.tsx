@@ -6,7 +6,6 @@ import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
-import { useToast } from '@/components/ui/toast';
 import { joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
@@ -35,17 +34,14 @@ interface WorkerToggle {
  */
 export function WorkersCard({ workspace, machines }: WorkersCardProps) {
   const invalidate = useInvalidate();
-  const toast = useToast();
   const listed = new Set(workspace.workers.map((worker) => worker.id));
   const toggle = useMutation({
     mutationFn: async ({ workerId, isOn }: WorkerToggle) => {
       const variables = { workspaceId: workspace.id, workerId };
       await (isOn ? request(AddWorkspaceWorkerDocument, variables) : request(RemoveWorkspaceWorkerDocument, variables));
     },
-    onSuccess: async () => {
-      await invalidate(WORKSPACES_QUERY_KEYS.all);
-      toast('Saved', 'positive');
-    },
+    onSuccess: () => invalidate(WORKSPACES_QUERY_KEYS.all),
+    meta: { success: 'Saved' },
   });
   const workers = machines.flatMap((machine) =>
     machine.workers.map((worker) => ({ ...worker, machine: machine.name })),

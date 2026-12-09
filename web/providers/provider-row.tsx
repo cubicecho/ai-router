@@ -6,9 +6,11 @@ import { DialogLayout } from '@/components/dialog-layout';
 import { ListItem } from '@/components/list-item';
 import { LoadError } from '@/components/load-state';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/toast';
 import { formatCount, joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
+import { testOutcome } from '@/lib/test-outcome';
 import { ProviderTestResult } from '@/providers/provider-test';
 import { PROVIDERS_QUERY_KEYS } from '@/providers/query-keys';
 import { useProviderTest } from '@/providers/use-provider-test';
@@ -28,15 +30,21 @@ export interface ProviderRowProps {
  */
 export function ProviderRow({ provider, onEdit }: ProviderRowProps) {
   const invalidate = useInvalidate();
+  const toast = useToast();
   const [isShowingTest, setIsShowingTest] = useState(false);
   const test = useProviderTest(provider.id);
   const remove = useMutation({
     mutationFn: () => request(DeleteProviderDocument, { id: provider.id }),
+    meta: { success: 'Deleted' },
     onSuccess: () => void invalidate(PROVIDERS_QUERY_KEYS.all),
   });
-  const runTest = () => {
+  const runTest = async () => {
     setIsShowingTest(true);
-    void test.refetch();
+    const { data: answer } = await test.refetch();
+    if (answer !== undefined) {
+      const { message, tone } = testOutcome(provider.name, answer, answer.models.length, 'model');
+      toast(message, tone);
+    }
   };
   const tested =
     test.data === undefined ? null : test.data.ok ? formatCount(test.data.models.length, 'model') : 'Test failed';
@@ -49,7 +57,13 @@ export function ProviderRow({ provider, onEdit }: ProviderRowProps) {
         description={joinStats(provider.baseUrl, provider.hasApiKey ? 'Key set' : 'No key', tested)}
         actionSlot={
           <>
-            <Button variant="outline" size="sm" loading={test.isFetching} onClick={runTest} content="Test" />
+            <Button
+              variant="outline"
+              size="sm"
+              loading={test.isFetching}
+              onClick={() => void runTest()}
+              content="Test"
+            />
             <Button variant="outline" size="sm" onClick={onEdit} content="Edit" />
             <ConfirmButton
               size="sm"
@@ -79,7 +93,7 @@ export function ProviderRow({ provider, onEdit }: ProviderRowProps) {
         }
         footerActionsSlot={(close) => (
           <>
-            <Button variant="outline" onClick={runTest} loading={test.isFetching} content="Test again" />
+            <Button variant="outline" onClick={() => void runTest()} loading={test.isFetching} content="Test again" />
             <Button onClick={close} content="Done" />
           </>
         )}
