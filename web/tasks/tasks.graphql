@@ -36,7 +36,7 @@ query SpaceTasks($slug: String!, $where: TaskFilters!, $limit: Int!) {
   }
 }
 
-query TaskPage($id: UUID!, $messageLimit: Int!, $runLimit: Int!) {
+query TaskPage($id: UUID!, $before: String, $runsPerPage: Int!) {
   task(where: { id: { eq: $id } }) {
     id
     title
@@ -53,30 +53,39 @@ query TaskPage($id: UUID!, $messageLimit: Int!, $runLimit: Int!) {
       slug
       name
     }
-    messages(orderBy: { seq: { direction: asc, priority: 1 } }, limit: $messageLimit) {
-      id
-      seq
-      role
-      content
-      createdAt
+    runsAggregate {
+      count
     }
-    runs(orderBy: { startedAt: { direction: asc, priority: 1 } }, limit: $runLimit) {
-      id
-      status
-      harness
-      model
-      workerName
-      startedAt
-      endedAt
-      error
-      usage
-      timeline {
-        runId
+    history(before: $before, limit: $runsPerPage) {
+      runs {
+        id
+        status
+        harness
+        model
+        workerName
+        handedSeq
+        startedAt
+        endedAt
+        error
+        usage
+        timeline {
+          runId
+          seq
+          kind
+          data
+          createdAt
+        }
+      }
+      messages {
+        id
         seq
-        kind
-        data
+        runId
+        role
+        content
         createdAt
       }
+      before
+      hasMore
     }
   }
 }

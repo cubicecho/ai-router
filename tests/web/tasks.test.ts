@@ -14,11 +14,11 @@ import { actionsFor, isSteering, sortTasks, TaskAction, upsertTask } from '../..
  * @param seq - Its place.
  * @param role - Who said it.
  * @param text - What it says.
- * @param createdAt - When it was stored.
+ * @param runId - The run whose finish stored it; null for a prompt.
  * @returns The message.
  */
-function message(seq: number, role: string, text: string, createdAt: string): ConversationMessage {
-  return { id: `m${seq}`, seq, role, content: { content: text }, createdAt };
+function message(seq: number, role: string, text: string, runId: string | null = null): ConversationMessage {
+  return { id: `m${seq}`, seq, runId, role, content: { content: text }, createdAt: '2026-01-01T00:00:00Z' };
 }
 
 describe('the task list', () => {
@@ -67,25 +67,34 @@ describe('what a task offers', () => {
 });
 
 describe('the story of a task', () => {
-  const run1 = { id: 'r1', startedAt: '2026-01-01T00:00:01Z', endedAt: '2026-01-01T00:00:10Z' };
-  const run2 = { id: 'r2', startedAt: '2026-01-01T00:00:21Z', endedAt: null };
+  const run1 = { id: 'r1', handedSeq: 1 };
+  const run2 = { id: 'r2', handedSeq: 4 };
 
-  it('draws the messages no run added between the runs, and gives each run what its finish stored', () => {
+  it('draws each prompt before the first run handed it, and gives each run what its finish stored', () => {
     const messages = [
-      message(1, 'user', 'go', '2026-01-01T00:00:00Z'),
-      message(2, 'user', 'steer', '2026-01-01T00:00:09.500Z'),
-      message(3, 'assistant', 'done it', '2026-01-01T00:00:09.500Z'),
-      message(4, 'user', 'more', '2026-01-01T00:00:20Z'),
+      message(4, 'user', 'more'),
+      message(1, 'user', 'go'),
+      message(2, 'user', 'steer', 'r1'),
+      message(3, 'assistant', 'done it', 'r1'),
+      message(5, 'user', 'queued reply'),
     ];
-    const story = storyOf(messages, [run2, run1]);
-    expect(story.map((item) => item.key)).toEqual(['message:m1', 'run:r1', 'message:m4', 'run:r2']);
+    const story = storyOf(messages, [run1, run2]);
+    expect(story.map((item) => item.key)).toEqual(['message:m1', 'run:r1', 'message:m4', 'run:r2', 'message:m5']);
     const first = story[1];
     expect(first?.type === StoryItemType.Run ? first.added.map((added) => added.seq) : null).toEqual([2, 3]);
   });
 
-  it('puts a message before a run stamped the same moment', () => {
-    const story = storyOf([message(1, 'user', 'go', run1.startedAt)], [{ ...run1, endedAt: null }]);
-    expect(story.map((item) => item.type)).toEqual([StoryItemType.Message, StoryItemType.Run]);
+  it('draws a prompt before a retried run that stored nothing, not after it', () => {
+    const lost = { id: 'lost', handedSeq: 1 };
+    const retry = { id: 'retry', handedSeq: 1 };
+    const failed = { id: 'failed', handedSeq: 1 };
+    const story = storyOf([message(1, 'user', 'go'), message(2, 'user', 'try again')], [lost, retry, failed]);
+    expect(story.map((item) => item.key)).toEqual(['message:m1', 'run:lost', 'run:retry', 'run:failed', 'message:m2']);
+  });
+
+  it('draws a message of a run not read as a prompt, in its place by seq', () => {
+    const story = storyOf([message(2, 'assistant', 'older', 'unread'), message(3, 'user', 'go')], [run2]);
+    expect(story.map((item) => item.key)).toEqual(['message:m2', 'message:m3', 'run:r2']);
   });
 
   it('reads a message text from a string or from parts', () => {
@@ -95,11 +104,7 @@ describe('the story of a task', () => {
   });
 
   it('finds the question of a task waiting on a person', () => {
-    const messages = [
-      message(1, 'user', 'go', '2026-01-01T00:00:00Z'),
-      message(2, 'assistant', 'Which one?', '2026-01-01T00:00:01Z'),
-      message(3, 'assistant', '', '2026-01-01T00:00:02Z'),
-    ];
+    const messages = [message(1, 'user', 'go'), message(2, 'assistant', 'Which one?'), message(3, 'assistant', '')];
     expect(lastQuestion(messages)).toBe('Which one?');
     expect(lastQuestion([])).toBeNull();
   });

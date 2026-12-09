@@ -1,13 +1,15 @@
 import { isRecord } from '@/lib/is-record';
 
-// A task's page reads as one story: the messages a person (or an app) sent, and between them each run, drawn from its
-// events. A run's finish also stores the messages it added (its answer, its tool calls, the steering it took), so
-// those are not drawn again beside the run: its events already say them.
+// A task's page reads as one story: the prompts a person (or an app) sent, and between them each run, drawn from its
+// events. A run's finish also stores the messages it added (its answer, its tool calls, the steering it took), each
+// linked to the run, so those are not drawn again beside the run: its events already say them.
 
 /** A message of the task's conversation, as `task_messages` serves it. */
 export interface ConversationMessage {
   id: string;
   seq: number;
+  /** The run whose finish stored it; null for a prompt. */
+  runId: string | null;
   role: string;
   /** The rest of the OpenAI chat message: `content`, `tool_calls`, `tool_call_id`… */
   content: unknown;
@@ -18,10 +20,8 @@ export interface ConversationMessage {
 /** A run, as far as placing it reads it. */
 export interface PlacedRun {
   id: string;
-  /** ISO timestamp. */
-  startedAt: string;
-  /** ISO timestamp; null while it runs, or until a stopped run's worker reports its end. */
-  endedAt: string | null;
+  /** The seq of the last message it was handed when claimed: every prompt up to it came before the run. */
+  handedSeq: number;
 }
 
 /** What kind of part of the story an item is. */
@@ -42,58 +42,44 @@ export type StoryItem<R extends PlacedRun> =
     };
 
 /**
- * Whether a run's finish stored a message. The finish writes its messages and the run's end in one transaction, so
- * they are stamped between the run's start and its end; a message sent while the task waited is later than the end,
- * and one that queued the run is earlier than the start.
- *
- * @param message - The message.
- * @param run - The run.
- * @returns true when the message is the run's own.
- */
-function isAddedBy(message: ConversationMessage, run: PlacedRun): boolean {
-  if (run.endedAt === null) {
-    return false;
-  }
-  const at = Date.parse(message.createdAt);
-  return at >= Date.parse(run.startedAt) && at <= Date.parse(run.endedAt);
-}
-
-/**
- * Lays a task's messages and runs out in the order they happened.
+ * Lays a task's messages and runs out in the order they happened. A message linked to one of the runs goes with it;
+ * any other is a prompt, drawn before the first run that was handed it, or after every run when none was yet.
  *
  * @typeParam R - The run's shape.
- * @param messages - The conversation, in any order.
- * @param runs - The runs, in any order.
- * @returns The items, oldest first: each message no run added, and each run with the messages it added.
+ * @param messages - The conversation, or the part of it read, in any order.
+ * @param runs - The runs read, oldest first.
+ * @returns The items, oldest first: each prompt, and each run with the messages it added.
  */
 export function storyOf<R extends PlacedRun>(
   messages: readonly ConversationMessage[],
   runs: readonly R[],
 ): StoryItem<R>[] {
-  const ordered = [...messages].sort((a, b) => a.seq - b.seq);
-  const placed: { at: number; order: number; item: StoryItem<R> }[] = [];
+  const loaded = new Set(runs.map((run) => run.id));
   const added = new Map<string, ConversationMessage[]>();
-  for (const message of ordered) {
-    const owner = runs.find((run) => isAddedBy(message, run));
-    if (owner === undefined) {
-      placed.push({
-        at: Date.parse(message.createdAt),
-        order: 0,
-        item: { type: StoryItemType.Message, key: `message:${message.id}`, message },
-      });
+  const waiting: ConversationMessage[] = [];
+  for (const message of [...messages].sort((a, b) => a.seq - b.seq)) {
+    const owner = message.runId !== null && loaded.has(message.runId) ? message.runId : null;
+    if (owner === null) {
+      waiting.push(message);
     } else {
-      added.set(owner.id, [...(added.get(owner.id) ?? []), message]);
+      added.set(owner, [...(added.get(owner) ?? []), message]);
     }
   }
+  const story: StoryItem<R>[] = [];
+  const drawPrompt = (message: ConversationMessage): void => {
+    story.push({ type: StoryItemType.Message, key: `message:${message.id}`, message });
+  };
   for (const run of runs) {
-    placed.push({
-      at: Date.parse(run.startedAt),
-      // A message and a run stamped in the same moment: the message queued the run.
-      order: 1,
-      item: { type: StoryItemType.Run, key: `run:${run.id}`, run, added: added.get(run.id) ?? [] },
-    });
+    let prompt = waiting[0];
+    while (prompt !== undefined && prompt.seq <= run.handedSeq) {
+      drawPrompt(prompt);
+      waiting.shift();
+      prompt = waiting[0];
+    }
+    story.push({ type: StoryItemType.Run, key: `run:${run.id}`, run, added: added.get(run.id) ?? [] });
   }
-  return placed.sort((a, b) => a.at - b.at || a.order - b.order).map(({ item }) => item);
+  waiting.forEach(drawPrompt);
+  return story;
 }
 
 /**
