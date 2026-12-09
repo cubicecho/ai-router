@@ -5,6 +5,8 @@ import type { WorkerConfig } from './config.ts';
 import {
   CLAUDE_HARNESS_DEFAULTS,
   type ClaudeHarnessSettings,
+  OPENCODE_HARNESS_DEFAULTS,
+  type OpenCodeHarnessSettings,
   WORKER_DEFAULTS,
   type WorkerSettings,
 } from './defaults.ts';
@@ -23,6 +25,8 @@ export interface WorkerDeps {
   settings?: Partial<WorkerSettings>;
   /** Settings that replace `CLAUDE_HARNESS_DEFAULTS`. */
   claudeSettings?: Partial<ClaudeHarnessSettings>;
+  /** Settings that replace `OPENCODE_HARNESS_DEFAULTS`. */
+  opencodeSettings?: Partial<OpenCodeHarnessSettings>;
 }
 
 /** A worker that is running. */
@@ -35,7 +39,7 @@ export interface RunningWorker {
   runs(): string[];
   /**
    * Stops it: drops the channel, kills every run's child and finishes each run as `failed`, and stops every Claude
-   * Code it kept open.
+   * Code it kept open and its `opencode serve`.
    *
    * @returns Resolves once that is done, or the stop deadline passed.
    */
@@ -97,7 +101,11 @@ export function startWorker(config: WorkerConfig, deps: WorkerDeps = {}): Runnin
             ...deps.claudeSettings,
           },
         };
-  const runs = createRunHost({ doors, root: config.root, claude, onFree: claim, settings });
+  const opencode =
+    config.opencode === null
+      ? null
+      : { command: config.opencode.command, settings: { ...OPENCODE_HARNESS_DEFAULTS, ...deps.opencodeSettings } };
+  const runs = createRunHost({ doors, root: config.root, claude, opencode, onFree: claim, settings });
 
   const hello = async (): Promise<string> => {
     const said: Hello = {

@@ -116,3 +116,31 @@ export const CLAUDE_HARNESS_DEFAULTS: Readonly<ClaudeHarnessSettings> = Object.f
   maxKeptSessions: 4,
   hookTimeoutSeconds: 10,
 });
+
+/** How the `opencode` harness runs `opencode serve` and drives its sessions. */
+export interface OpenCodeHarnessSettings {
+  /** How long `opencode serve` may take to say where it listens and answer `/api/info`. */
+  readyTimeoutMs: number;
+  /** How long a stopped run waits for opencode to say its session was interrupted before it ends anyway. */
+  interruptWaitMs: number;
+  /** How many of a session's messages are read per page at a run's end. */
+  messagePageSize: number;
+  /** The attached terminal's width in columns until someone attached resizes it. */
+  cols: number;
+  /** The attached terminal's height in rows until someone attached resizes it. */
+  rows: number;
+  /** How long a run's terminal output waits for more before it is posted. */
+  terminalFlushMs: number;
+  /** The most terminal output posted in one request. */
+  terminalChunkBytes: number;
+}
+
+export const OPENCODE_HARNESS_DEFAULTS: Readonly<OpenCodeHarnessSettings> = Object.freeze({
+  readyTimeoutMs: 30_000,
+  interruptWaitMs: 5_000,
+  messagePageSize: 100,
+  cols: 120,
+  rows: 40,
+  terminalFlushMs: 50,
+  terminalChunkBytes: 16_384,
+});

@@ -33,9 +33,10 @@ import type { IPty } from 'node-pty';
 import { z } from 'zod';
 import { type Assignment, type ChatMessage, type RunFinish, RunOutcome } from '../../protocol/worker.ts';
 import type { ClaudeHarnessSettings } from '../defaults.ts';
-import type { Delivery } from '../doors.ts';
 import { createTranscriptReader, type TranscriptReader, WORKSPACE_SERVER } from './claude-transcript.ts';
 import type { HarnessReport, HarnessRun } from './harness.ts';
+import { contentText, promptOf } from './prompt.ts';
+import { createTerminalStream, loadPty, type TerminalDoors, type TerminalStream } from './terminal.ts';
 
 /** The script every hook runs. */
 export const CLAUDE_HOOK_SCRIPT = fileURLToPath(new URL('./claude-hook.ts', import.meta.url));
@@ -91,17 +92,13 @@ const hookInputSchema = z.looseObject({
 type HookInput = z.infer<typeof hookInputSchema>;
 
 /** What the harness is built with. */
-export interface ClaudeHarnessOptions {
+export interface ClaudeHarnessOptions extends TerminalDoors {
   /** The `claude` executable. */
   command: string;
   /** The worker's root: task folders go under `tasks/`. */
   root: string;
   /** Claude Code's `--permission-mode`. */
   permissionMode: string;
-  /** Posts a run's terminal output to the app. */
-  postTerminal: (runId: string, bytes: Uint8Array) => Promise<Delivery>;
-  /** Tells the app a run's terminal closed. */
-  postTerminalClosed: (runId: string) => Promise<Delivery>;
   /** How long Claude Code gets after SIGTERM before it is killed. */
   killGraceMs: number;
   settings: ClaudeHarnessSettings;
@@ -201,43 +198,6 @@ interface Session {
   };
 }
 
-/** A run's terminal output on its way to the app, in batches. */
-interface TerminalStream {
-  /**
-   * Queues output.
-   *
-   * @param data - What the terminal wrote.
-   */
-  write(data: string): void;
-  /**
-   * Sends what is queued, then sends later output as another run's.
-   *
-   * @param runId - The run that output belongs to from now on.
-   */
-  retarget(runId: string): void;
-  /** Sends what is queued. */
-  flush(): void;
-  /**
-   * Sends what is queued, then tells the app the terminal closed, under the run its output went to last.
-   *
-   * @returns Resolves once both are sent, or given up.
-   */
-  close(): Promise<void>;
-}
-
-/** node-pty, loaded once, the first time a `claude` run starts. */
-let ptyModule: Promise<typeof import('node-pty')> | undefined;
-
-/**
- * Loads node-pty.
- *
- * @returns The module.
- */
-function loadPty(): Promise<typeof import('node-pty')> {
-  ptyModule ??= import('node-pty');
-  return ptyModule;
-}
-
 /**
  * Quotes a word for the shell Claude Code runs hook commands in.
  *
@@ -246,47 +206,6 @@ function loadPty(): Promise<typeof import('node-pty')> {
  */
 function shellQuote(word: string): string {
   return `'${word.replaceAll("'", "'\\''")}'`;
-}
-
-/**
- * Reads a chat message's content as text.
- *
- * @param message - The message.
- * @returns Its text parts, joined.
- */
-function contentText(message: ChatMessage): string {
-  const { content } = message;
-  if (typeof content === 'string') {
-    return content;
-  }
-  if (!Array.isArray(content)) {
-    return '';
-  }
-  return content
-    .map((part: unknown) => (typeof part === 'object' && part !== null && 'text' in part ? String(part.text) : ''))
-    .filter((text) => text !== '')
-    .join('\n');
-}
-
-/**
- * What to paste into Claude Code for an assignment.
- *
- * @param assignment - The run.
- * @returns The newest user message; a whole conversation that has no session yet is replayed, labelled.
- */
-export function promptOf(assignment: Assignment): string {
-  const { messages, harnessSession } = assignment;
-  const spoken = messages.filter((message) => message.role === 'user' || message.role === 'assistant');
-  const isReplay = harnessSession === null && spoken.length > 1;
-  if (!isReplay) {
-    const newest = messages.findLast((message) => message.role === 'user');
-    return newest === undefined ? '' : contentText(newest);
-  }
-  const lines = spoken
-    .map((message) => ({ speaker: message.role === 'user' ? 'User' : 'You', text: contentText(message) }))
-    .filter(({ text }) => text !== '')
-    .map(({ speaker, text }) => `${speaker}: ${text}`);
-  return `The conversation so far:\n\n${lines.join('\n\n')}`;
 }
 
 /**
@@ -345,71 +264,6 @@ function questionsOf(input: unknown): string {
     })
     .filter((text) => text !== '')
     .join('\n');
-}
-
-/**
- * Makes a run's terminal output stream.
- *
- * @param runId - The run the first output belongs to.
- * @param doors - Post a chunk, and say the terminal closed.
- * @param settings - The batch's wait and size.
- * @returns The stream.
- */
-function createTerminalStream(
-  runId: string,
-  doors: Pick<ClaudeHarnessOptions, 'postTerminal' | 'postTerminalClosed'>,
-  settings: Pick<ClaudeHarnessSettings, 'terminalFlushMs' | 'terminalChunkBytes'>,
-): TerminalStream {
-  let target = runId;
-  let queued: Buffer[] = [];
-  let size = 0;
-  let timer: NodeJS.Timeout | undefined;
-  let sending = Promise.resolve();
-
-  const flush = (): void => {
-    clearTimeout(timer);
-    timer = undefined;
-    if (size === 0) {
-      return;
-    }
-    const bytes = Buffer.concat(queued);
-    queued = [];
-    size = 0;
-    const to = target;
-    // One after another, so the attached terminal sees the bytes in order.
-    for (let start = 0; start < bytes.length; start += settings.terminalChunkBytes) {
-      const chunk = bytes.subarray(start, start + settings.terminalChunkBytes);
-      sending = sending.then(async () => {
-        await doors.postTerminal(to, chunk);
-      });
-    }
-  };
-
-  return {
-    write: (data) => {
-      const bytes = Buffer.from(data, 'utf8');
-      queued.push(bytes);
-      size += bytes.length;
-      if (size >= settings.terminalChunkBytes) {
-        flush();
-      } else if (timer === undefined) {
-        timer = setTimeout(flush, settings.terminalFlushMs);
-      }
-    },
-    retarget: (next) => {
-      flush();
-      target = next;
-    },
-    flush,
-    close: () => {
-      flush();
-      const last = target;
-      sending = sending.then(async () => {
-        await doors.postTerminalClosed(last);
-      });
-      return sending;
-    },
-  };
 }
 
 /**

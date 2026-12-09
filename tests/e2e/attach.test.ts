@@ -51,6 +51,7 @@ beforeAll(async () => {
     root,
     harnesses: [{ name: Harness.Claude, models: ['sonnet'] }],
     claude: { command, permissionMode: 'acceptEdits', idleCloseMs: 60_000, maxKeptSessions: 4 },
+    opencode: null,
     version: '0.0.0-test',
   };
   worker = startWorker(config, {

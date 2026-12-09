@@ -11,7 +11,9 @@ import { workerVersion } from './version.ts';
 const MACHINE_ID_FILE = '/etc/machine-id';
 /** The executable the `claude` harness runs. */
 const CLAUDE_COMMAND = 'claude';
-/** The value of `WORKER_ENABLE_CLAUDE` that keeps the `claude` harness off. */
+/** The executable the `opencode` harness runs. */
+const OPENCODE_COMMAND = 'opencode';
+/** The value of `WORKER_ENABLE_CLAUDE` or `WORKER_ENABLE_OPENCODE` that keeps the harness off. */
 const DISABLED = '0';
 /** The native module the `claude` harness runs Claude Code's terminal in. */
 const PTY_MODULE = 'node-pty';
@@ -39,6 +41,8 @@ export interface WorkerConfig {
    * `WORKER_CLAUDE_PERMISSION_MODE`, `WORKER_CLAUDE_IDLE_CLOSE_MS` and `WORKER_CLAUDE_MAX_KEPT_SESSIONS`.
    */
   claude: ClaudeConfig | null;
+  /** How it runs the `opencode` harness, or null when it doesn't offer it: the executable found on `PATH`. */
+  opencode: OpenCodeConfig | null;
   /** The worker's version, said in its hello. */
   version: string;
 }
@@ -53,6 +57,12 @@ export interface ClaudeConfig {
   idleCloseMs: number;
   /** The most Claude Codes kept open with nothing in them. */
   maxKeptSessions: number;
+}
+
+/** How the worker runs the `opencode` harness. */
+export interface OpenCodeConfig {
+  /** The `opencode` executable. */
+  command: string;
 }
 
 /** The worker's environment was set wrong; the message says how to fix it. */
@@ -76,6 +86,11 @@ export function readWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
   if (claude !== null) {
     harnesses.push({ name: Harness.Claude, models: [...CLAUDE_HARNESS_DEFAULTS.models] });
   }
+  const opencode = readOpenCode(env);
+  if (opencode !== null) {
+    // Any model: opencode calls the router's `/v1`, as agent-core does.
+    harnesses.push({ name: Harness.OpenCode, models: [] });
+  }
   return {
     appUrl,
     name: nonEmpty(env.WORKER_NAME) ?? host,
@@ -85,6 +100,7 @@ export function readWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
     root: nonEmpty(env.WORKER_ROOT) ?? process.cwd(),
     harnesses,
     claude,
+    opencode,
     version: workerVersion(),
   };
 }
@@ -157,6 +173,19 @@ function readClaude(env: NodeJS.ProcessEnv): WorkerConfig['claude'] {
       CLAUDE_HARNESS_DEFAULTS.maxKeptSessions,
     ),
   };
+}
+
+/**
+ * Reads whether the worker offers the `opencode` harness.
+ *
+ * @param env - The environment.
+ * @returns The executable, or null when `opencode` is not on `PATH` or `WORKER_ENABLE_OPENCODE` is `0`. Without
+ * node-pty it is still offered; only Attach is missing.
+ */
+function readOpenCode(env: NodeJS.ProcessEnv): WorkerConfig['opencode'] {
+  const command = findOnPath(OPENCODE_COMMAND, env.PATH ?? '');
+  const isOff = env.WORKER_ENABLE_OPENCODE?.trim() === DISABLED;
+  return command === undefined || isOff ? null : { command };
 }
 
 /**
