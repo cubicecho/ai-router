@@ -1161,6 +1161,11 @@ type Run {
   status: RunsStatusEnum!
   task(where: TaskFilters): Task
   taskId: UUID!
+
+  """
+  Every event of the run in order, with each stretch of thinking or output joined into one event carrying the seq of its last. Unpaged: a run's tokens are thousands of rows, and this reads them as a few.
+  """
+  timeline: [RunEvent!]!
   usage: JSON
   worker(where: WorkerFilters): Worker
   workerId: UUID

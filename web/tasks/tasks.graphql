@@ -1,0 +1,132 @@
+fragment TaskRow on Task {
+  id
+  title
+  status
+  updatedAt
+  runner {
+    id
+    name
+    harness
+    model
+  }
+  runs(orderBy: { startedAt: { direction: desc, priority: 1 } }, limit: 1) {
+    id
+    harness
+    status
+    workerName
+    endedAt
+  }
+}
+
+query SpaceTasks($slug: String!, $where: TaskFilters!, $limit: Int!) {
+  space(where: { slug: { eq: $slug } }) {
+    id
+    slug
+    name
+    runners(orderBy: { name: { direction: asc, priority: 1 } }) {
+      id
+      name
+      harness
+      model
+      isDefault
+    }
+    tasks(where: $where, orderBy: { updatedAt: { direction: desc, priority: 1 } }, limit: $limit) {
+      ...TaskRow
+    }
+  }
+}
+
+query TaskPage($id: UUID!, $limit: Int!) {
+  task(where: { id: { eq: $id } }) {
+    id
+    title
+    status
+    updatedAt
+    runner {
+      id
+      name
+      harness
+      model
+    }
+    space {
+      id
+      slug
+      name
+    }
+    messages(orderBy: { seq: { direction: asc, priority: 1 } }, limit: $limit) {
+      id
+      seq
+      role
+      content
+      createdAt
+    }
+    runs(orderBy: { startedAt: { direction: asc, priority: 1 } }, limit: $limit) {
+      id
+      status
+      harness
+      model
+      workerName
+      startedAt
+      endedAt
+      error
+      usage
+      timeline {
+        runId
+        seq
+        kind
+        data
+        createdAt
+      }
+    }
+  }
+}
+
+mutation StartTask($space: String!, $message: String!, $title: String, $runnerId: ID) {
+  startTask(space: $space, message: $message, title: $title, runnerId: $runnerId) {
+    id
+  }
+}
+
+mutation SendToTask($taskId: ID!, $text: String!) {
+  sendToTask(taskId: $taskId, text: $text) {
+    id
+    status
+  }
+}
+
+mutation StopTask($taskId: ID!) {
+  stopTask(taskId: $taskId) {
+    id
+    status
+  }
+}
+
+mutation CloseTask($taskId: ID!) {
+  closeTask(taskId: $taskId) {
+    id
+    status
+  }
+}
+
+mutation RetryTask($taskId: ID!) {
+  retryTask(taskId: $taskId) {
+    id
+    status
+  }
+}
+
+subscription TaskChanged($space: String!) {
+  taskChanged(space: $space) {
+    ...TaskRow
+  }
+}
+
+subscription RunEventAdded($taskId: ID!) {
+  runEventAdded(taskId: $taskId) {
+    runId
+    seq
+    kind
+    data
+    createdAt
+  }
+}

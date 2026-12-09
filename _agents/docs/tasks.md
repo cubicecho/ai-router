@@ -49,7 +49,11 @@ Subscriptions over SSE on `/graphql` (send `accept: text/event-stream`):
 
 - `taskChanged(space: String!): Task!` — any task of the space, each time it changes.
 - `runEventAdded(taskId: ID!): RunEvent!` — each event of the task's runs once stored, in order. It follows from the
-  moment it starts: read `runs { events }` first.
+  moment it starts: read `runs { id timeline { … } }` first.
+
+`Run.timeline` is a run's events in order with each stretch of `thinking` or `output` (one exchange, not nested)
+joined into one event carrying the `seq` of its last, so a run of thousands of tokens reads as a few blocks. It is
+unpaged, and needs `id` selected beside it. Live events whose `seq` is at or below the last one read are already in it.
 
 `Worker.online` says whether a worker's channel is open. All of this is in one process's memory: one replica only.
 

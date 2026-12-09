@@ -1,4 +1,5 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from '@tanstack/react-router';
+import { DEFAULT_SPACE } from '@/consts';
 import { AppShell } from '@/shell/app-shell';
 
 const rootRoute = createRootRoute();
@@ -10,7 +11,8 @@ const indexRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/',
   beforeLoad: () => {
-    throw redirect({ to: '/spaces' });
+    // The space every install has, where most work is done.
+    throw redirect({ to: '/spaces/$slug', params: { slug: DEFAULT_SPACE } });
   },
 });
 
@@ -30,6 +32,12 @@ const spaceSettingsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/spaces/$slug/settings',
   component: lazyRouteComponent(() => import('@/routes/space-settings'), 'SpaceSettingsRoute'),
+});
+
+const taskRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/spaces/$slug/tasks/$taskId',
+  component: lazyRouteComponent(() => import('@/routes/task'), 'TaskRoute'),
 });
 
 const machinesRoute = createRoute({
@@ -57,6 +65,7 @@ export const router = createRouter({
       spacesRoute,
       spaceRoute,
       spaceSettingsRoute,
+      taskRoute,
       machinesRoute,
       providersRoute,
       serversRoute,
