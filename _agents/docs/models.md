@@ -7,7 +7,7 @@ base URL at it, such as `http://ai-router.lan:3000/s/default/v1`. There is no ke
 
 | `model` | What answers |
 | --- | --- |
-| `<provider>/<model>`, such as `ollama/qwen3:32b` | The provider named `ollama`, asked for `qwen3:32b`. The space must list that model in its models. |
+| `<provider>/<model>`, such as `ollama/qwen3:32b` | The provider named `ollama`, asked for `qwen3:32b`. The space must list that model in its models: the agent-core runners ticked on its settings ([tasks.md](tasks.md#runners)). |
 | Anything else, such as a runner's name or `agent` | The space's runners: a task is made, or continued with `X-Task-Id`, and its answer returned. Until the tasks are wired in, every such name is `model_not_found`. |
 
 The provider's name is the part before the first `/`, so a model name may itself hold a slash

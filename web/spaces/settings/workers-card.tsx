@@ -4,11 +4,13 @@ import { CardLayout } from '@/components/card-layout';
 import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
-import { Switch } from '@/components/ui/switch';
+import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
 import { joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { SPACES_QUERY_KEYS } from '@/spaces/query-keys';
+import { offeredHarnesses } from '@/spaces/settings/runner-options';
 import type { SettingsChoices, SettingsSpace } from '@/spaces/settings/types';
 
 /** What the workers card is given. */
@@ -24,7 +26,8 @@ interface WorkerToggle {
 }
 
 /**
- * Which workers run the space's tasks: any that serves it while none is listed, only the listed ones once one is.
+ * Which workers run the space's tasks: any that serves it while none is picked, only the picked ones once one is.
+ * The Models card offers what the picked workers run.
  *
  * @param props - The space and every machine with its workers.
  * @returns The card.
@@ -48,8 +51,8 @@ export function WorkersCard({ space, machines }: WorkersCardProps) {
       title="Workers"
       description={
         listed.size === 0
-          ? 'None listed: any worker that serves this space runs its tasks. List one to keep them to the listed workers.'
-          : 'Only the listed workers run its tasks. Take them all off for any worker that serves it.'
+          ? 'Any worker: none is picked, so any worker that serves this space runs its tasks. Pick some to keep them to those, and to the models they run.'
+          : 'Only the picked workers run its tasks, and the models below are what they run. Untick them all for any worker.'
       }
       emptySlot={
         <EmptyState compact title="No workers have dialled in yet. The Machines page says how to start one." />
@@ -70,16 +73,22 @@ export function WorkersCard({ space, machines }: WorkersCardProps) {
                   titleClassName="font-mono"
                   description={joinStats(
                     `On ${worker.machine}`,
-                    worker.online ? 'Online' : 'Offline',
-                    isOn ? 'Listed' : null,
+                    offeredHarnesses(worker.harnesses)
+                      .map((harness) => harness.name)
+                      .join(', '),
                   )}
-                  actionSlot={
-                    <Switch
+                  leadingSlot={
+                    <Checkbox
                       checked={isOn}
                       disabled={toggle.isPending}
-                      aria-label={`List ${worker.name}`}
-                      onCheckedChange={(checked) => toggle.mutate({ workerId: worker.id, isOn: checked })}
+                      aria-label={`Pick ${worker.name}`}
+                      onCheckedChange={(checked) => toggle.mutate({ workerId: worker.id, isOn: checked === true })}
                     />
+                  }
+                  actionSlot={
+                    <Badge variant={worker.online ? 'positive-soft' : 'outline'}>
+                      {worker.online ? 'Online' : 'Offline'}
+                    </Badge>
                   }
                 />
               );

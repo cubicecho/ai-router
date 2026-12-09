@@ -1,10 +1,14 @@
 import { spaceDoorUrls } from '../../../web/spaces/settings/doors.ts';
 import {
-  placementOf,
-  placementValueOf,
-  runnerModelError,
+  claudeModelsOf,
+  harnessScope,
+  offeredHarnesses,
+  pickKey,
+  pickOf,
+  providerNameOf,
   spaceModelName,
-} from '../../../web/spaces/settings/runner-draft.ts';
+  workersInScope,
+} from '../../../web/spaces/settings/runner-options.ts';
 import { slugError, slugFromName } from '../../../web/spaces/settings/slug.ts';
 
 describe('spaceDoorUrls', () => {
@@ -16,37 +20,45 @@ describe('spaceDoorUrls', () => {
   });
 });
 
-describe('runner placement', () => {
-  it('round-trips a worker, a machine and anywhere', () => {
-    for (const placement of [
-      { workerId: 'w1', machineId: null },
-      { workerId: null, machineId: 'm1' },
-      { workerId: null, machineId: null },
-    ]) {
-      expect(placementOf(placementValueOf(placement))).toEqual(placement);
-    }
+describe('runner options', () => {
+  const worker = (id: string, harnesses: unknown) => ({ id, harnesses });
+  const claudeOnly = worker('w1', [{ name: 'claude', models: ['opus', 'sonnet', 'custom'] }]);
+  const agentAny = worker('w2', [
+    { name: 'agent-core', models: [] },
+    { name: 'claude', models: ['haiku'] },
+  ]);
+
+  it('round-trips a pick through its key', () => {
+    const pick = { harness: 'agent-core' as const, model: spaceModelName('ollama', 'qwen3:32b') };
+    expect(pickOf(pickKey(pick))).toEqual(pick);
+    expect(pickOf('nonsense')).toBeNull();
+    expect(providerNameOf(pick.model)).toBe('ollama');
   });
 
-  it('prefers the worker when a row has both', () => {
-    expect(placementValueOf({ workerId: 'w1', machineId: 'm1' })).toBe('worker:w1');
-  });
-});
-
-describe('runnerModelError', () => {
-  const models = [spaceModelName('ollama', 'qwen3:32b')];
-
-  it('takes the space’s models for agent-core', () => {
-    expect(runnerModelError('agent-core', 'ollama/qwen3:32b', models)).toBeUndefined();
-    expect(runnerModelError('agent-core', 'sonnet', models)).toBeDefined();
+  it('offers what the picked workers run, or every worker’s while none is picked', () => {
+    expect(workersInScope([claudeOnly, agentAny], new Set(['w1']))).toEqual([claudeOnly]);
+    expect(workersInScope([claudeOnly, agentAny], new Set())).toEqual([claudeOnly, agentAny]);
   });
 
-  it('takes Claude Code’s names for claude', () => {
-    expect(runnerModelError('claude', 'opus', models)).toBeUndefined();
-    expect(runnerModelError('claude', 'ollama/qwen3:32b', models)).toBeDefined();
+  it('unions the claude models, Claude Code’s names first', () => {
+    expect(claudeModelsOf(harnessScope([claudeOnly, agentAny], 'claude'))).toEqual([
+      'sonnet',
+      'opus',
+      'haiku',
+      'custom',
+    ]);
   });
 
-  it('asks for a model when none is picked', () => {
-    expect(runnerModelError('claude', '', models)).toBe('Pick a model.');
+  it('reads an empty list as any model, and a missing harness as not offered', () => {
+    expect(harnessScope([claudeOnly, agentAny], 'agent-core')).toEqual({ isOffered: true, models: null });
+    expect(harnessScope([claudeOnly], 'agent-core')).toEqual({ isOffered: false, models: new Set() });
+  });
+
+  it('skips what a worker reported malformed', () => {
+    expect(offeredHarnesses([{ name: 'x' }, 'claude', { name: 'claude', models: ['opus', 3] }])).toEqual([
+      { name: 'claude', models: ['opus'] },
+    ]);
+    expect(offeredHarnesses(null)).toEqual([]);
   });
 });
 

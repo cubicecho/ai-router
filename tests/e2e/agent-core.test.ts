@@ -7,16 +7,7 @@ import { RunEventKind } from '@cubicecho/agent-core';
 import { HttpStatus } from '@cubicecho/server-kit/http';
 import { closeTestDb, createTestDb, type TestDb } from '../helpers.ts';
 import { startTestApp, type TestApp } from '../tasks/fixtures.ts';
-import {
-  createRunner,
-  createSpace,
-  gql,
-  readTask,
-  sendToTask,
-  startTask,
-  taskReaches,
-  transcriptOf,
-} from './graphql.ts';
+import { createSpace, gql, readTask, sendToTask, setRunners, startTask, taskReaches, transcriptOf } from './graphql.ts';
 import { SCRIPTED_PROVIDER_KEY, type ScriptedProvider, startScriptedProvider } from './scripted-provider.ts';
 
 // The whole path, as an install runs it: the app on a port with its own address as the public URL, set up over
@@ -55,9 +46,6 @@ async function setUp(): Promise<void> {
     id: createProvider.id,
     k: SCRIPTED_PROVIDER_KEY,
   });
-  await gql(app.base, 'mutation($v: CreateSpaceModelInput!) { createSpaceModel(values: $v) { id } }', {
-    v: { spaceId, providerId: createProvider.id, model: 'model-1' },
-  });
   const { createServer } = await gql(app.base, 'mutation($v: CreateServerInput!) { createServer(values: $v) { id } }', {
     v: { name: 'fixture', kind: 'command', command: process.execPath, args: [STDIO_FIXTURE] },
   });
@@ -68,13 +56,7 @@ async function setUp(): Promise<void> {
   await gql(app.base, 'mutation($v: CreateSpaceServerInput!) { createSpaceServer(values: $v) { serverId } }', {
     v: { spaceId, serverId: createServer.id },
   });
-  await createRunner(app.base, {
-    spaceId,
-    name: 'helper',
-    harness: 'agent-core',
-    model: 'scripted/model-1',
-    isDefault: true,
-  });
+  await setRunners(app.base, 'work', [{ harness: 'agent-core', model: 'scripted/model-1' }]);
 }
 
 beforeAll(async () => {

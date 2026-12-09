@@ -67,26 +67,6 @@ input CreateSpaceInput {
   updatedAt: DateTime
 }
 
-input CreateSpaceModelInput {
-  id: UUID
-  model: String!
-  providerId: UUID!
-  spaceId: UUID!
-}
-
-input CreateSpaceRunnerInput {
-  createdAt: DateTime
-  harness: String!
-  id: UUID
-  isDefault: Boolean
-  machineId: UUID
-  model: String!
-  name: String!
-  spaceId: UUID!
-  updatedAt: DateTime
-  workerId: UUID
-}
-
 input CreateSpaceServerInput {
   serverId: UUID!
   spaceId: UUID!
@@ -494,10 +474,6 @@ type Mutation {
   createServer(values: CreateServerInput!): Server!
   createServers(values: [CreateServerInput!]!): [Server!]!
   createSpace(values: CreateSpaceInput!): Space!
-  createSpaceModel(values: CreateSpaceModelInput!): SpaceModel!
-  createSpaceModels(values: [CreateSpaceModelInput!]!): [SpaceModel!]!
-  createSpaceRunner(values: CreateSpaceRunnerInput!): SpaceRunner!
-  createSpaceRunners(values: [CreateSpaceRunnerInput!]!): [SpaceRunner!]!
   createSpaceServer(values: CreateSpaceServerInput!): SpaceServer!
   createSpaceServers(values: [CreateSpaceServerInput!]!): [SpaceServer!]!
   createSpaceWorker(values: CreateSpaceWorkerInput!): SpaceWorker!
@@ -550,6 +526,11 @@ type Mutation {
   setServerHeaders(headers: [SecretEntryInput!]!, id: UUID!): Server!
 
   """
+  Replaces a space's runners with the picked set. A runner picked again keeps its id; each is named from its model; one is the default (left out: the old one while it is picked, else the first). The space's models become those of its agent-core runners.
+  """
+  setSpaceRunners(default: RunnerPick, runners: [RunnerPick!]!, space: String!): Space!
+
+  """
   Starts a task in a space: queued, with its first message. Left out, the title is made from the message and the space's default runner runs it.
   """
   startTask(message: String!, runnerId: ID, space: String!, title: String): Task!
@@ -576,20 +557,6 @@ type Mutation {
   """
   updateServersMany(updates: [UpdateServerManyInput!]!): [Server]!
   updateSpace(set: UpdateSpaceInput!, where: SpaceFilters!): Space
-  updateSpaceModel(set: UpdateSpaceModelInput!, where: SpaceModelFilters!): SpaceModel
-  updateSpaceModels(set: UpdateSpaceModelInput!, where: SpaceModelFilters): [SpaceModel!]!
-
-  """
-  Each entry's updated rows, in entry order. An entry whose `where` matched no rows contributes `null` in its slot; an entry that matched several contributes each of its rows.
-  """
-  updateSpaceModelsMany(updates: [UpdateSpaceModelManyInput!]!): [SpaceModel]!
-  updateSpaceRunner(set: UpdateSpaceRunnerInput!, where: SpaceRunnerFilters!): SpaceRunner
-  updateSpaceRunners(set: UpdateSpaceRunnerInput!, where: SpaceRunnerFilters): [SpaceRunner!]!
-
-  """
-  Each entry's updated rows, in entry order. An entry whose `where` matched no rows contributes `null` in its slot; an entry that matched several contributes each of its rows.
-  """
-  updateSpaceRunnersMany(updates: [UpdateSpaceRunnerManyInput!]!): [SpaceRunner]!
   updateSpaceServer(set: UpdateSpaceServerInput!, where: SpaceServerFilters!): SpaceServer
   updateSpaceServers(set: UpdateSpaceServerInput!, where: SpaceServerFilters): [SpaceServer!]!
 
@@ -1552,6 +1519,17 @@ input RunOrderBy {
   worker: WorkerOrderBy
   workerId: InnerOrder
   workerName: InnerOrder
+}
+
+"""A harness and a model, picked as one of a space's runners."""
+input RunnerPick {
+  """agent-core or claude."""
+  harness: String!
+
+  """
+  agent-core: <provider>/<model>, as the space's /v1 names it. claude: Claude Code's --model, such as sonnet.
+  """
+  model: String!
 }
 
 enum RunsStatusEnum {
@@ -3324,46 +3302,6 @@ input UpdateSpaceManyInput {
 
   """Rows this entry updates. An omitted filter updates every row."""
   where: SpaceFilters
-}
-
-input UpdateSpaceModelInput {
-  id: UUID
-  model: String
-  providerId: UUID
-  spaceId: UUID
-}
-
-"""
-One entry of a batch update of SpaceModel: the rows `where` matches get this entry's `set` applied.
-"""
-input UpdateSpaceModelManyInput {
-  set: UpdateSpaceModelInput!
-
-  """Rows this entry updates. An omitted filter updates every row."""
-  where: SpaceModelFilters
-}
-
-input UpdateSpaceRunnerInput {
-  createdAt: DateTime
-  harness: String
-  id: UUID
-  isDefault: Boolean
-  machineId: UUID
-  model: String
-  name: String
-  spaceId: UUID
-  updatedAt: DateTime
-  workerId: UUID
-}
-
-"""
-One entry of a batch update of SpaceRunner: the rows `where` matches get this entry's `set` applied.
-"""
-input UpdateSpaceRunnerManyInput {
-  set: UpdateSpaceRunnerInput!
-
-  """Rows this entry updates. An omitted filter updates every row."""
-  where: SpaceRunnerFilters
 }
 
 input UpdateSpaceServerInput {

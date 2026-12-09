@@ -15,10 +15,10 @@ machines pick them up; you watch each task's runs live and steer them.
 | Concept | What it is | Owner |
 | --- | --- | --- |
 | **Space** | Where tasks get done, named by a slug in the URL (`/s/<slug>/…`). It has its tasks, the models and servers its tasks may use, its runners, the workers that serve it, and an optional system prompt. | `spaces`; `server/spaces/` |
-| **Space model** | A provider's model a space may use, named `<provider>/<model>` on its `/v1`. | `space_models`; `server/models/` |
+| **Space model** | A provider's model a space may use, named `<provider>/<model>` on its `/v1`. Always the models of the space's agent-core runners. | `space_models`; `server/models/`, written by `server/spaces/runners.ts` |
 | **Space server** | A server whose tools a space may use. | `space_servers` |
-| **Runner** | A way a space's tasks run: a harness and a model, optionally tied to one worker or machine. At most one per space is the default. | `space_runners` |
-| **Space worker** | A worker listed as serving a space. | `space_workers` |
+| **Runner** | A way a space's tasks run: a harness and a model, ticked on the space's settings from what its workers offer. It is named from the model (`sonnet`, `qwen3:32b`), with the harness added only to tell two apart. The set is replaced as a whole, and a runner ticked again keeps its id. One per space is the default while it has any. Its `worker_id` and `machine_id` are left null: the claim still honours them, but nothing sets them. | `space_runners`; `server/spaces/runners.ts` |
+| **Space worker** | A worker picked to serve a space. With none picked, any worker that serves it does. | `space_workers` |
 | **Task** | A session of work in a space: a title, its conversation, a runner and a status. It lives on after it is done, and a new message reopens it. Started, sent to, stopped, closed and retried through `server/tasks/service.ts`. | `tasks`, `task_messages`; `server/tasks/` |
 | **Task status** | `queued` → `running` → `needs_you` / `idle` → `done` / `failed` / `cancelled`. | `TaskStatus` in `server/tasks/vocabulary.ts` |
 | **Message** | One entry of a task's conversation, numbered from 1, in OpenAI chat's shape, with a role (`system`, `user`, `assistant`, `tool`). | `task_messages` |
@@ -68,7 +68,9 @@ machines pick them up; you watch each task's runs live and steer them.
 - A space's `/v1` forwards only the provider models its `space_models` list; another provider model is refused
   (`model_not_offered`).
 - A space's slug is unique and made of lower-case letters, digits and dashes.
-- A space has at most one default runner (`uq_space_runners_space_id_default`).
+- A space has at most one default runner (`uq_space_runners_space_id_default`), and exactly one while it has any.
+- A space's models are the provider models of its agent-core runners: `setSpaceRunners` writes both in one
+  transaction, and the generated API creates and updates neither (it can still delete them).
 - A `url` server has a URL; a `command` server has a command (`ck_servers_reach`).
 - A task's messages are numbered 1, 2, … without repeats (`uq_task_messages_task_id_seq`); only the app writes them.
 - Runs, run events, workers and machines are written only by the app's doors, never by generated mutations. Tasks

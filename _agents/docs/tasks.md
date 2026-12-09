@@ -29,7 +29,7 @@ Every time a task becomes `queued`, each online worker that may serve its space 
 - it serves the space: its `spaces` is null or names it, and the space lists no workers or lists it;
 - it is under its `maxConcurrentRuns` (a cancelled run still counts until its worker finishes it);
 - it offers the runner's harness, with the runner's model (an empty model list is any model);
-- the runner's worker and machine, when set, are it and its machine.
+- the runner's worker and machine, when set, are it and its machine (`setSpaceRunners` leaves them null).
 
 The task's runner is its own, else the space's default, else the space's first. **A space with no runners** runs its
 tasks on `agent-core` with its first model, named `<provider>/<model>`. **With no model either, nothing can claim its
@@ -43,7 +43,31 @@ stays open until its finish arrives or its worker goes away.
 `queued` once (`retries` 0 → 1), and fails the second time. A hello that doesn't name a run the app gave that worker
 ends it the same way. At boot, each run the last process left open gets its worker's grace.
 
-## Live
+## Runners
+
+A space's runners are the harness and model pairs ticked on its settings, from what its picked workers offer (every
+worker's, while none is picked): `claude` with the models their Claude Code names, `agent-core` with each provider's
+models as `<provider>/<model>`. They are set as a whole:
+
+```graphql
+input RunnerPick { harness: String!, model: String! }
+setSpaceRunners(space: String!, runners: [RunnerPick!]!, default: RunnerPick): Space!
+```
+
+In one transaction it:
+
+- replaces the space's runners with the picks, keeping the id of each runner whose harness and model is picked again,
+  so the tasks that name it keep it; a task whose runner is dropped names none, and runs on the default;
+- names each from its model's last part (`sonnet`, `qwen3:32b`), adding the harness only where two share a name, and
+  the whole model where that is still not enough;
+- makes one the default: `default` when sent, else the old default while it is picked, else the first; none for an
+  empty set;
+- makes the space's models (what its `/v1` forwards) the provider models of its `agent-core` runners.
+
+It refuses (BAD_USER_INPUT) a harness that is neither `agent-core` nor `claude`, an empty model, an `agent-core`
+model that names no provider or one that doesn't exist, and a `default` that isn't picked; nothing changes then.
+Runners and space models have no generated create or update.
+
 
 Subscriptions over SSE on `/graphql` (send `accept: text/event-stream`):
 

@@ -1,14 +1,11 @@
+# The machine and worker limits keep the operation under the server's cost cap: a list nested in a list costs their
+# product, as on the Machines page.
 query SpaceSettings($slug: String!) {
   space(where: { slug: { eq: $slug } }) {
     id
     slug
     name
     systemPrompt
-    models(orderBy: { model: { direction: asc, priority: 1 } }) {
-      id
-      providerId
-      model
-    }
     servers {
       id
     }
@@ -20,8 +17,6 @@ query SpaceSettings($slug: String!) {
       name
       harness
       model
-      workerId
-      machineId
       isDefault
     }
   }
@@ -34,13 +29,14 @@ query SpaceSettings($slug: String!) {
     name
     kind
   }
-  machines(orderBy: { name: { direction: asc, priority: 1 } }) {
+  machines(limit: 50, orderBy: { name: { direction: asc, priority: 1 } }) {
     id
     name
-    workers(orderBy: { name: { direction: asc, priority: 1 } }) {
+    workers(limit: 20, orderBy: { name: { direction: asc, priority: 1 } }) {
       id
       name
       online
+      harnesses
     }
   }
 }
@@ -61,18 +57,6 @@ mutation UpdateSpace($id: UUID!, $set: UpdateSpaceInput!) {
 
 mutation DeleteSpace($id: UUID!) {
   deleteSpace(where: { id: { eq: $id } }) {
-    id
-  }
-}
-
-mutation CreateSpaceModel($values: CreateSpaceModelInput!) {
-  createSpaceModel(values: $values) {
-    id
-  }
-}
-
-mutation DeleteSpaceModel($id: UUID!) {
-  deleteSpaceModel(where: { id: { eq: $id } }) {
     id
   }
 }
@@ -101,26 +85,8 @@ mutation RemoveSpaceWorker($spaceId: UUID!, $workerId: UUID!) {
   }
 }
 
-mutation CreateSpaceRunner($values: CreateSpaceRunnerInput!) {
-  createSpaceRunner(values: $values) {
-    id
-  }
-}
-
-mutation UpdateSpaceRunner($id: UUID!, $set: UpdateSpaceRunnerInput!) {
-  updateSpaceRunner(where: { id: { eq: $id } }, set: $set) {
-    id
-  }
-}
-
-mutation ClearDefaultRunner($spaceId: UUID!) {
-  updateSpaceRunners(where: { spaceId: { eq: $spaceId }, isDefault: { eq: true } }, set: { isDefault: false }) {
-    id
-  }
-}
-
-mutation DeleteSpaceRunner($id: UUID!) {
-  deleteSpaceRunner(where: { id: { eq: $id } }) {
+mutation SetSpaceRunners($space: String!, $runners: [RunnerPick!]!, $default: RunnerPick) {
+  setSpaceRunners(space: $space, runners: $runners, default: $default) {
     id
   }
 }

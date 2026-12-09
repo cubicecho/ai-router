@@ -10,7 +10,7 @@ import { RUNS_PATH } from '../../server/runs/doors.ts';
 import { closeTestDb, createTestDb, type TestDb } from '../helpers.ts';
 import { attach } from '../runs/attach.ts';
 import { post, startTestApp, type TestApp } from '../tasks/fixtures.ts';
-import { createRunner, createSpace, sendToTask, startTask, taskReaches, transcriptOf } from './graphql.ts';
+import { createSpace, sendToTask, setRunners, startTask, taskReaches, transcriptOf } from './graphql.ts';
 
 // Attach, the whole way: the real worker runs a `claude` task on the stand-in Claude Code in a real pseudo-terminal,
 // its output reaches GET /runs/:id/terminal, and the keys and size posted to the app reach the stand-in.
@@ -30,8 +30,8 @@ let bin: string;
 beforeAll(async () => {
   db = await createTestDb();
   app = await startTestApp(db);
-  const spaceId = await createSpace(app.base, 'code');
-  await createRunner(app.base, { spaceId, name: 'claude', harness: Harness.Claude, model: 'sonnet', isDefault: true });
+  await createSpace(app.base, 'code');
+  await setRunners(app.base, 'code', [{ harness: Harness.Claude, model: 'sonnet' }]);
 
   // Outside the checkout: a network share may not keep the bit that makes the stand-in executable.
   bin = mkdtempSync(join(tmpdir(), 'e2e-claude-'));
