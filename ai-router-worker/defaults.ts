@@ -86,8 +86,16 @@ export interface ClaudeHarnessSettings {
   terminalFlushMs: number;
   /** The most terminal output posted in one request. */
   terminalChunkBytes: number;
-  /** How long Claude Code is kept running after a run ends `needs_you`, so a person can attach and answer. */
-  lingerMs: number;
+  /**
+   * How long Claude Code is kept open after a run ends with no later run of its task in it, when
+   * `WORKER_CLAUDE_IDLE_CLOSE_MS` is not set. A person's keys while attached restart the wait.
+   */
+  idleCloseMs: number;
+  /**
+   * The most Claude Codes kept open with no run in them, when `WORKER_CLAUDE_MAX_KEPT_SESSIONS` is not set: one more
+   * stops the one that has waited longest.
+   */
+  maxKeptSessions: number;
   /** How long Claude Code gives the hook script, in seconds as its settings take it. */
   hookTimeoutSeconds: number;
 }
@@ -104,6 +112,7 @@ export const CLAUDE_HARNESS_DEFAULTS: Readonly<ClaudeHarnessSettings> = Object.f
   transcriptPollMs: 500,
   terminalFlushMs: 50,
   terminalChunkBytes: 16_384,
-  lingerMs: 600_000,
+  idleCloseMs: 3_600_000,
+  maxKeptSessions: 4,
   hookTimeoutSeconds: 10,
 });

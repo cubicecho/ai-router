@@ -51,7 +51,7 @@ function writeMessage(response: Response, message: ChannelMessage): void {
 
 /**
  * The doors workers dial in through (`_agents/design/worker-protocol.md`): hello, channel, claim, and a run's events,
- * finish and terminal output. No auth, as in the rest of the MVP.
+ * finish, terminal output and terminal closing. No auth, as in the rest of the MVP.
  *
  * @param runtime - The runtime the doors act on.
  * @returns The router, mounted at {@link WORKERS_PATH}.
@@ -133,7 +133,7 @@ export function createWorkerDoors(runtime: TaskRuntime): Router {
   });
 
   // Raw terminal bytes, one chunk a request or a streaming body, kept for Attach and relayed to whoever is attached.
-  // A finished run's too: a `needs_you` Claude Code stays open under the id of the run that left it.
+  // A finished run's too: Claude Code stays open after a run, under the id of the run that left it.
   router.post('/runs/:runId/terminal', async (request, response) => {
     const { runId } = request.params;
     const [run] = isUuid(runId)
@@ -147,6 +147,18 @@ export function createWorkerDoors(runtime: TaskRuntime): Router {
     for await (const chunk of request) {
       runtime.terminals.write(runId, run.taskId, new Uint8Array(chunk as Buffer));
     }
+    response.status(HttpStatus.NoContent).end();
+  });
+
+  // The Claude Code that printed under the run's id exited: Attach goes from its task.
+  router.post('/runs/:runId/terminal/closed', json, async (request, response) => {
+    const { runId } = request.params;
+    const [run] = isUuid(runId) ? await runtime.db.select({ id: runs.id }).from(runs).where(eq(runs.id, runId)) : [];
+    if (run === undefined) {
+      runGone(response);
+      return;
+    }
+    runtime.terminals.close(runId);
     response.status(HttpStatus.NoContent).end();
   });
 

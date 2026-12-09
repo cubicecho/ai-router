@@ -71,8 +71,8 @@ async function sendToRunWorker(
 }
 
 /**
- * Attach: a run's terminal, live, and the keys and size of whoever is attached. A run's terminal may outlive the run
- * (a `needs_you` Claude Code stays open), so each door takes a finished run too. No auth, as in the rest of the MVP.
+ * Attach: a run's terminal, live, and the keys and size of whoever is attached. A run's terminal outlives the run
+ * (its worker keeps Claude Code open for the task's next run), so each door takes a finished run too. No auth, as in the rest of the MVP.
  *
  * @param runtime - The runtime: the terminal buffers and the open channels.
  * @returns The router, mounted at {@link RUNS_PATH}.

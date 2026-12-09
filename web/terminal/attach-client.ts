@@ -241,32 +241,20 @@ export function fitSize(box: { width: number; height: number }, cell: { width: n
 /** A run, as far as Attach reads it. */
 export interface AttachableRun {
   harness: string;
-  status: string;
-  /** ISO timestamp, null while it runs. */
-  endedAt: string | null;
+  /** Whether its Claude Code is still open on its worker, as the app last heard. */
+  terminalOpen: boolean;
 }
 
 /** The harness whose terminal can be attached to. */
 const CLAUDE = 'claude';
 
 /**
- * Whether the task page offers Attach for a run: a `claude` run that is running, or that asked a person something
- * and ended recently enough that its Claude Code is still open.
+ * Whether the task page offers Attach: the task's latest `claude` run still has its Claude Code open, running or kept
+ * open after the run for the task's next one.
  *
- * @param run - The task's latest run.
- * @param now - Epoch milliseconds.
- * @param windowMs - How long a `needs_you` run's terminal is kept open.
+ * @param run - The task's latest `claude` run.
  * @returns Whether to show Attach.
  */
-export function canAttach(run: AttachableRun | undefined, now: number, windowMs: number): boolean {
-  if (run === undefined || run.harness !== CLAUDE) {
-    return false;
-  }
-  if (run.status === 'running') {
-    return true;
-  }
-  if (run.status !== 'needs_you') {
-    return false;
-  }
-  return run.endedAt === null || now - Date.parse(run.endedAt) < windowMs;
+export function canAttach(run: AttachableRun | undefined): boolean {
+  return run?.harness === CLAUDE && run.terminalOpen;
 }

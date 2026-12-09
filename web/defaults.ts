@@ -39,13 +39,10 @@ export interface TaskPageSettings {
   listLimit: number;
   /** How many runs the task page reads at a time, newest first. Each brings its whole timeline. */
   runsPerPage: number;
-  /** How long after a `needs_you` run ends its kept-open Claude Code can still be attached to. */
-  attachWindowMinutes: number;
 }
 
 /** The task pages' defaults. */
 export const TASK_PAGE_DEFAULTS: Readonly<TaskPageSettings> = Object.freeze({
   listLimit: 200,
   runsPerPage: 10,
-  attachWindowMinutes: 10,
 });

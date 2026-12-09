@@ -17,11 +17,16 @@ tasks through `/graphql`; apps do it through a space's `/v1` and `/mcp`. Workers
 | --- | --- | --- |
 | Start | `startTask(space, message, title, runnerId)` | A `queued` task with the message as its first. Left out, the title is the message's first line (up to 80 characters) and the space's runner picks it. |
 | Send | `sendToTask(taskId, text)` | **Running:** the text goes to the run's worker as `input` (steering). It is not stored then: it comes back in the run's finish, with what the run added. Refused (CONFLICT) while the worker is offline. **Any other status:** the message is stored and the task is `queued`. |
-| Stop | `stopTask(taskId)` | Queued or running only. The task and its run are `cancelled`, and the worker gets `cancel`. |
-| Close | `closeTask(taskId)` | `done`. A running run is cancelled first. |
+| Stop | `stopTask(taskId)` | Queued or running only. The task and its run are `cancelled`, and the worker gets `cancel`. A Claude Code kept open after its last `claude` run is released. |
+| Close | `closeTask(taskId)` | `done`. A running run is cancelled first, and a Claude Code kept open after its last `claude` run is released. |
 | Retry | `retryTask(taskId)` | Failed or cancelled only: `queued`. |
 
-Every time a task becomes `queued`, each online worker that may serve its space gets `wake` on its channel.
+Every time a task becomes `queued`, each online worker that may serve its space gets `wake` on its channel, the
+worker holding its Claude Code session first.
+
+**Released** means the worker that ran the task's latest `claude` run, once that run has finished, gets `release`
+for it and stops the Claude Code it kept open. An offline worker is sent nothing; it stops the session once it has
+waited its idle close (an hour by default).
 
 **The claim** takes the oldest queued task (by when it last changed) the worker may run, in one transaction with
 `FOR UPDATE SKIP LOCKED`, so two workers never take one task. The worker may take it when:
@@ -29,7 +34,14 @@ Every time a task becomes `queued`, each online worker that may serve its space 
 - it serves the space: its `spaces` is null or names it, and the space lists no workers or lists it;
 - it is under its `maxConcurrentRuns` (a cancelled run still counts until its worker finishes it);
 - it offers the runner's harness, with the runner's model (an empty model list is any model);
-- the runner's worker and machine, when set, are it and its machine (`setSpaceRunners` leaves them null).
+- the runner's worker and machine, when set, are it and its machine (`setSpaceRunners` leaves them null);
+- **for a `claude` task with a session** (`harnessSession`), it is the worker that ran the task's latest `claude` run,
+  while that worker is online. Claude Code keeps its session in that worker's `~/.claude`, and may still be open
+  there. While the worker is busy, the task waits for it.
+
+When that worker is offline or deleted, any worker that may run the task takes it, and its assignment's
+`harnessSession` is `null`: the worker replays the conversation so far into a new session instead of failing
+`--resume`. The session then lives on the new worker.
 
 The run keeps the seq of the last message it was handed as `handedSeq`.
 

@@ -78,6 +78,13 @@ export interface Doors {
    * @returns How the app took it.
    */
   terminal(runId: string, bytes: Uint8Array): Promise<Delivery>;
+  /**
+   * Says a run's terminal closed: the Claude Code that printed under its id exited. Sent again after a network error.
+   *
+   * @param runId - The run whose id its output was last posted under.
+   * @returns How the app took it.
+   */
+  terminalClosed(runId: string): Promise<Delivery>;
 }
 
 /**
@@ -162,5 +169,6 @@ export function createDoors(
         return Delivery.Lost;
       }
     },
+    terminalClosed: (runId) => deliver(`that run ${runId}'s terminal closed`, WORKER_DOORS.terminalClosed(runId), {}),
   };
 }

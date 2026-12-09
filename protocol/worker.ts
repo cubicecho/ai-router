@@ -23,6 +23,7 @@ export const WORKER_ROUTES = {
   events: `${WORKERS_PATH}/runs/:runId/events`,
   finish: `${WORKERS_PATH}/runs/:runId/finish`,
   terminal: `${WORKERS_PATH}/runs/:runId/terminal`,
+  terminalClosed: `${WORKERS_PATH}/runs/:runId/terminal/closed`,
 } as const;
 
 /** The doors' paths, filled in, for the worker to call. */
@@ -33,6 +34,7 @@ export const WORKER_DOORS = {
   events: (runId: string): string => `${WORKERS_PATH}/runs/${encodeURIComponent(runId)}/events`,
   finish: (runId: string): string => `${WORKERS_PATH}/runs/${encodeURIComponent(runId)}/finish`,
   terminal: (runId: string): string => `${WORKERS_PATH}/runs/${encodeURIComponent(runId)}/terminal`,
+  terminalClosed: (runId: string): string => `${WORKERS_PATH}/runs/${encodeURIComponent(runId)}/terminal/closed`,
 } as const;
 
 /** What a run runs on. */
@@ -76,6 +78,8 @@ export const ChannelMessageType = {
   Resize: 'resize',
   /** Stop the run and finish it `failed`, with the error `cancelled`. */
   Cancel: 'cancel',
+  /** The run's task is closed: stop the Claude Code kept open after the run, if it is still waiting for the task. */
+  Release: 'release',
 } as const;
 export type ChannelMessageType = (typeof ChannelMessageType)[keyof typeof ChannelMessageType];
 
@@ -134,6 +138,7 @@ export const channelMessageSchema = z.discriminatedUnion('type', [
     rows: z.int().positive(),
   }),
   z.object({ type: z.literal(ChannelMessageType.Cancel), runId: z.string().min(1) }),
+  z.object({ type: z.literal(ChannelMessageType.Release), runId: z.string().min(1) }),
 ]);
 export type ChannelMessage = z.infer<typeof channelMessageSchema>;
 
@@ -151,7 +156,10 @@ export const assignmentSchema = z.object({
   modelsUrl: z.url(),
   /** `<app>/s/<space>/mcp`: the space's tools. */
   mcpUrl: z.url(),
-  /** What the last run's `finish` returned; for `claude`, the session to resume. */
+  /**
+   * What the last run's `finish` returned; for `claude`, the session to resume. Null for a `claude` run on another
+   * worker than the task's last one, since the session lives in that worker's Claude Code.
+   */
   harnessSession: z.string().nullable(),
 });
 export type Assignment = z.infer<typeof assignmentSchema>;

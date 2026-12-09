@@ -1,5 +1,5 @@
 import { and, count, eq, isNull, sql } from 'drizzle-orm';
-import type { Assignment, Harness } from '../../protocol/worker.ts';
+import { type Assignment, Harness } from '../../protocol/worker.ts';
 import { runs } from '../db/tables/runs.ts';
 import { tasks } from '../db/tables/tasks.ts';
 import { workers } from '../db/tables/workers.ts';
@@ -29,13 +29,28 @@ interface Candidate {
  * The worker may take the task when it serves the space (its `spaces` is null or names it, and the space lists no
  * workers or lists it), it offers the runner's harness with the runner's model (an empty model list is any model),
  * and the runner's worker and machine, when set, are it and its machine.
+ *
+ * A `claude` task with a session goes only to the worker that ran its latest `claude` run while that worker is
+ * online: its Claude Code may still be open there, and its `~/.claude` holds the session. Any other worker that takes
+ * it gets no session, so the conversation is replayed into a new one.
+ *
+ * @param workerId - The worker claiming.
+ * @param online - The workers online now.
+ * @returns The query.
  */
-const pickTask = (workerId: string) => sql`
-  select t.id as "taskId", s.slug, s.system_prompt as "systemPrompt", t.harness_session as "harnessSession",
-         ru.harness, ru.model
+const pickTask = (workerId: string, online: readonly string[]) => sql`
+  select t.id as "taskId", s.slug, s.system_prompt as "systemPrompt", ru.harness, ru.model,
+         case when ru.harness = ${Harness.Claude} and held.worker_id is distinct from w.id then null
+              else t.harness_session end as "harnessSession"
   from tasks t
   join spaces s on s.id = t.space_id
   join workers w on w.id = ${workerId}
+  left join lateral (
+    select r.worker_id from runs r
+    where r.task_id = t.id and r.harness = ${Harness.Claude}
+    order by r.started_at desc, r.id desc
+    limit 1
+  ) held on true
   cross join lateral (
     select c.harness, c.model, c.worker_id, c.machine_id from (
       select r.harness, r.model, r.worker_id, r.machine_id, 0 as rank
@@ -66,6 +81,8 @@ const pickTask = (workerId: string) => sql`
     )
     and (ru.worker_id is null or ru.worker_id = w.id)
     and (ru.machine_id is null or ru.machine_id = w.machine_id)
+    and not (ru.harness = ${Harness.Claude} and t.harness_session is not null and held.worker_id <> w.id
+             and ${JSON.stringify(online)}::jsonb @> jsonb_build_array(held.worker_id::text))
   order by t.updated_at, t.id
   limit 1
   for update of t skip locked
@@ -92,7 +109,10 @@ export async function claimTask(runtime: TaskRuntime, workerId: string): Promise
     if ((held?.open ?? 0) >= worker.maxConcurrentRuns) {
       return undefined;
     }
-    const [candidate] = await tx.execute<Candidate & Record<string, unknown>>(pickTask(workerId), 'objects');
+    const [candidate] = await tx.execute<Candidate & Record<string, unknown>>(
+      pickTask(workerId, runtime.workers.online()),
+      'objects',
+    );
     if (candidate === undefined) {
       return undefined;
     }

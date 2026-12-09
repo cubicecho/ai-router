@@ -22,7 +22,8 @@ So MCP and models are set up once, on the app, and every worker and harness uses
 | `POST /workers/:workerId/claim` | worker | Asks for one queued task it can run. The answer is `Assignment`, or 204 when there is none. The claim is atomic (`FOR UPDATE SKIP LOCKED`). |
 | `POST /workers/runs/:runId/events` | worker | `{ events: RunEventInput[] }`. The app numbers them (`seq`), stores them, and publishes them live. |
 | `POST /workers/runs/:runId/finish` | worker | `RunFinish`: `{ outcome: 'idle' \| 'needs_you' \| 'failed', error?, messages, usage?, harnessSession? }`. It ends the run and sets the task's status from `outcome`. |
-| `POST /workers/runs/:runId/terminal` | worker | Step 4. Raw terminal output bytes (`application/octet-stream`, one chunk per request, or a streaming body), relayed to people who are attached. Taken for a finished run too: a `needs_you` Claude Code keeps printing under its run's id. |
+| `POST /workers/runs/:runId/terminal` | worker | Step 4. Raw terminal output bytes (`application/octet-stream`, one chunk per request, or a streaming body), relayed to people who are attached. Taken for a finished run too: Claude Code stays open after its run and keeps printing under that run's id. |
+| `POST /workers/runs/:runId/terminal/closed` | worker | `{}`: the Claude Code that printed under this run's id exited. The app ends the run's Attach streams, drops its buffer, and `Run.terminalOpen` turns false. 204, or 404 for a run the app doesn't have. |
 
 `ChannelMessage` is one of:
 
@@ -33,6 +34,8 @@ So MCP and models are set up once, on the app, and every worker and harness uses
 - `{ type: 'resize', runId, cols, rows }`: step 4.
 - `{ type: 'cancel', runId }`: the worker stops the child and finishes the run as `failed`, with the error
   "cancelled". The app has already marked the task `cancelled`.
+- `{ type: 'release', runId }`: the task of this finished `claude` run was closed or stopped. The worker stops the
+  Claude Code it kept open after the run, unless a later run of the task is in it now, and posts `terminal/closed`.
 
 `Assignment`:
 `{ runId, taskId, space, harness, model, systemPrompt: string | null, messages: ChatMessage[], modelsUrl, mcpUrl,
@@ -40,6 +43,18 @@ harnessSession: string | null }`.
 
 - `messages` is the task's conversation so far, in OpenAI chat format, ending with the newest user message.
 - `harnessSession` is what the last run's `finish` returned. For `claude`, it is the Claude session id to resume.
+  A `claude` task with one is assigned only to the worker that ran its latest `claude` run while that worker is
+  online; any other worker gets `null`, and replays the conversation into a new session.
+
+## A `claude` run's Claude Code outlives the run
+
+After every finish (`idle` or `needs_you`) the worker keeps Claude Code open, so a person can attach, and the task's
+next run pastes its message into the same terminal. It stops a kept Claude Code when the app sends `release`, when
+it has waited `idleCloseMs` (1 hour by default, `WORKER_CLAUDE_IDLE_CLOSE_MS`), when more than `maxKeptSessions`
+(4, `WORKER_CLAUDE_MAX_KEPT_SESSIONS`) are kept (the one kept longest goes), and when the worker stops. Each time
+Claude Code exits, for any reason, the worker posts `terminal/closed` under the run its output went to last. A kept
+Claude Code is not a run: it doesn't count against `maxConcurrentRuns`. A run that finds its task's Claude Code
+closed starts a new one with `--resume`.
 
 `RunEventInput` is agent-core's run event shape: `text`, `thinking`, `tool_call`, `tool_result`, `status`, `error`,
 `usage`. Use agent-core's type where it exists.

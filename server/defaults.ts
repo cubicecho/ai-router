@@ -134,8 +134,9 @@ export interface TerminalSettings {
   /** How many of a run's newest terminal bytes are kept for whoever attaches next. */
   bufferBytes: number;
   /**
-   * How long a run's terminal may print nothing before its buffer is dropped and its followers are ended. Longer
-   * than the worker keeps a `needs_you` Claude Code open (10 minutes).
+   * How long a run's terminal may print nothing before it counts as closed: its buffer is dropped and its followers
+   * are ended. A backstop for a worker that never said it closed, so longer than a worker keeps an idle Claude Code
+   * open by default (1 hour).
    */
   dropAfterQuietMs: number;
   /** How often an attached stream gets a heartbeat comment, so a proxy doesn't close a quiet one. */
@@ -148,8 +149,8 @@ export interface TerminalSettings {
 export const TERMINAL_DEFAULTS: Readonly<TerminalSettings> = Object.freeze({
   // 256 KiB.
   bufferBytes: 262_144,
-  // 30 minutes.
-  dropAfterQuietMs: 1_800_000,
+  // 2 hours.
+  dropAfterQuietMs: 7_200_000,
   heartbeatMs: 15_000,
   bodyLimit: '64kb',
 });

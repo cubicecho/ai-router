@@ -1,5 +1,6 @@
+import { eq } from 'drizzle-orm';
 import type { DB } from '../db/client.ts';
-import type { Task } from '../db/tables/tasks.ts';
+import { type Task, tasks } from '../db/tables/tasks.ts';
 import {
   TASK_DEFAULTS,
   type TaskSettings,
@@ -62,7 +63,12 @@ export function createTaskRuntime(options: TaskRuntimeOptions): TaskRuntime {
     workerSettings,
     taskSettings: { ...TASK_DEFAULTS, ...options.taskSettings },
     terminalSettings,
-    terminals: createTerminalBuffers(terminalSettings),
+    // A terminal opening or closing shows or hides the task's Attach.
+    terminals: createTerminalBuffers(terminalSettings, (taskId) => {
+      publishTaskById(runtime, taskId).catch((error: unknown) =>
+        console.error(`[tasks] could not publish task ${taskId}: ${String(error)}`),
+      );
+    }),
     workers: createWorkerRegistry({
       live,
       graceMs: workerSettings.reconnectGraceMs,
@@ -89,4 +95,17 @@ export function createTaskRuntime(options: TaskRuntimeOptions): TaskRuntime {
  */
 export function publishTask(runtime: TaskRuntime, task: Task): void {
   runtime.live.publish(topics.tasksOf(task.spaceId), task);
+}
+
+/**
+ * Reads a task and tells its space that it changed.
+ *
+ * @param runtime - The runtime.
+ * @param taskId - The task; nothing is told when it no longer exists.
+ */
+export async function publishTaskById(runtime: TaskRuntime, taskId: string): Promise<void> {
+  const [task] = await runtime.db.select().from(tasks).where(eq(tasks.id, taskId));
+  if (task !== undefined) {
+    publishTask(runtime, task);
+  }
 }

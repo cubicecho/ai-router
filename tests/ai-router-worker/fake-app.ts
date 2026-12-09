@@ -30,6 +30,8 @@ export interface FakeApp {
   finishes: Map<string, RunFinish>;
   /** Each run's terminal output, as posted. */
   terminal: Map<string, string>;
+  /** The runs whose terminal the worker said closed, in order. */
+  terminalClosed: string[];
   /** The chat completion requests, in order. */
   modelCalls: { messages: ChatMessage[] }[];
   /** Answers each chat completion. */
@@ -125,6 +127,7 @@ export async function startFakeApp(): Promise<FakeApp> {
     events: new Map(),
     finishes: new Map(),
     terminal: new Map(),
+    terminalClosed: [],
     modelCalls: [],
     model: (_request, response) => streamAnswer(response, 'Hello there'),
     queue: (messages = [{ role: 'user', content: 'Say hello.' }], overrides = {}) => {
@@ -165,7 +168,7 @@ export async function startFakeApp(): Promise<FakeApp> {
 
   const server = createServer(async (request, response) => {
     const path = request.url ?? '';
-    const runDoor = /^\/workers\/runs\/([^/]+)\/(events|finish|terminal)$/.exec(path);
+    const runDoor = /^\/workers\/runs\/([^/]+)\/(events|finish|terminal|terminal\/closed)$/.exec(path);
     if (request.method === 'POST' && path === '/workers/hello') {
       app.hellos.push(helloSchema.parse(await readJson(request)));
       response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ workerId: WORKER_ID }));
@@ -191,6 +194,12 @@ export async function startFakeApp(): Promise<FakeApp> {
         }
         app.terminal.set(runId, (app.terminal.get(runId) ?? '') + bytes);
         response.writeHead(200).end();
+        return;
+      }
+      if (door === 'terminal/closed') {
+        await readJson(request);
+        app.terminalClosed.push(runId);
+        response.writeHead(204).end();
         return;
       }
       const body = await readJson(request);

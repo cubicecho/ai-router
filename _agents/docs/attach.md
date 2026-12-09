@@ -13,9 +13,12 @@ it. Three doors, no auth: use them only on a network you trust.
 
 ## A terminal outlives its run
 
-Each door takes a finished run too. A run that ends `needs_you` leaves Claude Code open on its worker for 10 minutes,
-waiting for a person, and its output still arrives under that run's id; keys and resizes for that id still reach it.
-`keys` and `resize` go to the worker in the run's `worker_id`, whatever the run's status.
+Each door takes a finished run too. Every `claude` run, `idle` or `needs_you`, leaves Claude Code open on its worker
+for the task's next run, and its output still arrives under that run's id; keys and resizes for that id still reach
+it. `keys` and `resize` go to the worker in the run's `worker_id`, whatever the run's status. The worker closes it
+when the task is closed or stopped, after an hour with nothing in it (`WORKER_CLAUDE_IDLE_CLOSE_MS`), when it keeps
+more than four (`WORKER_CLAUDE_MAX_KEPT_SESSIONS`, the one kept longest goes), and when it stops
+([workers.md](workers.md)).
 
 When a later run of the same task takes the open terminal over, the worker posts under the new run's id. The new
 run's buffer then starts with the older run's (Claude Code redraws only what changes), and the older run's streams
@@ -23,14 +26,17 @@ end. Attach to the task's latest `claude` run.
 
 ## When a stream ends
 
+- the worker said Claude Code exited (`POST /workers/runs/:runId/terminal/closed`);
 - a later run of the task took the terminal over;
-- the terminal printed nothing for 30 minutes: its buffer is dropped (`TERMINAL_DEFAULTS.dropAfterQuietMs`);
+- the terminal printed nothing for 2 hours: its buffer is dropped (`TERMINAL_DEFAULTS.dropAfterQuietMs`), a backstop
+  for a worker that never said;
 - the app stops.
 
-Nothing says when Claude Code exits: the stream goes quiet. A run's status says whether its terminal can still be
-there: `running`, or `needs_you` ended less than 10 minutes ago.
+`Run.terminalOpen` says whether a run's terminal is open: true from its first output until one of those. The Task
+page offers Attach while the task's latest `claude` run has it, and each change publishes `taskChanged`.
 
-The buffers are in the app's memory: a restart empties them, and the app runs as one process.
+The buffers and `terminalOpen` are in the app's memory: a restart empties them, so no terminal is open until its
+worker posts output again, and the app runs as one process.
 
 ## The worker's side
 

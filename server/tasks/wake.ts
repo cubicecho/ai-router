@@ -10,13 +10,18 @@ import type { TaskRuntime } from './runtime.ts';
  *
  * @param runtime - The runtime.
  * @param spaceId - The space a task was queued in.
- * @returns The workers woken.
+ * @param [first] - The worker to wake before the others: the one holding the task's Claude Code session.
+ * @returns The workers woken, in the order they were.
  *
  * @remarks
  * It checks the space only: the worker's `spaces` and the space's listed workers. Whether the worker offers the
  * runner's harness and model is the claim's to decide; a worker that can't take the task gets 204.
  */
-export async function wakeWorkers(runtime: TaskRuntime, spaceId: string): Promise<string[]> {
+export async function wakeWorkers(
+  runtime: TaskRuntime,
+  spaceId: string,
+  first: string | null = null,
+): Promise<string[]> {
   const online = runtime.workers.online();
   if (online.length === 0) {
     return [];
@@ -41,6 +46,7 @@ export async function wakeWorkers(runtime: TaskRuntime, spaceId: string): Promis
     );
   const woken = serving
     .map((worker) => worker.id)
+    .toSorted((a, b) => Number(b === first) - Number(a === first))
     .filter((id) => listedIds.size === 0 || listedIds.has(id))
     .filter((id) => runtime.workers.send(id, { type: ChannelMessageType.Wake }));
   return woken;

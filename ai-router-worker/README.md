@@ -33,6 +33,8 @@ It stops cleanly on SIGTERM or SIGINT: it kills its runs' children and finishes 
 | `WORKER_ROOT` | the current directory | The working directory of every run. |
 | `WORKER_ENABLE_CLAUDE` | on | `0` stops the worker offering the `claude` harness. It is offered only when `claude` is on `PATH` and `node-pty` is installed. |
 | `WORKER_CLAUDE_PERMISSION_MODE` | `acceptEdits` | Claude Code's `--permission-mode` for `claude` runs: `acceptEdits`, `manual` (or `default`), `plan`, `auto`, `dontAsk` or `bypassPermissions`. |
+| `WORKER_CLAUDE_IDLE_CLOSE_MS` | `3600000` (1 hour) | How long Claude Code is kept open after a run for the task's next one, in milliseconds. Keys from an attached person start the wait again. |
+| `WORKER_CLAUDE_MAX_KEPT_SESSIONS` | `4` | The most Claude Codes kept open between runs. One more stops the one kept longest. |
 
 The `agent-core` harness is always offered, with any model the space offers. The `claude` harness is offered with
 the models `sonnet`, `opus` and `haiku`, passed to Claude Code as `--model`.
@@ -71,13 +73,23 @@ seen; the worker answers yes for these folders, since it made them. Nothing clea
    once the terminal is quiet anyway. If UserPromptSubmit doesn't follow, it presses Enter once more.
 4. **While it works,** the worker reads Claude Code's transcript (the hooks name it) after each tool hook and every
    half second, and reports its text, thinking, tool calls and results as the run's events.
-5. **Stop** ends the run `idle`, with Claude's answer, its token use, and the Claude session id, which the task's next
-   run resumes. Claude Code is then stopped.
+5. **Stop** ends the run `idle`, with Claude's answer, its token use, and the Claude session id.
 6. **A permission prompt or a question** (a permission_prompt or elicitation Notification, or the AskUserQuestion
-   tool) ends the run `needs_you`, with what Claude Code asked as the last message. Claude Code is **kept running for
-   10 minutes**, so a person can attach and answer it in the terminal. If the task's next run comes in that time, it
-   takes that terminal over and its message is pasted in; after that, Claude Code is stopped and the next run resumes
-   the session.
+   tool) ends the run `needs_you`, with what Claude Code asked as the last message.
+7. **Either way, Claude Code is kept open.** A person can attach and look or answer in the terminal, and the task's
+   next run takes that terminal over: its message is pasted into the same session, with no new process.
+
+**When a kept Claude Code is stopped:**
+
+- the app sends `release`, because the task was closed or stopped;
+- it has waited `WORKER_CLAUDE_IDLE_CLOSE_MS` (1 hour) with no run in it;
+- more than `WORKER_CLAUDE_MAX_KEPT_SESSIONS` (4) are kept: the one kept longest is stopped;
+- the worker stops.
+
+Each time Claude Code exits, for any reason, the worker tells the app (`POST /workers/runs/:runId/terminal/closed`),
+so the task's Attach goes away. The task's next run then starts Claude Code again with `--resume <session>`. Kept
+Claude Codes are idle: they don't count against `WORKER_MAX_RUNS`, so a worker with one run slot still takes new
+tasks while it keeps others open.
 
 **Permissions.** By default Claude Code runs with `--permission-mode acceptEdits` and every tool of the space
 allowed (`--allowedTools mcp__ai-router`): edits in the task's folder and the space's tools go ahead, and anything
@@ -89,10 +101,12 @@ you have allowed there are allowed here too. Set `WORKER_CLAUDE_PERMISSION_MODE`
 same as the first message. The terminal's raw output goes to the app (`POST /workers/runs/:runId/terminal`), in
 batches of up to 16 KB every 50 ms, and the app relays it to whoever is attached. Their keystrokes come back on the
 channel as `keys` and their window size as `resize`. Both reach the terminal while the run lasts, and for as long as
-Claude Code is kept open after a `needs_you`. Cancelling a run kills Claude Code.
+Claude Code is kept open after it. Cancelling a run kills Claude Code.
 
-**A task's runs must stay on one machine.** Claude Code keeps its sessions under the signed-in user's `~/.claude`, so
-a resumed run only works on the machine, and the `WORKER_ROOT`, that ran the task before.
+**A task's runs stay on one worker.** Claude Code keeps its sessions under the signed-in user's `~/.claude`, so a
+resumed run only works on the machine, and the `WORKER_ROOT`, that ran the task before. The app hands a `claude`
+task's next run only to the worker that ran its last one, while that worker is online. When it is offline, another
+worker takes the task with no session, and replays the conversation so far into a new one.
 
 ## In Docker
 

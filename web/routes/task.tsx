@@ -6,8 +6,6 @@ import { PageLayout, titleColumn } from '@/components/page-layout';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, CircleQuestionMark, Monitor } from '@/components/ui/icons';
 import { LoadMoreButton } from '@/components/ui/load-more-button';
-import { MS_PER_MINUTE } from '@/consts';
-import { TASK_PAGE_DEFAULTS } from '@/defaults';
 import { joinStats } from '@/lib/format';
 import { useHeldPlace } from '@/lib/use-held-place';
 import { useNow } from '@/lib/use-now';
@@ -41,9 +39,9 @@ export function TaskRoute() {
   const { task, runs } = live;
   const latest = runs.at(-1);
   const isRunning = task?.status === 'running' || task?.status === 'queued';
-  const now = useNow(isRunning || latest?.harness === 'claude');
+  const now = useNow(isRunning);
   const attachRun = runs.findLast((run) => run.harness === 'claude');
-  const isAttachable = canAttach(latest, now, TASK_PAGE_DEFAULTS.attachWindowMinutes * MS_PER_MINUTE);
+  const isAttachable = canAttach(attachRun);
   const [isAttached, setAttached] = useState(false);
 
   const scrollRef = useRef<ScrollHandle>(null);

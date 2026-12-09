@@ -82,6 +82,16 @@ export async function sendToTask(base: string, taskId: string, text: string): Pr
   await gql(base, 'mutation($t: ID!, $x: String!) { sendToTask(taskId: $t, text: $x) { id } }', { t: taskId, x: text });
 }
 
+/**
+ * Closes a task, as its Done button does.
+ *
+ * @param base - The app's address.
+ * @param taskId - The task.
+ */
+export async function closeTask(base: string, taskId: string): Promise<void> {
+  await gql(base, 'mutation($t: ID!) { closeTask(taskId: $t) { id } }', { t: taskId });
+}
+
 /** A task as the Task page reads it. */
 export interface TaskView {
   status: string;
@@ -92,6 +102,7 @@ export interface TaskView {
     status: string;
     harness: string;
     workerName: string;
+    terminalOpen: boolean;
     events: { kind: string; data: unknown }[];
   }[];
 }
@@ -111,7 +122,7 @@ export async function readTask(base: string, taskId: string): Promise<TaskView> 
         status
         messages(orderBy: { seq: { direction: asc, priority: 1 } }) { role content }
         runs(orderBy: { startedAt: { direction: asc, priority: 1 } }) {
-          id status harness workerName
+          id status harness workerName terminalOpen
           events(orderBy: { seq: { direction: asc, priority: 1 } }) { kind data }
         }
       }
