@@ -2,8 +2,8 @@
 
 ai-router is **one app where tasks get done**. It keeps every concept in its own Postgres: the spaces and their
 tasks, the runs that did them, the workers that ran them, and the providers and servers they used. This file says
-what the code does now (step 1 of [`design/one-app.md`](design/one-app.md)); where a concept has only its table so
-far, it says so.
+what the code does now (steps 1 and 3 of [`design/one-app.md`](design/one-app.md)); where a concept has only its table
+so far, it says so.
 
 ## Purpose
 
@@ -19,12 +19,14 @@ machines pick them up; you watch each task's runs live and steer them.
 | **Space server** | A server whose tools a space may use. | `space_servers` |
 | **Runner** | A way a space's tasks run: a harness and a model, optionally tied to one worker or machine. At most one per space is the default. | `space_runners` |
 | **Space worker** | A worker listed as serving a space. | `space_workers` |
-| **Task** | A session of work in a space: a title, its conversation, a runner and a status. It lives on after it is done, and a new message reopens it. Table only so far. | `tasks`, `task_messages`; `server/tasks/` |
+| **Task** | A session of work in a space: a title, its conversation, a runner and a status. It lives on after it is done, and a new message reopens it. Started, sent to, stopped, closed and retried through `server/tasks/service.ts`. | `tasks`, `task_messages`; `server/tasks/` |
 | **Task status** | `queued` → `running` → `needs_you` / `idle` → `done` / `failed` / `cancelled`. | `TaskStatus` in `server/tasks/vocabulary.ts` |
 | **Message** | One entry of a task's conversation, numbered from 1, in OpenAI chat's shape, with a role (`system`, `user`, `assistant`, `tool`). | `task_messages` |
-| **Run** | One pickup of a task by a worker, from its claim to the end of that turn, with its events, usage, worker and harness. Status `running` → `completed` / `needs_you` / `failed` / `cancelled`. Table only so far. | `runs`, `run_events`; `server/runs/` |
-| **Run event** | One event of a run, as agent-core shapes it (`text`, `thinking`, `tool_call`, `tool_result`, `status`, `error`, `usage`), numbered by the app. | `run_events` |
-| **Worker** | A program on a machine that dials in, says which spaces, harnesses and models it serves, and claims queued tasks. The package is `@cubicecho/ai-router-worker` in `ai-router-worker/`. Table only so far. | `workers`; `server/workers/` |
+| **Run** | One pickup of a task by a worker, from its claim to the end of that turn, with its events, usage, worker and harness. Status `running` → `completed` / `needs_you` / `failed` / `cancelled`. It is **open** while `ended_at` is null. | `runs`, `run_events`; `server/runs/` |
+| **Run event** | One event of a run, as agent-core shapes it (its `kind`, such as `output`, `thinking`, `tool-call`, `tool-result`, kept as text), numbered by the app. | `run_events` |
+| **Worker** | A program on a machine that dials in, says which spaces, harnesses and models it serves, and claims queued tasks. The package is `@cubicecho/ai-router-worker` in `ai-router-worker/`. Online while its channel is open. | `workers`; `server/workers/` |
+| **Channel** | A worker's open SSE stream from the app: `wake`, `input`, `cancel` (and step 4's `keys`, `resize`). Kept in memory. | `server/workers/registry.ts` |
+| **Live bus** | What changed, in this process: tasks by space, run events by task, presence, terminal bytes. Subscriptions and `/v1`'s waits hear it. | `server/tasks/live.ts` |
 | **Machine** | A computer. It groups its workers. | `machines` |
 | **Harness** | What a run runs on: `agent-core` (our loop) or `claude` (Claude Code in its terminal). | `Harness` in `server/runs/vocabulary.ts` |
 | **Provider** | An OpenAI-compatible model server: a name, a base URL and a sealed API key. | `providers`; `server/providers/` |
@@ -34,14 +36,23 @@ machines pick them up; you watch each task's runs live and steer them.
 ## Actors
 
 - **A person**, through the web app and `/graphql`. There is no auth: whoever reaches the port is this actor.
-- **An app**, through a space's `/s/<space>/v1` and `/s/<space>/mcp` (step 2; 501 now).
-- **A worker**, through `/workers/*` (step 3; 501 now). It reaches models and tools only through its space's doors.
-- **The server at boot**: migrates, makes the sealing key and the `default` space.
+- **An app**, through a space's `/s/<space>/v1` and `/s/<space>/mcp`: runners as models, and the task tools.
+- **A worker**, through `/workers/*`. It reaches models and tools only through its space's doors, under
+  `AI_ROUTER_PUBLIC_URL`.
+- **The server at boot**: migrates, makes the sealing key and the `default` space, and gives the worker of each run
+  left open its grace.
 
 ## Lifecycles
 
 - **First start:** migrations apply; if `AI_ROUTER_SECRET_KEY` is unset and the `settings` row has no key, one is
   made and kept; if there is no space, `default` is made. Each later start changes nothing.
+- **A task:** `queued` → (claim) `running` → (finish) `idle` / `needs_you` / `failed`. A message on a running task
+  steers its run; on any other, it is stored and the task is `queued`. Stop: queued or running → `cancelled`. Retry:
+  failed or cancelled → `queued`. Close: → `done`. See [`docs/tasks.md`](docs/tasks.md).
+- **A run:** made `running` by a claim; ended by its worker's finish (status from the outcome), or by its worker
+  going away (`failed`). A stop marks it `cancelled` but leaves it open until one of those.
+- **A worker:** hello (upserted by name, with its machine) → channel open (online) → channel closed: a grace of
+  `WORKER_DEFAULTS.reconnectGraceMs` (30 s), after which its running runs fail and their tasks are requeued once.
 - **A provider's key / a server's env and headers:** written only through `setProviderApiKey`, `setServerEnv`,
   `setServerHeaders`, sealed before they are stored; read back only as `hasApiKey`, `envNames`, `headerNames`.
 
@@ -52,7 +63,15 @@ machines pick them up; you watch each task's runs live and steer them.
 - A space has at most one default runner (`uq_space_runners_space_id_default`).
 - A `url` server has a URL; a `command` server has a command (`ck_servers_reach`).
 - A task's messages are numbered 1, 2, … without repeats (`uq_task_messages_task_id_seq`); only the app writes them.
-- Runs, run events, workers and machines are written only by the app's doors, never by generated mutations.
+- Runs, run events, workers and machines are written only by the app's doors, never by generated mutations. Tasks
+  are made and moved only by the task mutations and doors; generated GraphQL reads and deletes them.
+- **One claim per task:** a task is claimed in one transaction (`FOR UPDATE SKIP LOCKED`) that makes its run and sets
+  it `running`, so two workers never take one task.
+- A worker holds at most `max_concurrent_runs` open runs.
+- A task goes back to the queue after its worker went away at most once (`retries`); the next time it fails.
+- A finish only moves its task when the run was still `running`; a stopped run's finish leaves the task as it is.
+- A worker name is one worker id, and a machine name one machine id, for as long as their rows live.
+- The channel registry and the live bus are in memory: the app runs as one process.
 - Deleting a space deletes its tasks, runners and links; deleting a task deletes its messages and runs.
 
 ## Glossary

@@ -1,0 +1,80 @@
+# Tasks
+
+A task is a session of work in a space: a title, its conversation, a runner and a status. People start and steer
+tasks through `/graphql`; apps do it through a space's `/v1` and `/mcp`. Workers claim them through `/workers`
+([workers.md](workers.md)).
+
+## Lifecycle
+
+- `queued` → `running`: a worker claims it.
+- `running` → `idle` / `needs_you` / `failed`: the run's finish says so. → `queued` once if its worker goes away.
+- `queued` / `running` → `cancelled`: stop.
+- `failed` / `cancelled` → `queued`: retry.
+- `idle` / `needs_you` / `done` / `failed` / `cancelled` → `queued`: a new message.
+- any → `done`: close.
+
+| Action | GraphQL | What happens |
+| --- | --- | --- |
+| Start | `startTask(space, message, title, runnerId)` | A `queued` task with the message as its first. Left out, the title is the message's first line (up to 80 characters) and the space's runner picks it. |
+| Send | `sendToTask(taskId, text)` | **Running:** the text goes to the run's worker as `input` (steering). It is not stored then: it comes back in the run's finish, with what the run added. Refused (CONFLICT) while the worker is offline. **Any other status:** the message is stored and the task is `queued`. |
+| Stop | `stopTask(taskId)` | Queued or running only. The task and its run are `cancelled`, and the worker gets `cancel`. |
+| Close | `closeTask(taskId)` | `done`. A running run is cancelled first. |
+| Retry | `retryTask(taskId)` | Failed or cancelled only: `queued`. |
+
+Every time a task becomes `queued`, each online worker that may serve its space gets `wake` on its channel.
+
+**The claim** takes the oldest queued task (by when it last changed) the worker may run, in one transaction with
+`FOR UPDATE SKIP LOCKED`, so two workers never take one task. The worker may take it when:
+
+- it serves the space: its `spaces` is null or names it, and the space lists no workers or lists it;
+- it is under its `maxConcurrentRuns` (a cancelled run still counts until its worker finishes it);
+- it offers the runner's harness, with the runner's model (an empty model list is any model);
+- the runner's worker and machine, when set, are it and its machine.
+
+The task's runner is its own, else the space's default, else the space's first. **A space with no runners** runs its
+tasks on `agent-core` with its first model, named `<provider>/<model>`. **With no model either, nothing can claim its
+tasks: they stay queued.**
+
+**A run's finish** appends the messages it added and sets the task from its outcome: `idle`, `needs_you` or `failed`.
+A finish with the error `cancelled` (the worker stopped it for the app) leaves the task `cancelled`. A stopped run
+stays open until its finish arrives or its worker goes away.
+
+**A worker that goes away** (its channel closed for 30 s) has its running runs failed: each task goes back to
+`queued` once (`retries` 0 → 1), and fails the second time. A hello that doesn't name a run the app gave that worker
+ends it the same way. At boot, each run the last process left open gets its worker's grace.
+
+## Live
+
+Subscriptions over SSE on `/graphql` (send `accept: text/event-stream`):
+
+- `taskChanged(space: String!): Task!` — any task of the space, each time it changes.
+- `runEventAdded(taskId: ID!): RunEvent!` — each event of the task's runs once stored, in order. It follows from the
+  moment it starts: read `runs { events }` first.
+
+`Worker.online` says whether a worker's channel is open. All of this is in one process's memory: one replica only.
+
+## `/s/<space>/v1`: runners as models
+
+`GET /v1/models` lists `agent` (the space's default runner) and each runner by name. A chat completion whose `model`
+is one of them:
+
+- with no `X-Task-Id`, starts a task with the request's **last user message** (the rest of `messages` is not carried
+  over: the task keeps its own conversation);
+- with `X-Task-Id`, sends the message to that task of the space (steering it if it is running);
+- waits for the task to be `idle` or `needs_you`, and answers its last assistant message as a chat completion, with
+  `x-task-id` in the response headers. `stream: true` gets one chunk and `[DONE]`.
+
+A task that ends otherwise answers 502 with the run's error. A wait past 10 minutes answers 504; the task goes on, and
+`X-Task-Id` continues it.
+
+## `/s/<space>/mcp`: task tools
+
+Beside the space's servers' tools:
+
+| Tool | Arguments | Answer (JSON text) |
+| --- | --- | --- |
+| `start_task` | `message`, `title?`, `runner?` (a runner's name) | `{ taskId, title, status }`, at once. |
+| `get_task` | `taskId` | `{ taskId, title, status, answer, error }`: `answer` is the last assistant message. |
+| `send_to_task` | `taskId`, `text` | `{ taskId, status }`. |
+
+A long task is started, then checked on.
