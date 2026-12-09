@@ -1,37 +1,38 @@
-import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
-import {
-  ClearDefaultRunnerDocument,
-  CreateSpaceRunnerDocument,
-  DeleteSpaceRunnerDocument,
-  UpdateSpaceRunnerDocument,
-} from '@/__generated__/graphql';
-import { InputField, SelectField, SwitchField, useAppForm } from '@/components/app-form';
+import { useMutation, useQueries } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
+import { SetSpaceRunnersDocument, TestProviderDocument } from '@/__generated__/graphql';
+import { useAppForm } from '@/components/app-form';
 import { CardLayout } from '@/components/card-layout';
-import { ConfirmButton } from '@/components/confirm-button';
-import { DialogLayout } from '@/components/dialog-layout';
 import { EmptyState } from '@/components/empty-state';
 import { formWrapperSlot } from '@/components/form-wrapper';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
+import { Section } from '@/components/section';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Plus } from '@/components/ui/icons';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Spinner } from '@/components/ui/spinner';
+import { useToast } from '@/components/ui/toast';
 import { joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
+import { PROVIDERS_QUERY_KEYS } from '@/providers/query-keys';
 import { SPACES_QUERY_KEYS } from '@/spaces/query-keys';
 import {
-  CLAUDE_MODELS,
-  HARNESSES,
+  claudeModelsOf,
+  type HarnessScope,
   type HarnessValue,
-  placementOf,
-  placementValueOf,
-  type RunnerPlacement,
-  runnerModelError,
+  harnessScope,
+  isHarness,
+  pickKey,
+  pickOf,
+  providerNameOf,
+  type RunnerPick,
   spaceModelName,
-} from '@/spaces/settings/runner-draft';
-import type { SettingsChoices, SettingsRunner, SettingsSpace } from '@/spaces/settings/types';
+  workersInScope,
+} from '@/spaces/settings/runner-options';
+import type { SettingsChoices, SettingsSpace } from '@/spaces/settings/types';
 
 /** What the runners card is given. */
 export interface RunnersCardProps {
@@ -40,307 +41,356 @@ export interface RunnersCardProps {
   machines: SettingsChoices['machines'];
 }
 
-/** A runner as it is saved. */
-interface RunnerValues extends RunnerPlacement {
-  name: string;
-  harness: HarnessValue;
-  model: string;
-  isDefault: boolean;
+/** The card's form: the keys of the picks, sorted, and the default's key ('' for none). */
+interface RunnerSet {
+  picked: string[];
+  defaultKey: string;
 }
 
-/** The harnesses, as the select offers them. */
-const HARNESS_OPTIONS = [
-  { value: 'agent-core', label: 'agent-core: our loop, on the space’s models' },
-  { value: 'claude', label: 'claude: Claude Code in its terminal, on your plan' },
-];
-
-/**
- * Reads the harness select.
- *
- * @param value - What it holds.
- * @returns The harness.
- */
-function harnessOf(value: string): HarnessValue {
-  return (HARNESSES as readonly string[]).includes(value) ? (value as HarnessValue) : 'agent-core';
+/** One model a box can be ticked for. */
+interface Option {
+  pick: RunnerPick;
+  /** Why it can't run now, for a pick kept from before; null when it can. */
+  warning: string | null;
 }
 
-/**
- * Makes one runner the space's default. The space may have one default at a time, so the old one is cleared first.
- *
- * @param spaceId - The space.
- * @param runnerId - The runner.
- * @returns Settles once it is the default.
- */
-async function makeDefault(spaceId: string, runnerId: string): Promise<void> {
-  await request(ClearDefaultRunnerDocument, { spaceId });
-  await request(UpdateSpaceRunnerDocument, { id: runnerId, set: { isDefault: true } });
+/** What a group of options needs from the card. */
+interface OptionRowsProps {
+  options: readonly Option[];
+  value: RunnerSet;
+  /** The saved runners' names, by key. */
+  namesByKey: ReadonlyMap<string, string>;
+  onToggle: (key: string, isPicked: boolean) => void;
+  onMakeDefault: (key: string) => void;
 }
 
+/** A provider's answer when asked for its models. */
+interface ProviderModels {
+  isFetching: boolean;
+  /** Why it could not be asked, or null. */
+  error: string | null;
+  models: readonly string[];
+  refetch: () => unknown;
+}
+
+/** What a pick is told as when no worker in scope offers its harness. */
+const NOT_OFFERED = 'No picked worker offers this.';
+
+/** The scope while no worker has dialled in: everything, so a space can be set up before one does. */
+const ANYTHING: HarnessScope = { isOffered: true, models: null };
+
 /**
- * Saves a runner. One that becomes the default is saved without it first, so a refused save leaves the old default.
+ * Ticks or unticks a pick, keeping one default while any is picked: the first ticked, or the first left.
  *
- * @param spaceId - The space.
- * @param runner - The runner edited, or null for a new one.
- * @param values - What was typed.
- * @returns Settles once it is saved.
+ * @param value - The set before.
+ * @param key - The pick's key.
+ * @param isPicked - Whether it is now ticked.
+ * @returns The set after.
  */
-async function saveRunner(spaceId: string, runner: SettingsRunner | null, values: RunnerValues): Promise<void> {
-  const isBecomingDefault = values.isDefault && runner?.isDefault !== true;
-  const set = { ...values, isDefault: isBecomingDefault ? false : values.isDefault };
-  let id: string;
-  if (runner === null) {
-    id = (await request(CreateSpaceRunnerDocument, { values: { ...set, spaceId } })).createSpaceRunner.id;
-  } else {
-    const { updateSpaceRunner } = await request(UpdateSpaceRunnerDocument, { id: runner.id, set });
-    if (updateSpaceRunner === null) {
-      throw new Error('That runner is gone. Someone may have deleted it.');
-    }
-    id = updateSpaceRunner.id;
+function toggled(value: RunnerSet, key: string, isPicked: boolean): RunnerSet {
+  const picked = isPicked ? [...new Set([...value.picked, key])].sort() : value.picked.filter((other) => other !== key);
+  const keepsDefault = value.defaultKey !== '' && picked.includes(value.defaultKey);
+  if (keepsDefault) {
+    return { picked, defaultKey: value.defaultKey };
   }
-  if (isBecomingDefault) {
-    await makeDefault(spaceId, id);
-  }
-}
-
-/** What the runner dialog is given. */
-interface RunnerDialogProps extends RunnersCardProps {
-  /** The runner to edit, or null to add one. */
-  runner: SettingsRunner | null;
-  onOpenChange: (open: boolean) => void;
+  return { picked, defaultKey: isPicked ? key : (picked[0] ?? '') };
 }
 
 /**
- * Adds or edits a runner: its name, harness and model, where it runs, and whether it is the default.
+ * The options of one group, then its picks they leave out, so a pick that can't run now can still be unticked.
  *
- * @param props - The space, what it can pick from, the runner, and the close.
- * @returns The dialog.
+ * @param models - The models offered.
+ * @param harness - Their harness.
+ * @param picks - What is picked of the same group.
+ * @param warning - What a pick that isn't offered is told as.
+ * @returns The options.
  */
-function RunnerDialog({ space, providers, machines, runner, onOpenChange }: RunnerDialogProps) {
-  const invalidate = useInvalidate();
-  const isEdit = runner !== null;
-  const spaceModels = space.models.map((row) =>
-    spaceModelName(providers.find((provider) => provider.id === row.providerId)?.name ?? '?', row.model),
-  );
-  const save = useMutation({
-    mutationFn: (values: RunnerValues) => saveRunner(space.id, runner, values),
-    onSuccess: () => {
-      void invalidate(SPACES_QUERY_KEYS.all);
-      onOpenChange(false);
-    },
-  });
-  const form = useAppForm({
-    defaultValues: {
-      name: runner?.name ?? '',
-      harness: runner?.harness ?? 'agent-core',
-      model: runner?.model ?? '',
-      placement: runner === null ? null : placementValueOf(runner),
-      // The first runner is the default, since a task needs one when none is picked.
-      isDefault: runner?.isDefault ?? space.runners.length === 0,
-    },
-    onSubmit: ({ value }) =>
-      save.mutateAsync({
-        name: value.name.trim(),
-        harness: harnessOf(value.harness),
-        model: value.model,
-        isDefault: value.isDefault,
-        ...placementOf(value.placement),
-      }),
-  });
-  const placements = [
-    ...machines.flatMap((machine) =>
-      machine.workers.map((worker) => ({ value: `worker:${worker.id}`, label: worker.name, group: 'One worker' })),
-    ),
-    ...machines.map((machine) => ({
-      value: `machine:${machine.id}`,
-      label: machine.name,
-      group: 'One machine’s workers',
-    })),
-  ];
+function optionsOf(models: readonly string[], harness: HarnessValue, picks: readonly RunnerPick[], warning: string) {
+  const offered: Option[] = models.map((model) => ({ pick: { harness, model }, warning: null }));
+  const keys = new Set(offered.map(({ pick }) => pickKey(pick)));
+  const kept = picks.filter((pick) => !keys.has(pickKey(pick))).map((pick) => ({ pick, warning }));
+  return [...offered, ...kept];
+}
+
+/**
+ * One group's rows: a box per model, the default's badge, and Make default on the others that are ticked.
+ *
+ * @param props - The options, the form's value, and what a row changes.
+ * @returns The list, or nothing for no options.
+ */
+function OptionRows({ options, value, namesByKey, onToggle, onMakeDefault }: OptionRowsProps) {
+  if (options.length === 0) {
+    return null;
+  }
   return (
-    <DialogLayout
-      open
-      onOpenChange={onOpenChange}
-      title={isEdit ? `Edit ${runner.name}` : 'New runner'}
-      description="A way the space's tasks run: a harness and a model. Apps can also call it by name on the space's /v1."
-      hasUnsavedChanges={() => !form.state.isDefaultValue}
-      wrapperSlot={formWrapperSlot(form)}
-      contentSlot={
-        <>
-          <InputField
-            form={form}
-            name="name"
-            label="Name"
-            required
-            placeholder="claude-opus"
-            description="What the runner picker and an app's model name call it."
-            validators={{ onChange: ({ value }) => (value.trim() === '' ? 'Name the runner.' : undefined) }}
+    <List
+      label="Models"
+      contentSlot={options.map(({ pick, warning }) => {
+        const key = pickKey(pick);
+        const isPicked = value.picked.includes(key);
+        const isDefault = isPicked && value.defaultKey === key;
+        const name = namesByKey.get(key);
+        const what = `${pick.harness} · ${pick.model}`;
+        let action: ReactNode = null;
+        if (isDefault) {
+          action = <Badge variant="info-soft">Default</Badge>;
+        } else if (isPicked) {
+          action = (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`Make ${what} the default`}
+              onClick={() => onMakeDefault(key)}
+              content="Make default"
+            />
+          );
+        }
+        return (
+          <ListItem
+            key={key}
+            title={pick.model}
+            titleClassName="font-mono"
+            description={joinStats(
+              warning,
+              isPicked && name !== undefined && name !== pick.model ? `Runner ${name}` : null,
+            )}
+            leadingSlot={
+              <Checkbox
+                checked={isPicked}
+                aria-label={`Run tasks on ${what}`}
+                onCheckedChange={(checked) => onToggle(key, checked === true)}
+              />
+            }
+            actionSlot={action}
           />
-          <SelectField
-            form={form}
-            name="harness"
-            label="Harness"
-            options={HARNESS_OPTIONS}
-            listeners={{ onChange: () => form.setFieldValue('model', '') }}
-          />
-          <form.Subscribe selector={(state) => state.values.harness}>
-            {(harnessValue) => {
-              const harness = harnessOf(harnessValue);
-              const options =
-                harness === 'claude'
-                  ? CLAUDE_MODELS.map((model) => ({ value: model, label: model }))
-                  : spaceModels.map((model) => ({ value: model, label: model, className: 'font-mono' }));
-              return (
-                <SelectField
-                  key={harness}
-                  form={form}
-                  name="model"
-                  label="Model"
-                  required
-                  options={options}
-                  placeholder={options.length === 0 ? 'The space has no models yet' : 'Pick a model'}
-                  description={
-                    harness === 'claude'
-                      ? 'Passed to Claude Code as --model.'
-                      : 'One of the space’s models. Add more under Models.'
-                  }
-                  validators={{
-                    onChangeListenTo: ['harness'],
-                    onChange: ({ value, fieldApi }) =>
-                      runnerModelError(harnessOf(fieldApi.form.getFieldValue('harness')), value, spaceModels),
-                  }}
-                />
-              );
-            }}
-          </form.Subscribe>
-          <SelectField
-            form={form}
-            name="placement"
-            label="Runs on"
-            clearable
-            emptyLabel="Any worker that serves the space"
-            options={placements}
-            description="Tie it to one worker or one machine, such as the one signed in to Claude Code."
-          />
-          <SwitchField
-            form={form}
-            name="isDefault"
-            label="Default runner"
-            description="A task started with no runner picked gets this one."
-          />
-        </>
-      }
-      footerActionsSlot={(close) => (
-        <>
-          <Button variant="outline" onClick={close} content="Cancel" />
-          <form.SubmitButton isEdit={isEdit} requireChanges={isEdit} createLabel="Add runner" />
-        </>
-      )}
+        );
+      })}
     />
   );
 }
 
-/** Which dialog is open: none, a new runner, or one runner. */
-type Editing = { kind: 'none' } | { kind: 'new' } | { kind: 'edit'; runner: SettingsRunner };
+/**
+ * What a provider's heading has at its end: a spinner while it is asked, Try again once that failed.
+ *
+ * @param answer - The provider's answer.
+ * @returns The status, or nothing once it answered.
+ */
+function providerStatus(answer: ProviderModels) {
+  if (answer.isFetching) {
+    return <Spinner label="Asking for its models" />;
+  }
+  if (answer.error === null) {
+    return undefined;
+  }
+  return <Button variant="outline" size="sm" onClick={() => answer.refetch()} content="Try again" />;
+}
 
 /**
- * The space's runners, with Add, Edit, Make default and Delete.
+ * A provider's models as `/v1` names them, narrowed to what the workers name when they name any.
  *
- * @param props - The space and what a runner can pick from.
- * @returns The card, and the dialog while it is open.
+ * @param providerName - The provider.
+ * @param answer - What it answered.
+ * @param scope - What the workers in scope run on agent-core.
+ * @returns The models.
  */
-export function RunnersCard(props: RunnersCardProps) {
-  const { space, machines } = props;
+function providerModels(providerName: string, answer: ProviderModels, scope: HarnessScope): string[] {
+  if (!scope.isOffered) {
+    return [];
+  }
+  return answer.models
+    .map((model) => spaceModelName(providerName, model))
+    .filter((model) => scope.models === null || scope.models.has(model));
+}
+
+/**
+ * The space's runners as one set of ticked models, grouped by harness: `claude` with the models its workers name, and
+ * `agent-core` with every provider's, each provider asked on its own. Saving replaces the set; the agent-core ones
+ * are also the space's `/v1` models.
+ *
+ * @param props - The space, the providers, and every machine with its workers.
+ * @returns The card.
+ */
+export function RunnersCard({ space, providers, machines }: RunnersCardProps) {
   const invalidate = useInvalidate();
-  const [editing, setEditing] = useState<Editing>({ kind: 'none' });
-  const setDefault = useMutation({
-    mutationFn: (runnerId: string) => makeDefault(space.id, runnerId),
-    onSettled: () => void invalidate(SPACES_QUERY_KEYS.all),
+  const toast = useToast();
+  const workers = machines.flatMap((machine) => machine.workers);
+  const inScope = workersInScope(workers, new Set(space.workers.map((worker) => worker.id)));
+  const claudeScope = workers.length === 0 ? ANYTHING : harnessScope(inScope, 'claude');
+  const agentScope = workers.length === 0 ? ANYTHING : harnessScope(inScope, 'agent-core');
+
+  const answers = useQueries({
+    queries: providers.map((provider) => ({
+      queryKey: PROVIDERS_QUERY_KEYS.test(provider.id),
+      queryFn: async ({ signal }: { signal: AbortSignal }) =>
+        (await request(TestProviderDocument, { id: provider.id }, signal)).testProvider,
+      staleTime: Number.POSITIVE_INFINITY,
+    })),
   });
-  const remove = useMutation({
-    mutationFn: (id: string) => request(DeleteSpaceRunnerDocument, { id }),
-    onSuccess: () => void invalidate(SPACES_QUERY_KEYS.all),
-  });
-  const placeOf = (runner: SettingsRunner): string | null => {
-    if (runner.workerId !== null) {
-      const worker = machines.flatMap((machine) => machine.workers).find((row) => row.id === runner.workerId);
-      return `Only on ${worker?.name ?? 'a worker'}`;
-    }
-    if (runner.machineId !== null) {
-      return `Only on ${machines.find((machine) => machine.id === runner.machineId)?.name ?? 'a machine'}`;
-    }
-    return null;
+  const modelsOf = (index: number): ProviderModels => {
+    const answer = answers[index];
+    const refused = answer?.data?.ok === false ? (answer.data.error ?? 'no reason given') : null;
+    return {
+      isFetching: answer?.isFetching ?? false,
+      error: answer?.error == null ? refused : answer.error.message,
+      models: answer?.data?.models ?? [],
+      refetch: () => answer?.refetch(),
+    };
   };
+
+  const save = useMutation({
+    mutationFn: ({ picked, defaultKey }: RunnerSet) =>
+      request(SetSpaceRunnersDocument, {
+        space: space.slug,
+        runners: picked.map(pickOf).filter((pick) => pick !== null),
+        default: pickOf(defaultKey),
+      }),
+    onSuccess: async () => {
+      await invalidate(SPACES_QUERY_KEYS.all);
+      toast('Saved', 'positive');
+    },
+  });
+  const saved = space.runners.flatMap(({ harness, model, name, isDefault }) =>
+    isHarness(harness) ? [{ key: pickKey({ harness, model }), name, isDefault }] : [],
+  );
+  const namesByKey = new Map(saved.map(({ key, name }) => [key, name]));
+  const defaultValues: RunnerSet = {
+    picked: saved.map(({ key }) => key).sort(),
+    defaultKey: saved.find(({ isDefault }) => isDefault)?.key ?? '',
+  };
+  const form = useAppForm({ defaultValues, onSubmit: ({ value }) => save.mutateAsync(value) });
+
+  /**
+   * One group's rows, wired to the form.
+   *
+   * @param value - The form's value.
+   * @param options - The group's options.
+   * @returns The rows.
+   */
+  const rowsOf = (value: RunnerSet, options: readonly Option[]) => (
+    <OptionRows
+      options={options}
+      value={value}
+      namesByKey={namesByKey}
+      onToggle={(key, isPicked) => {
+        const next = toggled(value, key, isPicked);
+        form.setFieldValue('picked', next.picked);
+        form.setFieldValue('defaultKey', next.defaultKey);
+      }}
+      onMakeDefault={(key) => form.setFieldValue('defaultKey', key)}
+    />
+  );
+
   return (
-    <>
-      <CardLayout
-        level={2}
-        title="Runners"
-        description="How its tasks run. A worker takes a task when it offers the runner's harness and model."
-        actionSlot={
-          <Button
-            variant="info"
-            size="sm"
-            iconSlot={<Plus />}
-            onClick={() => setEditing({ kind: 'new' })}
-            content="Add runner"
-          />
-        }
-        emptySlot={<EmptyState compact title="No runners yet. Add one so tasks can start." />}
-        contentSlot={
-          space.runners.length === 0 ? null : (
-            <List
-              label="Runners"
-              contentSlot={space.runners.map((runner) => (
-                <ListItem
-                  key={runner.id}
-                  title={runner.name}
-                  titleClassName="font-mono"
-                  meta={runner.isDefault ? <Badge variant="info-soft">Default</Badge> : undefined}
-                  description={joinStats(runner.harness, runner.model, placeOf(runner))}
-                  actionSlot={
+    <CardLayout
+      level={2}
+      title="Models"
+      description={`What its tasks run on. Each one ticked is a runner a new task can pick, and the default runs a task that picks none. The agent-core ones are also the models apps get on /s/${space.slug}/v1.`}
+      wrapperSlot={formWrapperSlot(form)}
+      contentSlot={
+        <form.Subscribe selector={(state) => state.values}>
+          {(value) => {
+            const picks = value.picked.map(pickOf).filter((pick) => pick !== null);
+            const claudePicks = picks.filter((pick) => pick.harness === 'claude');
+            const agentPicks = picks.filter((pick) => pick.harness === 'agent-core');
+            const claudeOptions = optionsOf(
+              claudeScope.isOffered ? claudeModelsOf(claudeScope) : [],
+              'claude',
+              claudePicks,
+              NOT_OFFERED,
+            );
+            const providerNames = new Set(providers.map((provider) => provider.name));
+            const orphans = agentPicks.filter((pick) => !providerNames.has(providerNameOf(pick.model) ?? ''));
+            return (
+              <>
+                <Section
+                  level={3}
+                  title="claude"
+                  description="Claude Code in its terminal, on the plan its machine is signed in to."
+                  contentSlot={
+                    claudeOptions.length === 0 ? (
+                      <EmptyState compact title="No picked worker offers Claude Code." />
+                    ) : (
+                      rowsOf(value, claudeOptions)
+                    )
+                  }
+                />
+                <Section
+                  level={3}
+                  title="agent-core"
+                  description={
+                    agentScope.isOffered
+                      ? 'Our loop, calling the model through the space’s /v1. Each provider is asked for its models.'
+                      : `Our loop, calling the model through the space’s /v1. ${NOT_OFFERED}`
+                  }
+                  contentSlot={
                     <>
-                      {runner.isDefault ? null : (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          loading={setDefault.isPending && setDefault.variables === runner.id}
-                          onClick={() => setDefault.mutate(runner.id)}
-                          content="Make default"
+                      {providers.length === 0 ? (
+                        <EmptyState
+                          compact
+                          title="No providers yet."
+                          actionSlot={
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              linkSlot={<Link to="/providers" />}
+                              content="Add a provider"
+                            />
+                          }
+                        />
+                      ) : null}
+                      {providers.map((provider, index) => {
+                        const answer = modelsOf(index);
+                        const options = optionsOf(
+                          providerModels(provider.name, answer, agentScope),
+                          'agent-core',
+                          agentPicks.filter((pick) => providerNameOf(pick.model) === provider.name),
+                          agentScope.isOffered ? 'The provider does not list it now.' : NOT_OFFERED,
+                        );
+                        const isEmpty = options.length === 0 && !answer.isFetching && answer.error === null;
+                        return (
+                          <Section
+                            key={provider.id}
+                            level={4}
+                            title={provider.name}
+                            description={
+                              answer.error === null ? undefined : `Could not ask for its models: ${answer.error}`
+                            }
+                            actionSlot={providerStatus(answer)}
+                            contentSlot={
+                              isEmpty ? <EmptyState compact title="It lists no models." /> : rowsOf(value, options)
+                            }
+                          />
+                        );
+                      })}
+                      {orphans.length === 0 ? null : (
+                        <Section
+                          level={4}
+                          title="Gone providers"
+                          description="Their provider was deleted or renamed. Untick them to save."
+                          contentSlot={rowsOf(
+                            value,
+                            orphans.map((pick) => ({ pick, warning: null })),
+                          )}
                         />
                       )}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setEditing({ kind: 'edit', runner })}
-                        content="Edit"
-                      />
-                      <ConfirmButton
-                        size="sm"
-                        title={`Delete ${runner.name}?`}
-                        description="Its tasks keep their history but no longer name a runner, and new tasks cannot pick it."
-                        loading={remove.isPending && remove.variables === runner.id}
-                        onConfirm={() => remove.mutate(runner.id)}
-                        content="Delete"
-                      />
                     </>
                   }
                 />
-              ))}
-            />
-          )
-        }
-      />
-      {editing.kind === 'none' ? null : (
-        <RunnerDialog
-          {...props}
-          runner={editing.kind === 'edit' ? editing.runner : null}
-          onOpenChange={(open) => {
-            if (!open) {
-              setEditing({ kind: 'none' });
-            }
+              </>
+            );
           }}
-        />
-      )}
-    </>
+        </form.Subscribe>
+      }
+      footerActionsSlot={
+        <>
+          <form.Subscribe selector={(state) => state.isDefaultValue}>
+            {(isDefaultValue) => (
+              <Button variant="outline" disabled={isDefaultValue} onClick={() => form.reset()} content="Undo changes" />
+            )}
+          </form.Subscribe>
+          <form.SubmitButton isEdit requireChanges />
+        </>
+      }
+    />
   );
 }

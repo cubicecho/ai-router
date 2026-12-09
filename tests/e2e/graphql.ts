@@ -38,16 +38,21 @@ export async function createSpace(base: string, slug: string): Promise<string> {
 }
 
 /**
- * Adds a runner to a space.
+ * Sets a space's runners, as its Settings page does: the first is the default.
  *
  * @param base - The app's address.
- * @param values - Its fields.
+ * @param space - The space's slug.
+ * @param runners - Each runner's harness and model.
  */
-export async function createRunner(
+export async function setRunners(
   base: string,
-  values: { spaceId: string; name: string; harness: string; model: string; isDefault?: boolean },
+  space: string,
+  runners: readonly { harness: string; model: string }[],
 ): Promise<void> {
-  await gql(base, 'mutation($v: CreateSpaceRunnerInput!) { createSpaceRunner(values: $v) { id } }', { v: values });
+  await gql(base, 'mutation($s: String!, $r: [RunnerPick!]!) { setSpaceRunners(space: $s, runners: $r) { id } }', {
+    s: space,
+    r: runners,
+  });
 }
 
 /**

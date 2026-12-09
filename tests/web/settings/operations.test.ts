@@ -108,28 +108,27 @@ describe('the settings pages’ operations', () => {
     expect(setServerEnv.envNames).toEqual(['TOKEN']);
   });
 
-  it('set up a space: a model, servers, and runners with one default', async () => {
+  it('set up a space: servers, and runners with one default', async () => {
     const { createSpace: space } = await run('CreateSpace', { values: { name: 'Work', slug: 'work' } });
-    const { createProvider } = await run('CreateProvider', { values: { name: 'ollama', baseUrl: 'http://o/v1' } });
-    await run('CreateSpaceModel', { values: { spaceId: space.id, providerId: createProvider.id, model: 'qwen3' } });
+    await run('CreateProvider', { values: { name: 'ollama', baseUrl: 'http://o/v1' } });
     const { createServer } = await run('CreateServer', { values: { name: 'gh', kind: 'command', command: 'npx' } });
     await run('AddSpaceServer', { spaceId: space.id, serverId: createServer.id });
 
-    const runner = (name: string, isDefault: boolean) => ({
-      values: { spaceId: space.id, name, harness: 'claude', model: 'opus', isDefault, workerId: null, machineId: null },
-    });
-    const { createSpaceRunner: first } = await run('CreateSpaceRunner', runner('first', true));
-    const { createSpaceRunner: second } = await run('CreateSpaceRunner', runner('second', false));
-    await run('ClearDefaultRunner', { spaceId: space.id });
-    await run('UpdateSpaceRunner', { id: second.id, set: { isDefault: true } });
+    const opus = { harness: 'claude', model: 'opus' };
+    const qwen = { harness: 'agent-core', model: 'ollama/qwen3' };
+    await run('SetSpaceRunners', { space: 'work', runners: [opus, qwen] });
+    const { space: first } = await run('SpaceSettings', { slug: 'work' });
+    await run('SetSpaceRunners', { space: 'work', runners: [opus, qwen], default: qwen });
 
     let { space: read } = await run('SpaceSettings', { slug: 'work' });
-    expect(read.models).toEqual([expect.objectContaining({ model: 'qwen3', providerId: createProvider.id })]);
     expect(read.servers).toEqual([{ id: createServer.id }]);
-    expect(read.runners.map((row: { id: string; isDefault: boolean }) => [row.id, row.isDefault])).toEqual([
-      [first.id, false],
-      [second.id, true],
+    expect(read.runners.map((row: { name: string; isDefault: boolean }) => [row.name, row.isDefault])).toEqual([
+      ['opus', false],
+      ['qwen3', true],
     ]);
+    expect(read.runners.map((row: { id: string }) => row.id)).toEqual(
+      first.runners.map((row: { id: string }) => row.id),
+    );
 
     await run('RemoveSpaceServer', { spaceId: space.id, serverId: createServer.id });
     ({ space: read } = await run('SpaceSettings', { slug: 'work' }));

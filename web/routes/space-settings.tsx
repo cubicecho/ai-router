@@ -10,12 +10,11 @@ import { SPACES_QUERY_KEYS } from '@/spaces/query-keys';
 import { DeleteSpaceCard } from '@/spaces/settings/delete-space-card';
 import { DoorsCard } from '@/spaces/settings/doors-card';
 import { GeneralCard } from '@/spaces/settings/general-card';
-import { ModelsCard } from '@/spaces/settings/models-card';
 import { RunnersCard } from '@/spaces/settings/runners-card';
 import { ServersCard } from '@/spaces/settings/servers-card';
 import { WorkersCard } from '@/spaces/settings/workers-card';
 
-/** One space's settings: its name and prompt, its URLs, models, servers, runners and workers. */
+/** One space's settings: its name and prompt, its URLs, its workers, the models they run (its runners), and its servers. */
 export function SpaceSettingsRoute() {
   const { slug } = useParams({ from: '/app/spaces/$slug/settings' });
   const settings = useQuery({
@@ -53,10 +52,15 @@ export function SpaceSettingsRoute() {
               {/* Keyed by what it edits, so a save that changed them starts the form from the new values. */}
               <GeneralCard key={`${space.name}\n${space.systemPrompt ?? ''}`} space={space} />
               <DoorsCard slug={space.slug} />
-              <ModelsCard space={space} providers={settings.data.providers} />
-              <RunnersCard space={space} providers={settings.data.providers} machines={settings.data.machines} />
-              <ServersCard space={space} servers={settings.data.servers} />
               <WorkersCard space={space} machines={settings.data.machines} />
+              {/* Keyed by the saved set, so a save starts the form from what was saved. */}
+              <RunnersCard
+                key={space.runners.map((runner) => `${runner.id}:${runner.isDefault}`).join(',')}
+                space={space}
+                providers={settings.data.providers}
+                machines={settings.data.machines}
+              />
+              <ServersCard space={space} servers={settings.data.servers} />
               <DeleteSpaceCard space={space} />
             </>
           )}
