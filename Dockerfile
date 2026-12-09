@@ -17,6 +17,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY server server
+# The worker protocol the server shares with ai-router-worker.
+COPY protocol protocol
 # Applied at boot.
 COPY drizzle drizzle
 COPY --from=builder /app/dist dist
