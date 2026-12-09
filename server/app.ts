@@ -1,12 +1,13 @@
 import { checkHealth, createStaticHandler, HTTP_DEFAULTS, HttpStatus } from '@cubicecho/server-kit/http';
 import express, { type Express } from 'express';
+import { AGENTS_PATH, createAgentDoors } from './agents/doors.ts';
 import { version } from './config.ts';
 import type { DB } from './db/client.ts';
 import { LISTEN_DEFAULTS } from './defaults.ts';
 import { createGraphQLHandler, GRAPHQL_PATH } from './graphql/handler.ts';
 import { createRunDoors, RUNS_PATH } from './runs/doors.ts';
 import type { SecretBox } from './secrets/secret-box.ts';
-import { createRunnerChat, createTaskTools } from './tasks/door-hooks.ts';
+import { createTaskTools } from './tasks/door-hooks.ts';
 import { createTaskRuntime, type TaskRuntime } from './tasks/runtime.ts';
 import { createWorkerDoors, WORKERS_PATH } from './workers/doors.ts';
 import { createWorkspaceDoors, WORKSPACE_DOORS_PATH } from './workspaces/doors.ts';
@@ -58,10 +59,10 @@ export function createApp({ db, box, isProduction, staticDir, tasks }: AppDeps):
   const workspaceDoors = createWorkspaceDoors({
     db,
     box,
-    runnerChat: createRunnerChat(runtime),
     extraTools: createTaskTools(runtime),
   });
   app.use(WORKSPACE_DOORS_PATH, workspaceDoors);
+  app.use(AGENTS_PATH, createAgentDoors(runtime));
   app.use(WORKERS_PATH, createWorkerDoors(runtime));
   app.use(RUNS_PATH, createRunDoors(runtime));
   if (staticDir !== undefined) {
