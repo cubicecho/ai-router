@@ -69,7 +69,7 @@ async function saveServer(server: ServerFieldsFragment | null, { values, secrets
   } else {
     const { updateServer } = await request(UpdateServerDocument, { id: server.id, set: values });
     if (updateServer === null) {
-      throw new Error('That server is gone. Someone may have deleted it.');
+      throw new Error('That MCP server is gone. Someone may have deleted it.');
     }
     id = updateServer.id;
   }
@@ -156,7 +156,7 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
       open={open}
       onOpenChange={onOpenChange}
       size="lg"
-      title={isEdit ? `Edit ${server.name}` : 'New server'}
+      title={isEdit ? `Edit ${server.name}` : 'New MCP server'}
       description="An MCP server whose tools workspaces can use. The app reaches it; workers never see its config."
       hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={formWrapperSlot(form)}
@@ -270,7 +270,7 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
       footerActionsSlot={(close) => (
         <>
           <Button variant="outline" onClick={close} content="Cancel" />
-          <form.SubmitButton isEdit={isEdit} requireChanges={isEdit} createLabel="Add server" />
+          <form.SubmitButton isEdit={isEdit} requireChanges={isEdit} createLabel="Add MCP server" />
         </>
       )}
     />

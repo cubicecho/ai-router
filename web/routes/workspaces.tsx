@@ -63,7 +63,7 @@ export function WorkspacesRoute() {
   const { query, workspaces } = useWorkspaces();
   return (
     <SettingsTabLayout
-      description="Where tasks get done, each with its own models, servers, runners and URLs."
+      description="Each offers agents: its models, with the tools of its MCP servers."
       actionSlot={<NewWorkspaceButton />}
       contentSlot={
         <>

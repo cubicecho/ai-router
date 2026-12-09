@@ -17,17 +17,47 @@ const indexRoute = createRoute({
   },
 });
 
-/** A workspace: its settings, and the doors apps reach it at. */
+/** A workspace: its tabs, each a child route at its own URL. */
 const workspaceRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/workspaces/$slug',
   component: lazyRouteComponent(() => import('@/routes/workspace-settings'), 'WorkspaceSettingsRoute'),
 });
 
+const workspaceConnectRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: '/',
+  component: lazyRouteComponent(() => import('@/routes/workspace-tabs'), 'WorkspaceConnectTab'),
+});
+
+const workspaceModelsRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: 'models',
+  component: lazyRouteComponent(() => import('@/routes/workspace-tabs'), 'WorkspaceModelsTab'),
+});
+
+const workspaceMcpServersRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: 'mcp-servers',
+  component: lazyRouteComponent(() => import('@/routes/workspace-tabs'), 'WorkspaceMcpServersTab'),
+});
+
+const workspaceWorkersRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: 'workers',
+  component: lazyRouteComponent(() => import('@/routes/workspace-tabs'), 'WorkspaceWorkersTab'),
+});
+
+const workspaceGeneralRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: 'general',
+  component: lazyRouteComponent(() => import('@/routes/workspace-tabs'), 'WorkspaceGeneralTab'),
+});
+
 /** Where a workspace's settings were while its page listed its tasks, kept for links and bookmarks. */
 const oldWorkspaceSettingsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: '/workspaces/$slug/settings',
+  getParentRoute: () => workspaceRoute,
+  path: 'settings',
   beforeLoad: ({ params }) => {
     throw redirect({ to: '/workspaces/$slug', params, replace: true });
   },
@@ -87,8 +117,14 @@ export const router = createRouter({
   routeTree: rootRoute.addChildren([
     appRoute.addChildren([
       indexRoute,
-      workspaceRoute,
-      oldWorkspaceSettingsRoute,
+      workspaceRoute.addChildren([
+        workspaceConnectRoute,
+        workspaceModelsRoute,
+        workspaceMcpServersRoute,
+        workspaceWorkersRoute,
+        workspaceGeneralRoute,
+        oldWorkspaceSettingsRoute,
+      ]),
       settingsRoute.addChildren([settingsIndexRoute, providersRoute, serversRoute, machinesRoute, workspacesRoute]),
       ...movedRoutes,
     ]),

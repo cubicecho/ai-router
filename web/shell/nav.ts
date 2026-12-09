@@ -1,7 +1,7 @@
 /** The settings tabs, in the order the Settings page shows them. */
 export const SETTINGS_TABS = [
   { value: 'providers', to: '/settings/providers', label: 'Providers' },
-  { value: 'servers', to: '/settings/servers', label: 'Servers' },
+  { value: 'servers', to: '/settings/servers', label: 'MCP servers' },
   { value: 'machines', to: '/settings/machines', label: 'Machines' },
   { value: 'workspaces', to: '/settings/workspaces', label: 'Workspaces' },
 ] as const;

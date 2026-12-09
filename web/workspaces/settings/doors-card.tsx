@@ -30,7 +30,7 @@ export function DoorsCard({ slug, runners }: DoorsCardProps) {
               key="tools"
               label="Tools"
               value={doors.tools}
-              hint="MCP over Streamable HTTP: the tools of the servers below."
+              hint="MCP over Streamable HTTP: the tools of the MCP servers it uses."
               code
               copyValue={doors.tools}
               copyLabel="Copy the tools URL"

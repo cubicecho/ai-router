@@ -6,6 +6,7 @@ import {
   workspaceSlugAt,
 } from '../../web/shell/nav.ts';
 import { orderWorkspaces } from '../../web/workspaces/order.ts';
+import { FIRST_WORKSPACE_TAB, WORKSPACE_TABS, workspaceTabAt } from '../../web/workspaces/settings/tabs.ts';
 
 describe('settingsTabAt', () => {
   it.each(SETTINGS_TABS.map((tab) => [tab.to, tab.value]))('finds %s as the %s tab', (path, value) => {
@@ -64,5 +65,26 @@ describe('orderWorkspaces', () => {
     ];
     orderWorkspaces(workspaces);
     expect(workspaces[0]?.slug).toBe('b');
+  });
+});
+
+describe('workspaceTabAt', () => {
+  it.each([
+    ['/workspaces/home', 'connect'],
+    ['/workspaces/home/', 'connect'],
+    ['/workspaces/home/models', 'models'],
+    ['/workspaces/home/mcp-servers', 'mcp-servers'],
+    ['/workspaces/home/workers', 'workers'],
+    ['/workspaces/home/general', 'general'],
+  ])('finds the tab of %s', (path, value) => {
+    expect(workspaceTabAt(path).value).toBe(value);
+  });
+
+  it('falls back to the first tab for a path no tab has', () => {
+    expect(workspaceTabAt('/workspaces/home/nowhere')).toBe(FIRST_WORKSPACE_TAB);
+  });
+
+  it('gives every tab its own path', () => {
+    expect(new Set(WORKSPACE_TABS.map((tab) => tab.path)).size).toBe(WORKSPACE_TABS.length);
   });
 });

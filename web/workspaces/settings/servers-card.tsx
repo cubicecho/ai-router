@@ -25,7 +25,7 @@ interface ServerToggle {
 }
 
 /**
- * Which servers' tools the workspace offers on its /mcp: a switch per server.
+ * Which MCP servers' tools the workspace offers at /mcp/w/<workspace>: a switch per server.
  *
  * @param props - The workspace and every server.
  * @returns The card.
@@ -43,14 +43,16 @@ export function ServersCard({ workspace, servers }: ServersCardProps) {
   return (
     <CardLayout
       level={2}
-      title="Servers"
+      title="MCP servers"
       description="The MCP servers whose tools its tasks and apps may use, named <server>__<tool> at its tools URL."
-      actionSlot={<Button variant="outline" size="sm" linkSlot={<Link to="/servers" />} content="Manage servers" />}
-      emptySlot={<EmptyState compact title="No servers yet. Add one on the Servers page." />}
+      actionSlot={
+        <Button variant="outline" size="sm" linkSlot={<Link to="/settings/servers" />} content="Manage MCP servers" />
+      }
+      emptySlot={<EmptyState compact title="No MCP servers yet. Add one in Settings, under MCP servers." />}
       contentSlot={
         servers.length === 0 ? null : (
           <List
-            label="Servers"
+            label="MCP servers"
             contentSlot={servers.map((server) => {
               const isOn =
                 toggle.isPending && toggle.variables.serverId === server.id

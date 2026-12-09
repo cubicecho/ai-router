@@ -1,64 +1,58 @@
-import { useQuery } from '@tanstack/react-query';
-import { Link, useParams } from '@tanstack/react-router';
-import { WorkspaceSettingsDocument } from '@/__generated__/graphql';
+import { Link, Outlet, useParams, useRouterState } from '@tanstack/react-router';
 import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { Button } from '@/components/ui/button';
-import { request } from '@/lib/gql';
-import { WORKSPACES_QUERY_KEYS } from '@/workspaces/query-keys';
-import { DeleteWorkspaceCard } from '@/workspaces/settings/delete-workspace-card';
-import { DoorsCard } from '@/workspaces/settings/doors-card';
-import { GeneralCard } from '@/workspaces/settings/general-card';
-import { RunnersCard } from '@/workspaces/settings/runners-card';
-import { ServersCard } from '@/workspaces/settings/servers-card';
-import { WorkersCard } from '@/workspaces/settings/workers-card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { WORKSPACE_TABS, workspaceTabAt } from '@/workspaces/settings/tabs';
+import { useWorkspaceSettings } from '@/workspaces/settings/use-workspace-settings';
 
-/**
- * One workspace, opened from the sidebar: its name, its doors and agents, its workers, the models they run (its
- * runners), and its servers.
- */
+/** One workspace, opened from the sidebar: a tab per part of it, each at its own URL. */
 export function WorkspaceSettingsRoute() {
   const { slug } = useParams({ from: '/app/workspaces/$slug' });
-  const settings = useQuery({
-    queryKey: [...WORKSPACES_QUERY_KEYS.bySlug(slug), 'settings'],
-    queryFn: () => request(WorkspaceSettingsDocument, { slug }),
-  });
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const current = workspaceTabAt(pathname);
+  const settings = useWorkspaceSettings();
   const workspace = settings.data?.workspace;
+  const isLoaded = workspace !== undefined && workspace !== null;
   return (
-    <PageLayout
-      width="page"
-      title={workspace?.name ?? slug}
-      description="Where apps reach it, what its agents may use, and where they run."
-      contentSlot={
-        <>
-          <LoadState
-            query={settings}
-            what="the workspace"
-            record={workspace}
-            notFoundLabel="Workspace not found"
-            level={2}
-            description={`There is no workspace with the slug ${slug}. It may have been deleted.`}
-            actionSlot={<Button variant="outline" linkSlot={<Link to="/workspaces" />} content="All workspaces" />}
-          />
-          {workspace === undefined || workspace === null || settings.data === undefined ? null : (
-            <>
-              {/* Keyed by what it edits, so a save that changed them starts the form from the new values. */}
-              <GeneralCard key={workspace.name} workspace={workspace} />
-              <DoorsCard slug={workspace.slug} runners={workspace.runners} />
-              <WorkersCard workspace={workspace} machines={settings.data.machines} />
-              {/* Keyed by the saved set, so a save starts the form from what was saved. */}
-              <RunnersCard
-                key={workspace.runners.map((runner) => runner.id).join(',')}
-                workspace={workspace}
-                providers={settings.data.providers}
-                machines={settings.data.machines}
-              />
-              <ServersCard workspace={workspace} servers={settings.data.servers} />
-              <DeleteWorkspaceCard workspace={workspace} />
-            </>
-          )}
-        </>
-      }
-    />
+    // Each tab is a link, so a tab is chosen by going to it: arrow keys move the focus and Enter follows it.
+    <Tabs value={current.value} activationMode="manual" className="h-full">
+      <PageLayout
+        width="page"
+        title={workspace?.name ?? slug}
+        description="Where apps reach it, what its agents may use, and where they run."
+        headerContentSlot={
+          isLoaded ? (
+            <TabsList aria-label={`${workspace.name} workspace`}>
+              {WORKSPACE_TABS.map((tab) => (
+                <TabsTrigger key={tab.value} value={tab.value} linkSlot={<Link to={tab.to} params={{ slug }} />}>
+                  {tab.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          ) : undefined
+        }
+        contentSlot={
+          <>
+            <LoadState
+              query={settings}
+              what="the workspace"
+              record={workspace}
+              notFoundLabel="Workspace not found"
+              level={2}
+              description={`There is no workspace with the slug ${slug}. It may have been deleted.`}
+              actionSlot={
+                <Button variant="outline" linkSlot={<Link to="/settings/workspaces" />} content="All workspaces" />
+              }
+            />
+            {isLoaded ? (
+              <TabsContent value={current.value} className="mt-0">
+                <Outlet />
+              </TabsContent>
+            ) : null}
+          </>
+        }
+      />
+    </Tabs>
   );
 }

@@ -43,7 +43,7 @@ export function NewWorkspaceDialog({ onOpenChange }: NewWorkspaceDialogProps) {
       open
       onOpenChange={onOpenChange}
       title="New workspace"
-      description="A place for tasks, with its own models, servers, runners and URLs."
+      description="Its own agents: the models it runs on, with the tools of the MCP servers it uses."
       hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={formWrapperSlot(form)}
       contentSlot={

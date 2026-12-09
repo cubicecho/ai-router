@@ -22,21 +22,21 @@ export function ServersRoute() {
   const [editing, setEditing] = useState<Editing>({ kind: 'none' });
   const rows = servers.data?.servers ?? [];
   const add = (
-    <Button variant="info" iconSlot={<Plus />} onClick={() => setEditing({ kind: 'new' })} content="New server" />
+    <Button variant="info" iconSlot={<Plus />} onClick={() => setEditing({ kind: 'new' })} content="New MCP server" />
   );
   return (
     <SettingsTabLayout
-      description="MCP servers, set up once with their secrets. A workspace picks which of them its /mcp offers."
+      description="MCP servers, set up once with their secrets. A workspace picks which of them it offers at /mcp/w/<workspace>."
       actionSlot={rows.length > 0 ? add : undefined}
       contentSlot={
         <>
           <LoadState
             query={servers}
-            what="the servers"
+            what="the MCP servers"
             count={rows.length}
             emptySlot={
               <EmptyState
-                title="No servers yet"
+                title="No MCP servers yet"
                 iconSlot={<Server />}
                 description="Add one to give your workspaces tools: a URL, or a command the app runs, such as npx -y @modelcontextprotocol/server-github."
                 actionSlot={add}
@@ -46,10 +46,10 @@ export function ServersRoute() {
           {rows.length > 0 ? (
             <CardLayout
               level={2}
-              title="All servers"
+              title="All MCP servers"
               contentSlot={
                 <List
-                  label="Servers"
+                  label="MCP servers"
                   contentSlot={rows.map((server) => (
                     <ServerRow key={server.id} server={server} onEdit={() => setEditing({ kind: 'edit', server })} />
                   ))}

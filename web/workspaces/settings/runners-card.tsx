@@ -300,7 +300,7 @@ export function RunnersCard({ workspace, providers, machines }: RunnersCardProps
                             <Button
                               variant="outline"
                               size="sm"
-                              linkSlot={<Link to="/providers" />}
+                              linkSlot={<Link to="/settings/providers" />}
                               content="Add a provider"
                             />
                           }
