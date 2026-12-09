@@ -19,9 +19,9 @@ const TASKS_SDL = parse(`
     startTask(space: String!, message: String!, title: String, runnerId: ID): Task!
     "Sends a message to a task. A running task is steered; an idle, waiting or ended one keeps it and is queued for its next run."
     sendToTask(taskId: ID!, text: String!): Task!
-    "Stops a queued or running task: it is cancelled, and its worker stops the run."
+    "Stops a queued or running task: it is cancelled, its worker stops the run, and a Claude Code kept open after its last run is stopped."
     stopTask(taskId: ID!): Task!
-    "Closes a task: it is done. A running run is stopped first. A new message reopens it."
+    "Closes a task: it is done. A running run is stopped first, and a Claude Code kept open after its last run is stopped. A new message reopens it."
     closeTask(taskId: ID!): Task!
     "Queues a failed or cancelled task again."
     retryTask(taskId: ID!): Task!

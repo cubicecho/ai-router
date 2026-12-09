@@ -466,7 +466,7 @@ input MachineOrderBy {
 
 type Mutation {
   """
-  Closes a task: it is done. A running run is stopped first. A new message reopens it.
+  Closes a task: it is done. A running run is stopped first, and a Claude Code kept open after its last run is stopped. A new message reopens it.
   """
   closeTask(taskId: ID!): Task!
   createProvider(values: CreateProviderInput!): Provider!
@@ -536,7 +536,7 @@ type Mutation {
   startTask(message: String!, runnerId: ID, space: String!, title: String): Task!
 
   """
-  Stops a queued or running task: it is cancelled, and its worker stops the run.
+  Stops a queued or running task: it is cancelled, its worker stops the run, and a Claude Code kept open after its last run is stopped.
   """
   stopTask(taskId: ID!): Task!
 
@@ -1129,6 +1129,11 @@ type Run {
   status: RunsStatusEnum!
   task(where: TaskFilters): Task
   taskId: UUID!
+
+  """
+  Whether the run's terminal is open on its worker, so Attach can reach it: true from its first output until its worker says Claude Code exited, a later run of the task takes the terminal over, or it is quiet for two hours. Held in the app's memory: false after a restart until the worker posts output again.
+  """
+  terminalOpen: Boolean!
 
   """
   Every event of the run in order, with each stretch of thinking or output joined into one event carrying the seq of its last. Unpaged: a run's tokens are thousands of rows, and this reads them as a few.

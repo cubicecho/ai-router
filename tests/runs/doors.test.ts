@@ -1,8 +1,10 @@
 import { HttpStatus } from '@cubicecho/server-kit/http';
 import { ChannelMessageType, RunOutcome, WORKER_DOORS } from '../../protocol/worker.ts';
 import { RUNS_PATH } from '../../server/runs/doors.ts';
+import { topics } from '../../server/tasks/live.ts';
 import { startTask } from '../../server/tasks/service.ts';
-import { closeTestDb, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
+import { createClient } from '../graphql-client.ts';
+import { closeTestDb, createTestBox, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
 import { type FakeWorker, helloWorker, post, seedSpace, startTestApp, type TestApp } from '../tasks/fixtures.ts';
 import { attach } from './attach.ts';
 
@@ -31,8 +33,8 @@ afterEach(async () => {
  *
  * @returns The worker, its channel open, and the run's id.
  */
-async function claimedRun(): Promise<{ worker: FakeWorker; runId: string }> {
-  await seedSpace(db, 'work');
+async function claimedRun(): Promise<{ worker: FakeWorker; runId: string; spaceId: string }> {
+  const { spaceId } = await seedSpace(db, 'work');
   const worker = await helloWorker(app);
   await worker.connect();
   await startTask(app.tasks, { space: 'work', message: 'Go.' });
@@ -40,7 +42,21 @@ async function claimedRun(): Promise<{ worker: FakeWorker; runId: string }> {
   if (assignment === undefined) {
     throw new Error('Nothing to claim.');
   }
-  return { worker, runId: assignment.runId };
+  return { worker, runId: assignment.runId, spaceId };
+}
+
+/**
+ * Reads `Run.terminalOpen`.
+ *
+ * @param runId - The run.
+ * @returns The field.
+ */
+async function terminalOpen(runId: string): Promise<boolean> {
+  const client = createClient(db, createTestBox(), app.tasks);
+  const data = await client.expectOk('query ($id: UUID!) { run(where: { id: { eq: $id } }) { id terminalOpen } }', {
+    id: runId,
+  });
+  return data.run.terminalOpen;
 }
 
 /**
@@ -71,7 +87,7 @@ describe('GET /runs/:runId/terminal', () => {
     attached.close();
   });
 
-  it('keeps taking a finished run’s output, as a needs_you terminal stays open', async () => {
+  it('keeps taking a finished run’s output, as its Claude Code stays open', async () => {
     const { worker, runId } = await claimedRun();
     expect(await worker.finish(runId, { outcome: RunOutcome.NeedsYou, messages: [] })).toBe(HttpStatus.NoContent);
     expect(await print(runId, 'still here')).toBe(HttpStatus.NoContent);
@@ -90,6 +106,31 @@ describe('GET /runs/:runId/terminal', () => {
   it.each([UNKNOWN_RUN, 'not-a-uuid'])('answers 404 for a run that does not exist (%s)', async (runId) => {
     expect((await attach(app.base, runId)).status).toBe(HttpStatus.NotFound);
     expect(await print(runId, 'lost')).toBe(HttpStatus.NotFound);
+  });
+});
+
+describe('POST /workers/runs/:runId/terminal/closed', () => {
+  it('ends the streams and flips terminalOpen, telling the task changed each time', async () => {
+    const { runId, spaceId } = await claimedRun();
+    const told: string[] = [];
+    app.tasks.live.listen(topics.tasksOf(spaceId), (task) => told.push(task.status));
+    expect(await terminalOpen(runId)).toBe(false);
+
+    await print(runId, 'open');
+    expect(await terminalOpen(runId)).toBe(true);
+    await vi.waitFor(() => expect(told).toHaveLength(1));
+    const attached = await attach(app.base, runId);
+    await vi.waitFor(() => expect(attached.text()).toBe('open'));
+
+    const closed = await post(`${app.base}${WORKER_DOORS.terminalClosed(runId)}`, {});
+    expect(closed.status).toBe(HttpStatus.NoContent);
+    await vi.waitFor(() => expect(attached.isEnded()).toBe(true));
+    expect(await terminalOpen(runId)).toBe(false);
+    await vi.waitFor(() => expect(told).toHaveLength(2));
+  });
+
+  it.each([UNKNOWN_RUN, 'not-a-uuid'])('answers 404 for a run that does not exist (%s)', async (runId) => {
+    expect((await post(`${app.base}${WORKER_DOORS.terminalClosed(runId)}`, {})).status).toBe(HttpStatus.NotFound);
   });
 });
 

@@ -8,16 +8,24 @@ export interface TerminalFollower {
    * @param bytes - The chunk.
    */
   data(bytes: Uint8Array): void;
-  /** Told the terminal is gone from here: a later run of the task took it over, it went quiet, or the app stops. */
+  /**
+   * Told the terminal is gone from here: its worker said it closed, a later run of the task took it over, it went
+   * quiet, or the app stops.
+   */
   end(): void;
 }
+
+/** Told that a task's terminal opened or closed, so its page can show or hide Attach. */
+export type TerminalOpenListener = (taskId: string) => void;
 
 /**
  * The last output of each run's terminal, kept for whoever attaches next, and the people attached now.
  *
  * @remarks
- * In memory, so one process, as the live bus and the worker registry are. A run's buffer goes once its terminal has
- * been quiet for `dropAfterQuietMs`; its followers are ended then.
+ * In memory, so one process, as the live bus and the worker registry are. A run's terminal is open from its first
+ * output until its worker says it closed, a later run of the task takes it over, or it has been quiet for
+ * `dropAfterQuietMs`; its buffer goes and its followers are ended then. After a restart none is open until a worker
+ * posts output again.
  */
 export interface TerminalBuffers {
   /**
@@ -38,6 +46,19 @@ export interface TerminalBuffers {
    * @returns What detaches them.
    */
   follow(runId: string, follower: TerminalFollower): () => void;
+  /**
+   * Closes a run's terminal, as its worker said: its followers are ended and its buffer dropped.
+   *
+   * @param runId - The run.
+   */
+  close(runId: string): void;
+  /**
+   * Whether a run's terminal is open here: it printed, and nothing has closed it since.
+   *
+   * @param runId - The run.
+   * @returns True while it is.
+   */
+  isOpen(runId: string): boolean;
   /** Ends every follower and drops every buffer, at shutdown. */
   stop(): void;
 }
@@ -46,6 +67,8 @@ export interface TerminalBuffers {
 interface Terminal {
   /** Its task, once a chunk said it. */
   taskId: string | undefined;
+  /** Whether it printed: one only followed so far is not open. */
+  isOpen: boolean;
   /** Its newest output, oldest first, at most `bufferBytes` in all. */
   chunks: Uint8Array[];
   size: number;
@@ -58,16 +81,19 @@ interface Terminal {
  * Builds the buffers, with no terminal kept.
  *
  * @param settings - How much a buffer keeps, and how long a quiet one is kept.
+ * @param onOpenChange - Told each time a task's terminal opens or closes.
  * @returns The buffers.
  */
 export function createTerminalBuffers(
   settings: Pick<TerminalSettings, 'bufferBytes' | 'dropAfterQuietMs'>,
+  onOpenChange: TerminalOpenListener = () => undefined,
 ): TerminalBuffers {
   const terminals = new Map<string, Terminal>();
   /** The run whose terminal each task has here now. */
   const runOfTask = new Map<string, string>();
 
-  const drop = (runId: string): void => {
+  /** Drops a run's terminal; `isTold` says whether to tell the listener, when it was open. */
+  const drop = (runId: string, isTold: boolean): void => {
     const terminal = terminals.get(runId);
     if (terminal === undefined) {
       return;
@@ -80,11 +106,14 @@ export function createTerminalBuffers(
     for (const follower of terminal.followers) {
       follower.end();
     }
+    if (isTold && terminal.isOpen && terminal.taskId !== undefined) {
+      onOpenChange(terminal.taskId);
+    }
   };
 
   const keepAwake = (runId: string, terminal: Terminal): void => {
     clearTimeout(terminal.quiet);
-    terminal.quiet = setTimeout(() => drop(runId), settings.dropAfterQuietMs);
+    terminal.quiet = setTimeout(() => drop(runId, true), settings.dropAfterQuietMs);
     // A quiet buffer never holds the process open on its own.
     terminal.quiet.unref();
   };
@@ -94,7 +123,14 @@ export function createTerminalBuffers(
     if (known !== undefined) {
       return known;
     }
-    const terminal: Terminal = { taskId: undefined, chunks: [], size: 0, followers: new Set(), quiet: undefined };
+    const terminal: Terminal = {
+      taskId: undefined,
+      isOpen: false,
+      chunks: [],
+      size: 0,
+      followers: new Set(),
+      quiet: undefined,
+    };
     terminals.set(runId, terminal);
     keepAwake(runId, terminal);
     return terminal;
@@ -128,7 +164,8 @@ export function createTerminalBuffers(
     for (const chunk of older.chunks) {
       append(terminal, chunk);
     }
-    drop(olderRunId);
+    // The new run's terminal opening tells the listener for both.
+    drop(olderRunId, false);
   };
 
   return {
@@ -142,6 +179,10 @@ export function createTerminalBuffers(
       for (const follower of terminal.followers) {
         follower.data(bytes);
       }
+      if (!terminal.isOpen) {
+        terminal.isOpen = true;
+        onOpenChange(taskId);
+      }
     },
     follow: (runId, follower) => {
       const terminal = terminalOf(runId);
@@ -154,9 +195,11 @@ export function createTerminalBuffers(
         terminal.followers.delete(follower);
       };
     },
+    close: (runId) => drop(runId, true),
+    isOpen: (runId) => terminals.get(runId)?.isOpen === true,
     stop: () => {
       for (const runId of [...terminals.keys()]) {
-        drop(runId);
+        drop(runId, false);
       }
     },
   };

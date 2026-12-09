@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RunEventKind } from '@cubicecho/agent-core';
 import type { WorkerConfig } from '../../ai-router-worker/config.ts';
+import type { ClaudeHarnessSettings } from '../../ai-router-worker/defaults.ts';
 import { type RunningWorker, startWorker } from '../../ai-router-worker/worker.ts';
 import { type Assignment, ChannelMessageType, Harness, RunError, RunOutcome } from '../../protocol/worker.ts';
 import { type FakeApp, startFakeApp } from './fake-app.ts';
@@ -28,7 +29,8 @@ const CLAUDE_SETTINGS = {
   submitRetryMs: 5_000,
   transcriptPollMs: 100,
   terminalFlushMs: 20,
-  lingerMs: 3_000,
+  idleCloseMs: 10_000,
+  maxKeptSessions: 4,
 };
 
 let app: FakeApp;
@@ -39,9 +41,11 @@ let command: string;
 /**
  * Starts a worker that offers `claude`, run by the fake.
  *
+ * @param claudeSettings - Settings to change from the test's.
  * @returns The worker.
  */
-function start(): RunningWorker {
+function start(claudeSettings: Partial<ClaudeHarnessSettings> = {}): RunningWorker {
+  const settings = { ...CLAUDE_SETTINGS, ...claudeSettings };
   const config: WorkerConfig = {
     appUrl: app.url,
     name: 'test-worker',
@@ -50,10 +54,15 @@ function start(): RunningWorker {
     maxRuns: 1,
     root,
     harnesses: [{ name: Harness.Claude, models: ['sonnet'] }],
-    claude: { command, permissionMode: 'acceptEdits' },
+    claude: {
+      command,
+      permissionMode: 'acceptEdits',
+      idleCloseMs: settings.idleCloseMs,
+      maxKeptSessions: settings.maxKeptSessions,
+    },
     version: '0.0.0-test',
   };
-  worker = startWorker(config, { settings: SETTINGS, claudeSettings: CLAUDE_SETTINGS });
+  worker = startWorker(config, { settings: SETTINGS, claudeSettings: settings });
   return worker;
 }
 
@@ -96,6 +105,15 @@ async function shown(runId: string, text: string): Promise<void> {
     timeout: RUN_TIMEOUT_MS,
     interval: 20,
   });
+}
+
+/**
+ * Waits until the worker has told the app a run's terminal closed.
+ *
+ * @param runId - The run.
+ */
+async function closed(runId: string): Promise<void> {
+  await vi.waitFor(() => expect(app.terminalClosed).toContain(runId), { timeout: RUN_TIMEOUT_MS, interval: 20 });
 }
 
 /**
@@ -219,7 +237,7 @@ describe('the claude harness', { timeout: 30_000 }, () => {
     expect(finish?.messages.at(-1)).toEqual({ role: 'assistant', content: 'Done: Go on.' });
   });
 
-  it('kills Claude Code on cancel and finishes the run failed', async () => {
+  it('kills Claude Code on cancel, finishes the run failed and tells the app its terminal closed', async () => {
     const { runId } = queue('hold everything');
     start();
     await shown(runId, 'PROMPT:hold everything');
@@ -229,6 +247,7 @@ describe('the claude harness', { timeout: 30_000 }, () => {
 
     expect(finish).toMatchObject({ outcome: RunOutcome.Failed, error: RunError.Cancelled });
     await vi.waitFor(() => expect(worker?.runs()).toEqual([]));
+    await closed(runId);
   });
 
   it('finishes needs_you on a permission prompt, keeps the terminal open, and lets the next run take it over', async () => {
@@ -253,5 +272,68 @@ describe('the claude harness', { timeout: 30_000 }, () => {
     expect(finish?.messages.at(-1)).toEqual({ role: 'assistant', content: 'Done: Thanks, now finish.' });
     expect(launches(first.taskId)).toHaveLength(1);
     await shown(second.runId, 'PROMPT:Thanks, now finish.');
+  });
+
+  it("keeps Claude Code open after an idle finish, and the task's next run pastes into it", async () => {
+    const first = queue('Find the answer.');
+    start();
+    const answered = await finishOf(first.runId);
+    expect(answered?.outcome).toBe(RunOutcome.Idle);
+
+    // Still running: an attached person's keys reach it, and nothing said it closed.
+    app.push({ type: ChannelMessageType.Keys, runId: first.runId, data: Buffer.from('z').toString('base64') });
+    await shown(first.runId, 'KEYS:"z"');
+    expect(app.terminalClosed).toEqual([]);
+
+    const second = queue('Now the next step.', {
+      taskId: first.taskId,
+      harnessSession: answered?.harnessSession ?? null,
+    });
+    app.push({ type: ChannelMessageType.Wake });
+    const finish = await finishOf(second.runId);
+
+    expect(finish).toMatchObject({ outcome: RunOutcome.Idle, harnessSession: answered?.harnessSession });
+    expect(finish?.messages.at(-1)).toEqual({ role: 'assistant', content: 'Done: Now the next step.' });
+    expect(launches(first.taskId)).toHaveLength(1);
+    await shown(second.runId, 'PROMPT:Now the next step.');
+    expect(app.terminalClosed).toEqual([]);
+  });
+
+  it('stops a kept Claude Code once it has waited idleCloseMs, and tells the app', async () => {
+    const { runId } = queue('Find the answer.');
+    start({ idleCloseMs: 300 });
+    await finishOf(runId);
+
+    await closed(runId);
+    expect(app.terminalClosed).toEqual([runId]);
+  });
+
+  it('stops the Claude Code kept longest when more than maxKeptSessions wait', async () => {
+    const older = queue('First task.');
+    const newer = queue('Second task.');
+    start({ maxKeptSessions: 1 });
+    await finishOf(older.runId);
+    await finishOf(newer.runId);
+
+    await closed(older.runId);
+    app.push({ type: ChannelMessageType.Keys, runId: newer.runId, data: Buffer.from('k').toString('base64') });
+    await shown(newer.runId, 'KEYS:"k"');
+    expect(app.terminalClosed).toEqual([older.runId]);
+  });
+
+  it('stops a kept Claude Code on release, and every one when the worker stops', async () => {
+    const released = queue('First task.');
+    const kept = queue('Second task.');
+    start();
+    await finishOf(released.runId);
+    await finishOf(kept.runId);
+
+    app.push({ type: ChannelMessageType.Release, runId: released.runId });
+    await closed(released.runId);
+    expect(app.terminalClosed).toEqual([released.runId]);
+
+    await worker?.stop();
+    worker = undefined;
+    expect(app.terminalClosed).toEqual([released.runId, kept.runId]);
   });
 });

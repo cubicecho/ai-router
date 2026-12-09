@@ -19,6 +19,8 @@ AI_ROUTER_URL=http://ai-router.lan:3000 npm run ai-router-worker
 | `WORKER_MAX_RUNS` | `1` | The most runs at once. |
 | `WORKER_ROOT` | the current directory | Every run's working directory. |
 | `WORKER_ENABLE_CLAUDE` | off | `1` offers the `claude` harness when `claude` is on `PATH`. |
+| `WORKER_CLAUDE_IDLE_CLOSE_MS` | `3600000` (1 hour) | How long Claude Code is kept open after a run, for the task's next one. |
+| `WORKER_CLAUDE_MAX_KEPT_SESSIONS` | `4` | The most Claude Codes kept open between runs; one more stops the one kept longest. |
 
 **On the app,** set `AI_ROUTER_PUBLIC_URL` to the address workers reach it at (default `http://localhost:<PORT>`).
 Each run gets `<AI_ROUTER_PUBLIC_URL>/s/<space>/v1` and `/mcp`, and calls models and tools there; it never gets a
@@ -61,10 +63,19 @@ Under `/workers`, as [`worker-protocol.md`](../design/worker-protocol.md) descri
 | `POST /workers/runs/:runId/events` | 204. Numbers and stores the events (`kind` is agent-core's), and publishes them. |
 | `POST /workers/runs/:runId/finish` | 204. Appends the run's messages and sets the task. |
 | `POST /workers/runs/:runId/terminal` | 204. Raw bytes, kept in the run's 256 KiB buffer and relayed to whoever is attached ([attach.md](attach.md)); not stored in Postgres. |
+| `POST /workers/runs/:runId/terminal/closed` | 204. The run's Claude Code exited: its Attach streams end and `Run.terminalOpen` turns false. 404 for a run the app doesn't have. |
 
 `events` and `finish` answer 404 when the run is not open (finished, or ended because its worker went away): the
-worker stops sending for it. `terminal` answers 404 only for a run the app doesn't have, since a `needs_you` Claude
-Code keeps printing after its run ended. A body may be up to 20 MB.
+worker stops sending for it. `terminal` and `terminal/closed` answer 404 only for a run the app doesn't have, since
+Claude Code stays open and keeps printing after its run ended. A body may be up to 20 MB.
+
+## Claude Code between runs
+
+A worker keeps a `claude` run's Claude Code open after the run, so the task's next run goes into the same session
+([attach.md](attach.md)). Those kept sessions don't count against `WORKER_MAX_RUNS` or the app's
+`maxConcurrentRuns`: they are idle, and `WORKER_CLAUDE_MAX_KEPT_SESSIONS` bounds them instead. Closing or stopping
+the task sends its worker `release`; an offline worker is sent nothing, and stops the session once it has waited
+`WORKER_CLAUDE_IDLE_CLOSE_MS`.
 
 ## When a worker goes away
 

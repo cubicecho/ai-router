@@ -114,22 +114,10 @@ describe('fitSize', () => {
 });
 
 describe('canAttach', () => {
-  const now = Date.parse('2026-01-01T00:20:00Z');
-  const window = 10 * 60_000;
-
-  it('offers a running claude run', () => {
-    expect(canAttach({ harness: 'claude', status: 'running', endedAt: null }, now, window)).toBe(true);
-    expect(canAttach({ harness: 'agent-core', status: 'running', endedAt: null }, now, window)).toBe(false);
-    expect(canAttach(undefined, now, window)).toBe(false);
-  });
-
-  it('offers a claude run waiting on a person while its terminal is kept open', () => {
-    const recent = { harness: 'claude', status: 'needs_you', endedAt: '2026-01-01T00:15:00Z' };
-    const old = { harness: 'claude', status: 'needs_you', endedAt: '2026-01-01T00:05:00Z' };
-    expect(canAttach(recent, now, window)).toBe(true);
-    expect(canAttach(old, now, window)).toBe(false);
-    expect(canAttach({ harness: 'claude', status: 'completed', endedAt: '2026-01-01T00:19:00Z' }, now, window)).toBe(
-      false,
-    );
+  it("offers a claude run while its worker keeps its terminal open, whatever the run's status", () => {
+    expect(canAttach({ harness: 'claude', terminalOpen: true })).toBe(true);
+    expect(canAttach({ harness: 'claude', terminalOpen: false })).toBe(false);
+    expect(canAttach({ harness: 'agent-core', terminalOpen: true })).toBe(false);
+    expect(canAttach(undefined)).toBe(false);
   });
 });

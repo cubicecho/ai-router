@@ -35,12 +35,24 @@ export interface WorkerConfig {
   /** The harnesses it offers in its hello. */
   harnesses: OfferedHarness[];
   /**
-   * How it runs the `claude` harness, or null when it doesn't offer it: the executable found on `PATH`, and
-   * `WORKER_CLAUDE_PERMISSION_MODE`.
+   * How it runs the `claude` harness, or null when it doesn't offer it: the executable found on `PATH`,
+   * `WORKER_CLAUDE_PERMISSION_MODE`, `WORKER_CLAUDE_IDLE_CLOSE_MS` and `WORKER_CLAUDE_MAX_KEPT_SESSIONS`.
    */
-  claude: { command: string; permissionMode: string } | null;
+  claude: ClaudeConfig | null;
   /** The worker's version, said in its hello. */
   version: string;
+}
+
+/** How the worker runs the `claude` harness. */
+export interface ClaudeConfig {
+  /** The `claude` executable. */
+  command: string;
+  /** Claude Code's `--permission-mode`. */
+  permissionMode: string;
+  /** How long Claude Code is kept open after a run with nothing in it. */
+  idleCloseMs: number;
+  /** The most Claude Codes kept open with nothing in them. */
+  maxKeptSessions: number;
 }
 
 /** The worker's environment was set wrong; the message says how to fix it. */
@@ -53,7 +65,8 @@ export class WorkerConfigError extends Error {
  *
  * @param env - The environment.
  * @returns The config.
- * @throws {WorkerConfigError} When `AI_ROUTER_URL` is missing or not a URL, or `WORKER_MAX_RUNS` is not a whole number above 0.
+ * @throws {WorkerConfigError} When `AI_ROUTER_URL` is missing or not a URL, or a number it reads is not a whole number
+ * above 0.
  */
 export function readWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
   const appUrl = readAppUrl(env.AI_ROUTER_URL);
@@ -68,7 +81,7 @@ export function readWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
     name: nonEmpty(env.WORKER_NAME) ?? host,
     machine: nonEmpty(env.WORKER_MACHINE) ?? readMachineId() ?? host,
     spaces: readSpaces(env.WORKER_SPACES),
-    maxRuns: readMaxRuns(env.WORKER_MAX_RUNS),
+    maxRuns: readCount('WORKER_MAX_RUNS', env.WORKER_MAX_RUNS, WORKER_DEFAULTS.maxRuns),
     root: nonEmpty(env.WORKER_ROOT) ?? process.cwd(),
     harnesses,
     claude,
@@ -106,9 +119,10 @@ function readAppUrl(value: string | undefined): string {
  * Reads whether and how the worker offers the `claude` harness.
  *
  * @param env - The environment.
- * @returns The executable and permission mode, or null when `claude` is not on `PATH`, node-pty is not installed, or
- * `WORKER_ENABLE_CLAUDE` is `0`.
- * @throws {WorkerConfigError} When `WORKER_CLAUDE_PERMISSION_MODE` is not one of Claude Code's modes.
+ * @returns The executable, the permission mode and how long and how many Claude Codes are kept open, or null when
+ * `claude` is not on `PATH`, node-pty is not installed, or `WORKER_ENABLE_CLAUDE` is `0`.
+ * @throws {WorkerConfigError} When `WORKER_CLAUDE_PERMISSION_MODE` is not one of Claude Code's modes, or
+ * `WORKER_CLAUDE_IDLE_CLOSE_MS` or `WORKER_CLAUDE_MAX_KEPT_SESSIONS` is not a whole number above 0.
  */
 function readClaude(env: NodeJS.ProcessEnv): WorkerConfig['claude'] {
   const command = findOnPath(CLAUDE_COMMAND, env.PATH ?? '');
@@ -129,7 +143,20 @@ function readClaude(env: NodeJS.ProcessEnv): WorkerConfig['claude'] {
       `Set WORKER_CLAUDE_PERMISSION_MODE to one of ${PERMISSION_MODES.join(', ')}, not "${given}".`,
     );
   }
-  return { command, permissionMode: parsed.data };
+  return {
+    command,
+    permissionMode: parsed.data,
+    idleCloseMs: readCount(
+      'WORKER_CLAUDE_IDLE_CLOSE_MS',
+      env.WORKER_CLAUDE_IDLE_CLOSE_MS,
+      CLAUDE_HARNESS_DEFAULTS.idleCloseMs,
+    ),
+    maxKeptSessions: readCount(
+      'WORKER_CLAUDE_MAX_KEPT_SESSIONS',
+      env.WORKER_CLAUDE_MAX_KEPT_SESSIONS,
+      CLAUDE_HARNESS_DEFAULTS.maxKeptSessions,
+    ),
+  };
 }
 
 /**
@@ -147,20 +174,22 @@ function readSpaces(value: string | undefined): string[] | null {
 }
 
 /**
- * Reads `WORKER_MAX_RUNS`.
+ * Reads a variable that holds a whole number above 0.
  *
+ * @param name - The variable's name, for the error.
  * @param value - Its value.
- * @returns The number, or the default when unset.
+ * @param fallback - The number when it is unset.
+ * @returns The number.
  * @throws {WorkerConfigError} When it is set to anything but a whole number above 0.
  */
-function readMaxRuns(value: string | undefined): number {
+function readCount(name: string, value: string | undefined, fallback: number): number {
   const given = nonEmpty(value);
   if (given === undefined) {
-    return WORKER_DEFAULTS.maxRuns;
+    return fallback;
   }
   const parsed = z.coerce.number().int().positive().safeParse(given);
   if (!parsed.success) {
-    throw new WorkerConfigError(`Set WORKER_MAX_RUNS to a whole number above 0, not "${given}".`);
+    throw new WorkerConfigError(`Set ${name} to a whole number above 0, not "${given}".`);
   }
   return parsed.data;
 }

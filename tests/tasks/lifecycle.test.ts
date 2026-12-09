@@ -13,8 +13,9 @@ import { RunStatus } from '../../server/runs/vocabulary.ts';
 import { createTaskRuntime } from '../../server/tasks/runtime.ts';
 import { closeTask, retryTask, sendToTask, startTask, stopTask } from '../../server/tasks/service.ts';
 import { TaskStatus } from '../../server/tasks/vocabulary.ts';
+import { wakeWorkers } from '../../server/tasks/wake.ts';
 import { closeTestDb, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
-import { helloWorker, seedRunner, seedSpace, startTestApp, type TestApp } from './fixtures.ts';
+import { type FakeWorker, helloWorker, seedRunner, seedSpace, startTestApp, type TestApp } from './fixtures.ts';
 
 let db: TestDb;
 let app: TestApp;
@@ -286,6 +287,68 @@ describe('steering, stopping and closing', () => {
     expect((await closeTask(app.tasks, task.id)).status).toBe(TaskStatus.Done);
     await expect(retryTask(app.tasks, task.id)).rejects.toThrow(/failed or cancelled/);
     await expect(stopTask(app.tasks, task.id)).rejects.toThrow(/queued or running/);
+  });
+});
+
+describe("a claude task's session", () => {
+  /** The session every first run here returns. */
+  const SESSION = 'claude-session-1';
+
+  /**
+   * Seeds a space that runs on `claude`, two workers that offer it, both online, and a task the first has run once.
+   *
+   * @returns The workers, the task, its first run, and the space.
+   */
+  async function ranOnce(): Promise<{
+    holder: FakeWorker;
+    other: FakeWorker;
+    taskId: string;
+    runId: string;
+    spaceId: string;
+  }> {
+    const { spaceId } = await seedSpace(db, 'code');
+    await seedRunner(db, spaceId, { name: 'sonnet', harness: Harness.Claude, model: 'sonnet', isDefault: true });
+    const harnesses = [{ name: Harness.Claude, models: ['sonnet'] }];
+    const holder = await helloWorker(app, { name: 'holder', harnesses });
+    const other = await helloWorker(app, { name: 'other', harnesses });
+    await holder.connect();
+    await other.connect();
+    const task = await startTask(app.tasks, { space: 'code', message: 'go' });
+    const first = await holder.claim();
+    if (first === undefined) {
+      throw new Error('no assignment');
+    }
+    expect(first.harnessSession).toBeNull();
+    await holder.finish(first.runId, { outcome: RunOutcome.Idle, messages: [], harnessSession: SESSION });
+    return { holder, other, taskId: task.id, runId: first.runId, spaceId };
+  }
+
+  it('goes back to the worker holding it while that worker is online, which is woken first', async () => {
+    const { holder, other, taskId, spaceId } = await ranOnce();
+    await sendToTask(app.tasks, taskId, 'next');
+    expect(await other.claim()).toBeUndefined();
+    expect(await holder.claim()).toMatchObject({ taskId, harnessSession: SESSION });
+    expect(await wakeWorkers(app.tasks, spaceId, holder.workerId)).toEqual([holder.workerId, other.workerId]);
+    expect(await wakeWorkers(app.tasks, spaceId, other.workerId)).toEqual([other.workerId, holder.workerId]);
+  });
+
+  it('goes to another worker with no session once the holder is offline', async () => {
+    const { holder, other, taskId } = await ranOnce();
+    holder.disconnect();
+    await vi.waitFor(() => expect(app.tasks.workers.isOnline(holder.workerId)).toBe(false));
+    await sendToTask(app.tasks, taskId, 'next');
+    expect(await other.claim()).toMatchObject({ taskId, harnessSession: null });
+  });
+
+  it('is released on its worker when the task is closed or stopped', async () => {
+    const { holder, taskId, runId } = await ranOnce();
+    await closeTask(app.tasks, taskId);
+    await vi.waitFor(() => expect(holder.messages).toContainEqual({ type: ChannelMessageType.Release, runId }));
+
+    await sendToTask(app.tasks, taskId, 'again');
+    holder.messages.length = 0;
+    await stopTask(app.tasks, taskId);
+    await vi.waitFor(() => expect(holder.messages).toContainEqual({ type: ChannelMessageType.Release, runId }));
   });
 });
 

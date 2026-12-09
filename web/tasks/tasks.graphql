@@ -68,6 +68,7 @@ query TaskPage($id: UUID!, $before: String, $runsPerPage: Int!) {
         endedAt
         error
         usage
+        terminalOpen
         timeline {
           runId
           seq

@@ -9,6 +9,7 @@ import { type Task, tasks } from '../db/tables/tasks.ts';
 import { RunStatus } from '../runs/vocabulary.ts';
 import { appendMessages } from './conversation.ts';
 import { publishTask, type TaskRuntime } from './runtime.ts';
+import { sessionRunOf } from './session.ts';
 import { TaskStatus } from './vocabulary.ts';
 import { wakeWorkers } from './wake.ts';
 
@@ -80,7 +81,8 @@ async function setStatus(tx: Transaction, taskId: string, status: TaskStatus): P
 }
 
 /**
- * Publishes a task that changed, and wakes the workers when it is queued.
+ * Publishes a task that changed, and wakes the workers when it is queued: the one holding its Claude Code session
+ * first.
  *
  * @param runtime - The runtime.
  * @param task - The task as it is now.
@@ -89,9 +91,49 @@ async function setStatus(tx: Transaction, taskId: string, status: TaskStatus): P
 async function changed(runtime: TaskRuntime, task: Task): Promise<Task> {
   publishTask(runtime, task);
   if (task.status === TaskStatus.Queued) {
-    await wakeWorkers(runtime, task.spaceId);
+    const session = await sessionRunOf(runtime.db, task.id);
+    await wakeWorkers(runtime, task.spaceId, session?.workerId ?? null);
   }
   return task;
+}
+
+/** A finished `claude` run whose Claude Code its worker may still keep open, to release when its task ends. */
+interface Release {
+  workerId: string;
+  runId: string;
+}
+
+/**
+ * Finds the Claude Code a task's worker may keep open after its latest `claude` run.
+ *
+ * @param tx - The transaction that locked the task.
+ * @param taskId - The task.
+ * @returns The run and its worker, or undefined when the run is still going (a cancel stops it) or there is none.
+ */
+async function keptSession(tx: Transaction, taskId: string): Promise<Release | undefined> {
+  const session = await sessionRunOf(tx, taskId);
+  if (session === undefined || session.endedAt === null || session.workerId === null) {
+    return undefined;
+  }
+  return { workerId: session.workerId, runId: session.runId };
+}
+
+/**
+ * Tells workers what a task's end means for them, once it has committed: stop its running run, and stop the Claude
+ * Code kept open after its last `claude` run. An offline worker is told nothing; it stops a kept Claude Code itself
+ * once it has waited long enough.
+ *
+ * @param runtime - The runtime.
+ * @param cancel - The run to stop.
+ * @param release - The finished run whose Claude Code to stop.
+ */
+function tellWorkers(runtime: TaskRuntime, cancel: Release | undefined, release: Release | undefined): void {
+  if (cancel !== undefined) {
+    runtime.workers.send(cancel.workerId, { type: ChannelMessageType.Cancel, runId: cancel.runId });
+  }
+  if (release !== undefined) {
+    runtime.workers.send(release.workerId, { type: ChannelMessageType.Release, runId: release.runId });
+  }
 }
 
 /**
@@ -194,7 +236,8 @@ export async function sendToTask(runtime: TaskRuntime, taskId: string, text: str
 }
 
 /**
- * Stops a queued or running task: it is `cancelled`, and a running run's worker is told to stop it.
+ * Stops a queued or running task: it is `cancelled`, a running run's worker is told to stop it, and a Claude Code kept
+ * open after its last run is released.
  *
  * @param runtime - The runtime.
  * @param taskId - The task.
@@ -202,22 +245,22 @@ export async function sendToTask(runtime: TaskRuntime, taskId: string, text: str
  * @throws NOT_FOUND for an unknown task; BAD_USER_INPUT for a task that is neither queued nor running.
  */
 export async function stopTask(runtime: TaskRuntime, taskId: string): Promise<Task> {
-  const { task, cancel } = await runtime.db.transaction(async (tx) => {
+  const { task, cancel, release } = await runtime.db.transaction(async (tx) => {
     const locked = await lockTask(tx, taskId);
     if (!STOPPABLE.includes(locked.status)) {
       throw badInput(`Only a queued or running task can be stopped; this one is ${locked.status}.`);
     }
     const cancelled = await cancelRun(tx, taskId);
-    return { task: await setStatus(tx, taskId, TaskStatus.Cancelled), cancel: cancelled };
+    const kept = await keptSession(tx, taskId);
+    return { task: await setStatus(tx, taskId, TaskStatus.Cancelled), cancel: cancelled, release: kept };
   });
-  if (cancel !== undefined) {
-    runtime.workers.send(cancel.workerId, { type: ChannelMessageType.Cancel, runId: cancel.runId });
-  }
+  tellWorkers(runtime, cancel, release);
   return changed(runtime, task);
 }
 
 /**
- * Closes a task: it is `done`. A running run is stopped first. A new message reopens it.
+ * Closes a task: it is `done`. A running run is stopped first, and a Claude Code kept open after its last run is
+ * released. A new message reopens it.
  *
  * @param runtime - The runtime.
  * @param taskId - The task.
@@ -225,14 +268,13 @@ export async function stopTask(runtime: TaskRuntime, taskId: string): Promise<Ta
  * @throws NOT_FOUND for an unknown task.
  */
 export async function closeTask(runtime: TaskRuntime, taskId: string): Promise<Task> {
-  const { task, cancel } = await runtime.db.transaction(async (tx) => {
+  const { task, cancel, release } = await runtime.db.transaction(async (tx) => {
     await lockTask(tx, taskId);
     const cancelled = await cancelRun(tx, taskId);
-    return { task: await setStatus(tx, taskId, TaskStatus.Done), cancel: cancelled };
+    const kept = await keptSession(tx, taskId);
+    return { task: await setStatus(tx, taskId, TaskStatus.Done), cancel: cancelled, release: kept };
   });
-  if (cancel !== undefined) {
-    runtime.workers.send(cancel.workerId, { type: ChannelMessageType.Cancel, runId: cancel.runId });
-  }
+  tellWorkers(runtime, cancel, release);
   return changed(runtime, task);
 }
 

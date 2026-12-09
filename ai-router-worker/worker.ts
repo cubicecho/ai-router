@@ -34,7 +34,8 @@ export interface RunningWorker {
    */
   runs(): string[];
   /**
-   * Stops it: drops the channel, kills every run's child and finishes each run as `failed`.
+   * Stops it: drops the channel, kills every run's child and finishes each run as `failed`, and stops every Claude
+   * Code it kept open.
    *
    * @returns Resolves once that is done, or the stop deadline passed.
    */
@@ -86,7 +87,16 @@ export function startWorker(config: WorkerConfig, deps: WorkerDeps = {}): Runnin
   const claude =
     config.claude === null
       ? null
-      : { ...config.claude, settings: { ...CLAUDE_HARNESS_DEFAULTS, ...deps.claudeSettings } };
+      : {
+          command: config.claude.command,
+          permissionMode: config.claude.permissionMode,
+          settings: {
+            ...CLAUDE_HARNESS_DEFAULTS,
+            idleCloseMs: config.claude.idleCloseMs,
+            maxKeptSessions: config.claude.maxKeptSessions,
+            ...deps.claudeSettings,
+          },
+        };
   const runs = createRunHost({ doors, root: config.root, claude, onFree: claim, settings });
 
   const hello = async (): Promise<string> => {
@@ -111,6 +121,8 @@ export function startWorker(config: WorkerConfig, deps: WorkerDeps = {}): Runnin
       runs.input(message.runId, message.text);
     } else if (message.type === ChannelMessageType.Cancel) {
       runs.cancel(message.runId, RunError.Cancelled);
+    } else if (message.type === ChannelMessageType.Release) {
+      runs.release(message.runId);
     } else if (message.type === ChannelMessageType.Keys) {
       runs.keys(message.runId, Buffer.from(message.data, 'base64'));
     } else if (message.type === ChannelMessageType.Resize) {

@@ -64,14 +64,20 @@ export interface RunHost {
    */
   cancel(runId: string, reason: RunError): void;
   /**
+   * Stops the Claude Code a finished `claude` run left open, unless a later run of its task is in it now.
+   *
+   * @param runId - The finished run.
+   */
+  release(runId: string): void;
+  /**
    * Names the runs held now, as the hello says them.
    *
    * @returns Their ids.
    */
   ids(): string[];
   /**
-   * Kills every child and finishes each run as `failed`, "worker stopped". Claude Code kept open for a person is
-   * stopped too.
+   * Kills every child and finishes each run as `failed`, "worker stopped". Claude Code kept open after its run is
+   * stopped too, and the app told its terminal closed.
    *
    * @returns Resolves once each is finished, or the stop deadline passed.
    */
@@ -158,6 +164,7 @@ export function createRunHost(options: RunHostOptions): RunHost {
           ...claude,
           root,
           postTerminal: doors.terminal,
+          postTerminalClosed: doors.terminalClosed,
           killGraceMs: settings.killGraceMs,
         });
 
@@ -279,15 +286,18 @@ export function createRunHost(options: RunHostOptions): RunHost {
       claudeHarness?.resize(runId, cols, rows);
     },
     cancel,
+    release: (runId) => {
+      claudeHarness?.release(runId);
+    },
     ids: () => [...runs.keys()],
     stop: async () => {
       const going = [...runs.entries()];
       for (const [runId] of going) {
         cancel(runId, RunError.WorkerStopped);
       }
-      claudeHarness?.stop();
+      const closed = claudeHarness?.stop();
       const deadline = delay(settings.stopDeadlineMs, undefined, { ref: false });
-      await Promise.race([Promise.all(going.map(([, held]) => held.done)), deadline]);
+      await Promise.race([Promise.all([...going.map(([, held]) => held.done), closed]), deadline]);
     },
   };
 }

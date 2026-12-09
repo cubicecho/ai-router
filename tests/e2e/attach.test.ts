@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,15 +10,25 @@ import { RUNS_PATH } from '../../server/runs/doors.ts';
 import { closeTestDb, createTestDb, type TestDb } from '../helpers.ts';
 import { attach } from '../runs/attach.ts';
 import { post, startTestApp, type TestApp } from '../tasks/fixtures.ts';
-import { createSpace, sendToTask, setRunners, startTask, taskReaches, transcriptOf } from './graphql.ts';
+import {
+  closeTask,
+  createSpace,
+  readTask,
+  sendToTask,
+  setRunners,
+  startTask,
+  taskReaches,
+  transcriptOf,
+} from './graphql.ts';
 
 // Attach, the whole way: the real worker runs a `claude` task on the stand-in Claude Code in a real pseudo-terminal,
-// its output reaches GET /runs/:id/terminal, and the keys and size posted to the app reach the stand-in.
+// its output reaches GET /runs/:id/terminal, and the keys and size posted to the app reach the stand-in. Claude Code
+// stays open between the task's runs, and closing the task closes it.
 
 /** How long a run may take: Claude Code is a process, and each hook another. */
 const RUN_TIMEOUT_MS = 20_000;
-/** How long the test may take: two runs in a row. */
-const TEST_TIMEOUT_MS = 2 * RUN_TIMEOUT_MS;
+/** How long the test may take: three runs in a row, and the close. */
+const TEST_TIMEOUT_MS = 4 * RUN_TIMEOUT_MS;
 const FAKE_CLAUDE = fileURLToPath(new URL('../ai-router-worker/fake-claude.ts', import.meta.url));
 
 let db: TestDb;
@@ -47,7 +57,7 @@ beforeAll(async () => {
     maxRuns: 1,
     root,
     harnesses: [{ name: Harness.Claude, models: ['sonnet'] }],
-    claude: { command, permissionMode: 'acceptEdits' },
+    claude: { command, permissionMode: 'acceptEdits', idleCloseMs: 60_000, maxKeptSessions: 4 },
     version: '0.0.0-test',
   };
   worker = startWorker(config, {
@@ -57,7 +67,6 @@ beforeAll(async () => {
       pasteEnterDelayMs: 30,
       transcriptPollMs: 100,
       terminalFlushMs: 20,
-      lingerMs: 15_000,
     },
   });
 });
@@ -72,7 +81,7 @@ afterAll(async () => {
 
 describe('Attach, end to end', () => {
   it(
-    'shows a needs_you terminal, types into it, and follows the run that takes it over',
+    'shows a needs_you terminal, types into it, follows the runs that take it over, and closes it with the task',
     async () => {
       const taskId = await startTask(app.base, 'code', 'Ask for permission.');
       const asked = await taskReaches(app.base, taskId, 'needs_you', RUN_TIMEOUT_MS);
@@ -99,6 +108,26 @@ describe('Attach, end to end', () => {
       await vi.waitFor(() => expect(reattached.text()).toContain('PROMPT:Thanks, now finish.'));
       expect(reattached.text()).toContain('KEYS:"1"');
       reattached.close();
+
+      // An idle finish keeps Claude Code open too: the third run pastes into the same process.
+      await vi.waitFor(async () => expect((await readTask(app.base, taskId)).runs[1]?.terminalOpen).toBe(true));
+      await sendToTask(app.base, taskId, 'And one more.');
+      const again = await taskReaches(app.base, taskId, 'idle', RUN_TIMEOUT_MS);
+      expect(again.runs).toHaveLength(3);
+      expect(transcriptOf(again).at(-1)).toEqual(['assistant', 'Done: And one more.']);
+      const launches = readFileSync(join(root, 'tasks', taskId, 'claude-args.jsonl'), 'utf8')
+        .trim()
+        .split('\n');
+      expect(launches).toHaveLength(1);
+      const third = again.runs[2]?.id ?? '';
+      await vi.waitFor(async () => expect((await readTask(app.base, taskId)).runs[2]?.terminalOpen).toBe(true));
+      const last = await attach(app.base, third);
+      await vi.waitFor(() => expect(last.text()).toContain('PROMPT:And one more.'));
+
+      // Done releases it: the worker stops Claude Code and says so, and Attach goes.
+      await closeTask(app.base, taskId);
+      await vi.waitFor(() => expect(last.isEnded()).toBe(true), { timeout: RUN_TIMEOUT_MS });
+      expect((await readTask(app.base, taskId)).runs[2]?.terminalOpen).toBe(false);
     },
     TEST_TIMEOUT_MS,
   );

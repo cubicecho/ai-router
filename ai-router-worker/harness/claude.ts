@@ -12,9 +12,11 @@
  *   127.0.0.1 at a random path (see `claude-hook.ts`).
  *
  * SessionStart, then a quiet terminal, says Claude Code is ready, and the task's newest message is pasted in. Tool
- * hooks and a poll read the transcript for the run's events. Stop ends the run `idle` with the session id, and Claude
- * Code is stopped. A permission prompt or a question ends the run `needs_you`, and Claude Code is kept running for
- * a while so a person can attach and answer; the task's next run, if it comes meanwhile, takes that terminal over.
+ * hooks and a poll read the transcript for the run's events. Stop ends the run `idle` with the session id; a
+ * permission prompt or a question ends it `needs_you`. Either way Claude Code is kept open, so a person can attach,
+ * and the task's next run takes that terminal over and pastes its message in. A kept Claude Code is stopped when the
+ * app releases it (its task was closed), when it has waited `idleCloseMs`, when more than `maxKeptSessions` wait (the
+ * one that waited longest goes), and when the worker stops. Each one that exits is told to the app, so Attach goes.
  *
  * node-pty is a native module: it is loaded only when a `claude` run starts.
  */
@@ -98,6 +100,8 @@ export interface ClaudeHarnessOptions {
   permissionMode: string;
   /** Posts a run's terminal output to the app. */
   postTerminal: (runId: string, bytes: Uint8Array) => Promise<Delivery>;
+  /** Tells the app a run's terminal closed. */
+  postTerminalClosed: (runId: string) => Promise<Delivery>;
   /** How long Claude Code gets after SIGTERM before it is killed. */
   killGraceMs: number;
   settings: ClaudeHarnessSettings;
@@ -130,8 +134,19 @@ export interface ClaudeHarness {
    * @returns False when no terminal here serves the run.
    */
   resize(runId: string, cols: number, rows: number): boolean;
-  /** Stops every Claude Code the worker holds, the ones kept open for a person included. */
-  stop(): void;
+  /**
+   * Stops the Claude Code a finished run left open, unless a later run of its task is in it now.
+   *
+   * @param runId - The finished run.
+   * @returns False when there is none to stop.
+   */
+  release(runId: string): boolean;
+  /**
+   * Stops every Claude Code the worker holds, the ones kept open after their run included.
+   *
+   * @returns Resolves once each has exited and the app was told its terminal closed.
+   */
+  stop(): Promise<void>;
 }
 
 /** A run the harness is driving. */
@@ -160,8 +175,12 @@ interface Session {
   terminal: TerminalStream;
   /** Every run it served, so an attached person's keys still reach it after the run ended. */
   runIds: Set<string>;
-  /** The run it drives now; none while it is kept open for a person. */
+  /** The run it drives now; none while it is kept open for the task's next run. */
   run: DrivenRun | undefined;
+  /** When it was last left with no run in it, or last typed into then, by `performance.now()`. */
+  idleSince: number;
+  /** Resolves once it has exited and the app was told its terminal closed. */
+  closed: Promise<void>;
   /** Whether SessionStart came, or the wait for it ran out. */
   isStarted: boolean;
   /** Whether the terminal is ready for a paste. */
@@ -177,7 +196,7 @@ interface Session {
     quiet?: NodeJS.Timeout;
     submit?: NodeJS.Timeout;
     poll?: NodeJS.Timeout;
-    linger?: NodeJS.Timeout;
+    idleClose?: NodeJS.Timeout;
     kill?: NodeJS.Timeout;
   };
 }
@@ -198,6 +217,12 @@ interface TerminalStream {
   retarget(runId: string): void;
   /** Sends what is queued. */
   flush(): void;
+  /**
+   * Sends what is queued, then tells the app the terminal closed, under the run its output went to last.
+   *
+   * @returns Resolves once both are sent, or given up.
+   */
+  close(): Promise<void>;
 }
 
 /** node-pty, loaded once, the first time a `claude` run starts. */
@@ -326,13 +351,13 @@ function questionsOf(input: unknown): string {
  * Makes a run's terminal output stream.
  *
  * @param runId - The run the first output belongs to.
- * @param post - Posts a chunk.
+ * @param doors - Post a chunk, and say the terminal closed.
  * @param settings - The batch's wait and size.
  * @returns The stream.
  */
 function createTerminalStream(
   runId: string,
-  post: ClaudeHarnessOptions['postTerminal'],
+  doors: Pick<ClaudeHarnessOptions, 'postTerminal' | 'postTerminalClosed'>,
   settings: Pick<ClaudeHarnessSettings, 'terminalFlushMs' | 'terminalChunkBytes'>,
 ): TerminalStream {
   let target = runId;
@@ -355,7 +380,7 @@ function createTerminalStream(
     for (let start = 0; start < bytes.length; start += settings.terminalChunkBytes) {
       const chunk = bytes.subarray(start, start + settings.terminalChunkBytes);
       sending = sending.then(async () => {
-        await post(to, chunk);
+        await doors.postTerminal(to, chunk);
       });
     }
   };
@@ -376,6 +401,14 @@ function createTerminalStream(
       target = next;
     },
     flush,
+    close: () => {
+      flush();
+      const last = target;
+      sending = sending.then(async () => {
+        await doors.postTerminalClosed(last);
+      });
+      return sending;
+    },
   };
 }
 
@@ -386,7 +419,7 @@ function createTerminalStream(
  * @returns The harness.
  */
 export function createClaudeHarness(options: ClaudeHarnessOptions): ClaudeHarness {
-  const { command, root, permissionMode, postTerminal, killGraceMs, settings } = options;
+  const { command, root, permissionMode, killGraceMs, settings } = options;
   const sessions = new Map<string, Session>();
 
   const sessionOfRun = (runId: string): Session | undefined =>
@@ -468,6 +501,35 @@ export function createClaudeHarness(options: ClaudeHarnessOptions): ClaudeHarnes
     session.timers.quiet = setTimeout(() => markReady(session), settings.readyQuietMs);
   };
 
+  /** Starts, or starts again, the wait after which a session with no run in it is stopped. */
+  const waitIdle = (session: Session): void => {
+    clearTimeout(session.timers.idleClose);
+    session.idleSince = performance.now();
+    session.timers.idleClose = setTimeout(() => {
+      console.log(
+        `[ai-router-worker] task ${session.taskId}: Claude Code waited ${settings.idleCloseMs} ms; stopping it`,
+      );
+      kill(session);
+    }, settings.idleCloseMs);
+    session.timers.idleClose.unref();
+  };
+
+  /** Keeps a session open for its task's next run; one more than the cap stops the one that has waited longest. */
+  const keep = (session: Session): void => {
+    waitIdle(session);
+    const kept = [...sessions.values()].filter(
+      (held) => held.run === undefined && !held.isExited && held.timers.kill === undefined,
+    );
+    if (kept.length <= settings.maxKeptSessions) {
+      return;
+    }
+    const longest = kept.reduce((oldest, held) => (held.idleSince < oldest.idleSince ? held : oldest));
+    console.log(
+      `[ai-router-worker] task ${longest.taskId}: more than ${settings.maxKeptSessions} Claude Codes kept; stopping it`,
+    );
+    kill(longest);
+  };
+
   const unbind = (session: Session): DrivenRun | undefined => {
     const { run } = session;
     session.run = undefined;
@@ -499,12 +561,7 @@ export function createClaudeHarness(options: ClaudeHarnessOptions): ClaudeHarnes
       harnessSession: session.sessionId,
     };
     run.report.end(result, '');
-    if (outcome === RunOutcome.NeedsYou) {
-      session.timers.linger = setTimeout(() => kill(session), settings.lingerMs);
-      session.timers.linger.unref();
-      return;
-    }
-    kill(session);
+    keep(session);
   };
 
   const onHook = (session: Session, hook: HookInput): void => {
@@ -583,8 +640,8 @@ export function createClaudeHarness(options: ClaudeHarnessOptions): ClaudeHarnes
     session.run = run;
     session.runIds.add(runId);
     session.terminal.retarget(runId);
-    clearTimeout(session.timers.linger);
-    session.timers.linger = undefined;
+    clearTimeout(session.timers.idleClose);
+    session.timers.idleClose = undefined;
     session.timers.poll = setInterval(() => drain(session), settings.transcriptPollMs);
     // The task's message is in the conversation already: the run's messages are what comes after it.
     session.transcript.skipNextPrompt();
@@ -633,6 +690,10 @@ export function createClaudeHarness(options: ClaudeHarnessOptions): ClaudeHarnes
         CLAUDE_CODE_DISABLE_TERMINAL_TITLE: '1',
       },
     });
+    let markClosed: () => void = () => undefined;
+    const closed = new Promise<void>((resolve) => {
+      markClosed = resolve;
+    });
     const opened: Session = {
       taskId,
       sessionId,
@@ -640,9 +701,11 @@ export function createClaudeHarness(options: ClaudeHarnessOptions): ClaudeHarnes
       hooks: hooks.server,
       transcript: createTranscriptReader(),
       transcriptPath: undefined,
-      terminal: createTerminalStream(runId, postTerminal, settings),
+      terminal: createTerminalStream(runId, options, settings),
       runIds: new Set(),
       run: undefined,
+      idleSince: performance.now(),
+      closed,
       isStarted: false,
       isReady: false,
       isExited: false,
@@ -679,7 +742,10 @@ export function createClaudeHarness(options: ClaudeHarnessOptions): ClaudeHarnes
       for (const timer of Object.values(opened.timers)) {
         clearTimeout(timer);
       }
-      opened.terminal.flush();
+      void opened.terminal
+        .close()
+        .catch(() => undefined)
+        .then(markClosed);
       opened.hooks.close();
       if (sessions.get(taskId) === opened) {
         sessions.delete(taskId);
@@ -738,6 +804,10 @@ export function createClaudeHarness(options: ClaudeHarnessOptions): ClaudeHarnes
         return false;
       }
       session.pty.write(data);
+      // Someone is typing into a kept Claude Code: it isn't idle.
+      if (session.run === undefined && session.timers.kill === undefined) {
+        waitIdle(session);
+      }
       return true;
     },
     resize: (runId, cols, rows) => {
@@ -748,10 +818,21 @@ export function createClaudeHarness(options: ClaudeHarnessOptions): ClaudeHarnes
       session.pty.resize(cols, rows);
       return true;
     },
-    stop: () => {
-      for (const session of sessions.values()) {
+    release: (runId) => {
+      const session = sessionOfRun(runId);
+      if (session === undefined || session.isExited || session.run !== undefined) {
+        return false;
+      }
+      console.log(`[ai-router-worker] task ${session.taskId}: released; stopping its Claude Code`);
+      kill(session);
+      return true;
+    },
+    stop: async () => {
+      const held = [...sessions.values()];
+      for (const session of held) {
         kill(session);
       }
+      await Promise.all(held.map((session) => session.closed));
     },
   };
 }

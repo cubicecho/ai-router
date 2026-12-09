@@ -27,7 +27,7 @@ machines pick them up; you watch each task's runs live and steer them.
 | **Worker** | A program on a machine that dials in, says which spaces, harnesses and models it serves, and claims queued tasks. The package is `@cubicecho/ai-router-worker` in `ai-router-worker/`. Online while its channel is open. | `workers`; `server/workers/` |
 | **Channel** | A worker's open SSE stream from the app: `wake`, `input`, `cancel` (and step 4's `keys`, `resize`). Kept in memory. | `server/workers/registry.ts` |
 | **Live bus** | What changed, in this process: tasks by space, run events by task, presence. Subscriptions and `/v1`'s waits hear it. | `server/tasks/live.ts` |
-| **Terminal** | A `claude` run's terminal on its worker, as Attach shows it: the newest 256 KiB of its output, kept in memory for whoever attaches, and the people attached now. It can outlive its run (a `needs_you` Claude Code stays open 10 minutes), and a later run of the task can take it over. | `server/runs/terminals.ts`, the `/runs` doors |
+| **Terminal** | A `claude` run's terminal on its worker, as Attach shows it: the newest 256 KiB of its output, kept in memory for whoever attaches, and the people attached now. It outlives its run (the worker keeps Claude Code open for the task's next run), and a later run of the task takes it over. Open from its first output until its worker says Claude Code exited. | `server/runs/terminals.ts`, the `/runs` doors |
 | **Machine** | A computer. It groups its workers. | `machines` |
 | **Harness** | What a run runs on: `agent-core` (our loop) or `claude` (Claude Code in its terminal). | `Harness` in `server/runs/vocabulary.ts` |
 | **Provider** | An OpenAI-compatible model server: a name, a base URL and a sealed API key. `testProvider` asks it for its models. | `providers`; `server/providers/` |
@@ -56,9 +56,13 @@ machines pick them up; you watch each task's runs live and steer them.
   going away (`failed`). A stop marks it `cancelled` but leaves it open until one of those.
 - **A worker:** hello (upserted by name, with its machine) → channel open (online) → channel closed: a grace of
   `WORKER_DEFAULTS.reconnectGraceMs` (30 s), after which its running runs fail and their tasks are requeued once.
-- **A terminal:** made by its run's first output (or by someone attaching first); taken over, with its output so far,
-  by the next run of the task that prints; dropped after 30 minutes with no output, or when the app stops. Its
-  followers are ended then.
+- **A terminal:** made by its run's first output (or by someone attaching first), which opens it (`Run.terminalOpen`);
+  taken over, with its output so far, by the next run of the task that prints; closed when its worker says Claude
+  Code exited (its task was closed or stopped, it waited past the worker's idle close, the worker's cap of kept
+  sessions pushed it out, or the worker stopped), after 2 hours with no output, or when the app stops. Its followers
+  are ended then, and the task is published when it opens or closes.
+- **A `claude` task's session:** lives on the worker that ran its latest `claude` run. While that worker is online
+  the task's runs go only to it; once it is offline another worker may take the task, with no session.
 - **A provider's key / a server's env and headers:** written only through `setProviderApiKey`, `setServerEnv`,
   `setServerHeaders`, sealed before they are stored; read back only as `hasApiKey`, `envNames`, `headerNames`.
 
@@ -85,6 +89,8 @@ machines pick them up; you watch each task's runs live and steer them.
 - A worker name is one worker id, and a machine name one machine id, for as long as their rows live.
 - The channel registry, the live bus and the terminals are in memory: the app runs as one process.
 - Keys and resizes for a run go only to the worker in its `worker_id`, whatever the run's status; never to another.
+- A `claude` run gets the task's `harnessSession` only on the worker that ran the task's latest `claude` run; on any
+  other worker it gets none, since the session lives in that worker's `~/.claude`.
 - Deleting a space deletes its tasks, runners and links; deleting a task deletes its messages and runs.
 
 ## Glossary
