@@ -1,9 +1,13 @@
 import {
+  addedTwiceError,
   argsFromText,
   missingValueError,
-  rowsOfNames,
+  SecretAction,
+  secretEntriesFrom,
   secretEntriesOf,
   serverValuesOf,
+  storedSecretsError,
+  storedSecretsOf,
   textFromArgs,
 } from '../../../web/servers/server-draft.ts';
 
@@ -53,11 +57,39 @@ describe('secrets', () => {
     ).toEqual([{ name: 'TOKEN', value: 'x' }]);
   });
 
-  it('starts a replace from the names, with no values', () => {
-    expect(rowsOfNames(['A', 'B'])).toEqual([
-      { key: 'A', value: '' },
-      { key: 'B', value: '' },
+  it('starts an edit with every stored name kept', () => {
+    expect(storedSecretsOf(['A', 'B'])).toEqual([
+      { name: 'A', action: SecretAction.Keep, value: '' },
+      { name: 'B', action: SecretAction.Keep, value: '' },
     ]);
+  });
+
+  it('sends nothing while every stored name is kept and none is added', () => {
+    expect(secretEntriesFrom(storedSecretsOf(['A', 'B']), [{ key: '', value: '' }])).toBeNull();
+  });
+
+  it('keeps, replaces and removes each stored name on its own, then adds the new ones', () => {
+    const stored = [
+      { name: 'A', action: SecretAction.Keep, value: '' },
+      { name: 'B', action: SecretAction.Replace, value: 'b2' },
+      { name: 'C', action: SecretAction.Remove, value: '' },
+    ];
+    expect(secretEntriesFrom(stored, [{ key: ' D ', value: 'd1' }])).toEqual([
+      { name: 'A', keep: true },
+      { name: 'B', value: 'b2' },
+      { name: 'D', value: 'd1' },
+    ]);
+  });
+
+  it('names a stored name replaced with nothing, and one added twice', () => {
+    const stored = [{ name: 'Authorization', action: SecretAction.Replace, value: '' }];
+    expect(storedSecretsError(stored, 'header')).toBe(
+      'Give the header Authorization a new value, or keep the stored one.',
+    );
+    expect(addedTwiceError([{ key: 'authorization', value: 'x' }], stored, 'header')).toBe(
+      'The header authorization is stored already: replace it above.',
+    );
+    expect(addedTwiceError([{ key: 'X-Other', value: 'x' }], stored, 'header')).toBeUndefined();
   });
 
   it('names the first row that still needs a value', () => {

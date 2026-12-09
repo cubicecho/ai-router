@@ -531,10 +531,14 @@ type Mutation {
   """
   setProviderApiKey(apiKey: String, id: UUID!): Provider!
 
-  """Replaces a server's environment, each value sealed at rest."""
+  """
+  Replaces a server's environment, each value sealed at rest: a kept name stays as it was, a name left out goes.
+  """
   setServerEnv(env: [SecretEntryInput!]!, id: UUID!): Server!
 
-  """Replaces the headers sent to a server, each value sealed at rest."""
+  """
+  Replaces the headers sent to a server, each value sealed at rest: a kept name stays as it was, a name left out goes.
+  """
   setServerHeaders(headers: [SecretEntryInput!]!, id: UUID!): Server!
 
   """
@@ -1589,11 +1593,18 @@ input RunsStatusEnumFilter {
 }
 
 """
-A name and its value, written once and sealed at rest. The value is never served.
+A name and its value, sealed at rest; the value is never served. Give a new value, or keep the one stored under the
+name.
 """
 input SecretEntryInput {
+  """
+  Keeps the value stored under this name, unread. The name must have one.
+  """
+  keep: Boolean = false
   name: String!
-  value: String!
+
+  """The new value. Left out only with keep."""
+  value: String
 }
 
 type Server {

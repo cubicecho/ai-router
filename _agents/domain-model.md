@@ -73,7 +73,9 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 - **A `claude` task's session:** lives on the worker that ran its latest `claude` run. While that worker is online
   the task's runs go only to it; once it is offline another worker may take the task, with no session.
 - **A provider's key / a server's env and headers:** written only through `setProviderApiKey`, `setServerEnv`,
-  `setServerHeaders`, sealed before they are stored; read back only as `hasApiKey`, `envNames`, `headerNames`.
+  `setServerHeaders`, sealed before they are stored; read back only as `hasApiKey`, `envNames`, `headerNames`. A
+  server's write names every entry it leaves: each with a new value, or `keep` for the value stored under that name
+  (copied sealed, never opened); a name left out is removed.
 
 ## Invariants
 

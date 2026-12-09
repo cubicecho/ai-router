@@ -6,7 +6,7 @@ import {
   SetServerHeadersDocument,
   UpdateServerDocument,
 } from '@/__generated__/graphql';
-import { InputField, SelectField, SwitchField, TextareaField, useAppForm } from '@/components/app-form';
+import { InputField, SelectField, TextareaField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { formWrapperSlot } from '@/components/form-wrapper';
 import { KeyValueRowsField } from '@/components/key-value-rows-field';
@@ -19,15 +19,19 @@ import { duplicateKeys, type KeyValueRow } from '@/lib/key-value';
 import { NAME_HINT, nameError } from '@/providers/names';
 import { SERVERS_QUERY_KEYS } from '@/servers/query-keys';
 import {
+  addedTwiceError,
   missingValueError,
-  rowsOfNames,
   type SecretEntry,
   type ServerKindValue,
   type ServerValues,
-  secretEntriesOf,
+  type StoredSecret,
+  secretEntriesFrom,
   serverValuesOf,
+  storedSecretsError,
+  storedSecretsOf,
   textFromArgs,
 } from '@/servers/server-draft';
+import { StoredSecretsField } from '@/servers/stored-secrets-field';
 
 /** What the server dialog is given. */
 export interface ServerDialogProps {
@@ -37,7 +41,7 @@ export interface ServerDialogProps {
   server: ServerFieldsFragment | null;
 }
 
-/** What one save sends: the row, and the secrets when they are replaced. */
+/** What one save sends: the row, and the secrets when any changed. */
 interface ServerSave {
   values: ServerValues;
   secrets: SecretEntry[] | null;
@@ -51,12 +55,19 @@ const KIND_OPTIONS = [
 
 /** What a server's secrets are called, by kind. */
 const SECRETS_WORDS = {
-  url: { many: 'headers', one: 'header', key: 'Name', add: 'Add header', field: 'Headers' },
-  command: { many: 'environment', one: 'variable', key: 'Variable', add: 'Add variable', field: 'Environment' },
+  url: { many: 'headers', one: 'header', key: 'Name', add: 'Add header', field: 'Headers', more: 'More headers' },
+  command: {
+    many: 'environment',
+    one: 'variable',
+    key: 'Variable',
+    add: 'Add variable',
+    field: 'Environment',
+    more: 'More variables',
+  },
 } as const satisfies Record<ServerKindValue, Record<string, string>>;
 
 /**
- * Saves a server's row, then replaces its secrets when asked.
+ * Saves a server's row, then writes its secrets when any changed.
  *
  * @param server - The server edited, or null for a new one.
  * @param save - The row and the secrets.
@@ -98,14 +109,23 @@ function namesOf(server: ServerFieldsFragment | null, kind: ServerKindValue): st
 }
 
 /**
- * Checks the secret rows.
+ * Checks the rows added.
  *
  * @param rows - The rows typed.
+ * @param stored - The names stored already.
  * @param kind - The server's kind.
  * @returns What is wrong with the first bad row, or undefined.
  */
-function secretsError(rows: readonly KeyValueRow[], kind: ServerKindValue): string | undefined {
+function secretsError(
+  rows: readonly KeyValueRow[],
+  stored: readonly StoredSecret[],
+  kind: ServerKindValue,
+): string | undefined {
   const words = SECRETS_WORDS[kind];
+  const twice = addedTwiceError(rows, stored, words.one);
+  if (twice !== undefined) {
+    return twice;
+  }
   if (kind === 'url') {
     const error = headersError(rows);
     if (error !== undefined) {
@@ -137,17 +157,15 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
       url: server?.url ?? '',
       command: server?.command ?? '',
       argsText: textFromArgs(server?.args),
-      // A new server's secrets are always written; an existing one's only when the reader asks to replace them.
-      replaceSecrets: !isEdit,
-      secrets: rowsOfNames(namesOf(server, initialKind)),
+      // What is stored, a row each to keep, replace or remove; then the names added.
+      stored: storedSecretsOf(namesOf(server, initialKind)),
+      secrets: [] as KeyValueRow[],
     },
     onSubmit: ({ value }) => {
       const kind: ServerKindValue = value.kind === 'command' ? 'command' : 'url';
-      const entries = secretEntriesOf(value.secrets);
-      const isWritingSecrets = isEdit ? value.replaceSecrets : entries.length > 0;
       return save.mutateAsync({
         values: serverValuesOf({ ...value, kind }),
-        secrets: isWritingSecrets ? entries : null,
+        secrets: secretEntriesFrom(value.stored, value.secrets),
       });
     },
   });
@@ -179,12 +197,13 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
             listeners={{
               onChange: ({ value }) => {
                 const kind: ServerKindValue = value === 'command' ? 'command' : 'url';
-                form.setFieldValue('secrets', rowsOfNames(namesOf(server, kind)));
+                form.setFieldValue('stored', storedSecretsOf(namesOf(server, kind)));
+                form.setFieldValue('secrets', []);
               },
             }}
           />
-          <form.Subscribe selector={(state) => [state.values.kind, state.values.replaceSecrets] as const}>
-            {([kindValue, isReplacing]) => {
+          <form.Subscribe selector={(state) => state.values.kind}>
+            {(kindValue) => {
               const kind: ServerKindValue = kindValue === 'command' ? 'command' : 'url';
               const words = SECRETS_WORDS[kind];
               const names = namesOf(server, kind);
@@ -229,39 +248,37 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
                       />
                     </>
                   )}
-                  {isEdit ? (
-                    <SwitchField
+                  {names.length > 0 ? (
+                    <StoredSecretsField
                       form={form}
-                      name="replaceSecrets"
-                      label={`Replace the ${words.many}`}
-                      description={
-                        names.length === 0
-                          ? `None set. On, the ${words.many} below are sealed and saved.`
-                          : `Set now: ${names.join(', ')}. Values are never shown, so a replace sets every value again.`
-                      }
+                      name="stored"
+                      label={`Stored ${words.many}`}
+                      description="Values are sealed and never shown. Replace one to type a new value; the rest stay as they are."
+                      what={words.one}
+                      validators={{ onChange: ({ value }) => storedSecretsError(value, words.one) }}
                     />
                   ) : null}
-                  {isReplacing ? (
-                    <KeyValueRowsField
-                      form={form}
-                      name="secrets"
-                      label={words.field}
-                      description={`Sealed when saved and never shown again.${isEdit ? ` Every ${words.one} not listed is removed.` : ''}`}
-                      keyLabel={words.key}
-                      valueLabel="Value"
-                      addLabel={words.add}
-                      removeLabel={`Remove ${words.one}`}
-                      emptyTitle={`No ${words.many}.`}
-                      masked
-                      validators={{
-                        onChangeListenTo: ['kind', 'replaceSecrets'],
-                        onChange: ({ value, fieldApi }) =>
-                          fieldApi.form.getFieldValue('replaceSecrets') === true
-                            ? secretsError(value, fieldApi.form.getFieldValue('kind') === 'command' ? 'command' : 'url')
-                            : undefined,
-                      }}
-                    />
-                  ) : null}
+                  <KeyValueRowsField
+                    form={form}
+                    name="secrets"
+                    label={names.length > 0 ? words.more : words.field}
+                    description="Sealed when saved and never shown again."
+                    keyLabel={words.key}
+                    valueLabel="Value"
+                    addLabel={words.add}
+                    removeLabel={`Remove ${words.one}`}
+                    emptyTitle={names.length > 0 ? `No more ${words.one}s.` : `No ${words.many}.`}
+                    masked
+                    validators={{
+                      onChangeListenTo: ['kind', 'stored'],
+                      onChange: ({ value, fieldApi }) =>
+                        secretsError(
+                          value,
+                          fieldApi.form.getFieldValue('stored'),
+                          fieldApi.form.getFieldValue('kind') === 'command' ? 'command' : 'url',
+                        ),
+                    }}
+                  />
                 </>
               );
             }}

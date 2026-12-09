@@ -47,4 +47,51 @@ describe('servers over GraphQL', () => {
     const { servers: listed } = await client.expectOk('{ servers { id envNames } }');
     expect(listed).toEqual([{ id: createServer.id, envNames: ['A', 'B'] }]);
   });
+
+  describe('one key at a time', () => {
+    /**
+     * Makes a server with A, B and C in its env, and returns its id and what each is sealed as.
+     *
+     * @returns The server's id and its sealed env.
+     */
+    async function serverWithEnv(): Promise<{ id: string; sealed: Record<string, string> }> {
+      const { createServer } = await client.expectOk(CREATE_SERVER);
+      const env = [
+        { name: 'A', value: 'a1' },
+        { name: 'B', value: 'b1' },
+        { name: 'C', value: 'c1' },
+      ];
+      await client.expectOk(SET_ENV, { id: createServer.id, env });
+      const [row] = await db.select().from(servers).where(eq(servers.id, createServer.id));
+      return { id: createServer.id, sealed: row?.envSealed ?? {} };
+    }
+
+    it('keeps a kept value as it was stored, replaces a new one, and removes one left out', async () => {
+      const { id, sealed } = await serverWithEnv();
+      const env = [
+        { name: 'A', keep: true },
+        { name: 'B', value: 'b2' },
+      ];
+      const { setServerEnv } = await client.expectOk(SET_ENV, { id, env });
+      const [row] = await db.select().from(servers).where(eq(servers.id, id));
+      expect(setServerEnv.envNames).toEqual(['A', 'B']);
+      expect(row?.envSealed.A).toBe(sealed.A);
+      expect(box.open(row?.envSealed.B ?? '')).toBe('b2');
+      expect(row?.envSealed.C).toBeUndefined();
+    });
+
+    it('refuses to keep a name with no stored value, and changes nothing', async () => {
+      const { id, sealed } = await serverWithEnv();
+      const refused = await client.expectError(SET_ENV, { id, env: [{ name: 'D', keep: true }] });
+      expect(refused.message).toBe('D has no stored value to keep: give it one.');
+      const [row] = await db.select().from(servers).where(eq(servers.id, id));
+      expect(row?.envSealed).toEqual(sealed);
+    });
+
+    it('refuses a name with neither a value nor keep', async () => {
+      const { id } = await serverWithEnv();
+      const refused = await client.expectError(SET_ENV, { id, env: [{ name: 'A' }] });
+      expect(refused.message).toBe('A needs a value, or keep to leave the stored one.');
+    });
+  });
 });
