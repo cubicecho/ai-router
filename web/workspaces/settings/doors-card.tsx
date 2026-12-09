@@ -49,11 +49,11 @@ export function DoorsCard({ slug, runners }: DoorsCardProps) {
                 key={agent.name}
                 label={agent.isDefault ? 'Default agent' : agent.runner.name}
                 value={agent.name}
-                hint={joinStats(
-                  agent.isDefault ? `Runs on ${agent.runner.name}` : null,
-                  agent.runner.harness,
-                  agent.runner.model,
-                )}
+                hint={
+                  agent.isDefault
+                    ? `The default runner, ${agent.runner.name}`
+                    : joinStats(agent.runner.harness, agent.runner.model)
+                }
                 code
                 copyValue={agent.name}
                 copyLabel={`Copy the agent name ${agent.name}`}
