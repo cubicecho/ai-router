@@ -1,12 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { useState } from 'react';
 import { CreateWorkspaceDocument } from '@/__generated__/graphql';
 import { InputField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { formWrapperSlot } from '@/components/form-wrapper';
 import { Button } from '@/components/ui/button';
-import { Plus } from '@/components/ui/icons';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { WORKSPACES_QUERY_KEYS } from '@/workspaces/query-keys';
@@ -81,16 +79,5 @@ export function NewWorkspaceDialog({ onOpenChange }: NewWorkspaceDialogProps) {
         </>
       )}
     />
-  );
-}
-
-/** The New workspace button, and its dialog while it is open. */
-export function NewWorkspaceButton() {
-  const [isOpen, setIsOpen] = useState(false);
-  return (
-    <>
-      <Button variant="info" iconSlot={<Plus />} onClick={() => setIsOpen(true)} content="New workspace" />
-      {isOpen ? <NewWorkspaceDialog onOpenChange={setIsOpen} /> : null}
-    </>
   );
 }

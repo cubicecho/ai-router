@@ -43,9 +43,13 @@ describe('settingsTabsFor', () => {
     expect(tabs.map((tab) => tab.value)).toEqual(['general', 'providers']);
   });
 
-  it('keeps the workspaces while tools is on without agents', () => {
+  it('shows MCP servers and not Machines while tools is on without agents', () => {
     const tabs = settingsTabsFor({ models: false, tools: true, agents: false });
-    expect(tabs.map((tab) => tab.value)).toEqual(['general', 'servers', 'workspaces']);
+    expect(tabs.map((tab) => tab.value)).toEqual(['general', 'servers']);
+  });
+
+  it('has no Workspaces tab: the sidebar lists them', () => {
+    expect(settingsTabAt('/settings/workspaces')).toBeUndefined();
   });
 });
 

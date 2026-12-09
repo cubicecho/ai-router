@@ -43,9 +43,7 @@ export function WorkspaceSettingsRoute() {
               notFoundLabel="Workspace not found"
               level={2}
               description={`There is no workspace with the slug ${slug}. It may have been deleted.`}
-              actionSlot={
-                <Button variant="outline" linkSlot={<Link to="/settings/workspaces" />} content="All workspaces" />
-              }
+              actionSlot={<Button variant="outline" linkSlot={<Link to="/" />} content="Go home" />}
             />
             {isLoaded ? (
               <TabsContent value={current.value} className="mt-0">

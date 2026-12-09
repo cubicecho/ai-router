@@ -27,7 +27,7 @@ export function DeleteWorkspaceCard({ workspace }: DeleteWorkspaceCardProps) {
     meta: { success: 'Deleted' },
     onSuccess: async () => {
       // Off the page first, so its own query is not asked again for a workspace that is gone.
-      await navigate({ to: '/workspaces' });
+      await navigate({ to: '/' });
       await invalidate(WORKSPACES_QUERY_KEYS.all);
     },
   });

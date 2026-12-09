@@ -1,6 +1,6 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from '@tanstack/react-router';
 import { AppShell } from '@/shell/app-shell';
-import { FIRST_SETTINGS_TAB, MOVED_TO_SETTINGS, SETTINGS_PATH } from '@/shell/nav';
+import { FIRST_SETTINGS_TAB, MOVED_TO_SETTINGS, OLD_WORKSPACE_LISTS, SETTINGS_PATH } from '@/shell/nav';
 
 const rootRoute = createRootRoute();
 
@@ -99,12 +99,6 @@ const machinesRoute = createRoute({
   component: lazyRouteComponent(() => import('@/routes/machines'), 'MachinesRoute'),
 });
 
-const workspacesRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: 'workspaces',
-  component: lazyRouteComponent(() => import('@/routes/workspaces'), 'WorkspacesRoute'),
-});
-
 /** The old addresses of what are now settings tabs, kept for links and bookmarks. */
 const movedRoutes = MOVED_TO_SETTINGS.map(({ from, to }) =>
   createRoute({
@@ -112,6 +106,17 @@ const movedRoutes = MOVED_TO_SETTINGS.map(({ from, to }) =>
     path: from,
     beforeLoad: () => {
       throw redirect({ to, replace: true });
+    },
+  }),
+);
+
+/** The old lists of workspaces, which send a person home: the sidebar lists them now. */
+const oldWorkspaceListRoutes = OLD_WORKSPACE_LISTS.map((path) =>
+  createRoute({
+    getParentRoute: () => appRoute,
+    path,
+    beforeLoad: () => {
+      throw redirect({ to: '/', replace: true });
     },
   }),
 );
@@ -128,15 +133,9 @@ export const router = createRouter({
         workspaceGeneralRoute,
         oldWorkspaceSettingsRoute,
       ]),
-      settingsRoute.addChildren([
-        settingsIndexRoute,
-        generalRoute,
-        providersRoute,
-        serversRoute,
-        machinesRoute,
-        workspacesRoute,
-      ]),
+      settingsRoute.addChildren([settingsIndexRoute, generalRoute, providersRoute, serversRoute, machinesRoute]),
       ...movedRoutes,
+      ...oldWorkspaceListRoutes,
     ]),
   ]),
   defaultPreload: 'intent',

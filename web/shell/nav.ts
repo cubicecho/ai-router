@@ -6,7 +6,6 @@ export const SETTINGS_TABS = [
   { value: 'providers', to: '/settings/providers', label: 'Providers', shownWith: [Feature.Models] },
   { value: 'servers', to: '/settings/servers', label: 'MCP servers', shownWith: [Feature.Tools] },
   { value: 'machines', to: '/settings/machines', label: 'Machines', shownWith: [Feature.Agents] },
-  { value: 'workspaces', to: '/settings/workspaces', label: 'Workspaces', shownWith: [Feature.Tools, Feature.Agents] },
 ] as const;
 
 /** One settings tab. */
@@ -30,8 +29,10 @@ export const MOVED_TO_SETTINGS = [
   { from: '/providers', to: '/settings/providers' },
   { from: '/servers', to: '/settings/servers' },
   { from: '/machines', to: '/settings/machines' },
-  { from: '/workspaces', to: '/settings/workspaces' },
 ] as const;
+
+/** Where the workspaces were listed before the sidebar became their one list, kept for links and bookmarks. */
+export const OLD_WORKSPACE_LISTS = ['/workspaces', '/settings/workspaces'] as const;
 
 /** The path the Settings page is at. */
 export const SETTINGS_PATH = '/settings';
