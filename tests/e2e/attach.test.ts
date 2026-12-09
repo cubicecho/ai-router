@@ -1,0 +1,105 @@
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { HttpStatus } from '@cubicecho/server-kit/http';
+import type { WorkerConfig } from '../../ai-router-worker/config.ts';
+import { type RunningWorker, startWorker } from '../../ai-router-worker/worker.ts';
+import { Harness } from '../../protocol/worker.ts';
+import { RUNS_PATH } from '../../server/runs/doors.ts';
+import { closeTestDb, createTestDb, type TestDb } from '../helpers.ts';
+import { attach } from '../runs/attach.ts';
+import { post, startTestApp, type TestApp } from '../tasks/fixtures.ts';
+import { createRunner, createSpace, sendToTask, startTask, taskReaches, transcriptOf } from './graphql.ts';
+
+// Attach, the whole way: the real worker runs a `claude` task on the stand-in Claude Code in a real pseudo-terminal,
+// its output reaches GET /runs/:id/terminal, and the keys and size posted to the app reach the stand-in.
+
+/** How long a run may take: Claude Code is a process, and each hook another. */
+const RUN_TIMEOUT_MS = 20_000;
+/** How long the test may take: two runs in a row. */
+const TEST_TIMEOUT_MS = 2 * RUN_TIMEOUT_MS;
+const FAKE_CLAUDE = fileURLToPath(new URL('../ai-router-worker/fake-claude.ts', import.meta.url));
+
+let db: TestDb;
+let app: TestApp;
+let worker: RunningWorker;
+let root: string;
+let bin: string;
+
+beforeAll(async () => {
+  db = await createTestDb();
+  app = await startTestApp(db);
+  const spaceId = await createSpace(app.base, 'code');
+  await createRunner(app.base, { spaceId, name: 'claude', harness: Harness.Claude, model: 'sonnet', isDefault: true });
+
+  // Outside the checkout: a network share may not keep the bit that makes the stand-in executable.
+  bin = mkdtempSync(join(tmpdir(), 'e2e-claude-'));
+  const command = join(bin, 'claude');
+  writeFileSync(command, `#!/bin/sh\nexec "${process.execPath}" "${FAKE_CLAUDE}" "$@"\n`);
+  chmodSync(command, 0o755);
+  root = mkdtempSync(join(tmpdir(), 'e2e-claude-worker-'));
+  const config: WorkerConfig = {
+    appUrl: app.base,
+    name: 'claude-worker',
+    machine: 'e2e-machine',
+    spaces: null,
+    maxRuns: 1,
+    root,
+    harnesses: [{ name: Harness.Claude, models: ['sonnet'] }],
+    claude: { command, permissionMode: 'acceptEdits' },
+    version: '0.0.0-test',
+  };
+  worker = startWorker(config, {
+    settings: { reconnectMinMs: 50, eventFlushMs: 10, sendRetryMs: 10, killGraceMs: 500 },
+    claudeSettings: {
+      readyQuietMs: 100,
+      pasteEnterDelayMs: 30,
+      transcriptPollMs: 100,
+      terminalFlushMs: 20,
+      lingerMs: 15_000,
+    },
+  });
+});
+
+afterAll(async () => {
+  await worker.stop();
+  await app.close();
+  await closeTestDb(db);
+  rmSync(root, { recursive: true, force: true });
+  rmSync(bin, { recursive: true, force: true });
+});
+
+describe('Attach, end to end', () => {
+  it(
+    'shows a needs_you terminal, types into it, and follows the run that takes it over',
+    async () => {
+      const taskId = await startTask(app.base, 'code', 'Ask for permission.');
+      const asked = await taskReaches(app.base, taskId, 'needs_you', RUN_TIMEOUT_MS);
+      const first = asked.runs[0]?.id ?? '';
+
+      const attached = await attach(app.base, first);
+      expect(attached.status).toBe(HttpStatus.Ok);
+      await vi.waitFor(() => expect(attached.text()).toContain('PROMPT:Ask for permission.'));
+
+      const keys = await post(`${app.base}${RUNS_PATH}/${first}/keys`, { data: Buffer.from('1').toString('base64') });
+      expect(keys.status).toBe(HttpStatus.NoContent);
+      await vi.waitFor(() => expect(attached.text()).toContain('KEYS:"1"'), { timeout: RUN_TIMEOUT_MS });
+      const resize = await post(`${app.base}${RUNS_PATH}/${first}/resize`, { cols: 100, rows: 30 });
+      expect(resize.status).toBe(HttpStatus.NoContent);
+      await vi.waitFor(() => expect(attached.text()).toContain('SIZE:100x30'), { timeout: RUN_TIMEOUT_MS });
+
+      // The next run of the task takes the open terminal over: the first run's stream ends, and the new run's has it all.
+      await sendToTask(app.base, taskId, 'Thanks, now finish.');
+      const done = await taskReaches(app.base, taskId, 'idle', RUN_TIMEOUT_MS);
+      expect(transcriptOf(done).at(-1)).toEqual(['assistant', 'Done: Thanks, now finish.']);
+      await vi.waitFor(() => expect(attached.isEnded()).toBe(true));
+      const second = done.runs[1]?.id ?? '';
+      const reattached = await attach(app.base, second);
+      await vi.waitFor(() => expect(reattached.text()).toContain('PROMPT:Thanks, now finish.'));
+      expect(reattached.text()).toContain('KEYS:"1"');
+      reattached.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+});

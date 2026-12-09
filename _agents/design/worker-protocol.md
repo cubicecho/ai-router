@@ -22,7 +22,7 @@ So MCP and models are set up once, on the app, and every worker and harness uses
 | `POST /workers/:workerId/claim` | worker | Asks for one queued task it can run. The answer is `Assignment`, or 204 when there is none. The claim is atomic (`FOR UPDATE SKIP LOCKED`). |
 | `POST /workers/runs/:runId/events` | worker | `{ events: RunEventInput[] }`. The app numbers them (`seq`), stores them, and publishes them live. |
 | `POST /workers/runs/:runId/finish` | worker | `RunFinish`: `{ outcome: 'idle' \| 'needs_you' \| 'failed', error?, messages, usage?, harnessSession? }`. It ends the run and sets the task's status from `outcome`. |
-| `POST /workers/runs/:runId/terminal` | worker | Step 4. Raw terminal output bytes (`application/octet-stream`, one chunk per request, or a streaming body), relayed to people who are attached. |
+| `POST /workers/runs/:runId/terminal` | worker | Step 4. Raw terminal output bytes (`application/octet-stream`, one chunk per request, or a streaming body), relayed to people who are attached. Taken for a finished run too: a `needs_you` Claude Code keeps printing under its run's id. |
 
 `ChannelMessage` is one of:
 

@@ -4,8 +4,10 @@ import type { Response as ExpressResponse } from 'express';
 // Sends an answer (a provider's, or a runner's) back to the caller as it came: status, the headers a client acts on,
 // and the body byte for byte, a stream included.
 
-/** The answer headers passed back: what the body is, and when the provider takes another call. */
-const PASSED_BACK_HEADERS = new Set(['content-type', 'cache-control', 'retry-after', 'retry-after-ms']);
+/** The header that names the task a runner call continues, and that a runner's answer names its task in. */
+export const TASK_ID_HEADER = 'x-task-id';
+/** The answer headers passed back: what the body is, when the provider takes another call, and a runner's task. */
+const PASSED_BACK_HEADERS = new Set(['content-type', 'cache-control', 'retry-after', 'retry-after-ms', TASK_ID_HEADER]);
 /** The start of a provider's rate-limit headers, passed back too: `x-ratelimit-remaining-tokens`. */
 const RATE_LIMIT_HEADER_PREFIX = 'x-ratelimit-';
 
@@ -13,7 +15,7 @@ const RATE_LIMIT_HEADER_PREFIX = 'x-ratelimit-';
  * Tells whether an answer header goes back to the caller.
  *
  * @param name - The header's name, lower-cased as fetch gives it.
- * @returns True for the content type, caching, retry and rate-limit headers.
+ * @returns True for the content type, caching, retry, rate-limit and task headers.
  */
 function isPassedBack(name: string): boolean {
   return PASSED_BACK_HEADERS.has(name) || name.startsWith(RATE_LIMIT_HEADER_PREFIX);

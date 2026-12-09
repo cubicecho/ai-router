@@ -30,13 +30,14 @@ operation limits, health, shutdown and static files. React 19 on Vite, Tailwind 
 | `server/graphql/` | `build-schema.ts` (`createSchema`), `extensions.ts` (`SCHEMA_EXTENSIONS`), `schema-extension.ts` (the `SchemaExtension` type), `handler.ts`, `context.ts`, helpers |
 | `server/<concept>/` | `providers`, `servers`, `spaces`, `tasks`, `runs`, `workers`: each concept's `graphql.ts`, `vocabulary.ts`, doors and logic |
 | `server/secrets/` | `secret-box.ts` (AES-256-GCM sealing), `sealing-key.ts` |
-| `server/http/` | `not-built.ts`, the 501 a door answers until its step |
+| `server/http/` | what the doors share: `read-body.ts` (a zod-checked body, or 400), `event-stream.ts` (an SSE answer with a heartbeat) |
 | `drizzle/` | the generated migrations, committed |
 | `schema.graphql` | the printed schema (`npm run codegen`), committed so a change shows in review |
 | `scripts/write-schema.ts` | prints it |
 | `web/` | the UI: `main.tsx`, `router.tsx`, `shell/` (the frame, its places), `routes/` (one file per page), `<concept>/` (its `.graphql` operations, query keys, components), `lib/gql.ts` (the client), `components/` (cubeui, vendored) |
-| `tests/` | Vitest, in the same folders as `server/`: `helpers.ts` (PGlite), `graphql-client.ts` |
+| `tests/` | Vitest, in the same folders as `server/`: `helpers.ts` (PGlite), `graphql-client.ts`; `e2e/` runs the app on a port with the real worker, a scripted provider and the stdio MCP fixture |
 | `protocol/worker.ts` | the worker wire's zod schemas, shared with the worker. Not this step's |
+| `Dockerfile.worker`, `docker-compose.workers.example.yml` | the worker's image (`WITH_CLAUDE=1` adds Claude Code) and two workers on one machine; `docker-compose.yml`'s `worker` profile runs one beside the app |
 | `ai-router-worker/`, `tests/ai-router-worker/` | the worker package, `@cubicecho/ai-router-worker`. Not this step's; it imports only itself, agent-core and `protocol/` |
 
 ## Adding to the GraphQL schema
@@ -63,6 +64,7 @@ npm test             # vitest on PGlite
 npm run db:generate  # the next migration after a table change; commit it
 npm run build        # codegen + the web bundle
 docker compose up    # the app and Postgres
+docker compose --profile worker up  # and a worker beside them
 ```
 
 ## Things that are easy to get wrong

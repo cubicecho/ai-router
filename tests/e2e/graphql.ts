@@ -1,0 +1,147 @@
+// GraphQL over HTTP, as the web app sends it.
+
+/**
+ * Runs an operation on the app's `/graphql` and returns its data.
+ *
+ * @param base - The app's address.
+ * @param query - The operation.
+ * @param [variables] - Its variables.
+ * @returns The data.
+ * @throws When the answer has errors.
+ */
+// biome-ignore lint/suspicious/noExplicitAny: each test reads the fields its own query asked for
+export async function gql(base: string, query: string, variables: Record<string, unknown> = {}): Promise<any> {
+  const response = await fetch(`${base}/graphql`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ query, variables }),
+  });
+  const result = (await response.json()) as { data?: unknown; errors?: { message: string }[] };
+  if (result.errors !== undefined && result.errors.length > 0) {
+    throw new Error(`GraphQL refused: ${result.errors.map((error) => error.message).join('; ')}`);
+  }
+  return result.data;
+}
+
+/**
+ * Makes a space, through the mutations the Settings pages use.
+ *
+ * @param base - The app's address.
+ * @param slug - Its slug.
+ * @returns Its id.
+ */
+export async function createSpace(base: string, slug: string): Promise<string> {
+  const data = await gql(base, 'mutation($v: CreateSpaceInput!) { createSpace(values: $v) { id } }', {
+    v: { slug, name: slug, systemPrompt: 'Be brief.' },
+  });
+  return data.createSpace.id;
+}
+
+/**
+ * Adds a runner to a space.
+ *
+ * @param base - The app's address.
+ * @param values - Its fields.
+ */
+export async function createRunner(
+  base: string,
+  values: { spaceId: string; name: string; harness: string; model: string; isDefault?: boolean },
+): Promise<void> {
+  await gql(base, 'mutation($v: CreateSpaceRunnerInput!) { createSpaceRunner(values: $v) { id } }', { v: values });
+}
+
+/**
+ * Starts a task.
+ *
+ * @param base - The app's address.
+ * @param space - The space's slug.
+ * @param message - Its first message.
+ * @returns Its id.
+ */
+export async function startTask(base: string, space: string, message: string): Promise<string> {
+  const data = await gql(base, 'mutation($s: String!, $m: String!) { startTask(space: $s, message: $m) { id } }', {
+    s: space,
+    m: message,
+  });
+  return data.startTask.id;
+}
+
+/**
+ * Sends a message to a task.
+ *
+ * @param base - The app's address.
+ * @param taskId - The task.
+ * @param text - The message.
+ */
+export async function sendToTask(base: string, taskId: string, text: string): Promise<void> {
+  await gql(base, 'mutation($t: ID!, $x: String!) { sendToTask(taskId: $t, text: $x) { id } }', { t: taskId, x: text });
+}
+
+/** A task as the Task page reads it. */
+export interface TaskView {
+  status: string;
+  /** Each message: its role, and the rest of the OpenAI chat message as stored. */
+  messages: { role: string; content: { content?: unknown } }[];
+  runs: {
+    id: string;
+    status: string;
+    harness: string;
+    workerName: string;
+    events: { kind: string; data: unknown }[];
+  }[];
+}
+
+/**
+ * Reads a task, its messages and its runs' events, each in order.
+ *
+ * @param base - The app's address.
+ * @param taskId - The task.
+ * @returns The task.
+ */
+export async function readTask(base: string, taskId: string): Promise<TaskView> {
+  const data = await gql(
+    base,
+    `query($id: UUID!) {
+      task(where: { id: { eq: $id } }) {
+        status
+        messages(orderBy: { seq: { direction: asc, priority: 1 } }) { role content }
+        runs(orderBy: { startedAt: { direction: asc, priority: 1 } }) {
+          id status harness workerName
+          events(orderBy: { seq: { direction: asc, priority: 1 } }) { kind data }
+        }
+      }
+    }`,
+    { id: taskId },
+  );
+  return data.task;
+}
+
+/**
+ * Reads a task's messages as their roles and texts.
+ *
+ * @param task - The task.
+ * @returns `[role, content]` per message.
+ */
+export function transcriptOf(task: TaskView): [string, unknown][] {
+  return task.messages.map((message) => [message.role, message.content.content]);
+}
+
+/**
+ * Waits for a task to reach a status.
+ *
+ * @param base - The app's address.
+ * @param taskId - The task.
+ * @param status - The status.
+ * @param timeout - How long to wait.
+ * @returns The task then.
+ */
+export async function taskReaches(base: string, taskId: string, status: string, timeout: number): Promise<TaskView> {
+  return vi.waitFor(
+    async () => {
+      const task = await readTask(base, taskId);
+      expect(task.status).toBe(status);
+      return task;
+    },
+    { timeout, interval: 50 },
+  );
+}

@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { type Assignment, ChannelMessageType, RunOutcome } from '../../protocol/worker.ts';
 import { tasks } from '../../server/db/tables/tasks.ts';
-import { TASK_ID_HEADER } from '../../server/models/door.ts';
+import { TASK_ID_HEADER } from '../../server/models/relay.ts';
 import { createRunnerChat, createTaskTools } from '../../server/tasks/door-hooks.ts';
 import { TaskStatus } from '../../server/tasks/vocabulary.ts';
 import { closeTestDb, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';

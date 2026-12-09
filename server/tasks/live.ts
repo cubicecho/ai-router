@@ -21,7 +21,6 @@ interface Payloads {
   task: Task;
   runEvent: RunEventRow;
   presence: WorkerPresence;
-  terminal: Uint8Array;
 }
 
 /** A topic on the bus: a kind, and the key its listeners follow. */
@@ -41,8 +40,6 @@ export const topics = {
   runEventsOf: (taskId: string): Topic<'runEvent'> => ({ kind: 'runEvent', name: `run-events:${taskId}` }),
   /** Every worker's presence. */
   presence: (): Topic<'presence'> => ({ kind: 'presence', name: 'workers:presence' }),
-  /** A run's raw terminal output. Step 4's Attach follows it. */
-  terminalOf: (runId: string): Topic<'terminal'> => ({ kind: 'terminal', name: `terminal:${runId}` }),
 } as const;
 
 /**

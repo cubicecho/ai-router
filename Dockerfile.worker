@@ -1,0 +1,44 @@
+# syntax=docker/dockerfile:1
+# The worker, @cubicecho/ai-router-worker: `docker build -f Dockerfile.worker -t ai-router-worker .`
+# With Claude Code, for the `claude` harness: add `--build-arg WITH_CLAUDE=1` (and tag it, say, ai-router-worker:claude).
+
+FROM node:26-slim AS deps
+WORKDIR /app
+# node-pty, which the `claude` harness drives Claude Code with, builds from source on Linux. The tools stay here.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 make g++ \
+ && rm -rf /var/lib/apt/lists/*
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+
+FROM node:26-slim AS runtime
+ARG WITH_CLAUDE=0
+ARG CLAUDE_CODE_VERSION=latest
+# Claude Code, only when asked for. `claude --version` fails the build when the install left no working binary.
+RUN if [ "$WITH_CLAUDE" = "1" ]; then \
+      apt-get update \
+      && apt-get install -y --no-install-recommends git ca-certificates \
+      && rm -rf /var/lib/apt/lists/* \
+      && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+      && npm cache clean --force \
+      && claude --version; \
+    fi
+WORKDIR /app
+COPY --from=deps /app/node_modules node_modules
+# The worker reads its version from it, and Node its module type.
+COPY package.json ./
+# The worker isn't compiled: Node runs its TypeScript. It imports only itself, protocol/ and its dependencies.
+COPY protocol protocol
+COPY ai-router-worker ai-router-worker
+
+# Every run's working folder, and Claude Code's sign-in and sessions: mount a volume on each.
+RUN mkdir -p /work /claude && chown node:node /work /claude
+ENV NODE_ENV=production
+ENV WORKER_ROOT=/work
+ENV CLAUDE_CONFIG_DIR=/claude
+VOLUME ["/work"]
+USER node
+
+# Exec form, so node gets SIGTERM itself and finishes its runs. Run it with `init: true` (`docker run --init`), so the
+# runs' children are reaped.
+CMD ["node", "ai-router-worker/main.ts"]

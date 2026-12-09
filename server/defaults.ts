@@ -128,3 +128,28 @@ export const TASK_DEFAULTS: Readonly<TaskSettings> = Object.freeze({
   titleLength: 80,
   chatTimeoutMs: 600_000,
 });
+
+/** Attach: a run's terminal, as the `/runs` doors serve it. */
+export interface TerminalSettings {
+  /** How many of a run's newest terminal bytes are kept for whoever attaches next. */
+  bufferBytes: number;
+  /**
+   * How long a run's terminal may print nothing before its buffer is dropped and its followers are ended. Longer
+   * than the worker keeps a `needs_you` Claude Code open (10 minutes).
+   */
+  dropAfterQuietMs: number;
+  /** How often an attached stream gets a heartbeat comment, so a proxy doesn't close a quiet one. */
+  heartbeatMs: number;
+  /** The largest body `keys` and `resize` take. */
+  bodyLimit: string;
+}
+
+/** The terminals' defaults. */
+export const TERMINAL_DEFAULTS: Readonly<TerminalSettings> = Object.freeze({
+  // 256 KiB.
+  bufferBytes: 262_144,
+  // 30 minutes.
+  dropAfterQuietMs: 1_800_000,
+  heartbeatMs: 15_000,
+  bodyLimit: '64kb',
+});

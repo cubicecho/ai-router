@@ -1,4 +1,5 @@
 # ai-router and its Postgres: `docker compose up`, then open http://localhost:3000.
+# With a worker on this machine too, which runs the tasks: `docker compose --profile worker up`.
 # No auth: anyone who can reach the port can use and change everything. Run it only on a network you trust.
 name: ai-router
 services:
@@ -18,6 +19,32 @@ services:
     ports:
       - "${PORT:-3000}:3000"
 
+  # A worker beside the app (the `worker` profile). It shares the app's network, so the app's default public URL,
+  # http://localhost:3000, reaches the app from it. More workers, and Claude Code: docker-compose.workers.example.yml.
+  worker:
+    profiles: [worker]
+    image: ${AI_ROUTER_WORKER_IMAGE:-ai-router-worker}
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    restart: unless-stopped
+    depends_on:
+      - ai-router
+    network_mode: "service:ai-router"
+    # tini as PID 1 reaps the runs' children; node still gets SIGTERM and finishes its runs.
+    init: true
+    environment:
+      AI_ROUTER_URL: http://localhost:3000
+      WORKER_NAME: ${WORKER_NAME:-local}
+      WORKER_SPACES: ${WORKER_SPACES:-}
+      WORKER_MAX_RUNS: ${WORKER_MAX_RUNS:-1}
+    volumes:
+      - /etc/machine-id:/etc/machine-id:ro
+      - worker:/work
+    cpus: 2
+    mem_limit: 2g
+    pids_limit: 512
+
   postgres:
     image: postgres:18
     restart: unless-stopped
@@ -36,3 +63,4 @@ services:
 
 volumes:
   postgres:
+  worker:

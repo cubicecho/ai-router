@@ -1,7 +1,6 @@
 import type { Server } from 'node:http';
 import { HttpStatus } from '@cubicecho/server-kit/http';
 import { createApp } from '../../server/app.ts';
-import { HTTP_NOT_IMPLEMENTED } from '../../server/consts.ts';
 import { closeTestDb, createTestBox, createTestDb, portOf, type TestDb } from '../helpers.ts';
 
 describe('the app over HTTP', () => {
@@ -44,8 +43,8 @@ describe('the app over HTTP', () => {
     expect(response.status).toBe(HttpStatus.NotFound);
   });
 
-  it.each(['/runs/abc/events'])('answers 501 on %s until its step', async (path) => {
-    const response = await fetch(`${base}${path}`, { method: 'POST' });
-    expect(response.status).toBe(HTTP_NOT_IMPLEMENTED);
+  it('mounts the /runs doors, which answer 404 for a run that does not exist', async () => {
+    const response = await fetch(`${base}/runs/abc/terminal`);
+    expect(response.status).toBe(HttpStatus.NotFound);
   });
 });
