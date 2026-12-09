@@ -1,5 +1,5 @@
+import { ConnectCard } from '@/workspaces/settings/connect-card';
 import { DeleteWorkspaceCard } from '@/workspaces/settings/delete-workspace-card';
-import { DoorsCard } from '@/workspaces/settings/doors-card';
 import { GeneralCard } from '@/workspaces/settings/general-card';
 import { RunnersCard } from '@/workspaces/settings/runners-card';
 import { ServersCard } from '@/workspaces/settings/servers-card';
@@ -8,10 +8,10 @@ import { WorkersCard } from '@/workspaces/settings/workers-card';
 
 // A workspace page's tabs, one card each, shown once the page read the workspace.
 
-/** Connect: where apps reach the workspace, and its agents' names. */
+/** Connect: how apps reach the workspace's parts, with snippets to paste. */
 export function WorkspaceConnectTab() {
   const { workspace } = useLoadedWorkspace();
-  return <DoorsCard slug={workspace.slug} runners={workspace.runners} />;
+  return <ConnectCard slug={workspace.slug} runners={workspace.runners} />;
 }
 
 /** Models: the harness and model pairs its tasks run on, its runners. */

@@ -1,3 +1,5 @@
+import { APP_NAME } from '@/consts';
+
 /** A runner, as far as its agent's name needs it. */
 export interface AgentRunner {
   name: string;
@@ -13,8 +15,12 @@ export interface WorkspaceAgent<R extends AgentRunner = AgentRunner> {
 
 /** A workspace's doors, as an app is pointed at them. */
 export interface WorkspaceDoors<R extends AgentRunner = AgentRunner> {
+  /** Every provider's models: OpenAI's base URL, the app's and not the workspace's. */
+  models: string;
   /** The workspace's tools: MCP over Streamable HTTP. */
   tools: string;
+  /** What an MCP client files the workspace's tools under: `ai-router-<slug>`. */
+  toolsLabel: string;
   /** OpenAI's base URL for every workspace's agents. */
   agentsBase: string;
   /** The workspace's agents: one per runner. */
@@ -28,7 +34,7 @@ export interface WorkspaceDoors<R extends AgentRunner = AgentRunner> {
  * @param origin - Where the app is: such as `http://ai-router.lan:3000`, a slash at the end or not.
  * @param slug - The workspace's slug.
  * @param runners - Its runners.
- * @returns `<origin>/mcp/w/<slug>`, `<origin>/agents`, and the agents' names.
+ * @returns `<origin>/v1`, `<origin>/mcp/w/<slug>` with its label, `<origin>/agents`, and the agents' names.
  */
 export function workspaceDoors<R extends AgentRunner>(
   origin: string,
@@ -37,7 +43,9 @@ export function workspaceDoors<R extends AgentRunner>(
 ): WorkspaceDoors<R> {
   const base = origin.replace(/\/+$/, '');
   return {
+    models: `${base}/v1`,
     tools: `${base}/mcp/w/${encodeURIComponent(slug)}`,
+    toolsLabel: `${APP_NAME}-${slug}`,
     agentsBase: `${base}/agents`,
     agents: runners.map((runner) => ({ name: `${slug}/${runner.name}`, runner })),
   };

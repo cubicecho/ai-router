@@ -15,9 +15,11 @@ describe('workspaceDoors', () => {
   const qwen = { name: 'qwen4' };
   const opus = { name: 'opus' };
 
-  it('builds the tools URL under /mcp/w/<slug> and the agents base URL', () => {
+  it('builds /v1, the tools URL under /mcp/w/<slug> with its label, and the agents base URL', () => {
     const doors = workspaceDoors('http://ai-router.lan:3000/', 'default', []);
+    expect(doors.models).toBe('http://ai-router.lan:3000/v1');
     expect(doors.tools).toBe('http://ai-router.lan:3000/mcp/w/default');
+    expect(doors.toolsLabel).toBe('ai-router-default');
     expect(doors.agentsBase).toBe('http://ai-router.lan:3000/agents');
     expect(doors.agents).toEqual([]);
   });
