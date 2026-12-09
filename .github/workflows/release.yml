@@ -41,8 +41,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+      # Pinned: semantic-release 26 ends every release by pushing a refs/notes/* git note, and GitHub
+      # rejects pushes to that namespace, failing the job after the tag is out but before the GitHub
+      # release and the images. The plugin majors below are the ones 25 is proven with.
       - name: Install semantic-release
-        run: npm install -g semantic-release @semantic-release/commit-analyzer @semantic-release/release-notes-generator @semantic-release/changelog @semantic-release/npm @semantic-release/git @semantic-release/github
+        run: npm install -g semantic-release@25 @semantic-release/commit-analyzer@13 @semantic-release/release-notes-generator@14 @semantic-release/changelog@7 @semantic-release/npm@13 @semantic-release/git@11 @semantic-release/github@12
       # A dry run first: most pushes release nothing, and the image steps must not run then.
       - name: Release
         id: release
