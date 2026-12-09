@@ -1,7 +1,7 @@
 import { EventEmitter, on } from 'node:events';
 import type { Task } from '../db/tables/tasks.ts';
 
-/** A run event as stored, and as `runEventAdded` serves it. */
+/** A run event as stored, and as `/agents` streams it. */
 export interface RunEventRow {
   runId: string;
   seq: number;
@@ -43,7 +43,7 @@ export const topics = {
 } as const;
 
 /**
- * The app's in-process bus: what changed, for GraphQL subscriptions and for whoever waits on a task.
+ * The app's in-process bus: what changed, for the doors that follow a task and for whoever waits on one.
  *
  * @remarks
  * In memory, so one process. A second replica would need a shared bus, and the worker registry is in memory too.
@@ -66,7 +66,7 @@ export interface LiveBus {
    */
   listen<Kind extends keyof Payloads>(topic: Topic<Kind>, listener: (payload: Payloads[Kind]) => void): () => void;
   /**
-   * Follows a topic as an async iterator, for a subscription. It hears from the moment of the call, buffering until
+   * Follows a topic as an async iterator, for a stream. It hears from the moment of the call, buffering until
    * it is read.
    *
    * @param topic - The topic.
@@ -85,7 +85,7 @@ export interface LiveBus {
  */
 export function createLiveBus(): LiveBus {
   const emitter = new EventEmitter();
-  // Every open subscription is a listener: there is no sensible ceiling.
+  // Every open follower is a listener: there is no sensible ceiling.
   emitter.setMaxListeners(0);
   return {
     publish: (topic, payload) => {

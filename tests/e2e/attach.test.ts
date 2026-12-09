@@ -7,19 +7,12 @@ import type { WorkerConfig } from '../../ai-router-worker/config.ts';
 import { type RunningWorker, startWorker } from '../../ai-router-worker/worker.ts';
 import { Harness } from '../../protocol/worker.ts';
 import { RUNS_PATH } from '../../server/runs/doors.ts';
+import { closeTask } from '../../server/tasks/service.ts';
 import { closeTestDb, createTestDb, type TestDb } from '../helpers.ts';
 import { attach } from '../runs/attach.ts';
 import { post, startTestApp, type TestApp } from '../tasks/fixtures.ts';
-import {
-  closeTask,
-  createWorkspace,
-  readTask,
-  sendToTask,
-  setRunners,
-  startTask,
-  taskReaches,
-  transcriptOf,
-} from './graphql.ts';
+import { askAgent } from './agents.ts';
+import { createWorkspace, readTask, setRunners, taskReaches, transcriptOf } from './graphql.ts';
 
 // Attach, the whole way: the real worker runs a `claude` task on the stand-in Claude Code in a real pseudo-terminal,
 // its output reaches GET /runs/:id/terminal, and the keys and size posted to the app reach the stand-in. Claude Code
@@ -83,7 +76,9 @@ describe('Attach, end to end', () => {
   it(
     'shows a needs_you terminal, types into it, follows the runs that take it over, and closes it with the task',
     async () => {
-      const taskId = await startTask(app.base, 'code', 'Ask for permission.');
+      // The call answers once the run asks for the permission: the task waits for a person.
+      const { taskId, status } = await askAgent(app.base, 'code', 'Ask for permission.');
+      expect(status).toBe(HttpStatus.Ok);
       const asked = await taskReaches(app.base, taskId, 'needs_you', RUN_TIMEOUT_MS);
       const first = asked.runs[0]?.id ?? '';
 
@@ -99,7 +94,7 @@ describe('Attach, end to end', () => {
       await vi.waitFor(() => expect(attached.text()).toContain('SIZE:100x30'), { timeout: RUN_TIMEOUT_MS });
 
       // The next run of the task takes the open terminal over: the first run's stream ends, and the new run's has it all.
-      await sendToTask(app.base, taskId, 'Thanks, now finish.');
+      await askAgent(app.base, 'code', 'Thanks, now finish.', { taskId });
       const done = await taskReaches(app.base, taskId, 'idle', RUN_TIMEOUT_MS);
       expect(transcriptOf(done).at(-1)).toEqual(['assistant', 'Done: Thanks, now finish.']);
       await vi.waitFor(() => expect(attached.isEnded()).toBe(true));
@@ -111,7 +106,7 @@ describe('Attach, end to end', () => {
 
       // An idle finish keeps Claude Code open too: the third run pastes into the same process.
       await vi.waitFor(async () => expect((await readTask(app.base, taskId)).runs[1]?.terminalOpen).toBe(true));
-      await sendToTask(app.base, taskId, 'And one more.');
+      await askAgent(app.base, 'code', 'And one more.', { taskId });
       const again = await taskReaches(app.base, taskId, 'idle', RUN_TIMEOUT_MS);
       expect(again.runs).toHaveLength(3);
       expect(transcriptOf(again).at(-1)).toEqual(['assistant', 'Done: And one more.']);
@@ -124,8 +119,9 @@ describe('Attach, end to end', () => {
       const last = await attach(app.base, third);
       await vi.waitFor(() => expect(last.text()).toContain('PROMPT:And one more.'));
 
-      // Done releases it: the worker stops Claude Code and says so, and Attach goes.
-      await closeTask(app.base, taskId);
+      // Closing releases it (through the service: no door closes a task): the worker stops Claude Code and says so,
+      // and Attach goes.
+      await closeTask(app.tasks, taskId);
       await vi.waitFor(() => expect(last.isEnded()).toBe(true), { timeout: RUN_TIMEOUT_MS });
       expect((await readTask(app.base, taskId)).runs[2]?.terminalOpen).toBe(false);
     },

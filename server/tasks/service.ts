@@ -1,16 +1,16 @@
 import { badInput, conflict, notFound } from '@cubicecho/server-kit/graphql';
 import { and, desc, eq, isNull } from 'drizzle-orm';
-import { ChannelMessageType } from '../../protocol/worker.ts';
+import { ChannelMessageType, type ChatMessage } from '../../protocol/worker.ts';
 import type { Transaction } from '../db/client.ts';
 import { runs } from '../db/tables/runs.ts';
 import { type Task, tasks } from '../db/tables/tasks.ts';
 import { workspaceRunners } from '../db/tables/workspace-runners.ts';
 import { workspaces } from '../db/tables/workspaces.ts';
 import { RunStatus } from '../runs/vocabulary.ts';
-import { appendMessages } from './conversation.ts';
+import { appendMessages, textOf } from './conversation.ts';
 import { publishTask, type TaskRuntime } from './runtime.ts';
 import { sessionRunOf } from './session.ts';
-import { TaskStatus } from './vocabulary.ts';
+import { MessageRole, TaskStatus } from './vocabulary.ts';
 import { wakeWorkers } from './wake.ts';
 
 // What people and apps do to tasks. Each change is published on the live bus once it has committed, and a task that
@@ -23,6 +23,20 @@ export interface StartTaskInput {
   /** The first message: what to do. */
   message: string;
   /** Made from the message when left out. */
+  title?: string | null;
+  /** One of the workspace's runners. Left out, the workspace's default runs it. */
+  runnerId?: string | null;
+}
+
+/** What starting a task from a conversation takes: an app's chat request, its system messages taken out. */
+export interface StartConversationInput {
+  /** The workspace's slug. */
+  workspace: string;
+  /** The conversation so far, in order. The last is a user message with text: what to do now. */
+  messages: readonly ChatMessage[];
+  /** The caller's prompt, which every run puts before the conversation. Null or left out for none. */
+  systemPrompt?: string | null;
+  /** Made from the last message when left out. */
   title?: string | null;
   /** One of the workspace's runners. Left out, the workspace's default runs it. */
   runnerId?: string | null;
@@ -165,6 +179,39 @@ export async function startTask(runtime: TaskRuntime, input: StartTaskInput): Pr
   if (input.message.trim() === '') {
     throw badInput('A task needs a message: what to do.');
   }
+  const { message, ...rest } = input;
+  return startConversation(runtime, { ...rest, messages: [{ role: MessageRole.User, content: message }] });
+}
+
+/**
+ * The text of a conversation's last message, when it is a user message with text.
+ *
+ * @param messages - The conversation.
+ * @returns The text, or undefined when the conversation ends any other way.
+ */
+export function lastUserText(messages: readonly ChatMessage[]): string | undefined {
+  const last = messages.at(-1);
+  if (last?.role !== MessageRole.User) {
+    return undefined;
+  }
+  const text = textOf(last.content);
+  return text.trim() === '' ? undefined : text;
+}
+
+/**
+ * Starts a task from a conversation an app already had: queued, with its messages in order and the caller's prompt.
+ *
+ * @param runtime - The runtime.
+ * @param input - The workspace, the conversation, and an optional prompt, title and runner.
+ * @returns The task.
+ * @throws NOT_FOUND for an unknown workspace; BAD_USER_INPUT for a conversation that doesn't end in a user message
+ * with text, or a runner of another workspace.
+ */
+export async function startConversation(runtime: TaskRuntime, input: StartConversationInput): Promise<Task> {
+  const ask = lastUserText(input.messages);
+  if (ask === undefined) {
+    throw badInput("A task's conversation ends with a user message with text: what to do.");
+  }
   const task = await runtime.db.transaction(async (tx) => {
     const [workspace] = await tx
       .select({ id: workspaces.id })
@@ -183,15 +230,16 @@ export async function startTask(runtime: TaskRuntime, input: StartTaskInput): Pr
         throw badInput("That runner is not one of the workspace's.");
       }
     }
-    const title = input.title?.trim() || titleFrom(input.message, runtime.taskSettings.titleLength);
+    const title = input.title?.trim() || titleFrom(ask, runtime.taskSettings.titleLength);
+    const systemPrompt = input.systemPrompt?.trim() || null;
     const [made] = await tx
       .insert(tasks)
-      .values({ workspaceId: workspace.id, title, runnerId, status: TaskStatus.Queued })
+      .values({ workspaceId: workspace.id, title, runnerId, systemPrompt, status: TaskStatus.Queued })
       .returning();
     if (made === undefined) {
       throw new Error('Starting a task wrote nothing.');
     }
-    await appendMessages(tx, made.id, [{ role: 'user', content: input.message }], null);
+    await appendMessages(tx, made.id, input.messages, null);
     return made;
   });
   return changed(runtime, task);

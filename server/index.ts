@@ -62,7 +62,7 @@ const server = app.listen(config.port, LISTEN_DEFAULTS.host, () => {
   console.log(`[server] ready on port ${config.port}, over ${database.location}. No auth: trusted networks only.`);
   console.log(`[workers] runs reach this app at ${config.publicUrl}; set AI_ROUTER_PUBLIC_URL if workers can't`);
 });
-// Worker channels and subscriptions are SSE streams that never end on their own: `cutOff` ends them cleanly.
+// Worker channels and the doors' event streams are SSE streams that never end on their own: `cutOff` ends them cleanly.
 stopOnSignals(server, {
   cutOff: tasks.stop,
   after: async () => {

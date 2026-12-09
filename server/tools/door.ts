@@ -14,38 +14,6 @@ export const TOOLS_PATH = '/mcp/w/:workspace';
 /** The JSON-RPC code of a refusal that is no method's error, as MCP's HTTP transports answer it. */
 const JSON_RPC_SERVER_ERROR = -32_000;
 
-/**
- * A tool the task tools offered beside a workspace's servers' tools.
- *
- * @deprecated The door no longer offers extra tools. It stays only for `server/tasks/door-hooks.ts`, until root `/mcp`
- * takes the task tools over; delete it then.
- */
-export interface ExtraTool {
-  name: string;
-  description: string;
-  inputSchema: object;
-}
-
-/**
- * An extra tool's answer.
- *
- * @deprecated As {@link ExtraTool}.
- */
-export interface ExtraToolResult {
-  content: Array<{ type: 'text'; text: string }>;
-  isError?: boolean;
-}
-
-/**
- * The task tools as the workspace door used to offer them.
- *
- * @deprecated As {@link ExtraTool}.
- */
-export interface ExtraTools {
-  list(workspaceSlug: string): Promise<ExtraTool[]>;
-  call(workspaceSlug: string, name: string, args: unknown): Promise<ExtraToolResult>;
-}
-
 /** What the tools door is built from. */
 export interface ToolsDoorDeps {
   db: DB;

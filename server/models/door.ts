@@ -10,23 +10,6 @@ import { findProviderModel, listProviderModels } from './provider-models.ts';
 // The app's /v1: OpenAI's chat completions and model list, for apps. Every model is `<provider>/<model>`, and a call
 // goes straight to its provider.
 
-/**
- * The runners a workspace offered as models on `/s/<workspace>/v1`, and how a chat call reached one.
- *
- * @deprecated The door no longer uses it. It stays only for `server/tasks/door-hooks.ts`, until `/agents` takes the
- * runner chat over; delete it then.
- */
-export interface RunnerChat {
-  listRunnerModels(workspaceSlug: string): Promise<Array<{ id: string }>>;
-  complete(input: {
-    workspaceSlug: string;
-    model: string;
-    taskId: string | null;
-    body: unknown;
-    signal: AbortSignal;
-  }): Promise<Response | undefined>;
-}
-
 /** Where the models door is mounted. */
 export const MODELS_PATH = '/v1';
 

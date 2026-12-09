@@ -1,8 +1,8 @@
 # Tasks
 
-A task is a session of work in a workspace: a title, its conversation, a runner and a status. Apps start and steer
-tasks through a workspace's `/v1` and `/mcp`; `/graphql` only reads them (the generated `tasks`, `runs` and
-`runEvents`) and deletes them. Workers claim them through `/workers` ([workers.md](workers.md)).
+A task is a session of work in a workspace: a title, its conversation, the caller's prompt, a runner and a status.
+Apps start, steer and follow tasks through `/agents` ([agents.md](agents.md)), where each call to an agent is a task.
+Workers claim them through `/workers` ([workers.md](workers.md)).
 
 ## Lifecycle
 
@@ -13,13 +13,13 @@ tasks through a workspace's `/v1` and `/mcp`; `/graphql` only reads them (the ge
 - `idle` / `needs_you` / `done` / `failed` / `cancelled` → `queued`: a new message.
 - any → `done`: close.
 
-| Action | In `server/tasks/service.ts` | What happens |
+| Action | Through | What happens |
 | --- | --- | --- |
-| Start | `startTask(runtime, { workspace, message, title, runnerId })` | A `queued` task with the message as its first. Left out, the title is the message's first line (up to 80 characters) and the workspace's runner picks it. |
-| Send | `sendToTask(runtime, taskId, text)` | **Running:** the text goes to the run's worker as `input` (steering). It is not stored then: it comes back in the run's finish, with what the run added. Refused (CONFLICT) while the worker is offline. **Any other status:** the message is stored and the task is `queued`. |
-| Stop | `stopTask(runtime, taskId)` | Queued or running only. The task and its run are `cancelled`, and the worker gets `cancel`. A Claude Code kept open after its last `claude` run is released. |
-| Close | `closeTask(runtime, taskId)` | `done`. A running run is cancelled first, and a Claude Code kept open after its last `claude` run is released. |
-| Retry | `retryTask(runtime, taskId)` | Failed or cancelled only: `queued`. |
+| Start | `POST /agents/chat/completions` (`startConversation` in `server/tasks/service.ts`) | A `queued` task with the call's conversation in order, its last a user message with text, and the call's system messages joined as its `systemPrompt`. The title is the last message's first line (up to 80 characters). The agent names the runner; the bare workspace leaves it to the workspace's. |
+| Send | the same, with `X-Task-Id` (`sendToTask`) | **Running:** the text goes to the run's worker as `input` (steering). It is not stored then: it comes back in the run's finish, with what the run added. Refused (CONFLICT) while the worker is offline. **Any other status:** the message is stored and the task is `queued`. |
+| Stop | `POST /agents/tasks/:id/stop` (`stopTask`) | Queued or running only. The task and its run are `cancelled`, and the worker gets `cancel`. A Claude Code kept open after its last `claude` run is released. |
+| Close | `closeTask` | `done`. A running run is cancelled first, and a Claude Code kept open after its last `claude` run is released. |
+| Retry | `retryTask` | Failed or cancelled only: `queued`. |
 
 Every time a task becomes `queued`, each online worker that may serve its workspace gets `wake` on its channel, the
 worker holding its Claude Code session first.
@@ -46,8 +46,8 @@ When that worker is offline or deleted, any worker that may run the task takes i
 The run keeps the seq of the last message it was handed as `handedSeq`.
 
 The task's runner is its own, else the workspace's default, else the workspace's first. **With no runner, nothing can claim
-its tasks: they stay queued.** The assignment carries the task's `systemPrompt` (null for none), which the harness
-puts before the conversation.
+its tasks: they stay queued.** The assignment carries the task's `systemPrompt` (null for none): the system messages
+of the `/agents` call that made it, which the harness puts before the conversation on every run.
 
 **A run's finish** appends the messages it added, each with the run's id in `runId`, and sets the task from its outcome: `idle`, `needs_you` or `failed`.
 A finish with the error `cancelled` (the worker stopped it for the app) leaves the task `cancelled`. A stopped run
@@ -84,28 +84,13 @@ Runners have no generated create or update.
 `Worker.online` says whether a worker's channel is open, and `Run.terminalOpen` whether a run's terminal is
 ([attach.md](attach.md)). Both are in one process's memory: one replica only.
 
-## `/s/<workspace>/v1`: runners as models
+## `/agents`: agents as models
 
-`GET /v1/models` lists `agent` (the workspace's default runner) and each runner by name. A chat completion whose `model`
-is one of them:
+Runners are no longer models on a workspace's `/v1`. An agent (`<workspace>` or `<workspace>/<runner>`) is a model on
+`/agents`: a call makes a task from its whole conversation, or continues one by `X-Task-Id`, and its stream carries
+each run event as it is stored, then the answer. [agents.md](agents.md) has the wire.
 
-- with no `X-Task-Id`, starts a task with the request's **last user message** (the rest of `messages` is not carried
-  over: the task keeps its own conversation);
-- with `X-Task-Id`, sends the message to that task of the workspace (steering it if it is running);
-- waits for the task to be `idle` or `needs_you`, and answers its last assistant message as a chat completion, with
-  `x-task-id` in the response headers. `stream: true` gets one chunk and `[DONE]`.
+## Root `/mcp`: agents as tools
 
-A task that ends otherwise answers 502 with the run's error. A wait past 10 minutes answers 504; the task goes on, and
-`X-Task-Id` continues it.
-
-## `/s/<workspace>/mcp`: task tools
-
-Beside the workspace's servers' tools:
-
-| Tool | Arguments | Answer (JSON text) |
-| --- | --- | --- |
-| `start_task` | `message`, `title?`, `runner?` (a runner's name) | `{ taskId, title, status }`, at once. |
-| `get_task` | `taskId` | `{ taskId, title, status, answer, error }`: `answer` is the last assistant message. |
-| `send_to_task` | `taskId`, `text` | `{ taskId, status }`. |
-
-A long task is started, then checked on.
+The task tools are gone from a workspace's tools. Root `/mcp` offers `list_agents` and `run_agent`, and follows a task
+through MCP's Tasks extension for clients that declare it. [mcp.md](mcp.md) has the tools and the mapping.
