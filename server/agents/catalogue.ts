@@ -19,6 +19,8 @@ export interface Agent {
   workspaceSlug: string;
   /** The runner a task gets: null for the bare `<workspace>`, which runs on the workspace's default. */
   runnerId: string | null;
+  /** The name of the runner it runs on: for the bare `<workspace>`, its default's (else its first's). */
+  runner: string;
   /** The harness and model it runs on: for the bare `<workspace>`, its default runner's (else its first's). */
   harness: string;
   model: string;
@@ -90,6 +92,7 @@ function agentOf(runner: RunnerRow): Agent {
     workspaceId: runner.workspaceId,
     workspaceSlug: runner.workspaceSlug,
     runnerId: runner.id,
+    runner: runner.name,
     harness: runner.harness,
     model: runner.model,
   };

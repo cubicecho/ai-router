@@ -1,15 +1,15 @@
 import { badInput, notFound } from '@cubicecho/server-kit/graphql';
 import { and, desc, eq, isNull } from 'drizzle-orm';
+import type { Agent } from '../agents/catalogue.ts';
 import { runs } from '../db/tables/runs.ts';
 import { tasks } from '../db/tables/tasks.ts';
 import { RunStatus } from '../runs/vocabulary.ts';
 import { lastSeq } from '../tasks/conversation.ts';
 import { topics } from '../tasks/live.ts';
 import type { TaskRuntime } from '../tasks/runtime.ts';
-import { sendToTask, startPromptedTask } from '../tasks/service.ts';
-import { TaskStatus } from '../tasks/vocabulary.ts';
+import { sendToTask, startConversation } from '../tasks/service.ts';
+import { MessageRole, TaskStatus } from '../tasks/vocabulary.ts';
 import { isUuid } from '../workers/uuid.ts';
-import type { AgentTarget } from './agents.ts';
 import { type McpTaskView, readMcpTask, type TaskAnchor } from './mcp-task.ts';
 import { McpTaskStatus } from './vocabulary.ts';
 
@@ -43,12 +43,7 @@ export interface Waited {
  * @returns Where its MCP task starts.
  * @throws NOT_FOUND for a task that isn't the workspace's; what `sendToTask` throws.
  */
-async function continueTask(
-  runtime: TaskRuntime,
-  target: AgentTarget,
-  taskId: string,
-  message: string,
-): Promise<TaskAnchor> {
+async function continueTask(runtime: TaskRuntime, target: Agent, taskId: string, message: string): Promise<TaskAnchor> {
   const [task] = isUuid(taskId)
     ? await runtime.db
         .select({ id: tasks.id })
@@ -83,7 +78,7 @@ async function continueTask(
  * @throws BAD_USER_INPUT for an empty message; NOT_FOUND for a task of another workspace; CONFLICT when a running
  * task's worker is offline.
  */
-export async function giveMessage(runtime: TaskRuntime, target: AgentTarget, input: AgentMessage): Promise<TaskAnchor> {
+export async function giveMessage(runtime: TaskRuntime, target: Agent, input: AgentMessage): Promise<TaskAnchor> {
   if (input.message.trim() === '') {
     throw badInput('The message is empty: say what to do.');
   }
@@ -91,11 +86,11 @@ export async function giveMessage(runtime: TaskRuntime, target: AgentTarget, inp
     return continueTask(runtime, target, input.task, input.message);
   }
   const system = input.system?.trim() ?? '';
-  const task = await startPromptedTask(runtime, {
-    workspaceId: target.workspaceId,
+  const task = await startConversation(runtime, {
+    workspace: target.workspaceSlug,
     runnerId: target.runnerId,
-    systemPrompt: system === '' ? null : system,
-    message: input.message,
+    systemPrompt: system === '' ? undefined : system,
+    messages: [{ role: MessageRole.User, content: input.message }],
   });
   // A new task's conversation is the one message: the run handed it answers.
   return { taskId: task.id, handedFrom: 1 };

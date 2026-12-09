@@ -7,10 +7,10 @@ import {
 } from '@cubicecho/mcp-host';
 import { GraphQLError } from 'graphql';
 import { z } from 'zod';
+import { findAgent, listAgents } from '../agents/catalogue.ts';
 import { version } from '../config.ts';
 import { AGENT_TOOLS_DEFAULTS, type AgentToolsSettings } from '../defaults.ts';
 import type { TaskRuntime } from '../tasks/runtime.ts';
-import { findAgent, listAgents } from './agents.ts';
 import { type McpTaskView, readMcpTask, type TaskAnchor } from './mcp-task.ts';
 import { actAndWait, giveMessage } from './run-agent.ts';
 import { createTaskResult, createTasksExtension, declaresTasks } from './tasks-extension.ts';
@@ -100,7 +100,13 @@ function registerTools(mcp: McpServer, runtime: TaskRuntime, settings: AgentTool
       annotations: { readOnlyHint: true },
     },
     async () => {
-      const agents = await listAgents(runtime.db);
+      const agents = (await listAgents(runtime.db)).map(({ name, workspaceSlug, runner, harness, model }) => ({
+        name,
+        workspace: workspaceSlug,
+        runner,
+        harness,
+        model,
+      }));
       return said(JSON.stringify(agents), { agents });
     },
   );
