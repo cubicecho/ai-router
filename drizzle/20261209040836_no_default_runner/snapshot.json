@@ -1,0 +1,60 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "f74ecc08-b371-4f9e-a547-b4ae1ce0bf81",
+  "prevIds": [
+    "73bfae6a-0ced-4edc-a6ee-91b070b684e1"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "workspace_runners",
+        "uq_workspace_runners_workspace_id_default"
+      ],
+      "writes": [
+        "s|idx|public.uq_workspace_runners_workspace_id_default",
+        "n|idx|public.uq_workspace_runners_workspace_id_default",
+        "e|idx|public.uq_workspace_runners_workspace_id_default",
+        "n|rel|public.uq_workspace_runners_workspace_id_default"
+      ],
+      "reads": [
+        "e|tbl|public.workspace_runners",
+        "n|sch|public",
+        "e|col|public.workspace_runners.workspace_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "workspace_runners",
+        "is_default"
+      ],
+      "writes": [
+        "s|col|public.workspace_runners.is_default",
+        "n|col|public.workspace_runners.is_default",
+        "e|col|public.workspace_runners.is_default"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_runners",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"workspace_runners\",\"is_default\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"uq_workspace_runners_workspace_id_default\"]"
+    }
+  ]
+}

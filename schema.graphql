@@ -511,9 +511,9 @@ type Mutation {
   setServerHeaders(headers: [SecretEntryInput!]!, id: UUID!): Server!
 
   """
-  Replaces a workspace's runners with the picked set. A runner picked again keeps its id; each is named from its model; one is the default (left out: the old one while it is picked, else the first).
+  Replaces a workspace's runners with the picked set. A runner picked again keeps its id; each is named from its model.
   """
-  setWorkspaceRunners(default: RunnerPick, runners: [RunnerPick!]!, workspace: String!): Workspace!
+  setWorkspaceRunners(runners: [RunnerPick!]!, workspace: String!): Workspace!
 
   """Connects to a server as it is saved, lists its tools, and hangs up."""
   testServer(id: ID!): ServerTest!
@@ -3030,7 +3030,6 @@ type WorkspaceRunner {
   cursor: String
   harness: String!
   id: UUID!
-  isDefault: Boolean!
   machine(where: MachineFilters): Machine
   machineId: UUID
   model: String!
@@ -3078,7 +3077,6 @@ type WorkspaceRunnerCountNonNullAggregate {
   createdAt: Int!
   harness: Int!
   id: Int!
-  isDefault: Int!
   machineId: Int!
   model: Int!
   name: Int!
@@ -3091,7 +3089,6 @@ input WorkspaceRunnerCountNonNullHaving {
   createdAt: AggregateNumberFilter
   harness: AggregateNumberFilter
   id: AggregateNumberFilter
-  isDefault: AggregateNumberFilter
   machineId: AggregateNumberFilter
   model: AggregateNumberFilter
   name: AggregateNumberFilter
@@ -3105,7 +3102,6 @@ enum WorkspaceRunnerDistinctColumn {
   createdAt
   harness
   id
-  isDefault
   machineId
   model
   name
@@ -3126,7 +3122,6 @@ input WorkspaceRunnerFilters {
   createdAt: DateTimeFilter
   harness: StringFilter
   id: IdFilter
-  isDefault: BooleanFilter
 
   """Matches rows whose machine matches these filters"""
   machine: MachineFilters
@@ -3158,7 +3153,6 @@ enum WorkspaceRunnerGroupByColumn {
   createdAt
   harness
   id
-  isDefault
   machineId
   model
   name
@@ -3174,7 +3168,6 @@ type WorkspaceRunnerGroupKeys {
   createdAt: DateTime
   harness: String
   id: UUID
-  isDefault: Boolean
   machineId: UUID
   model: String
   name: String
@@ -3222,7 +3215,6 @@ input WorkspaceRunnerOrderBy {
   createdAt: InnerOrder
   harness: InnerOrder
   id: InnerOrder
-  isDefault: InnerOrder
 
   """Order by columns of the related machine row"""
   machine: MachineOrderBy

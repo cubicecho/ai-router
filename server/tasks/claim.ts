@@ -50,19 +50,7 @@ const pickTask = (workerId: string, online: readonly string[]) => sql`
     order by r.started_at desc, r.id desc
     limit 1
   ) held on true
-  cross join lateral (
-    select c.harness, c.model, c.worker_id, c.machine_id from (
-      select r.harness, r.model, r.worker_id, r.machine_id, 0 as rank
-        from workspace_runners r where r.id = t.runner_id
-      union all
-      select r.harness, r.model, r.worker_id, r.machine_id, 1
-        from workspace_runners r where t.runner_id is null and r.workspace_id = t.workspace_id and r.is_default
-      union all
-      (select r.harness, r.model, r.worker_id, r.machine_id, 2
-        from workspace_runners r where t.runner_id is null and r.workspace_id = t.workspace_id
-        order by r.created_at, r.id limit 1)
-    ) c order by c.rank limit 1
-  ) ru
+  join workspace_runners ru on ru.id = t.runner_id
   where t.status = ${TaskStatus.Queued}
     and (w.workspaces is null or w.workspaces @> jsonb_build_array(s.slug))
     and (not exists (select 1 from workspace_workers sw where sw.workspace_id = s.id)

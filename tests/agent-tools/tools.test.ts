@@ -88,16 +88,15 @@ describe.each(BOTH_ERAS)('root /mcp tools, %s era', (_era, connect) => {
     await client.close();
   });
 
-  it('lists the agents: each workspace bare, then its runners by name, with harness and model', async () => {
+  it("lists the agents: each workspace's runners by name, with harness and model", async () => {
     const { workspaceId } = await seedWorkspace(db, 'home');
-    await seedRunner(db, workspaceId, { name: 'coder', harness: Harness.Claude, model: 'opus', isDefault: true });
+    await seedRunner(db, workspaceId, { name: 'coder', harness: Harness.Claude, model: 'opus' });
     await db.insert(workspaces).values({ slug: 'empty', name: 'No runners' });
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual([AgentTool.List, AgentTool.Run]);
 
     const listed = await client.callTool({ name: AgentTool.List, arguments: {} });
     expect((listed.structuredContent as { agents: unknown[] }).agents).toEqual([
-      { name: 'home', workspace: 'home', runner: 'coder', harness: Harness.Claude, model: 'opus' },
       { name: 'home/coder', workspace: 'home', runner: 'coder', harness: Harness.Claude, model: 'opus' },
       {
         name: 'home/model-1',
@@ -138,7 +137,7 @@ describe.each(BOTH_ERAS)('root /mcp tools, %s era', (_era, connect) => {
   it('answers a question with how to reply, and the reply continues the task', async () => {
     await seedWorkspace(db, 'home');
     const worker = await helloWorker(app);
-    const asking = client.callTool({ name: AgentTool.Run, arguments: { agent: 'home', message: 'Light on' } });
+    const asking = client.callTool({ name: AgentTool.Run, arguments: { agent: 'home/model-1', message: 'Light on' } });
     const first = await claimNext(worker);
     await worker.finish(first.runId, {
       outcome: RunOutcome.NeedsYou,
@@ -151,7 +150,7 @@ describe.each(BOTH_ERAS)('root /mcp tools, %s era', (_era, connect) => {
 
     const replying = client.callTool({
       name: AgentTool.Run,
-      arguments: { agent: 'home', message: 'Kitchen', task: first.taskId },
+      arguments: { agent: 'home/model-1', message: 'Kitchen', task: first.taskId },
     });
     const second = await claimNext(worker);
     expect(second.taskId).toBe(first.taskId);
@@ -162,7 +161,7 @@ describe.each(BOTH_ERAS)('root /mcp tools, %s era', (_era, connect) => {
   it('answers a failed run as an error result', async () => {
     await seedWorkspace(db, 'home');
     const worker = await helloWorker(app);
-    const calling = client.callTool({ name: AgentTool.Run, arguments: { agent: 'home', message: 'Go' } });
+    const calling = client.callTool({ name: AgentTool.Run, arguments: { agent: 'home/model-1', message: 'Go' } });
     const run = await claimNext(worker);
     await worker.finish(run.runId, { outcome: RunOutcome.Failed, error: 'the model is down', messages: [] });
     const result = await calling;
@@ -179,15 +178,18 @@ describe.each(BOTH_ERAS)('root /mcp tools, %s era', (_era, connect) => {
 
     const shortWait = createAgentToolsDoor(app.tasks, { waitTimeoutMs: SHORT_WAIT_MS });
     const waiting = await connect(shortWait);
-    const elsewhere = await waiting.callTool({ name: AgentTool.Run, arguments: { agent: 'other', message: 'x' } });
+    const elsewhere = await waiting.callTool({
+      name: AgentTool.Run,
+      arguments: { agent: 'other/model-1', message: 'x' },
+    });
     const taskId = String((elsewhere.structuredContent as { task: { id: string } }).task.id);
     const refused = await client.callTool({
       name: AgentTool.Run,
-      arguments: { agent: 'home', message: 'x', task: taskId },
+      arguments: { agent: 'home/model-1', message: 'x', task: taskId },
     });
     expect(refused.isError).toBe(true);
     expect(textOf(refused)).toContain('has no task');
-    const blank = await client.callTool({ name: AgentTool.Run, arguments: { agent: 'home', message: '   ' } });
+    const blank = await client.callTool({ name: AgentTool.Run, arguments: { agent: 'home/model-1', message: '   ' } });
     expect(blank.isError).toBe(true);
     await waiting.close();
     await shortWait.close();
@@ -197,7 +199,10 @@ describe.each(BOTH_ERAS)('root /mcp tools, %s era', (_era, connect) => {
     await seedWorkspace(db, 'home');
     const shortWait = createAgentToolsDoor(app.tasks, { waitTimeoutMs: SHORT_WAIT_MS });
     const waiting = await connect(shortWait);
-    const result = await waiting.callTool({ name: AgentTool.Run, arguments: { agent: 'home', message: 'Slow' } });
+    const result = await waiting.callTool({
+      name: AgentTool.Run,
+      arguments: { agent: 'home/model-1', message: 'Slow' },
+    });
     const taskId = String((result.structuredContent as { task: { id: string } }).task.id);
     expect(textOf(result)).toContain(`Task ${taskId} is still going`);
     expect(await statusOf(taskId)).toBe(TaskStatus.Queued);
@@ -209,7 +214,7 @@ describe.each(BOTH_ERAS)('root /mcp tools, %s era', (_era, connect) => {
     await seedWorkspace(db, 'home');
     const giveUp = new AbortController();
     const calling = client.callTool(
-      { name: AgentTool.Run, arguments: { agent: 'home', message: 'Go' } },
+      { name: AgentTool.Run, arguments: { agent: 'home/model-1', message: 'Go' } },
       { signal: giveUp.signal },
     );
     await vi.waitFor(async () => expect(await db.select().from(tasks)).toHaveLength(1));

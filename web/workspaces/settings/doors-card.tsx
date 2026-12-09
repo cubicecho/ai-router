@@ -47,13 +47,9 @@ export function DoorsCard({ slug, runners }: DoorsCardProps) {
             ...doors.agents.map((agent) => (
               <PropertyRow
                 key={agent.name}
-                label={agent.isDefault ? 'Default agent' : agent.runner.name}
+                label={agent.runner.name}
                 value={agent.name}
-                hint={
-                  agent.isDefault
-                    ? `The default runner, ${agent.runner.name}`
-                    : joinStats(agent.runner.harness, agent.runner.model)
-                }
+                hint={joinStats(agent.runner.harness, agent.runner.model)}
                 code
                 copyValue={agent.name}
                 copyLabel={`Copy the agent name ${agent.name}`}

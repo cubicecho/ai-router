@@ -48,7 +48,7 @@ export function WorkspaceSettingsRoute() {
               <WorkersCard workspace={workspace} machines={settings.data.machines} />
               {/* Keyed by the saved set, so a save starts the form from what was saved. */}
               <RunnersCard
-                key={workspace.runners.map((runner) => `${runner.id}:${runner.isDefault}`).join(',')}
+                key={workspace.runners.map((runner) => runner.id).join(',')}
                 workspace={workspace}
                 providers={settings.data.providers}
                 machines={settings.data.machines}

@@ -1,6 +1,5 @@
 import { useMutation, useQueries } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
 import { SetWorkspaceRunnersDocument, TestProviderDocument } from '@/__generated__/graphql';
 import { useAppForm } from '@/components/app-form';
 import { CardLayout } from '@/components/card-layout';
@@ -9,7 +8,6 @@ import { formWrapperSlot } from '@/components/form-wrapper';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { Section } from '@/components/section';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Spinner } from '@/components/ui/spinner';
@@ -41,10 +39,9 @@ export interface RunnersCardProps {
   machines: SettingsChoices['machines'];
 }
 
-/** The card's form: the keys of the picks, sorted, and the default's key ('' for none). */
+/** The card's form: the keys of the picks, sorted. */
 interface RunnerSet {
   picked: string[];
-  defaultKey: string;
 }
 
 /** One model a box can be ticked for. */
@@ -61,7 +58,6 @@ interface OptionRowsProps {
   /** The saved runners' names, by key. */
   namesByKey: ReadonlyMap<string, string>;
   onToggle: (key: string, isPicked: boolean) => void;
-  onMakeDefault: (key: string) => void;
 }
 
 /** A provider's answer when asked for its models. */
@@ -80,20 +76,15 @@ const NOT_OFFERED = 'No picked worker offers this.';
 const ANYTHING: HarnessScope = { isOffered: true, models: null };
 
 /**
- * Ticks or unticks a pick, keeping one default while any is picked: the first ticked, or the first left.
+ * Ticks or unticks a pick.
  *
- * @param value - The set before.
+ * @param picked - The picks' keys before, sorted.
  * @param key - The pick's key.
  * @param isPicked - Whether it is now ticked.
- * @returns The set after.
+ * @returns The picks' keys after, sorted.
  */
-function toggled(value: RunnerSet, key: string, isPicked: boolean): RunnerSet {
-  const picked = isPicked ? [...new Set([...value.picked, key])].sort() : value.picked.filter((other) => other !== key);
-  const keepsDefault = value.defaultKey !== '' && picked.includes(value.defaultKey);
-  if (keepsDefault) {
-    return { picked, defaultKey: value.defaultKey };
-  }
-  return { picked, defaultKey: isPicked ? key : (picked[0] ?? '') };
+function toggled(picked: readonly string[], key: string, isPicked: boolean): string[] {
+  return isPicked ? [...new Set([...picked, key])].sort() : picked.filter((other) => other !== key);
 }
 
 /**
@@ -113,12 +104,12 @@ function optionsOf(models: readonly string[], harness: HarnessValue, picks: read
 }
 
 /**
- * One group's rows: a box per model, the default's badge, and Make default on the others that are ticked.
+ * One group's rows: a box per model.
  *
  * @param props - The options, the form's value, and what a row changes.
  * @returns The list, or nothing for no options.
  */
-function OptionRows({ options, value, namesByKey, onToggle, onMakeDefault }: OptionRowsProps) {
+function OptionRows({ options, value, namesByKey, onToggle }: OptionRowsProps) {
   if (options.length === 0) {
     return null;
   }
@@ -128,23 +119,8 @@ function OptionRows({ options, value, namesByKey, onToggle, onMakeDefault }: Opt
       contentSlot={options.map(({ pick, warning }) => {
         const key = pickKey(pick);
         const isPicked = value.picked.includes(key);
-        const isDefault = isPicked && value.defaultKey === key;
         const name = namesByKey.get(key);
         const what = `${pick.harness} · ${pick.model}`;
-        let action: ReactNode = null;
-        if (isDefault) {
-          action = <Badge variant="info-soft">Default</Badge>;
-        } else if (isPicked) {
-          action = (
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={`Make ${what} the default`}
-              onClick={() => onMakeDefault(key)}
-              content="Make default"
-            />
-          );
-        }
         return (
           <ListItem
             key={key}
@@ -161,7 +137,6 @@ function OptionRows({ options, value, namesByKey, onToggle, onMakeDefault }: Opt
                 onCheckedChange={(checked) => onToggle(key, checked === true)}
               />
             }
-            actionSlot={action}
           />
         );
       })}
@@ -238,24 +213,22 @@ export function RunnersCard({ workspace, providers, machines }: RunnersCardProps
   };
 
   const save = useMutation({
-    mutationFn: ({ picked, defaultKey }: RunnerSet) =>
+    mutationFn: ({ picked }: RunnerSet) =>
       request(SetWorkspaceRunnersDocument, {
         workspace: workspace.slug,
         runners: picked.map(pickOf).filter((pick) => pick !== null),
-        default: pickOf(defaultKey),
       }),
     onSuccess: async () => {
       await invalidate(WORKSPACES_QUERY_KEYS.all);
       toast('Saved', 'positive');
     },
   });
-  const saved = workspace.runners.flatMap(({ harness, model, name, isDefault }) =>
-    isHarness(harness) ? [{ key: pickKey({ harness, model }), name, isDefault }] : [],
+  const saved = workspace.runners.flatMap(({ harness, model, name }) =>
+    isHarness(harness) ? [{ key: pickKey({ harness, model }), name }] : [],
   );
   const namesByKey = new Map(saved.map(({ key, name }) => [key, name]));
   const defaultValues: RunnerSet = {
     picked: saved.map(({ key }) => key).sort(),
-    defaultKey: saved.find(({ isDefault }) => isDefault)?.key ?? '',
   };
   const form = useAppForm({ defaultValues, onSubmit: ({ value }) => save.mutateAsync(value) });
 
@@ -271,12 +244,7 @@ export function RunnersCard({ workspace, providers, machines }: RunnersCardProps
       options={options}
       value={value}
       namesByKey={namesByKey}
-      onToggle={(key, isPicked) => {
-        const next = toggled(value, key, isPicked);
-        form.setFieldValue('picked', next.picked);
-        form.setFieldValue('defaultKey', next.defaultKey);
-      }}
-      onMakeDefault={(key) => form.setFieldValue('defaultKey', key)}
+      onToggle={(key, isPicked) => form.setFieldValue('picked', toggled(value.picked, key, isPicked))}
     />
   );
 
@@ -284,7 +252,7 @@ export function RunnersCard({ workspace, providers, machines }: RunnersCardProps
     <CardLayout
       level={2}
       title="Models"
-      description={`What its tasks run on. Each one ticked is a runner, an agent apps ask /agents for as ${workspace.slug}/<runner>. The default is also ${workspace.slug}, and runs a task that names no runner.`}
+      description={`What its tasks run on. Each one ticked is a runner, an agent apps ask /agents for as ${workspace.slug}/<runner>.`}
       wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <form.Subscribe selector={(state) => state.values}>

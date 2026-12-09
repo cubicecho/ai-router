@@ -12,8 +12,8 @@ import {
 import { slugError, slugFromName } from '../../../web/workspaces/settings/slug.ts';
 
 describe('workspaceDoors', () => {
-  const qwen = { name: 'qwen4', isDefault: true };
-  const opus = { name: 'opus', isDefault: false };
+  const qwen = { name: 'qwen4' };
+  const opus = { name: 'opus' };
 
   it('builds the tools URL under /mcp/w/<slug> and the agents base URL', () => {
     const doors = workspaceDoors('http://ai-router.lan:3000/', 'default', []);
@@ -22,16 +22,11 @@ describe('workspaceDoors', () => {
     expect(doors.agents).toEqual([]);
   });
 
-  it('names the agents as /agents does: <slug> for the default runner first, then <slug>/<runner> for each', () => {
+  it('names the agents as /agents does: <slug>/<runner> for each runner', () => {
     expect(workspaceDoors('http://x', 'home', [opus, qwen]).agents).toEqual([
-      { name: 'home', runner: qwen, isDefault: true },
-      { name: 'home/opus', runner: opus, isDefault: false },
-      { name: 'home/qwen4', runner: qwen, isDefault: false },
+      { name: 'home/opus', runner: opus },
+      { name: 'home/qwen4', runner: qwen },
     ]);
-  });
-
-  it('has no bare <slug> without a default runner', () => {
-    expect(workspaceDoors('http://x', 'home', [opus]).agents.map((agent) => agent.name)).toEqual(['home/opus']);
   });
 });
 

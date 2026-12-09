@@ -23,7 +23,7 @@ type Message = { role: string; content: string };
  * Asks an agent and waits for its answer.
  *
  * @param base - The app's address.
- * @param agent - The agent: `<workspace>` or `<workspace>/<runner>`.
+ * @param agent - The agent: `<workspace>/<runner>`.
  * @param messages - The conversation, or one user message's text.
  * @param [options] - The task it continues, and whether to stream.
  * @returns The answer.

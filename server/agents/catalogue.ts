@@ -1,27 +1,27 @@
-import { asc, desc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { DB } from '../db/client.ts';
 import { tasks } from '../db/tables/tasks.ts';
 import { workspaceRunners } from '../db/tables/workspace-runners.ts';
 import { workspaces } from '../db/tables/workspaces.ts';
 import { isUuid } from '../workers/uuid.ts';
 
-// The agents: a workspace's tools plus one of its runners, named `<workspace>/<runner>`. The bare `<workspace>` is its
-// default runner. Derived from `workspace_runners`, never stored.
+// The agents: a workspace's tools plus one of its runners, named `<workspace>/<runner>`. Derived from
+// `workspace_runners`, never stored.
 
 /** What separates an agent's workspace from its runner in its name: `home/qwen3`. */
 const SEPARATOR = '/';
 
 /** An agent, as `/agents/models` lists it. */
 export interface Agent {
-  /** What a caller sends as `model`: `<workspace>`, or `<workspace>/<runner>`. */
+  /** What a caller sends as `model`: `<workspace>/<runner>`. */
   name: string;
   workspaceId: string;
   workspaceSlug: string;
-  /** The runner a task gets: null for the bare `<workspace>`, which runs on the workspace's default. */
-  runnerId: string | null;
-  /** The name of the runner it runs on: for the bare `<workspace>`, its default's (else its first's). */
+  /** The runner its tasks run on. */
+  runnerId: string;
+  /** The runner's name. */
   runner: string;
-  /** The harness and model it runs on: for the bare `<workspace>`, its default runner's (else its first's). */
+  /** The harness and model it runs on. */
   harness: string;
   model: string;
 }
@@ -37,13 +37,14 @@ interface RunnerRow {
 }
 
 /**
- * Reads runners with their workspaces, each workspace's default (else its first) first.
+ * Reads runners with their workspaces, by workspace slug, then runner name.
  *
  * @param db - The database.
  * @param [workspaceSlug] - Only this workspace's.
+ * @param [runnerName] - Only the runner of this name.
  * @returns The runners, by workspace slug.
  */
-async function readRunners(db: DB, workspaceSlug?: string): Promise<RunnerRow[]> {
+async function readRunners(db: DB, workspaceSlug?: string, runnerName?: string): Promise<RunnerRow[]> {
   return db
     .select({
       id: workspaceRunners.id,
@@ -55,29 +56,13 @@ async function readRunners(db: DB, workspaceSlug?: string): Promise<RunnerRow[]>
     })
     .from(workspaceRunners)
     .innerJoin(workspaces, eq(workspaces.id, workspaceRunners.workspaceId))
-    .where(workspaceSlug === undefined ? undefined : eq(workspaces.slug, workspaceSlug))
-    .orderBy(
-      asc(workspaces.slug),
-      desc(workspaceRunners.isDefault),
-      asc(workspaceRunners.createdAt),
-      asc(workspaceRunners.id),
-    );
-}
-
-/**
- * Builds the agents of one workspace's runners: the bare workspace first, then each runner by name.
- *
- * @param runners - The workspace's runners, its default (else its first) first.
- * @returns The agents; none for a workspace with no runners, whose tasks nothing could claim.
- */
-function agentsOf(runners: readonly RunnerRow[]): Agent[] {
-  const [first] = runners;
-  if (first === undefined) {
-    return [];
-  }
-  const bare: Agent = { ...agentOf(first), name: first.workspaceSlug, runnerId: null };
-  const named = runners.map(agentOf).sort((a, b) => a.name.localeCompare(b.name));
-  return [bare, ...named];
+    .where(
+      and(
+        workspaceSlug === undefined ? undefined : eq(workspaces.slug, workspaceSlug),
+        runnerName === undefined ? undefined : eq(workspaceRunners.name, runnerName),
+      ),
+    )
+    .orderBy(asc(workspaces.slug), asc(workspaceRunners.name));
 }
 
 /**
@@ -99,18 +84,13 @@ function agentOf(runner: RunnerRow): Agent {
 }
 
 /**
- * Lists every agent: per workspace with runners, the bare workspace, then each of its runners.
+ * Lists every agent: each workspace's runners, by workspace slug, then runner name.
  *
  * @param db - The database.
- * @returns The agents, by workspace slug.
+ * @returns The agents.
  */
 export async function listAgents(db: DB): Promise<Agent[]> {
-  const runners = await readRunners(db);
-  const bySlug = new Map<string, RunnerRow[]>();
-  for (const runner of runners) {
-    bySlug.set(runner.workspaceSlug, [...(bySlug.get(runner.workspaceSlug) ?? []), runner]);
-  }
-  return [...bySlug.values()].flatMap(agentsOf);
+  return (await readRunners(db)).map(agentOf);
 }
 
 /**
@@ -118,7 +98,7 @@ export async function listAgents(db: DB): Promise<Agent[]> {
  *
  * @param db - The database.
  * @param taskId - The task; anything but a UUID finds none.
- * @returns Its id, workspace and agent name (`<workspace>/<runner>`, or `<workspace>` on the default), or undefined.
+ * @returns Its id, workspace and agent name (`<workspace>/<runner>`, or the bare `<workspace>` once its runner was taken off), or undefined.
  */
 export async function findAgentTask(
   db: DB,
@@ -144,12 +124,14 @@ export async function findAgentTask(
  * Finds the agent a name means.
  *
  * @param db - The database.
- * @param name - `<workspace>` or `<workspace>/<runner>`. A runner's name may itself hold a `/`.
- * @returns The agent, or undefined when the workspace or the runner doesn't exist, or the workspace has no runners.
+ * @param name - `<workspace>/<runner>`. A runner's name may itself hold a `/`.
+ * @returns The agent, or undefined when there is no such workspace or runner.
  */
 export async function findAgent(db: DB, name: string): Promise<Agent | undefined> {
   const cut = name.indexOf(SEPARATOR);
-  const slug = cut === -1 ? name : name.slice(0, cut);
-  const agents = agentsOf(await readRunners(db, slug));
-  return agents.find((agent) => agent.name === name);
+  if (cut === -1) {
+    return undefined;
+  }
+  const [runner] = await readRunners(db, name.slice(0, cut), name.slice(cut + 1));
+  return runner === undefined ? undefined : agentOf(runner);
 }

@@ -45,8 +45,7 @@ When that worker is offline or deleted, any worker that may run the task takes i
 
 The run keeps the seq of the last message it was handed as `handedSeq`.
 
-The task's runner is its own, else the workspace's default, else the workspace's first. **With no runner, nothing can claim
-its tasks: they stay queued.** The assignment carries the task's `systemPrompt` (null for none): the system messages
+A task runs on its own runner. **A task whose runner was taken off its workspace is never claimed.** The assignment carries the task's `systemPrompt` (null for none): the system messages
 of the `/agents` call that made it, which the harness puts before the conversation on every run.
 
 **A run's finish** appends the messages it added, each with the run's id in `runId`, and sets the task from its outcome: `idle`, `needs_you` or `failed`.
@@ -65,20 +64,19 @@ models as `<provider>/<model>`. They are set as a whole:
 
 ```graphql
 input RunnerPick { harness: String!, model: String! }
-setWorkspaceRunners(workspace: String!, runners: [RunnerPick!]!, default: RunnerPick): Workspace!
+setWorkspaceRunners(workspace: String!, runners: [RunnerPick!]!): Workspace!
 ```
 
 In one transaction it:
 
 - replaces the workspace's runners with the picks, keeping the id of each runner whose harness and model is picked again,
-  so the tasks that name it keep it; a task whose runner is dropped names none, and runs on the default;
+  so the tasks that name it keep it; a task whose runner is dropped names none, and nothing runs it again: a new
+  message or a retry is refused (BAD_USER_INPUT), and a new task is the way on;
 - names each from its model's last part (`sonnet`, `qwen3:32b`), adding the harness only where two share a name, and
   the whole model where that is still not enough;
-- makes one the default: `default` when sent, else the old default while it is picked, else the first; none for an
-  empty set.
 
 It refuses (BAD_USER_INPUT) a harness that is neither `agent-core` nor `claude`, an empty model, an `agent-core`
-model that names no provider or one that doesn't exist, and a `default` that isn't picked; nothing changes then.
+model that names no provider or one that doesn't exist; nothing changes then.
 Runners have no generated create or update.
 
 `Worker.online` says whether a worker's channel is open, and `Run.terminalOpen` whether a run's terminal is
@@ -86,7 +84,7 @@ Runners have no generated create or update.
 
 ## `/agents`: agents as models
 
-Runners are no longer models on a workspace's `/v1`. An agent (`<workspace>` or `<workspace>/<runner>`) is a model on
+Runners are no longer models on a workspace's `/v1`. An agent (`<workspace>/<runner>`) is a model on
 `/agents`: a call makes a task from its whole conversation, or continues one by `X-Task-Id`, and its stream carries
 each run event as it is stored, then the answer. [agents.md](agents.md) has the wire.
 

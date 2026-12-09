@@ -11,10 +11,8 @@ Code: `server/agent-tools/`. Tunables: `AGENT_TOOLS_DEFAULTS` in `server/default
 
 An agent is a workspace's tools with one of its runners. It is not stored: it is read from the workspace's runners.
 
-| Name | Runs on |
-| --- | --- |
-| `<workspace>` | the runner its tasks get: the default, else the first made |
-| `<workspace>/<runner>` | that runner. The slug ends at the first `/`; a runner's name may hold more |
+Each is named `<workspace>/<runner>` and runs on that runner. The slug ends at the first `/`; a runner's name may hold
+more.
 
 A workspace with no runners has no agents.
 
@@ -25,8 +23,7 @@ A workspace with no runners has no agents.
 
 **`run_agent({ agent, message, system?, task? })`**
 
-- Without `task`: a new task in the agent's workspace, on its runner (none for a bare `<workspace>`, so the claim
-  picks), `system` as its `system_prompt` and `message` as its one message. Queued.
+- Without `task`: a new task in the agent's workspace, on its runner, `system` as its `system_prompt` and `message` as its one message. Queued.
 - With `task` (an ai-router task id, from an answer's `task.id`): `message` continues it as `/agents` with
   `X-Task-Id` does: a running task is steered, any other one gets the message and is queued. `system` is ignored.
   The task must be the agent's workspace's.

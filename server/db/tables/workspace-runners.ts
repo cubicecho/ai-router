@@ -1,6 +1,5 @@
 import { id, timestamps } from '@cubicecho/server-kit/columns';
-import { sql } from 'drizzle-orm';
-import { boolean, check, index, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, index, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { Harness } from '../../runs/vocabulary.ts';
 import { isWordOf } from '../vocabulary-column.ts';
 import { machines } from './machines.ts';
@@ -25,13 +24,10 @@ export const workspaceRunners = pgTable(
     workerId: uuid('worker_id').references(() => workers.id, { onDelete: 'set null' }),
     /** Only this machine's workers run it. Null for any machine. */
     machineId: uuid('machine_id').references(() => machines.id, { onDelete: 'set null' }),
-    /** The runner a new task gets when none is picked. At most one per workspace. */
-    isDefault: boolean('is_default').notNull().default(false),
     ...timestamps(),
   },
   (table) => [
     uniqueIndex('uq_workspace_runners_workspace_id_name').on(table.workspaceId, table.name),
-    uniqueIndex('uq_workspace_runners_workspace_id_default').on(table.workspaceId).where(sql`${table.isDefault}`),
     index('idx_workspace_runners_worker_id').on(table.workerId),
     index('idx_workspace_runners_machine_id').on(table.machineId),
     check('ck_workspace_runners_harness', isWordOf(table.harness, Harness)),

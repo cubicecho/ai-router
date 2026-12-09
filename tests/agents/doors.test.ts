@@ -87,16 +87,15 @@ async function statusOf(taskId: string): Promise<string | undefined> {
 }
 
 describe('GET /agents/models', () => {
-  it('lists each workspace with runners bare and with each runner, owned by the workspace', async () => {
+  it('lists each runner of each workspace as <workspace>/<runner>, owned by the workspace', async () => {
     const [work] = await db.select().from(workspaces).where(eq(workspaces.slug, 'work'));
-    await seedRunner(db, work?.id ?? '', { name: 'coder', isDefault: true });
+    await seedRunner(db, work?.id ?? '', { name: 'coder' });
     await db.insert(workspaces).values({ slug: 'empty', name: 'Empty' });
 
     const response = await fetch(`${app.base}${AGENTS_PATH}/models`);
     expect(await response.json()).toEqual({
       object: 'list',
       data: [
-        { id: 'work', object: 'model', created: 0, owned_by: 'work' },
         { id: 'work/coder', object: 'model', created: 0, owned_by: 'work' },
         { id: 'work/model-1', object: 'model', created: 0, owned_by: 'work' },
       ],
@@ -107,7 +106,7 @@ describe('GET /agents/models', () => {
 describe('POST /agents/chat/completions', () => {
   it('makes a task from the whole conversation, its system messages as its prompt, and answers once it settles', async () => {
     const answering = chat({
-      model: 'work',
+      model: 'work/model-1',
       messages: [
         { role: 'system', content: 'Be brief.' },
         { role: 'user', content: 'Hi' },
@@ -135,12 +134,16 @@ describe('POST /agents/chat/completions', () => {
     expect(response.headers.get(RUN_ID_HEADER)).toBe(run.runId);
     expect(await response.json()).toMatchObject({
       object: 'chat.completion',
-      model: 'work',
+      model: 'work/model-1',
       choices: [{ message: { role: 'assistant', content: '3 m.' }, finish_reason: 'stop' }],
       usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 },
     });
     const [task] = await db.select().from(tasks).where(eq(tasks.id, run.taskId));
-    expect(task).toMatchObject({ title: 'How tall is it?', systemPrompt: 'Be brief.\n\nUse metric.', runnerId: null });
+    expect(task).toMatchObject({
+      title: 'How tall is it?',
+      systemPrompt: 'Be brief.\n\nUse metric.',
+      runnerId: expect.any(String),
+    });
   });
 
   it("runs on the runner its name names, and continues a task by X-Task-Id with the call's last user message", async () => {
@@ -178,10 +181,10 @@ describe('POST /agents/chat/completions', () => {
   });
 
   it('steers a running task, and answers when its run ends', async () => {
-    const first = chat({ model: 'work', messages: [{ role: 'user', content: 'Count' }] });
+    const first = chat({ model: 'work/model-1', messages: [{ role: 'user', content: 'Count' }] });
     const run = await claimOnWake(1);
     const steering = chat(
-      { model: 'work', messages: [{ role: 'user', content: 'Faster' }] },
+      { model: 'work/model-1', messages: [{ role: 'user', content: 'Faster' }] },
       { [TASK_ID_HEADER]: run.taskId },
     );
     await vi.waitFor(() =>
@@ -202,7 +205,7 @@ describe('POST /agents/chat/completions', () => {
 
   it('refuses tools, an unknown agent, a task it does not have, and a conversation that asks nothing', async () => {
     const tooled = await chat({
-      model: 'work',
+      model: 'work/model-1',
       messages: [{ role: 'user', content: 'x' }],
       tools: [{ type: 'function', function: { name: 'mine', parameters: {} } }],
     });
@@ -214,18 +217,18 @@ describe('POST /agents/chat/completions', () => {
     expect(await unknown.json()).toMatchObject({ error: { code: 'model_not_found', param: 'model' } });
 
     const missing = await chat(
-      { model: 'work', messages: [{ role: 'user', content: 'x' }] },
+      { model: 'work/model-1', messages: [{ role: 'user', content: 'x' }] },
       { [TASK_ID_HEADER]: '0190a5b2-0000-7000-8000-000000000000' },
     );
     expect(missing.status).toBe(HttpStatus.NotFound);
 
-    const asksNothing = await chat({ model: 'work', messages: [{ role: 'system', content: 'Be brief.' }] });
+    const asksNothing = await chat({ model: 'work/model-1', messages: [{ role: 'system', content: 'Be brief.' }] });
     expect(asksNothing.status).toBe(HttpStatus.BadRequest);
     expect(await asksNothing.json()).toMatchObject({ error: { param: 'messages' } });
   });
 
   it('streams each run event as it is stored, then the answer, the usage, the stop and [DONE]', async () => {
-    const answering = chat({ model: 'work', stream: true, messages: [{ role: 'user', content: 'Hi' }] });
+    const answering = chat({ model: 'work/model-1', stream: true, messages: [{ role: 'user', content: 'Hi' }] });
     const run = await claimOnWake(1);
     // Stored before the stream has started reading: the follow reads them back from the database.
     await worker.events(run.runId, { events: [{ kind: 'turn' }, { kind: 'output', text: 'Hel' }] });
@@ -260,7 +263,7 @@ describe('POST /agents/chat/completions', () => {
   });
 
   it('answers a failed run as an error: the envelope, or an error chunk and [DONE] on a stream', async () => {
-    const plain = chat({ model: 'work', messages: [{ role: 'user', content: 'x' }] });
+    const plain = chat({ model: 'work/model-1', messages: [{ role: 'user', content: 'x' }] });
     const first = await claimOnWake(1);
     await worker.finish(first.runId, { outcome: RunOutcome.Failed, error: 'the model is down', messages: [] });
     const failed = await plain;
@@ -268,7 +271,7 @@ describe('POST /agents/chat/completions', () => {
     expect(failed.headers.get(TASK_ID_HEADER)).toBe(first.taskId);
     expect(JSON.stringify(await failed.json())).toContain('the model is down');
 
-    const streamed = chat({ model: 'work', stream: true, messages: [{ role: 'user', content: 'y' }] });
+    const streamed = chat({ model: 'work/model-1', stream: true, messages: [{ role: 'user', content: 'y' }] });
     const second = await claimOnWake(2);
     const stream = readStream(await streamed);
     await worker.finish(second.runId, { outcome: RunOutcome.Failed, error: 'out of tokens', messages: [] });
@@ -280,13 +283,15 @@ describe('POST /agents/chat/completions', () => {
   it('gives up past the chat timeout, 504 or a notice and [DONE], while the task goes on', async () => {
     app.tasks.taskSettings = { ...app.tasks.taskSettings, chatTimeoutMs: 50 };
     worker.disconnect();
-    const late = await chat({ model: 'work', messages: [{ role: 'user', content: 'x' }] });
+    const late = await chat({ model: 'work/model-1', messages: [{ role: 'user', content: 'x' }] });
     expect(late.status).toBe(HttpStatus.GatewayTimeout);
     const taskId = late.headers.get(TASK_ID_HEADER) ?? '';
     expect(JSON.stringify(await late.json())).toContain(taskId);
     expect(await statusOf(taskId)).toBe(TaskStatus.Queued);
 
-    const stream = readStream(await chat({ model: 'work', stream: true, messages: [{ role: 'user', content: 'y' }] }));
+    const stream = readStream(
+      await chat({ model: 'work/model-1', stream: true, messages: [{ role: 'user', content: 'y' }] }),
+    );
     await stream.ended;
     expect(stream.lines).toMatchObject([{ error: { code: 'upstream_timeout' } }, DONE]);
   });
@@ -295,7 +300,7 @@ describe('POST /agents/chat/completions', () => {
     const hangUp = new AbortController();
     const response = await (async () => {
       const answering = chat(
-        { model: 'work', stream: true, messages: [{ role: 'user', content: 'x' }] },
+        { model: 'work/model-1', stream: true, messages: [{ role: 'user', content: 'x' }] },
         {},
         hangUp.signal,
       );
@@ -317,7 +322,7 @@ describe('POST /agents/chat/completions', () => {
 
 describe('GET /agents/tasks/:id/events', () => {
   it("replays a run's stored events after a seq, follows its live ones, and ends with [DONE] when it does", async () => {
-    const answering = chat({ model: 'work', stream: true, messages: [{ role: 'user', content: 'x' }] });
+    const answering = chat({ model: 'work/model-1', stream: true, messages: [{ role: 'user', content: 'x' }] });
     const run = await claimOnWake(1);
     readStream(await answering);
     await worker.events(run.runId, {
@@ -344,7 +349,7 @@ describe('GET /agents/tasks/:id/events', () => {
   it('answers 404 for a task or run it does not have', async () => {
     const unknown = await fetch(`${app.base}${AGENTS_PATH}/tasks/nope/events`);
     expect(unknown.status).toBe(HttpStatus.NotFound);
-    const answering = chat({ model: 'work', stream: true, messages: [{ role: 'user', content: 'x' }] });
+    const answering = chat({ model: 'work/model-1', stream: true, messages: [{ role: 'user', content: 'x' }] });
     const run = await claimOnWake(1);
     readStream(await answering);
     const otherRun = await fetch(`${app.base}${AGENTS_PATH}/tasks/${run.taskId}/events?run=${run.taskId}`);
@@ -354,7 +359,7 @@ describe('GET /agents/tasks/:id/events', () => {
 
 describe('POST /agents/tasks/:id/stop', () => {
   it('stops a running task and tells its worker, and answers 404 for one it does not have', async () => {
-    const answering = chat({ model: 'work', stream: true, messages: [{ role: 'user', content: 'x' }] });
+    const answering = chat({ model: 'work/model-1', stream: true, messages: [{ role: 'user', content: 'x' }] });
     const run = await claimOnWake(1);
     const stream = readStream(await answering);
 

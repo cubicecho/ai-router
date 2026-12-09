@@ -161,11 +161,13 @@ export async function helloWorker(app: TestApp, fields: Partial<Hello> = {}): Pr
 export interface Seeded {
   workspaceId: string;
   providerId: string;
+  /** The runner `model-1`. */
+  runnerId: string;
 }
 
 /**
  * Makes a workspace with one provider and one runner on it, `model-1`, so a task in it runs on `agent-core` with
- * `prov-<slug>/model-1` unless the workspace gets a default runner.
+ * `prov-<slug>/model-1` when started on `runnerId`.
  *
  * @param db - The test database.
  * @param [slug] - The workspace's slug.
@@ -180,13 +182,19 @@ export async function seedWorkspace(db: TestDb, slug = 'work'): Promise<Seeded> 
   if (workspace === undefined || provider === undefined) {
     throw new Error('Seeding wrote nothing.');
   }
-  await db.insert(workspaceRunners).values({
-    workspaceId: workspace.id,
-    name: 'model-1',
-    harness: Harness.AgentCore,
-    model: `${provider.name}/model-1`,
-  });
-  return { workspaceId: workspace.id, providerId: provider.id };
+  const [runner] = await db
+    .insert(workspaceRunners)
+    .values({
+      workspaceId: workspace.id,
+      name: 'model-1',
+      harness: Harness.AgentCore,
+      model: `${provider.name}/model-1`,
+    })
+    .returning({ id: workspaceRunners.id });
+  if (runner === undefined) {
+    throw new Error('Seeding wrote no runner.');
+  }
+  return { workspaceId: workspace.id, providerId: provider.id, runnerId: runner.id };
 }
 
 /**
@@ -204,7 +212,6 @@ export async function seedRunner(
     name: string;
     harness?: Harness;
     model?: string;
-    isDefault?: boolean;
     workerId?: string;
     machineId?: string;
   },

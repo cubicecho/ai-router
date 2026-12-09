@@ -15,8 +15,8 @@ const WORKSPACES_SDL = parse(`
   }
 
   extend type Mutation {
-    "Replaces a workspace's runners with the picked set. A runner picked again keeps its id; each is named from its model; one is the default (left out: the old one while it is picked, else the first)."
-    setWorkspaceRunners(workspace: String!, runners: [RunnerPick!]!, default: RunnerPick): Workspace!
+    "Replaces a workspace's runners with the picked set. A runner picked again keeps its id; each is named from its model."
+    setWorkspaceRunners(workspace: String!, runners: [RunnerPick!]!): Workspace!
   }
 `);
 
@@ -50,7 +50,6 @@ export const workspacesGraphQL: SchemaExtension = {
     uq_workspaces_slug: 'A workspace with that slug already exists.',
     ck_workspaces_slug: 'A slug is lower-case letters, digits and dashes, starting with a letter or digit.',
     uq_workspace_runners_workspace_id_name: 'The workspace already has a runner with that name.',
-    uq_workspace_runners_workspace_id_default: 'The workspace already has a default runner.',
     ck_workspace_runners_harness: 'A runner runs on agent-core or claude.',
   },
   extend: extendWorkspaces,

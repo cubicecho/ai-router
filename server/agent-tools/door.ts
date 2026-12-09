@@ -95,7 +95,7 @@ function registerTools(mcp: McpServer, runtime: TaskRuntime, settings: AgentTool
     AgentTool.List,
     {
       description:
-        "Every agent: a workspace's tools with one of its runners, as `<workspace>/<runner>`, and `<workspace>` for its default runner. Each with its harness and model.",
+        "Every agent: a workspace's tools with one of its runners, as `<workspace>/<runner>`. Each with its harness and model.",
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },

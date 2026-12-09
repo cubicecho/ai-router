@@ -51,7 +51,7 @@ set the app's `AI_ROUTER_PUBLIC_URL` to an address they reach it at. See
 | `/healthz` | `{ ok, version }`; 503 when Postgres doesn't answer. |
 | `/v1` | OpenAI-compatible: every provider's models as `<provider>/<model>`. See [`_agents/docs/models.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/models.md). |
 | `/mcp/w/<workspace>` | MCP: a workspace's servers' tools. See [`_agents/docs/tools.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/tools.md). |
-| `/agents` | OpenAI-compatible agents (`<workspace>`, `<workspace>/<runner>`): each call is a task run on a worker, streamed with its run events. See [`_agents/docs/agents.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/agents.md). |
+| `/agents` | OpenAI-compatible agents (`<workspace>/<runner>`): each call is a task run on a worker, streamed with its run events. See [`_agents/docs/agents.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/agents.md). |
 | `/mcp` | MCP: `list_agents` and `run_agent`, with MCP's Tasks extension for clients that declare it. See [`_agents/docs/mcp.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/mcp.md). |
 | `/workers/*` | Where workers dial in. |
 | `/runs/:runId/*` | Attach: a `claude` run's terminal, live, and the keys typed into it. |

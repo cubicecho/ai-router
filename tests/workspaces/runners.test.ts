@@ -9,10 +9,10 @@ import { createClient, type TestClient } from '../graphql-client.ts';
 import { closeTestDb, createTestBox, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
 
 const SET_RUNNERS = `
-  mutation ($workspace: String!, $runners: [RunnerPick!]!, $default: RunnerPick) {
-    setWorkspaceRunners(workspace: $workspace, runners: $runners, default: $default) {
+  mutation ($workspace: String!, $runners: [RunnerPick!]!) {
+    setWorkspaceRunners(workspace: $workspace, runners: $runners) {
       slug
-      runners(orderBy: { name: { direction: asc, priority: 1 } }) { id name harness model isDefault workerId machineId }
+      runners(orderBy: { name: { direction: asc, priority: 1 } }) { id name harness model workerId machineId }
     }
   }
 `;
@@ -31,16 +31,11 @@ describe('setWorkspaceRunners', () => {
    * Sets the `work` workspace's runners.
    *
    * @param runners - The picks.
-   * @param [defaultPick] - The default, if any.
    * @returns The workspace as the mutation answered it.
    */
   // biome-ignore lint/suspicious/noExplicitAny: the test reads the fields its query asked for
-  async function set(runners: object[], defaultPick?: object): Promise<any> {
-    const { setWorkspaceRunners } = await client.expectOk(SET_RUNNERS, {
-      workspace: 'work',
-      runners,
-      default: defaultPick,
-    });
+  async function set(runners: object[]): Promise<any> {
+    const { setWorkspaceRunners } = await client.expectOk(SET_RUNNERS, { workspace: 'work', runners });
     return setWorkspaceRunners;
   }
 
@@ -56,12 +51,13 @@ describe('setWorkspaceRunners', () => {
     workspaceId = workspace?.id ?? '';
   });
 
-  it('makes the picks the runners, named from their models, the first the default', async () => {
+  it('makes the picks the runners, named from their models', async () => {
     const workspace = await set([SONNET, QWEN]);
     expect(workspace.runners).toEqual([
-      expect.objectContaining({ name: 'qwen3:32b', ...QWEN, isDefault: false, workerId: null, machineId: null }),
-      expect.objectContaining({ name: 'sonnet', ...SONNET, isDefault: true }),
+      expect.objectContaining({ name: 'qwen3:32b', ...QWEN, workerId: null, machineId: null }),
+      expect.objectContaining({ name: 'sonnet', ...SONNET }),
     ]);
+    expect(await set([])).toMatchObject({ runners: [] });
   });
 
   it('replaces the set, keeping the ids of the runners picked again, so their tasks keep them', async () => {
@@ -81,23 +77,6 @@ describe('setWorkspaceRunners', () => {
     expect(read?.runnerId).toBe(opusId);
   });
 
-  it('sets exactly one default: the one asked for, else the old one while it is picked', async () => {
-    let workspace = await set([SONNET, OPUS], OPUS);
-    expect(workspace.runners.filter((row: { isDefault: boolean }) => row.isDefault)).toEqual([
-      expect.objectContaining(OPUS),
-    ]);
-    workspace = await set([SONNET, OPUS, QWEN]);
-    expect(workspace.runners.filter((row: { isDefault: boolean }) => row.isDefault)).toEqual([
-      expect.objectContaining(OPUS),
-    ]);
-    workspace = await set([QWEN, SONNET]);
-    expect(workspace.runners.filter((row: { isDefault: boolean }) => row.isDefault)).toEqual([
-      expect.objectContaining(QWEN),
-    ]);
-    workspace = await set([]);
-    expect(workspace.runners).toEqual([]);
-  });
-
   it('adds the harness to a name only to tell two apart', async () => {
     await db.insert(providers).values({ name: 'lan', baseUrl: 'http://l/v1' });
     const workspace = await set([SONNET, { harness: 'agent-core', model: 'lan/sonnet' }, QWEN]);
@@ -108,7 +87,7 @@ describe('setWorkspaceRunners', () => {
     ]);
   });
 
-  it('refuses an unknown provider, an unknown harness and a default that is not picked, changing nothing', async () => {
+  it('refuses an unknown provider, and an unknown harness, changing nothing', async () => {
     await set([SONNET]);
     const unknown = await client.expectError(SET_RUNNERS, {
       workspace: 'work',
@@ -120,8 +99,6 @@ describe('setWorkspaceRunners', () => {
       runners: [{ harness: 'x', model: 'y' }],
     });
     expect(harness.code).toBe(ErrorCode.BadUserInput);
-    const notPicked = await client.expectError(SET_RUNNERS, { workspace: 'work', runners: [SONNET], default: OPUS });
-    expect(notPicked.code).toBe(ErrorCode.BadUserInput);
     const rows = await db.select().from(workspaceRunners).where(eq(workspaceRunners.workspaceId, workspaceId));
     expect(rows.map((row) => row.name)).toEqual(['sonnet']);
   });

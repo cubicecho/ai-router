@@ -10,20 +10,18 @@ only on a network you trust.
 
 | `model` | The agent |
 | --- | --- |
-| `<workspace>`, such as `home` | The workspace's default runner, else its first. |
 | `<workspace>/<runner>`, such as `home/qwen3` | That runner. The runner's name is everything after the first `/`. |
 
 A workspace with no runners has no agents: nothing could claim its tasks.
 
 ## `GET /agents/models`
 
-OpenAI's list, by workspace: the bare workspace, then each of its runners by name. `owned_by` is the workspace.
+OpenAI's list, by workspace, then runner name. `owned_by` is the workspace.
 
 ```json
 {
   "object": "list",
   "data": [
-    { "id": "home", "object": "model", "created": 0, "owned_by": "home" },
     { "id": "home/qwen3", "object": "model", "created": 0, "owned_by": "home" }
   ]
 }

@@ -108,7 +108,7 @@ describe('the settings pages’ operations', () => {
     expect(setServerEnv.envNames).toEqual(['TOKEN']);
   });
 
-  it('set up a workspace: servers, and runners with one default', async () => {
+  it('set up a workspace: servers and runners', async () => {
     const { createWorkspace: workspace } = await run('CreateWorkspace', { values: { name: 'Work', slug: 'work' } });
     await run('CreateProvider', { values: { name: 'ollama', baseUrl: 'http://o/v1' } });
     const { createServer } = await run('CreateServer', { values: { name: 'gh', kind: 'command', command: 'npx' } });
@@ -118,14 +118,11 @@ describe('the settings pages’ operations', () => {
     const qwen = { harness: 'agent-core', model: 'ollama/qwen3' };
     await run('SetWorkspaceRunners', { workspace: 'work', runners: [opus, qwen] });
     const { workspace: first } = await run('WorkspaceSettings', { slug: 'work' });
-    await run('SetWorkspaceRunners', { workspace: 'work', runners: [opus, qwen], default: qwen });
+    await run('SetWorkspaceRunners', { workspace: 'work', runners: [opus, qwen] });
 
     let { workspace: read } = await run('WorkspaceSettings', { slug: 'work' });
     expect(read.servers).toEqual([{ id: createServer.id }]);
-    expect(read.runners.map((row: { name: string; isDefault: boolean }) => [row.name, row.isDefault])).toEqual([
-      ['opus', false],
-      ['qwen3', true],
-    ]);
+    expect(read.runners.map((row: { name: string }) => row.name)).toEqual(['opus', 'qwen3']);
     expect(read.runners.map((row: { id: string }) => row.id)).toEqual(
       first.runners.map((row: { id: string }) => row.id),
     );

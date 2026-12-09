@@ -77,7 +77,7 @@ describe('Attach, end to end', () => {
     'shows a needs_you terminal, types into it, follows the runs that take it over, and closes it with the task',
     async () => {
       // The call answers once the run asks for the permission: the task waits for a person.
-      const { taskId, status } = await askAgent(app.base, 'code', 'Ask for permission.');
+      const { taskId, status } = await askAgent(app.base, 'code/sonnet', 'Ask for permission.');
       expect(status).toBe(HttpStatus.Ok);
       const asked = await taskReaches(app.base, taskId, 'needs_you', RUN_TIMEOUT_MS);
       const first = asked.runs[0]?.id ?? '';
@@ -94,7 +94,7 @@ describe('Attach, end to end', () => {
       await vi.waitFor(() => expect(attached.text()).toContain('SIZE:100x30'), { timeout: RUN_TIMEOUT_MS });
 
       // The next run of the task takes the open terminal over: the first run's stream ends, and the new run's has it all.
-      await askAgent(app.base, 'code', 'Thanks, now finish.', { taskId });
+      await askAgent(app.base, 'code/sonnet', 'Thanks, now finish.', { taskId });
       const done = await taskReaches(app.base, taskId, 'idle', RUN_TIMEOUT_MS);
       expect(transcriptOf(done).at(-1)).toEqual(['assistant', 'Done: Thanks, now finish.']);
       await vi.waitFor(() => expect(attached.isEnded()).toBe(true));
@@ -106,7 +106,7 @@ describe('Attach, end to end', () => {
 
       // An idle finish keeps Claude Code open too: the third run pastes into the same process.
       await vi.waitFor(async () => expect((await readTask(app.base, taskId)).runs[1]?.terminalOpen).toBe(true));
-      await askAgent(app.base, 'code', 'And one more.', { taskId });
+      await askAgent(app.base, 'code/sonnet', 'And one more.', { taskId });
       const again = await taskReaches(app.base, taskId, 'idle', RUN_TIMEOUT_MS);
       expect(again.runs).toHaveLength(3);
       expect(transcriptOf(again).at(-1)).toEqual(['assistant', 'Done: And one more.']);

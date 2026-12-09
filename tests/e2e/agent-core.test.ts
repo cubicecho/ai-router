@@ -118,7 +118,7 @@ describe('end to end, on agent-core', () => {
       const first = await answered(
         askAgent(
           app.base,
-          'work',
+          'work/model-1',
           [
             { role: 'system', content: 'Be brief.' },
             { role: 'user', content: 'Echo hi, then answer.' },
@@ -158,7 +158,7 @@ describe('end to end, on agent-core', () => {
         ['assistant', 'Answer 2'],
       ]);
 
-      const next = await answered(askAgent(app.base, 'work', 'And again.', { taskId: first.taskId }));
+      const next = await answered(askAgent(app.base, 'work/model-1', 'And again.', { taskId: first.taskId }));
       expect(next).toMatchObject({ taskId: first.taskId, content: 'Answer 3' });
       const continued = await readTask(app.base, first.taskId);
       expect(continued.runs).toHaveLength(2);
@@ -174,9 +174,9 @@ describe('end to end, on agent-core', () => {
   );
 
   it(
-    'answers a plain chat completion on the bare workspace through a task on the worker',
+    'answers a plain chat completion on a runner through a task on the worker',
     async () => {
-      const answer = await answered(askAgent(app.base, 'work', 'Quick one.'));
+      const answer = await answered(askAgent(app.base, 'work/model-1', 'Quick one.'));
       const expected = `Answer ${provider.calls.length}`;
       expect(answer.content).toBe(expected);
       const task = await readTask(app.base, answer.taskId);

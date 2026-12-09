@@ -16,7 +16,6 @@ query WorkspaceSettings($slug: String!) {
       name
       harness
       model
-      isDefault
     }
   }
   providers(orderBy: { name: { direction: asc, priority: 1 } }) {
@@ -84,8 +83,8 @@ mutation RemoveWorkspaceWorker($workspaceId: UUID!, $workerId: UUID!) {
   }
 }
 
-mutation SetWorkspaceRunners($workspace: String!, $runners: [RunnerPick!]!, $default: RunnerPick) {
-  setWorkspaceRunners(workspace: $workspace, runners: $runners, default: $default) {
+mutation SetWorkspaceRunners($workspace: String!, $runners: [RunnerPick!]!) {
+  setWorkspaceRunners(workspace: $workspace, runners: $runners) {
     id
   }
 }

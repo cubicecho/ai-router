@@ -61,7 +61,7 @@ async function claimNext(worker: FakeWorker) {
  * @returns The MCP task's id.
  */
 async function startedTask(args: Record<string, unknown> = {}): Promise<string> {
-  const answer = await client.runAgent({ agent: 'work', message: 'Turn on the light', ...args });
+  const answer = await client.runAgent({ agent: 'work/model-1', message: 'Turn on the light', ...args });
   expect(answer.resultType).toBe('task');
   return String(answer.taskId);
 }
@@ -71,7 +71,7 @@ describe('the Tasks extension on root /mcp', () => {
     await seedWorkspace(db, 'work');
     expect(client.client.getServerCapabilities()?.extensions).toHaveProperty([TASKS_EXTENSION_ID]);
 
-    const answer = await client.runAgent({ agent: 'work', message: 'Turn on the light' });
+    const answer = await client.runAgent({ agent: 'work/model-1', message: 'Turn on the light' });
     expect(answer).toMatchObject({
       resultType: 'task',
       status: McpTaskStatus.Working,
@@ -218,7 +218,7 @@ describe('the Tasks extension on root /mcp', () => {
     await seedWorkspace(db, 'work');
     const plain = await connectModern(door);
     const worker = await helloWorker(app);
-    const calling = plain.callTool({ name: 'run_agent', arguments: { agent: 'work', message: 'Hi' } });
+    const calling = plain.callTool({ name: 'run_agent', arguments: { agent: 'work/model-1', message: 'Hi' } });
     const run = await claimNext(worker);
     await worker.finish(run.runId, { outcome: RunOutcome.Idle, messages: [{ role: 'assistant', content: 'Hello.' }] });
     expect(await calling).toMatchObject({ content: [{ type: 'text', text: 'Hello.' }] });

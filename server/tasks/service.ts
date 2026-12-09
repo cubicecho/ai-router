@@ -24,8 +24,8 @@ export interface StartTaskInput {
   message: string;
   /** Made from the message when left out. */
   title?: string | null;
-  /** One of the workspace's runners. Left out, the workspace's default runs it. */
-  runnerId?: string | null;
+  /** One of the workspace's runners: what runs it. */
+  runnerId: string;
 }
 
 /** What starting a task from a conversation takes: an app's chat request, its system messages taken out. */
@@ -38,8 +38,8 @@ export interface StartConversationInput {
   systemPrompt?: string | null;
   /** Made from the last message when left out. */
   title?: string | null;
-  /** One of the workspace's runners. Left out, the workspace's default runs it. */
-  runnerId?: string | null;
+  /** One of the workspace's runners: what runs it. */
+  runnerId: string;
 }
 
 /** The statuses a task may be stopped in. */
@@ -168,6 +168,18 @@ async function cancelRun(tx: Transaction, taskId: string): Promise<{ workerId: s
 }
 
 /**
+ * Refuses to queue a task whose runner was taken off its workspace: nothing could run it.
+ *
+ * @param task - The task.
+ * @throws BAD_USER_INPUT when it has no runner.
+ */
+function refuseWithoutRunner(task: Task): void {
+  if (task.runnerId === null) {
+    throw badInput("The task's runner was taken off its workspace, so nothing can run it. Start a new task.");
+  }
+}
+
+/**
  * Starts a task: queued, with its first message.
  *
  * @param runtime - The runtime.
@@ -220,15 +232,13 @@ export async function startConversation(runtime: TaskRuntime, input: StartConver
     if (workspace === undefined) {
       throw notFound(`There is no workspace "${input.workspace}".`);
     }
-    const runnerId = input.runnerId ?? null;
-    if (runnerId !== null) {
-      const [runner] = await tx
-        .select({ id: workspaceRunners.id })
-        .from(workspaceRunners)
-        .where(and(eq(workspaceRunners.id, runnerId), eq(workspaceRunners.workspaceId, workspace.id)));
-      if (runner === undefined) {
-        throw badInput("That runner is not one of the workspace's.");
-      }
+    const { runnerId } = input;
+    const [runner] = await tx
+      .select({ id: workspaceRunners.id })
+      .from(workspaceRunners)
+      .where(and(eq(workspaceRunners.id, runnerId), eq(workspaceRunners.workspaceId, workspace.id)));
+    if (runner === undefined) {
+      throw badInput("That runner is not one of the workspace's.");
     }
     const title = input.title?.trim() || titleFrom(ask, runtime.taskSettings.titleLength);
     const systemPrompt = input.systemPrompt?.trim() || null;
@@ -272,6 +282,7 @@ export async function sendToTask(runtime: TaskRuntime, taskId: string, text: str
         .limit(1);
       return { task, steer: run };
     }
+    refuseWithoutRunner(task);
     await appendMessages(tx, taskId, [{ role: 'user', content: text }], null);
     return { task: task.status === TaskStatus.Queued ? task : await setStatus(tx, taskId, TaskStatus.Queued) };
   });
@@ -343,6 +354,7 @@ export async function retryTask(runtime: TaskRuntime, taskId: string): Promise<T
     if (!RETRYABLE.includes(locked.status)) {
       throw badInput(`Only a failed or cancelled task can be retried; this one is ${locked.status}.`);
     }
+    refuseWithoutRunner(locked);
     return setStatus(tx, taskId, TaskStatus.Queued);
   });
   return changed(runtime, task);

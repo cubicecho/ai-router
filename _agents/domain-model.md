@@ -18,8 +18,8 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 | --- | --- | --- |
 | **Workspace** | Where tasks get done, named by a slug in the URL (`/mcp/w/<slug>`, `/agents` names). It has its tasks, the servers its tasks may use, its runners, and the workers that serve it. | `workspaces`; `server/workspaces/` |
 | **Workspace server** | A server whose tools a workspace may use. | `workspace_servers` |
-| **Runner** | A way a workspace's tasks run: a harness and a model (an agent-core one names its provider: `<provider>/<model>`), ticked on the workspace's settings from what its workers offer. It is named from the model (`sonnet`, `qwen3:32b`), with the harness added only to tell two apart. The set is replaced as a whole, and a runner ticked again keeps its id. One per workspace is the default while it has any. Its `worker_id` and `machine_id` are left null: the claim still honours them, but nothing sets them. | `workspace_runners`; `server/workspaces/runners.ts` |
-| **Agent** | A workspace's tools with one of its runners, named `<workspace>/<runner>`; the bare `<workspace>` is its default runner. Derived from its runners, never stored; a workspace with no runners has none. Calling one makes or continues a task. | `server/agents/catalogue.ts` |
+| **Runner** | A way a workspace's tasks run: a harness and a model (an agent-core one names its provider: `<provider>/<model>`), ticked on the workspace's settings from what its workers offer. It is named from the model (`sonnet`, `qwen3:32b`), with the harness added only to tell two apart. The set is replaced as a whole, and a runner ticked again keeps its id. Its `worker_id` and `machine_id` are left null: the claim still honours them, but nothing sets them. | `workspace_runners`; `server/workspaces/runners.ts` |
+| **Agent** | A workspace's tools with one of its runners, named `<workspace>/<runner>`; every task runs on the runner it was started on. Derived from its runners, never stored; a workspace with no runners has none. Calling one makes or continues a task. | `server/agents/catalogue.ts` |
 | **Workspace worker** | A worker picked to serve a workspace. With none picked, any worker that serves it does. | `workspace_workers` |
 | **Task** | A session of work in a workspace: a title, its conversation, an optional system prompt (the caller's: an `/agents` call's system messages or `run_agent`'s `system`, handed to each run before the conversation), a runner and a status. It lives on after it is done, and a new message reopens it. Started, sent to and stopped through `/agents` and root `/mcp`; closed and retried only in `server/tasks/service.ts`. `/graphql` only reads and deletes it. | `tasks`, `task_messages`; `server/tasks/` |
 | **Task status** | `queued` → `running` → `needs_you` / `idle` → `done` / `failed` / `cancelled`. | `TaskStatus` in `server/tasks/vocabulary.ts` |
@@ -77,7 +77,8 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 
 - A sealed value is never served, logged or sent to a worker. A provider's key is opened only to call that provider.
 - A workspace's slug is unique and made of lower-case letters, digits and dashes.
-- A workspace has at most one default runner (`uq_workspace_runners_workspace_id_default`), and exactly one while it has any.
+- A task runs only on its own runner. Once that runner is taken off its workspace, the task takes no message and no
+  retry.
 - A workspace's runners are written only by `setWorkspaceRunners`; the generated API creates and updates none (it can still
   delete them).
 - A `url` server has a URL; a `command` server has a command (`ck_servers_reach`).

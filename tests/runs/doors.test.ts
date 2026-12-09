@@ -34,10 +34,10 @@ afterEach(async () => {
  * @returns The worker, its channel open, and the run's id.
  */
 async function claimedRun(): Promise<{ worker: FakeWorker; runId: string; workspaceId: string }> {
-  const { workspaceId } = await seedWorkspace(db, 'work');
+  const { workspaceId, runnerId } = await seedWorkspace(db, 'work');
   const worker = await helloWorker(app);
   await worker.connect();
-  await startTask(app.tasks, { workspace: 'work', message: 'Go.' });
+  await startTask(app.tasks, { workspace: 'work', message: 'Go.', runnerId });
   const assignment = await worker.claim();
   if (assignment === undefined) {
     throw new Error('Nothing to claim.');
