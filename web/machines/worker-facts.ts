@@ -1,7 +1,7 @@
 /** A harness a worker offers, with the models it said it runs on it. */
 export interface OfferedHarness {
   name: string;
-  /** Empty means any model the space offers. */
+  /** Empty means any model the workspace offers. */
   models: string[];
 }
 
@@ -36,12 +36,12 @@ export function harnessText(harness: OfferedHarness): string {
 }
 
 /**
- * Reads a worker's `spaces` column.
+ * Reads a worker's `workspaces` column.
  *
- * @param value - The JSON the worker said: a list of slugs, or null for any space.
- * @returns The slugs, or null for any space.
+ * @param value - The JSON the worker said: a list of slugs, or null for any workspace.
+ * @returns The slugs, or null for any workspace.
  */
-export function spacesOf(value: unknown): string[] | null {
+export function workspacesOf(value: unknown): string[] | null {
   if (!Array.isArray(value)) {
     return null;
   }

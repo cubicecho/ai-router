@@ -35,7 +35,7 @@ export const SUBSCRIPTION_DEFAULTS: Readonly<SubscriptionSettings> = Object.free
 
 /** How the task pages read and show tasks. */
 export interface TaskPageSettings {
-  /** The most tasks the space page reads. */
+  /** The most tasks the workspace page reads. */
   listLimit: number;
   /** How many runs the task page reads at a time, newest first. Each brings its whole timeline. */
   runsPerPage: number;

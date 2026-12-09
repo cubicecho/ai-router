@@ -22,7 +22,7 @@ function StartAWorker() {
     <CardLayout
       level={2}
       title="No workers yet"
-      description="A worker is a program on one of your machines: it dials in to this app, claims your spaces' tasks and runs them. Start one and it shows up here, grouped under its machine."
+      description="A worker is a program on one of your machines: it dials in to this app, claims your workspaces' tasks and runs them. Start one and it shows up here, grouped under its machine."
       contentSlot={
         <>
           <CodeBlock
@@ -39,9 +39,9 @@ function StartAWorker() {
             actionSlot={<CopyButton value={commands.docker} label="Copy the Docker command" />}
           />
           <p className="text-foreground/70 text-sm">
-            AI_ROUTER_URL is this app's address as the worker's machine reaches it. Set WORKER_SPACES to serve some
-            spaces only, and WORKER_MAX_RUNS for more than one run at a time. On the app, set AI_ROUTER_PUBLIC_URL to
-            the same address, since runs call the space's /v1 and /mcp there.
+            AI_ROUTER_URL is this app's address as the worker's machine reaches it. Set WORKER_WORKSPACES to serve some
+            workspaces only, and WORKER_MAX_RUNS for more than one run at a time. On the app, set AI_ROUTER_PUBLIC_URL
+            to the same address, since runs call the workspace's /v1 and /mcp there.
           </p>
         </>
       }

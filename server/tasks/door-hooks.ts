@@ -2,9 +2,9 @@ import { ModelFailure, type OpenAiFailure, openAiErrorBody } from '@cubicecho/se
 import { and, desc, eq } from 'drizzle-orm';
 import { GraphQLError } from 'graphql';
 import { runs } from '../db/tables/runs.ts';
-import { spaceRunners } from '../db/tables/space-runners.ts';
-import { spaces } from '../db/tables/spaces.ts';
 import { type Task, tasks } from '../db/tables/tasks.ts';
+import { workspaceRunners } from '../db/tables/workspace-runners.ts';
+import { workspaces } from '../db/tables/workspaces.ts';
 import type { RunnerChat } from '../models/door.ts';
 import { TASK_ID_HEADER } from '../models/relay.ts';
 import type { ExtraTools } from '../tools/door.ts';
@@ -15,13 +15,13 @@ import type { TaskRuntime } from './runtime.ts';
 import { sendToTask, startTask } from './service.ts';
 import { TaskStatus } from './vocabulary.ts';
 
-// How tasks reach apps through a space's other doors: runners as models on /v1, and task tools on /mcp.
+// How tasks reach apps through a workspace's other doors: runners as models on /v1, and task tools on /mcp.
 
 // The interfaces are the doors' own: the models door's `RunnerChat` and the tools door's `ExtraTools`.
 export type { RunnerChat } from '../models/door.ts';
 export type { ExtraTools } from '../tools/door.ts';
 
-/** The model name that means the space's default runner. */
+/** The model name that means the workspace's default runner. */
 export const DEFAULT_RUNNER_MODEL = 'agent';
 /** Who `/v1/models` says owns a runner. */
 export const RUNNER_OWNER = 'ai-router';
@@ -88,30 +88,30 @@ function isStreamed(body: unknown): boolean {
 }
 
 /**
- * Finds a space by slug.
+ * Finds a workspace by slug.
  *
  * @param runtime - The runtime.
  * @param slug - The slug.
  * @returns Its id, or undefined.
  */
-async function spaceIdOf(runtime: TaskRuntime, slug: string): Promise<string | undefined> {
-  const [space] = await runtime.db.select({ id: spaces.id }).from(spaces).where(eq(spaces.slug, slug));
-  return space?.id;
+async function workspaceIdOf(runtime: TaskRuntime, slug: string): Promise<string | undefined> {
+  const [workspace] = await runtime.db.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.slug, slug));
+  return workspace?.id;
 }
 
 /**
- * Finds the runner a `model` names in a space.
+ * Finds the runner a `model` names in a workspace.
  *
  * @param runtime - The runtime.
- * @param spaceId - The space.
+ * @param workspaceId - The workspace.
  * @param model - A runner's name, or `agent` for the default. A runner named `agent` wins over the default.
- * @returns The runner's id, null for the space's default, or undefined when it names none.
+ * @returns The runner's id, null for the workspace's default, or undefined when it names none.
  */
-async function runnerOf(runtime: TaskRuntime, spaceId: string, model: string): Promise<string | null | undefined> {
+async function runnerOf(runtime: TaskRuntime, workspaceId: string, model: string): Promise<string | null | undefined> {
   const [runner] = await runtime.db
-    .select({ id: spaceRunners.id })
-    .from(spaceRunners)
-    .where(and(eq(spaceRunners.spaceId, spaceId), eq(spaceRunners.name, model)));
+    .select({ id: workspaceRunners.id })
+    .from(workspaceRunners)
+    .where(and(eq(workspaceRunners.workspaceId, workspaceId), eq(workspaceRunners.name, model)));
   if (runner !== undefined) {
     return runner.id;
   }
@@ -122,14 +122,14 @@ async function runnerOf(runtime: TaskRuntime, spaceId: string, model: string): P
  * Waits for a task to settle: to wait for a person, or to end.
  *
  * @param runtime - The runtime.
- * @param spaceId - Its space.
+ * @param workspaceId - Its workspace.
  * @param act - Makes or moves the task; the wait hears from before it, so no change is missed.
  * @param signal - The client leaving.
  * @returns The task as it settled, or why the wait ended without it.
  */
 async function actAndWait(
   runtime: TaskRuntime,
-  spaceId: string,
+  workspaceId: string,
   act: () => Promise<Task>,
   signal: AbortSignal,
 ): Promise<{ taskId: string; waited: Waited }> {
@@ -146,7 +146,7 @@ async function actAndWait(
       settle({ task });
     }
   };
-  const stopHearing = runtime.live.listen(topics.tasksOf(spaceId), hear);
+  const stopHearing = runtime.live.listen(topics.tasksOf(workspaceId), hear);
   const timer = setTimeout(() => settle({ timedOut: true }), runtime.taskSettings.chatTimeoutMs);
   const onAbort = (): void => settle({ aborted: true });
   signal.addEventListener('abort', onAbort, { once: true });
@@ -258,25 +258,25 @@ function refusalOf(error: unknown): string | undefined {
  */
 export function createRunnerChat(runtime: TaskRuntime): RunnerChat {
   return {
-    listRunnerModels: async (spaceSlug) => {
-      const spaceId = await spaceIdOf(runtime, spaceSlug);
-      if (spaceId === undefined) {
+    listRunnerModels: async (workspaceSlug) => {
+      const workspaceId = await workspaceIdOf(runtime, workspaceSlug);
+      if (workspaceId === undefined) {
         return [];
       }
       const rows = await runtime.db
-        .select({ name: spaceRunners.name })
-        .from(spaceRunners)
-        .where(eq(spaceRunners.spaceId, spaceId))
-        .orderBy(spaceRunners.name);
+        .select({ name: workspaceRunners.name })
+        .from(workspaceRunners)
+        .where(eq(workspaceRunners.workspaceId, workspaceId))
+        .orderBy(workspaceRunners.name);
       const names = rows.map((row) => row.name);
       return [DEFAULT_RUNNER_MODEL, ...names.filter((name) => name !== DEFAULT_RUNNER_MODEL)].map((id) => ({ id }));
     },
-    complete: async ({ spaceSlug, model, taskId, body, signal }) => {
-      const spaceId = await spaceIdOf(runtime, spaceSlug);
-      if (spaceId === undefined) {
+    complete: async ({ workspaceSlug, model, taskId, body, signal }) => {
+      const workspaceId = await workspaceIdOf(runtime, workspaceSlug);
+      if (workspaceId === undefined) {
         return undefined;
       }
-      const runnerId = await runnerOf(runtime, spaceId, model);
+      const runnerId = await runnerOf(runtime, workspaceId, model);
       if (runnerId === undefined) {
         return undefined;
       }
@@ -289,20 +289,20 @@ export function createRunnerChat(runtime: TaskRuntime): RunnerChat {
           ? await runtime.db
               .select({ id: tasks.id })
               .from(tasks)
-              .where(and(eq(tasks.id, taskId), eq(tasks.spaceId, spaceId)))
+              .where(and(eq(tasks.id, taskId), eq(tasks.workspaceId, workspaceId)))
           : [];
         if (task === undefined) {
-          return failed(ModelFailure.NotFound, `The space has no task ${taskId}.`);
+          return failed(ModelFailure.NotFound, `The workspace has no task ${taskId}.`);
         }
       }
       let result: { taskId: string; waited: Waited };
       try {
         result = await actAndWait(
           runtime,
-          spaceId,
+          workspaceId,
           () =>
             taskId === null
-              ? startTask(runtime, { space: spaceSlug, message: text, runnerId })
+              ? startTask(runtime, { workspace: workspaceSlug, message: text, runnerId })
               : sendToTask(runtime, taskId, text),
           signal,
         );
@@ -338,13 +338,13 @@ const TASK_TOOLS = [
   {
     name: TaskTool.Start,
     description:
-      'Starts a task in this space: a worker picks it up and runs it. Returns its id at once; check on it with get_task.',
+      'Starts a task in this workspace: a worker picks it up and runs it. Returns its id at once; check on it with get_task.',
     inputSchema: {
       type: 'object',
       properties: {
         message: { type: 'string', description: 'What to do.' },
         title: { type: 'string', description: 'A short title. Made from the message when left out.' },
-        runner: { type: 'string', description: "The runner's name. Left out, the space's default runner." },
+        runner: { type: 'string', description: "The runner's name. Left out, the workspace's default runner." },
       },
       required: ['message'],
     },
@@ -409,27 +409,27 @@ function said(value: unknown, isError = false): { content: Array<{ type: 'text';
  */
 export function createTaskTools(runtime: TaskRuntime): ExtraTools {
   /**
-   * Finds a task of the space.
+   * Finds a task of the workspace.
    *
-   * @param spaceId - The space.
+   * @param workspaceId - The workspace.
    * @param taskId - The task.
    * @returns It, or undefined.
    */
-  const taskIn = async (spaceId: string, taskId: string): Promise<Task | undefined> => {
+  const taskIn = async (workspaceId: string, taskId: string): Promise<Task | undefined> => {
     if (!isUuid(taskId)) {
       return undefined;
     }
     const [task] = await runtime.db
       .select()
       .from(tasks)
-      .where(and(eq(tasks.id, taskId), eq(tasks.spaceId, spaceId)));
+      .where(and(eq(tasks.id, taskId), eq(tasks.workspaceId, workspaceId)));
     return task;
   };
 
-  const call: ExtraTools['call'] = async (spaceSlug, name, args) => {
-    const spaceId = await spaceIdOf(runtime, spaceSlug);
-    if (spaceId === undefined) {
-      return said(`There is no space "${spaceSlug}".`, true);
+  const call: ExtraTools['call'] = async (workspaceSlug, name, args) => {
+    const workspaceId = await workspaceIdOf(runtime, workspaceSlug);
+    if (workspaceId === undefined) {
+      return said(`There is no workspace "${workspaceSlug}".`, true);
     }
     if (name === TaskTool.Start) {
       const message = stringArg(args, 'message');
@@ -437,17 +437,22 @@ export function createTaskTools(runtime: TaskRuntime): ExtraTools {
         return said('start_task needs a message: what to do.', true);
       }
       const runnerName = stringArg(args, 'runner');
-      const runnerId = runnerName === undefined ? null : await runnerOf(runtime, spaceId, runnerName);
+      const runnerId = runnerName === undefined ? null : await runnerOf(runtime, workspaceId, runnerName);
       if (runnerId === undefined) {
-        return said(`The space has no runner "${runnerName}".`, true);
+        return said(`The workspace has no runner "${runnerName}".`, true);
       }
-      const task = await startTask(runtime, { space: spaceSlug, message, title: stringArg(args, 'title'), runnerId });
+      const task = await startTask(runtime, {
+        workspace: workspaceSlug,
+        message,
+        title: stringArg(args, 'title'),
+        runnerId,
+      });
       return said({ taskId: task.id, title: task.title, status: task.status });
     }
     const taskId = stringArg(args, 'taskId');
-    const task = taskId === undefined ? undefined : await taskIn(spaceId, taskId);
+    const task = taskId === undefined ? undefined : await taskIn(workspaceId, taskId);
     if (task === undefined) {
-      return said(`The space has no task ${taskId ?? '(no taskId given)'}.`, true);
+      return said(`The workspace has no task ${taskId ?? '(no taskId given)'}.`, true);
     }
     if (name === TaskTool.Get) {
       const answer = await lastAnswer(runtime.db, task.id);
@@ -466,11 +471,11 @@ export function createTaskTools(runtime: TaskRuntime): ExtraTools {
   };
 
   return {
-    list: async (spaceSlug) =>
-      (await spaceIdOf(runtime, spaceSlug)) === undefined ? [] : TASK_TOOLS.map((tool) => ({ ...tool })),
-    call: async (spaceSlug, name, args) => {
+    list: async (workspaceSlug) =>
+      (await workspaceIdOf(runtime, workspaceSlug)) === undefined ? [] : TASK_TOOLS.map((tool) => ({ ...tool })),
+    call: async (workspaceSlug, name, args) => {
       try {
-        return await call(spaceSlug, name, args);
+        return await call(workspaceSlug, name, args);
       } catch (error) {
         const refusal = refusalOf(error);
         if (refusal === undefined) {

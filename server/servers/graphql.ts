@@ -117,7 +117,7 @@ async function replaceSealed(
 }
 
 /**
- * Tests a server as it is saved: connects, lists its tools and hangs up, touching no connection a space's `/mcp` holds.
+ * Tests a server as it is saved: connects, lists its tools and hangs up, touching no connection a workspace's `/mcp` holds.
  *
  * @param context - The request's context.
  * @param id - The server.

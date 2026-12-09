@@ -105,7 +105,7 @@ export function startWorker(config: WorkerConfig, deps: WorkerDeps = {}): Runnin
       machine: config.machine,
       version: config.version,
       harnesses: config.harnesses,
-      spaces: config.spaces,
+      workspaces: config.workspaces,
       maxConcurrentRuns: config.maxRuns,
       runs: runs.ids(),
     };

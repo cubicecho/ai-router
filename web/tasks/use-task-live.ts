@@ -62,10 +62,10 @@ function useTaskPages(taskId: string) {
 }
 
 /**
- * Reads a task and follows it: `runEventAdded` for its runs' events as they happen, and `taskChanged` on its space
+ * Reads a task and follows it: `runEventAdded` for its runs' events as they happen, and `taskChanged` on its workspace
  * for its status. A change of status, or an event of a run the newest page doesn't have, reads the task again.
  *
- * @param space - The task's space.
+ * @param workspace - The task's workspace.
  * @param taskId - The task.
  * @returns The task, its history read so far with what arrived since, and the steers still waiting.
  *
@@ -74,7 +74,7 @@ function useTaskPages(taskId: string) {
  * from the pages and joined to the newest when drawn, so a read that answers after an event arrived can't drop it.
  * Reading again reads every page loaded, so the cursors that join them stay true when a new run has started.
  */
-export function useTaskLive(space: string, taskId: string): TaskLive {
+export function useTaskLive(workspace: string, taskId: string): TaskLive {
   const queryClient = useQueryClient();
   const key = TASKS_QUERY_KEYS.one(taskId);
   const query = useTaskPages(taskId);
@@ -137,7 +137,7 @@ export function useTaskLive(space: string, taskId: string): TaskLive {
   );
   const changes = useSubscription(
     TaskChangedDocument,
-    { space },
+    { workspace },
     {
       onNext: ({ taskChanged }) => {
         if (taskChanged.id === taskId) {

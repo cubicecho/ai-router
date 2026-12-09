@@ -4,7 +4,7 @@ import type { GraphQLContext } from '../../server/graphql/context.ts';
 import { startTask } from '../../server/tasks/service.ts';
 import { createClient, schemaOf } from '../graphql-client.ts';
 import { closeTestDb, createTestBox, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
-import { helloWorker, seedSpace, startTestApp, type TestApp } from './fixtures.ts';
+import { helloWorker, seedWorkspace, startTestApp, type TestApp } from './fixtures.ts';
 
 let db: TestDb;
 let app: TestApp;
@@ -56,24 +56,24 @@ async function take(results: AsyncIterableIterator<ExecutionResult>, count: numb
 
 describe('the live subscriptions', () => {
   it('tells taskChanged each status a task goes through, with its relations', async () => {
-    await seedSpace(db, 'work');
-    const changes = await follow('subscription { taskChanged(space: "work") { title status space { slug } } }');
+    await seedWorkspace(db, 'work');
+    const changes = await follow('subscription { taskChanged(workspace: "work") { title status workspace { slug } } }');
     const worker = await helloWorker(app);
-    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    const task = await startTask(app.tasks, { workspace: 'work', message: 'go' });
     const assignment = await worker.claim();
     await worker.finish(assignment?.runId ?? '', { outcome: RunOutcome.Idle, messages: [] });
     expect(await take(changes, 3)).toEqual(
       ['queued', 'running', 'idle'].map((status) => ({
-        taskChanged: { title: task.title, status, space: { slug: 'work' } },
+        taskChanged: { title: task.title, status, workspace: { slug: 'work' } },
       })),
     );
     await changes.return?.();
   });
 
   it('delivers runEventAdded in order, across batches', async () => {
-    await seedSpace(db, 'work');
+    await seedWorkspace(db, 'work');
     const worker = await helloWorker(app);
-    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    const task = await startTask(app.tasks, { workspace: 'work', message: 'go' });
     const events = await follow(`subscription { runEventAdded(taskId: "${task.id}") { seq kind data } }`);
     const assignment = await worker.claim();
     const runId = assignment?.runId ?? '';
@@ -103,17 +103,17 @@ describe('the live subscriptions', () => {
   });
 
   it('serves taskChanged over SSE on /graphql, and ends it at shutdown', async () => {
-    await seedSpace(db, 'work');
+    await seedWorkspace(db, 'work');
     const response = await fetch(`${app.base}/graphql`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
-      body: JSON.stringify({ query: 'subscription { taskChanged(space: "work") { status } }' }),
+      body: JSON.stringify({ query: 'subscription { taskChanged(workspace: "work") { status } }' }),
     });
     expect(response.headers.get('content-type')).toContain('text/event-stream');
     const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader();
     // The subscription is live once Yoga has subscribed; a task started after that reaches it.
     await new Promise((resolve) => setTimeout(resolve, 100));
-    await startTask(app.tasks, { space: 'work', message: 'go' });
+    await startTask(app.tasks, { workspace: 'work', message: 'go' });
     let text = '';
     while (!text.includes('queued')) {
       const chunk = await reader?.read();
@@ -133,10 +133,10 @@ describe('the live subscriptions', () => {
   });
 
   it('runs the task mutations through GraphQL', async () => {
-    await seedSpace(db, 'work');
+    await seedWorkspace(db, 'work');
     const client = createClient(db, createTestBox(), app.tasks);
     const { startTask: started } = await client.expectOk(
-      'mutation { startTask(space: "work", message: "Do it", title: "Named") { id title status messages { seq role content } } }',
+      'mutation { startTask(workspace: "work", message: "Do it", title: "Named") { id title status messages { seq role content } } }',
     );
     expect(started).toMatchObject({
       title: 'Named',
@@ -153,7 +153,7 @@ describe('the live subscriptions', () => {
     expect(sent.sendToTask.status).toBe('queued');
     const missing = await client.expectError('mutation { stopTask(taskId: "nope") { status } }');
     expect(missing.code).toBe('NOT_FOUND');
-    const space = await client.expectError('mutation { startTask(space: "nowhere", message: "x") { id } }');
-    expect(space.code).toBe('NOT_FOUND');
+    const workspace = await client.expectError('mutation { startTask(workspace: "nowhere", message: "x") { id } }');
+    expect(workspace.code).toBe('NOT_FOUND');
   });
 });

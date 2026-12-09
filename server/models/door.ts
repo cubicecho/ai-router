@@ -8,7 +8,7 @@ import express, {
   Router,
 } from 'express';
 import type { DB } from '../db/client.ts';
-import { type Space, spaces } from '../db/tables/spaces.ts';
+import { type Workspace, workspaces } from '../db/tables/workspaces.ts';
 import { MODELS_DOOR_DEFAULTS } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import { DoorFailure, refuse } from './failures.ts';
@@ -16,20 +16,20 @@ import { forwardToProvider } from './forward.ts';
 import { findProviderModel } from './provider-models.ts';
 import { relayAnswer, TASK_ID_HEADER } from './relay.ts';
 
-// A space's /v1: OpenAI's chat completions and model list, for apps. A provider model (`<provider>/<model>`) goes
+// A workspace's /v1: OpenAI's chat completions and model list, for apps. A provider model (`<provider>/<model>`) goes
 // straight to its provider; any other name is asked of the runners, through the `RunnerChat` the tasks plug in.
 
-/** The runners a space offers as models, and how a chat call reaches one. The tasks implement it. */
+/** The runners a workspace offers as models, and how a chat call reaches one. The tasks implement it. */
 export interface RunnerChat {
-  /** The runners a space offers as models on /v1/models: `{ id, ownedBy: 'ai-router' }`. */
-  listRunnerModels(spaceSlug: string): Promise<Array<{ id: string }>>;
+  /** The runners a workspace offers as models on /v1/models: `{ id, ownedBy: 'ai-router' }`. */
+  listRunnerModels(workspaceSlug: string): Promise<Array<{ id: string }>>;
   /**
    * Answers a chat completion whose `model` is a runner name or `agent`: makes or continues a task (taskId from
    * `X-Task-Id`), waits for its run, and returns an OpenAI chat completion (non-streamed) or a stream of chunks.
    * Returns undefined when `model` names no runner, so the door answers 404 model_not_found.
    */
   complete(input: {
-    spaceSlug: string;
+    workspaceSlug: string;
     model: string;
     taskId: string | null;
     body: unknown;
@@ -103,7 +103,7 @@ function bodyErrorType(error: unknown): unknown {
 }
 
 /**
- * Builds a space's `/v1`, mounted under `/s/:space`.
+ * Builds a workspace's `/v1`, mounted under `/s/:workspace`.
  *
  * @param deps - The database, the box that opens providers' keys, and the runners when they are wired.
  * @returns The router: `GET /models` and `POST /chat/completions`, with OpenAI's error envelope on every refusal.
@@ -112,27 +112,27 @@ export function createModelsDoor({ db, box, runnerChat }: ModelsDoorDeps): Route
   const router = Router({ mergeParams: true });
 
   /**
-   * Runs a handler for a space that exists, and answers 404 for one that doesn't.
+   * Runs a handler for a workspace that exists, and answers 404 for one that doesn't.
    *
-   * @param handler - What to do with the space.
+   * @param handler - What to do with the workspace.
    * @returns The Express handler.
    */
-  const inSpace =
-    (handler: (space: Space, request: Request, response: ExpressResponse) => Promise<void>): RequestHandler =>
+  const inWorkspace =
+    (handler: (workspace: Workspace, request: Request, response: ExpressResponse) => Promise<void>): RequestHandler =>
     async (request, response) => {
-      const slug = String(request.params.space);
-      const [space] = await db.select().from(spaces).where(eq(spaces.slug, slug));
-      if (space === undefined) {
-        refuse(response, DoorFailure.NotFound, `There is no space "${slug}".`);
+      const slug = String(request.params.workspace);
+      const [workspace] = await db.select().from(workspaces).where(eq(workspaces.slug, slug));
+      if (workspace === undefined) {
+        refuse(response, DoorFailure.NotFound, `There is no workspace "${slug}".`);
         return;
       }
-      await handler(space, request, response);
+      await handler(workspace, request, response);
     };
 
   router.get(
     '/models',
-    inSpace(async (space, _request, response) => {
-      const runners = (await runnerChat?.listRunnerModels(space.slug)) ?? [];
+    inWorkspace(async (workspace, _request, response) => {
+      const runners = (await runnerChat?.listRunnerModels(workspace.slug)) ?? [];
       const data = runners.map((runner) => modelObject(runner.id, RUNNER_OWNER));
       response.json({ object: 'list', data });
     }),
@@ -141,7 +141,7 @@ export function createModelsDoor({ db, box, runnerChat }: ModelsDoorDeps): Route
   router.post(
     '/chat/completions',
     express.json({ limit: MODELS_DOOR_DEFAULTS.bodyLimit }),
-    inSpace(async (space, request, response) => {
+    inWorkspace(async (workspace, request, response) => {
       const body: unknown = request.body;
       if (!isChatBody(body)) {
         const said = 'The body must be a JSON object with a "model" string: <provider>/<model>, or a runner.';
@@ -155,10 +155,10 @@ export function createModelsDoor({ db, box, runnerChat }: ModelsDoorDeps): Route
         return;
       }
       const taskId = request.get(TASK_ID_HEADER) ?? null;
-      const call = { spaceSlug: space.slug, model: body.model, taskId, body, signal: callerGone };
+      const call = { workspaceSlug: workspace.slug, model: body.model, taskId, body, signal: callerGone };
       const answer = await runnerChat?.complete(call);
       if (answer === undefined) {
-        const said = `The model "${body.model}" does not exist in space "${space.slug}". Its models are on GET /models.`;
+        const said = `The model "${body.model}" does not exist in workspace "${workspace.slug}". Its models are on GET /models.`;
         refuse(response, DoorFailure.ModelNotFound, said, 'model');
         return;
       }

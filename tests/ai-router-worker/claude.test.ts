@@ -50,7 +50,7 @@ function start(claudeSettings: Partial<ClaudeHarnessSettings> = {}): RunningWork
     appUrl: app.url,
     name: 'test-worker',
     machine: 'test-machine',
-    spaces: null,
+    workspaces: null,
     maxRuns: 1,
     root,
     harnesses: [{ name: Harness.Claude, models: ['sonnet'] }],

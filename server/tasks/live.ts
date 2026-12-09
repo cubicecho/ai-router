@@ -34,8 +34,8 @@ const CLOSE = 'end-all';
 
 /** The topics. */
 export const topics = {
-  /** Any task of a space changed status or title. */
-  tasksOf: (spaceId: string): Topic<'task'> => ({ kind: 'task', name: `task:${spaceId}` }),
+  /** Any task of a workspace changed status or title. */
+  tasksOf: (workspaceId: string): Topic<'task'> => ({ kind: 'task', name: `task:${workspaceId}` }),
   /** A run of the task said something. */
   runEventsOf: (taskId: string): Topic<'runEvent'> => ({ kind: 'runEvent', name: `run-events:${taskId}` }),
   /** Every worker's presence. */

@@ -1,6 +1,6 @@
 import { count, eq } from 'drizzle-orm';
 import { settings } from '../server/db/tables/settings.ts';
-import { spaces } from '../server/db/tables/spaces.ts';
+import { workspaces } from '../server/db/tables/workspaces.ts';
 import { FIRST_START_DEFAULTS } from '../server/defaults.ts';
 import { firstStart } from '../server/first-start.ts';
 import { closeTestDb, createTestDb, resetTestDb, TEST_SECRET_KEY, type TestDb } from './helpers.ts';
@@ -14,26 +14,29 @@ describe('firstStart', () => {
   afterAll(() => closeTestDb(db));
   beforeEach(() => resetTestDb(db));
 
-  it('makes the default space on an empty database', async () => {
-    const { madeDefaultSpace } = await firstStart(db, TEST_SECRET_KEY);
-    const rows = await db.select().from(spaces);
-    expect(madeDefaultSpace).toBe(true);
-    expect(rows.map((row) => row.slug)).toEqual([FIRST_START_DEFAULTS.defaultSpaceSlug]);
+  it('makes the default workspace on an empty database', async () => {
+    const { madeDefaultWorkspace } = await firstStart(db, TEST_SECRET_KEY);
+    const rows = await db.select().from(workspaces);
+    expect(madeDefaultWorkspace).toBe(true);
+    expect(rows.map((row) => row.slug)).toEqual([FIRST_START_DEFAULTS.defaultWorkspaceSlug]);
   });
 
-  it('makes no second default space on the next start', async () => {
+  it('makes no second default workspace on the next start', async () => {
     await firstStart(db, TEST_SECRET_KEY);
-    const { madeDefaultSpace } = await firstStart(db, TEST_SECRET_KEY);
-    const [{ total }] = await db.select({ total: count() }).from(spaces);
-    expect(madeDefaultSpace).toBe(false);
+    const { madeDefaultWorkspace } = await firstStart(db, TEST_SECRET_KEY);
+    const [{ total }] = await db.select({ total: count() }).from(workspaces);
+    expect(madeDefaultWorkspace).toBe(false);
     expect(total).toBe(1);
   });
 
-  it('makes no default space when another space exists', async () => {
-    await db.insert(spaces).values({ slug: 'work', name: 'Work' });
-    const { madeDefaultSpace } = await firstStart(db, TEST_SECRET_KEY);
-    const rows = await db.select().from(spaces).where(eq(spaces.slug, FIRST_START_DEFAULTS.defaultSpaceSlug));
-    expect(madeDefaultSpace).toBe(false);
+  it('makes no default workspace when another workspace exists', async () => {
+    await db.insert(workspaces).values({ slug: 'work', name: 'Work' });
+    const { madeDefaultWorkspace } = await firstStart(db, TEST_SECRET_KEY);
+    const rows = await db
+      .select()
+      .from(workspaces)
+      .where(eq(workspaces.slug, FIRST_START_DEFAULTS.defaultWorkspaceSlug));
+    expect(madeDefaultWorkspace).toBe(false);
     expect(rows).toEqual([]);
   });
 

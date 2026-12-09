@@ -27,7 +27,7 @@ export function ComingPage({ title, description, coming }: ComingPageProps) {
           level={2}
           title="Coming next"
           contentSlot={
-            <ul className="list-disc space-y-1 pl-5 text-foreground/70 text-sm">
+            <ul className="list-disc workspace-y-1 pl-5 text-foreground/70 text-sm">
               {coming.map((line) => (
                 <li key={line}>{line}</li>
               ))}

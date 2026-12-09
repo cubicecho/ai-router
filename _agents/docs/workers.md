@@ -15,7 +15,7 @@ AI_ROUTER_URL=http://ai-router.lan:3000 npm run ai-router-worker
 | `AI_ROUTER_URL` | required | The app's address. |
 | `WORKER_NAME` | the hostname | Its name. **The same name is the same worker**: the app keeps its id. |
 | `WORKER_MACHINE` | `/etc/machine-id`, else the hostname | The machine it groups under. |
-| `WORKER_SPACES` | any space | The space slugs it serves, comma-separated. |
+| `WORKER_WORKSPACES` | any workspace | The workspace slugs it serves, comma-separated. |
 | `WORKER_MAX_RUNS` | `1` | The most runs at once. |
 | `WORKER_ROOT` | the current directory | Every run's working directory. |
 | `WORKER_ENABLE_CLAUDE` | off | `1` offers the `claude` harness when `claude` is on `PATH`. |
@@ -23,7 +23,7 @@ AI_ROUTER_URL=http://ai-router.lan:3000 npm run ai-router-worker
 | `WORKER_CLAUDE_MAX_KEPT_SESSIONS` | `4` | The most Claude Codes kept open between runs; one more stops the one kept longest. |
 
 **On the app,** set `AI_ROUTER_PUBLIC_URL` to the address workers reach it at (default `http://localhost:<PORT>`).
-Each run gets `<AI_ROUTER_PUBLIC_URL>/s/<space>/v1` and `/mcp`, and calls models and tools there; it never gets a
+Each run gets `<AI_ROUTER_PUBLIC_URL>/s/<workspace>/v1` and `/mcp`, and calls models and tools there; it never gets a
 provider key or a server's config.
 
 ## Docker, and several per machine
@@ -49,7 +49,7 @@ docker run -d --init --name ai-router-worker-1 --memory 2g --cpus 2 \
 - `--init` (compose's `init: true`) puts tini in front, which reaps the runs' children; the worker still gets
   SIGTERM and finishes its runs.
 
-Use `WORKER_SPACES`, a space's listed workers, or a runner tied to a worker or machine, to say which worker runs what.
+Use `WORKER_WORKSPACES`, a workspace's listed workers, or a runner tied to a worker or machine, to say which worker runs what.
 
 ## The doors
 

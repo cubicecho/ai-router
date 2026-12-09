@@ -4,7 +4,7 @@ import { hasSlot, type SlotNode } from '@/lib/utils';
 export interface SettingsTabLayoutProps {
   /** What the tab is for, in a sentence. The tab's own name is the title, so none is drawn here. */
   description: string;
-  /** The tab's one action, at the far end of the description: New provider, New space. */
+  /** The tab's one action, at the far end of the description: New provider, New workspace. */
   actionSlot?: SlotNode | undefined;
   /** The tab's rows. */
   contentSlot: SlotNode;

@@ -3,9 +3,9 @@ import { and, desc, eq, isNull } from 'drizzle-orm';
 import { ChannelMessageType } from '../../protocol/worker.ts';
 import type { Transaction } from '../db/client.ts';
 import { runs } from '../db/tables/runs.ts';
-import { spaceRunners } from '../db/tables/space-runners.ts';
-import { spaces } from '../db/tables/spaces.ts';
 import { type Task, tasks } from '../db/tables/tasks.ts';
+import { workspaceRunners } from '../db/tables/workspace-runners.ts';
+import { workspaces } from '../db/tables/workspaces.ts';
 import { RunStatus } from '../runs/vocabulary.ts';
 import { appendMessages } from './conversation.ts';
 import { publishTask, type TaskRuntime } from './runtime.ts';
@@ -18,13 +18,13 @@ import { wakeWorkers } from './wake.ts';
 
 /** What starting a task takes. */
 export interface StartTaskInput {
-  /** The space's slug. */
-  space: string;
+  /** The workspace's slug. */
+  workspace: string;
   /** The first message: what to do. */
   message: string;
   /** Made from the message when left out. */
   title?: string | null;
-  /** One of the space's runners. Left out, the space's default runs it. */
+  /** One of the workspace's runners. Left out, the workspace's default runs it. */
   runnerId?: string | null;
 }
 
@@ -92,7 +92,7 @@ async function changed(runtime: TaskRuntime, task: Task): Promise<Task> {
   publishTask(runtime, task);
   if (task.status === TaskStatus.Queued) {
     const session = await sessionRunOf(runtime.db, task.id);
-    await wakeWorkers(runtime, task.spaceId, session?.workerId ?? null);
+    await wakeWorkers(runtime, task.workspaceId, session?.workerId ?? null);
   }
   return task;
 }
@@ -157,33 +157,36 @@ async function cancelRun(tx: Transaction, taskId: string): Promise<{ workerId: s
  * Starts a task: queued, with its first message.
  *
  * @param runtime - The runtime.
- * @param input - The space, the message, and an optional title and runner.
+ * @param input - The workspace, the message, and an optional title and runner.
  * @returns The task.
- * @throws NOT_FOUND for an unknown space; BAD_USER_INPUT for an empty message or a runner of another space.
+ * @throws NOT_FOUND for an unknown workspace; BAD_USER_INPUT for an empty message or a runner of another workspace.
  */
 export async function startTask(runtime: TaskRuntime, input: StartTaskInput): Promise<Task> {
   if (input.message.trim() === '') {
     throw badInput('A task needs a message: what to do.');
   }
   const task = await runtime.db.transaction(async (tx) => {
-    const [space] = await tx.select({ id: spaces.id }).from(spaces).where(eq(spaces.slug, input.space));
-    if (space === undefined) {
-      throw notFound(`There is no space "${input.space}".`);
+    const [workspace] = await tx
+      .select({ id: workspaces.id })
+      .from(workspaces)
+      .where(eq(workspaces.slug, input.workspace));
+    if (workspace === undefined) {
+      throw notFound(`There is no workspace "${input.workspace}".`);
     }
     const runnerId = input.runnerId ?? null;
     if (runnerId !== null) {
       const [runner] = await tx
-        .select({ id: spaceRunners.id })
-        .from(spaceRunners)
-        .where(and(eq(spaceRunners.id, runnerId), eq(spaceRunners.spaceId, space.id)));
+        .select({ id: workspaceRunners.id })
+        .from(workspaceRunners)
+        .where(and(eq(workspaceRunners.id, runnerId), eq(workspaceRunners.workspaceId, workspace.id)));
       if (runner === undefined) {
-        throw badInput("That runner is not one of the space's.");
+        throw badInput("That runner is not one of the workspace's.");
       }
     }
     const title = input.title?.trim() || titleFrom(input.message, runtime.taskSettings.titleLength);
     const [made] = await tx
       .insert(tasks)
-      .values({ spaceId: space.id, title, runnerId, status: TaskStatus.Queued })
+      .values({ workspaceId: workspace.id, title, runnerId, status: TaskStatus.Queued })
       .returning();
     if (made === undefined) {
       throw new Error('Starting a task wrote nothing.');

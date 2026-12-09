@@ -83,7 +83,7 @@ export interface SortableTask {
 }
 
 /**
- * Orders tasks as the space page lists them: running and queued first, then those waiting on a person, then the
+ * Orders tasks as the workspace page lists them: running and queued first, then those waiting on a person, then the
  * ones that are over; the most recently changed first within each.
  *
  * @typeParam T - The task's shape.

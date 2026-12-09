@@ -10,7 +10,7 @@ query Machines {
       online
       version
       harnesses
-      spaces
+      workspaces
       maxConcurrentRuns
       lastSeenAt
     }
@@ -23,7 +23,7 @@ query Machines {
     task {
       id
       title
-      space {
+      workspace {
         slug
         name
       }

@@ -82,7 +82,7 @@ export function ServerRow({ server, onEdit }: ServerRowProps) {
             <ConfirmButton
               size="sm"
               title={`Delete ${server.name}?`}
-              description="Every space that uses it loses its tools, and the app stops it if it is running."
+              description="Every workspace that uses it loses its tools, and the app stops it if it is running."
               loading={remove.isPending}
               onConfirm={() => remove.mutate()}
               content="Delete"

@@ -1,11 +1,11 @@
 # AGENTS.md — ai-router
 
-ai-router is **one app where tasks get done**: spaces hold tasks, workers on people's machines claim and run them,
-and the models (providers) and MCP servers a space allows are set up once, in the app. It is a greenfield rewrite;
+ai-router is **one app where tasks get done**: workspaces hold tasks, workers on people's machines claim and run them,
+and the models (providers) and MCP servers a workspace allows are set up once, in the app. It is a greenfield rewrite;
 the build order is in [`_agents/design/one-app.md`](_agents/design/one-app.md) (steps 1–4), and the worker's wire is
 in [`_agents/design/worker-protocol.md`](_agents/design/worker-protocol.md). Step 1 (this layout) is done.
 
-- **Concepts, actors and invariants:** [`_agents/domain-model.md`](_agents/domain-model.md). Use its words: Space,
+- **Concepts, actors and invariants:** [`_agents/domain-model.md`](_agents/domain-model.md). Use its words: Workspace,
   Task, Run, Worker, Machine, Harness, Provider, Server, Runner.
 - **How cubicecho code is built:** the `cubicecho-backend`, `cubicecho-server-kit`, `cubicecho_typescript`,
   `coding-standards`, `cubicecho_frontend` and `cubeui` skills. Load them before writing code.
@@ -25,16 +25,16 @@ operation limits, health, shutdown and static files. React 19 on Vite, Tailwind 
 | `server/app.ts` | `createApp(deps)`: `/graphql`, `/healthz`, the doors, the web app. Never listens |
 | `server/config.ts` | the environment, read once by `index.ts` (zod); `ROOT`, `version()` |
 | `server/defaults.ts`, `server/consts.ts` | tunables grouped by concept (`<CONCEPT>_DEFAULTS`), and shared facts |
-| `server/first-start.ts` | what every start does after migrating: the sealing key and the `default` space |
+| `server/first-start.ts` | what every start does after migrating: the sealing key and the `default` workspace |
 | `server/db/` | `client.ts` (`DB`, `openDatabase`, `MIGRATIONS`), `schema.ts`, `relations.ts`, `tables/` (one table per file), `vocabulary-column.ts`, `errors.ts` |
 | `server/graphql/` | `build-schema.ts` (`createSchema`), `extensions.ts` (`SCHEMA_EXTENSIONS`), `schema-extension.ts` (the `SchemaExtension` type), `handler.ts`, `context.ts`, helpers |
-| `server/<concept>/` | `providers`, `servers`, `spaces`, `tasks`, `runs`, `workers`: each concept's `graphql.ts`, `vocabulary.ts`, doors and logic |
+| `server/<concept>/` | `providers`, `servers`, `workspaces`, `tasks`, `runs`, `workers`: each concept's `graphql.ts`, `vocabulary.ts`, doors and logic |
 | `server/secrets/` | `secret-box.ts` (AES-256-GCM sealing), `sealing-key.ts` |
 | `server/http/` | what the doors share: `read-body.ts` (a zod-checked body, or 400), `event-stream.ts` (an SSE answer with a heartbeat) |
 | `drizzle/` | the generated migrations, committed |
 | `schema.graphql` | the printed schema (`npm run codegen`), committed so a change shows in review |
 | `scripts/write-schema.ts` | prints it |
-| `web/` | the UI: `main.tsx`, `router.tsx`, `shell/` (the frame: the spaces in the sidebar, Settings and its tabs), `routes/` (one file per page), `<concept>/` (its `.graphql` operations, query keys, components), `lib/gql.ts` (the client), `components/` (cubeui, vendored) |
+| `web/` | the UI: `main.tsx`, `router.tsx`, `shell/` (the frame: the workspaces in the sidebar, Settings and its tabs), `routes/` (one file per page), `<concept>/` (its `.graphql` operations, query keys, components), `lib/gql.ts` (the client), `components/` (cubeui, vendored) |
 | `tests/` | Vitest, in the same folders as `server/`: `helpers.ts` (PGlite), `graphql-client.ts`; `e2e/` runs the app on a port with the real worker, a scripted provider and the stdio MCP fixture |
 | `protocol/worker.ts` | the worker wire's zod schemas, shared with the worker. Not this step's |
 | `Dockerfile.worker`, `docker-compose.workers.example.yml` | the worker's image (`WITH_CLAUDE=1` adds Claude Code) and two workers on one machine; `docker-compose.yml`'s `worker` profile runs one beside the app |
@@ -43,7 +43,7 @@ operation limits, health, shutdown and static files. React 19 on Vite, Tailwind 
 ## Adding to the GraphQL schema
 
 The CRUD is generated from the tables. Each concept folder owns one `SchemaExtension` in `server/<concept>/graphql.ts`
-(`providersGraphQL`, `serversGraphQL`, `spacesGraphQL`, `tasksGraphQL`, `runsGraphQL`, `workersGraphQL`):
+(`providersGraphQL`, `serversGraphQL`, `workspacesGraphQL`, `tasksGraphQL`, `runsGraphQL`, `workersGraphQL`):
 
 - `hiddenColumns`: columns kept off the generated types and inputs (every sealed secret);
 - `handWrittenTables`: tables with no generated create or update (the doors or hand-written mutations write them);
@@ -75,7 +75,7 @@ docker compose --profile worker up  # and a worker beside them
   before they are stored, never served, never logged. GraphQL serves only `hasApiKey`, `envNames` and `headerNames`,
   and writes them through `setProviderApiKey`, `setServerEnv` and `setServerHeaders`. A new secret column goes in its
   concept's `hiddenColumns`; `tests/providers/graphql.test.ts` checks the printed schema for sealed names.
-- **Workers only use the space doors.** A run gets `modelsUrl` (`/s/<space>/v1`) and `mcpUrl` (`/s/<space>/mcp`),
+- **Workers only use the workspace doors.** A run gets `modelsUrl` (`/s/<workspace>/v1`) and `mcpUrl` (`/s/<workspace>/mcp`),
   never a provider key or a server config.
 - **Vocabularies are `as const` objects** in the concept's `vocabulary.ts` (`TaskStatus`, `RunStatus`, `Harness`,
   `MessageRole`, `ServerKind`). A stored one is a `text` column with `wordsOf(...)` and a `ck_<table>_<column>` check

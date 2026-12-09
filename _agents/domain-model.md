@@ -1,31 +1,31 @@
 # Domain model
 
-ai-router is **one app where tasks get done**. It keeps every concept in its own Postgres: the spaces and their
+ai-router is **one app where tasks get done**. It keeps every concept in its own Postgres: the workspaces and their
 tasks, the runs that did them, the workers that ran them, and the providers and servers they used. This file says
 what the code does now (steps 1 and 3 of [`design/one-app.md`](design/one-app.md)); where a concept has only its table
 so far, it says so.
 
 ## Purpose
 
-One install, one set of concepts, one place to watch work: you open a space and see its tasks; workers on your
+One install, one set of concepts, one place to watch work: you open a workspace and see its tasks; workers on your
 machines pick them up; you watch each task's runs live and steer them.
 
 ## Concepts
 
 | Concept | What it is | Owner |
 | --- | --- | --- |
-| **Space** | Where tasks get done, named by a slug in the URL (`/s/<slug>/…`). It has its tasks, the servers its tasks may use, its runners, and the workers that serve it. | `spaces`; `server/spaces/` |
-| **Space server** | A server whose tools a space may use. | `space_servers` |
-| **Runner** | A way a space's tasks run: a harness and a model (an agent-core one names its provider: `<provider>/<model>`), ticked on the space's settings from what its workers offer. It is named from the model (`sonnet`, `qwen3:32b`), with the harness added only to tell two apart. The set is replaced as a whole, and a runner ticked again keeps its id. One per space is the default while it has any. Its `worker_id` and `machine_id` are left null: the claim still honours them, but nothing sets them. | `space_runners`; `server/spaces/runners.ts` |
-| **Space worker** | A worker picked to serve a space. With none picked, any worker that serves it does. | `space_workers` |
-| **Task** | A session of work in a space: a title, its conversation, an optional system prompt (the caller's, handed to each run before the conversation), a runner and a status. It lives on after it is done, and a new message reopens it. Started, sent to, stopped, closed and retried through `server/tasks/service.ts`. | `tasks`, `task_messages`; `server/tasks/` |
+| **Workspace** | Where tasks get done, named by a slug in the URL (`/s/<slug>/…`). It has its tasks, the servers its tasks may use, its runners, and the workers that serve it. | `workspaces`; `server/workspaces/` |
+| **Workspace server** | A server whose tools a workspace may use. | `workspace_servers` |
+| **Runner** | A way a workspace's tasks run: a harness and a model (an agent-core one names its provider: `<provider>/<model>`), ticked on the workspace's settings from what its workers offer. It is named from the model (`sonnet`, `qwen3:32b`), with the harness added only to tell two apart. The set is replaced as a whole, and a runner ticked again keeps its id. One per workspace is the default while it has any. Its `worker_id` and `machine_id` are left null: the claim still honours them, but nothing sets them. | `workspace_runners`; `server/workspaces/runners.ts` |
+| **Workspace worker** | A worker picked to serve a workspace. With none picked, any worker that serves it does. | `workspace_workers` |
+| **Task** | A session of work in a workspace: a title, its conversation, an optional system prompt (the caller's, handed to each run before the conversation), a runner and a status. It lives on after it is done, and a new message reopens it. Started, sent to, stopped, closed and retried through `server/tasks/service.ts`. | `tasks`, `task_messages`; `server/tasks/` |
 | **Task status** | `queued` → `running` → `needs_you` / `idle` → `done` / `failed` / `cancelled`. | `TaskStatus` in `server/tasks/vocabulary.ts` |
 | **Message** | One entry of a task's conversation, numbered from 1, in OpenAI chat's shape, with a role (`system`, `user`, `assistant`, `tool`). One a run's finish stored (its answer, tool calls, the steering it took) is linked to that run; any other is a **prompt**, sent by a person or an app while no run held the task. | `task_messages` (`run_id`) |
 | **Run** | One pickup of a task by a worker, from its claim to the end of that turn, with its events, usage, worker and harness. It knows the last message it was handed at its claim (`handed_seq`), so each prompt is told before the first run handed it. Status `running` → `completed` / `needs_you` / `failed` / `cancelled`. It is **open** while `ended_at` is null. | `runs`, `run_events`; `server/runs/` |
 | **Run event** | One event of a run, as agent-core shapes it (its `kind`, such as `output`, `thinking`, `tool-call`, `tool-result`, kept as text), numbered by the app. | `run_events` |
-| **Worker** | A program on a machine that dials in, says which spaces, harnesses and models it serves, and claims queued tasks. The package is `@cubicecho/ai-router-worker` in `ai-router-worker/`. Online while its channel is open. | `workers`; `server/workers/` |
+| **Worker** | A program on a machine that dials in, says which workspaces, harnesses and models it serves, and claims queued tasks. The package is `@cubicecho/ai-router-worker` in `ai-router-worker/`. Online while its channel is open. | `workers`; `server/workers/` |
 | **Channel** | A worker's open SSE stream from the app: `wake`, `input`, `cancel` (and step 4's `keys`, `resize`). Kept in memory. | `server/workers/registry.ts` |
-| **Live bus** | What changed, in this process: tasks by space, run events by task, presence. Subscriptions and `/v1`'s waits hear it. | `server/tasks/live.ts` |
+| **Live bus** | What changed, in this process: tasks by workspace, run events by task, presence. Subscriptions and `/v1`'s waits hear it. | `server/tasks/live.ts` |
 | **Terminal** | A `claude` run's terminal on its worker, as Attach shows it: the newest 256 KiB of its output, kept in memory for whoever attaches, and the people attached now. It outlives its run (the worker keeps Claude Code open for the task's next run), and a later run of the task takes it over. Open from its first output until its worker says Claude Code exited. | `server/runs/terminals.ts`, the `/runs` doors |
 | **Machine** | A computer. It groups its workers. | `machines` |
 | **Harness** | What a run runs on: `agent-core` (our loop) or `claude` (Claude Code in its terminal). | `Harness` in `server/runs/vocabulary.ts` |
@@ -36,18 +36,18 @@ machines pick them up; you watch each task's runs live and steer them.
 ## Actors
 
 - **A person**, through the web app and `/graphql`. There is no auth: whoever reaches the port is this actor.
-- **An app**, through a space's `/s/<space>/v1` and `/s/<space>/mcp`: any provider's models and the space's runners as models on `/v1`; its servers' tools and the task tools on `/mcp`.
+- **An app**, through a workspace's `/s/<workspace>/v1` and `/s/<workspace>/mcp`: any provider's models and the workspace's runners as models on `/v1`; its servers' tools and the task tools on `/mcp`.
 - **A person attached to a terminal**, through `/runs/:runId/*`: reads it, and sends keys and its size to the run's
   worker.
-- **A worker**, through `/workers/*`. It reaches models and tools only through its space's doors, under
+- **A worker**, through `/workers/*`. It reaches models and tools only through its workspace's doors, under
   `AI_ROUTER_PUBLIC_URL`.
-- **The server at boot**: migrates, makes the sealing key and the `default` space, and gives the worker of each run
+- **The server at boot**: migrates, makes the sealing key and the `default` workspace, and gives the worker of each run
   left open its grace.
 
 ## Lifecycles
 
 - **First start:** migrations apply; if `AI_ROUTER_SECRET_KEY` is unset and the `settings` row has no key, one is
-  made and kept; if there is no space, `default` is made. Each later start changes nothing.
+  made and kept; if there is no workspace, `default` is made. Each later start changes nothing.
 - **A task:** `queued` → (claim) `running` → (finish) `idle` / `needs_you` / `failed`. A message on a running task
   steers its run; on any other, it is stored and the task is `queued`. Stop: queued or running → `cancelled`. Retry:
   failed or cancelled → `queued`. Close: → `done`. See [`docs/tasks.md`](docs/tasks.md).
@@ -68,9 +68,9 @@ machines pick them up; you watch each task's runs live and steer them.
 ## Invariants
 
 - A sealed value is never served, logged or sent to a worker. A provider's key is opened only to call that provider.
-- A space's slug is unique and made of lower-case letters, digits and dashes.
-- A space has at most one default runner (`uq_space_runners_space_id_default`), and exactly one while it has any.
-- A space's runners are written only by `setSpaceRunners`; the generated API creates and updates none (it can still
+- A workspace's slug is unique and made of lower-case letters, digits and dashes.
+- A workspace has at most one default runner (`uq_workspace_runners_workspace_id_default`), and exactly one while it has any.
+- A workspace's runners are written only by `setWorkspaceRunners`; the generated API creates and updates none (it can still
   delete them).
 - A `url` server has a URL; a `command` server has a command (`ck_servers_reach`).
 - A task's messages are numbered 1, 2, … without repeats (`uq_task_messages_task_id_seq`); only the app writes them.
@@ -88,10 +88,10 @@ machines pick them up; you watch each task's runs live and steer them.
 - Keys and resizes for a run go only to the worker in its `worker_id`, whatever the run's status; never to another.
 - A `claude` run gets the task's `harnessSession` only on the worker that ran the task's latest `claude` run; on any
   other worker it gets none, since the session lives in that worker's `~/.claude`.
-- Deleting a space deletes its tasks, runners and links; deleting a task deletes its messages and runs.
+- Deleting a workspace deletes its tasks, runners and links; deleting a task deletes its messages and runs.
 
 ## Glossary
 
-- **Door:** an HTTP entry point other than `/graphql`: `/s/<space>/v1`, `/s/<space>/mcp`, `/workers/*`, `/runs/*`.
+- **Door:** an HTTP entry point other than `/graphql`: `/s/<workspace>/v1`, `/s/<workspace>/mcp`, `/workers/*`, `/runs/*`.
 - **Sealed:** encrypted at rest with the sealing key (AES-256-GCM). Owner: `server/secrets/secret-box.ts`.
 - **Step:** one of the four build steps in the design. Step 1 is the app, its tables, its schema and the UI shell.

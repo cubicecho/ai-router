@@ -2,7 +2,7 @@ import type { MachinesQuery } from '@/__generated__/graphql';
 import { ListItem } from '@/components/list-item';
 import { StatusBadge, type StatusLook } from '@/components/ui/status-badge';
 import { formatAgo, formatCount, joinStats } from '@/lib/format';
-import { harnessesOf, harnessText, spacesOf } from '@/machines/worker-facts';
+import { harnessesOf, harnessText, workspacesOf } from '@/machines/worker-facts';
 
 /** One worker, as the Machines query answers it. */
 export type MachineWorker = MachinesQuery['machines'][number]['workers'][number];
@@ -26,7 +26,7 @@ export interface WorkerRowProps {
 }
 
 /**
- * The facts about a worker in one line: its version, the spaces it serves, its limit, and when it was last seen.
+ * The facts about a worker in one line: its version, the workspaces it serves, its limit, and when it was last seen.
  *
  * @param worker - The worker.
  * @param running - How many runs it is running.
@@ -34,10 +34,10 @@ export interface WorkerRowProps {
  * @returns The line.
  */
 function factsOf(worker: MachineWorker, running: number, now: number): string {
-  const spaces = spacesOf(worker.spaces);
+  const workspaces = workspacesOf(worker.workspaces);
   return joinStats(
     `v${worker.version}`,
-    spaces === null ? 'Any space' : `Spaces: ${spaces.join(', ') || 'none'}`,
+    workspaces === null ? 'Any workspace' : `Workspaces: ${workspaces.join(', ') || 'none'}`,
     `${running} of ${formatCount(worker.maxConcurrentRuns, 'run')}`,
     !worker.online && worker.lastSeenAt !== null ? `Seen ${formatAgo(worker.lastSeenAt, now)}` : null,
   );
@@ -64,7 +64,7 @@ export function WorkerRow({ worker, runs, now }: WorkerRowProps) {
           </span>
           {runs.map((run) => (
             <span key={run.id} className="text-foreground">
-              Running “{run.task?.title ?? 'a task'}”{run.task?.space ? ` in ${run.task.space.name}` : ''} on{' '}
+              Running “{run.task?.title ?? 'a task'}”{run.task?.workspace ? ` in ${run.task.workspace.name}` : ''} on{' '}
               {run.harness} ({run.model})
             </span>
           ))}

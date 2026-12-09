@@ -47,7 +47,7 @@ export interface AgentCoreHarnessSettings {
   maxTokens: number;
   /** The sampling temperature. */
   temperature: number;
-  /** How long connecting to the space's MCP door and listing its tools may take. */
+  /** How long connecting to the workspace's MCP door and listing its tools may take. */
   mcpConnectTimeoutMs: number;
 }
 
@@ -69,7 +69,7 @@ export interface ClaudeHarnessSettings {
   rows: number;
   /**
    * The permission mode Claude Code runs in, when `WORKER_CLAUDE_PERMISSION_MODE` is not set: edits in the task's
-   * folder and the space's tools go ahead, and anything else asks a person, which ends the run `needs_you`.
+   * folder and the workspace's tools go ahead, and anything else asks a person, which ends the run `needs_you`.
    */
   permissionMode: string;
   /** How long the terminal must be quiet after SessionStart before the task is pasted in. */

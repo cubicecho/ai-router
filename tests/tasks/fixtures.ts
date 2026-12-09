@@ -11,8 +11,8 @@ import {
 } from '../../protocol/worker.ts';
 import { createApp } from '../../server/app.ts';
 import { providers } from '../../server/db/tables/providers.ts';
-import { spaceRunners } from '../../server/db/tables/space-runners.ts';
-import { spaces } from '../../server/db/tables/spaces.ts';
+import { workspaceRunners } from '../../server/db/tables/workspace-runners.ts';
+import { workspaces } from '../../server/db/tables/workspaces.ts';
 import type { TaskSettings, WorkerSettings } from '../../server/defaults.ts';
 import { createTaskRuntime, type TaskRuntime } from '../../server/tasks/runtime.ts';
 import { createTestBox, portOf, type TestDb } from '../helpers.ts';
@@ -86,7 +86,7 @@ export function helloOf(fields: Partial<Hello> = {}): Hello {
     machine: 'machine-a',
     version: '0.0.0-test',
     harnesses: [{ name: Harness.AgentCore, models: [] }],
-    spaces: null,
+    workspaces: null,
     maxConcurrentRuns: 1,
     runs: [],
     ...fields,
@@ -157,46 +157,49 @@ export async function helloWorker(app: TestApp, fields: Partial<Hello> = {}): Pr
   };
 }
 
-/** What `seedSpace` made. */
+/** What `seedWorkspace` made. */
 export interface Seeded {
-  spaceId: string;
+  workspaceId: string;
   providerId: string;
 }
 
 /**
- * Makes a space with one provider and one runner on it, `model-1`, so a task in it runs on `agent-core` with
- * `prov-<slug>/model-1` unless the space gets a default runner.
+ * Makes a workspace with one provider and one runner on it, `model-1`, so a task in it runs on `agent-core` with
+ * `prov-<slug>/model-1` unless the workspace gets a default runner.
  *
  * @param db - The test database.
- * @param [slug] - The space's slug.
+ * @param [slug] - The workspace's slug.
  * @returns The ids.
  */
-export async function seedSpace(db: TestDb, slug = 'work'): Promise<Seeded> {
-  const [space] = await db.insert(spaces).values({ slug, name: slug }).returning();
+export async function seedWorkspace(db: TestDb, slug = 'work'): Promise<Seeded> {
+  const [workspace] = await db.insert(workspaces).values({ slug, name: slug }).returning();
   const [provider] = await db
     .insert(providers)
     .values({ name: `prov-${slug}`, baseUrl: 'http://127.0.0.1:1/v1' })
     .returning();
-  if (space === undefined || provider === undefined) {
+  if (workspace === undefined || provider === undefined) {
     throw new Error('Seeding wrote nothing.');
   }
-  await db
-    .insert(spaceRunners)
-    .values({ spaceId: space.id, name: 'model-1', harness: Harness.AgentCore, model: `${provider.name}/model-1` });
-  return { spaceId: space.id, providerId: provider.id };
+  await db.insert(workspaceRunners).values({
+    workspaceId: workspace.id,
+    name: 'model-1',
+    harness: Harness.AgentCore,
+    model: `${provider.name}/model-1`,
+  });
+  return { workspaceId: workspace.id, providerId: provider.id };
 }
 
 /**
- * Adds a runner to a space.
+ * Adds a runner to a workspace.
  *
  * @param db - The test database.
- * @param spaceId - The space.
+ * @param workspaceId - The workspace.
  * @param fields - Its name, harness, model, and any tie.
  * @returns Its id.
  */
 export async function seedRunner(
   db: TestDb,
-  spaceId: string,
+  workspaceId: string,
   fields: {
     name: string;
     harness?: Harness;
@@ -207,9 +210,9 @@ export async function seedRunner(
   },
 ): Promise<string> {
   const [runner] = await db
-    .insert(spaceRunners)
-    .values({ spaceId, harness: Harness.AgentCore, model: 'model-x', ...fields })
-    .returning({ id: spaceRunners.id });
+    .insert(workspaceRunners)
+    .values({ workspaceId, harness: Harness.AgentCore, model: 'model-x', ...fields })
+    .returning({ id: workspaceRunners.id });
   if (runner === undefined) {
     throw new Error('Seeding wrote no runner.');
   }

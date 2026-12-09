@@ -31,7 +31,7 @@ function start(): RunningWorker {
     appUrl: app.url,
     name: 'test-worker',
     machine: 'test-machine',
-    spaces: null,
+    workspaces: null,
     maxRuns: 1,
     root: process.cwd(),
     harnesses: [{ name: Harness.AgentCore, models: [] }],
@@ -76,7 +76,7 @@ describe('the worker', () => {
     expect(app.hellos[0]).toMatchObject({
       name: 'test-worker',
       machine: 'test-machine',
-      spaces: null,
+      workspaces: null,
       maxConcurrentRuns: 1,
       runs: [],
       harnesses: [{ name: Harness.AgentCore, models: [] }],

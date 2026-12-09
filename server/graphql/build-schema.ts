@@ -65,7 +65,7 @@ export function createSchema(db: DB, extensions: readonly SchemaExtension[] = SC
   const isGeneratedWrite = (table: string): boolean => !handWritten.has(table);
   const { schema: generated } = buildSchema(db, {
     prefixes: { insert: 'create', update: 'update', delete: 'delete' },
-    // Table keys are plural (`spaces`). Types and single-row fields are singular (Space, space).
+    // Table keys are plural (`workspaces`). Types and single-row fields are singular (Workspace, workspace).
     typeNameMapper: 'singularize',
     exclude: {
       tables: SERVER_TABLES,

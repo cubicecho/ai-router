@@ -51,7 +51,7 @@ describe('subscribe', () => {
     await new Promise<void>((resolve, reject) => {
       subscribe(
         TaskChangedDocument,
-        { space: 'work' },
+        { workspace: 'work' },
         {
           onOpen: () => {
             opened = true;
@@ -67,17 +67,20 @@ describe('subscribe', () => {
     expect(seen).toEqual(['1', '2']);
     expect(new Headers(sent?.headers).get('accept')).toBe('text/event-stream');
     const body = JSON.parse(String(sent?.body));
-    expect(body.variables).toEqual({ space: 'work' });
+    expect(body.variables).toEqual({ workspace: 'work' });
     expect(body.query).toContain('subscription TaskChanged');
   });
 
   it('reports a refusal the server answered as plain GraphQL', async () => {
     const fetchImpl: FetchLike = async () =>
-      streamed(['{"errors":[{"message":"There is no space","extensions":{"code":"NOT_FOUND"}}]}'], 'application/json');
+      streamed(
+        ['{"errors":[{"message":"There is no workspace","extensions":{"code":"NOT_FOUND"}}]}'],
+        'application/json',
+      );
     const error = await new Promise<unknown>((resolve) => {
       subscribe(
         TaskChangedDocument,
-        { space: 'nope' },
+        { workspace: 'nope' },
         { onNext: () => {}, onError: resolve, onComplete: () => resolve(null) },
         fetchImpl,
       );
@@ -91,7 +94,7 @@ describe('subscribe', () => {
     const seen: unknown[] = [];
     const stop = subscribe(
       TaskChangedDocument,
-      { space: 'work' },
+      { workspace: 'work' },
       { onNext: (data) => seen.push(data), onError: () => seen.push('error'), onComplete: () => seen.push('end') },
       fetchImpl,
     );

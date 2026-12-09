@@ -54,7 +54,7 @@ export function ProviderRow({ provider, onEdit }: ProviderRowProps) {
             <ConfirmButton
               size="sm"
               title={`Delete ${provider.name}?`}
-              description="Every space loses its models, and apps calling them get model_not_found. Runners that name them stop working."
+              description="Every workspace loses its models, and apps calling them get model_not_found. Runners that name them stop working."
               loading={remove.isPending}
               onConfirm={() => remove.mutate()}
               content="Delete"

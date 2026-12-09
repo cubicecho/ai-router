@@ -5,7 +5,7 @@
 #   sign-in in CLAUDE_CONFIG_HOST_DIR (./claude-config). Make that folder first, owned by the container's user
 #   (`mkdir claude-config && sudo chown 1000:1000 claude-config`), then sign in there once:
 #   `docker compose -f docker-compose.workers.example.yml run --rm worker-2 claude`.
-# - The app's AI_ROUTER_PUBLIC_URL must be an address these containers reach: each run calls the space's /v1 and /mcp
+# - The app's AI_ROUTER_PUBLIC_URL must be an address these containers reach: each run calls the workspace's /v1 and /mcp
 #   under it.
 # - Both mount the host's /etc/machine-id, so the app shows them under one machine.
 # No auth: run workers only on a network you trust.
@@ -13,8 +13,8 @@ name: ai-router-workers
 
 x-worker-env: &worker-env
   AI_ROUTER_URL: ${AI_ROUTER_URL:?set AI_ROUTER_URL to the app, such as http://ai-router.lan:3000}
-  # The space slugs the workers serve, comma-separated. Empty: any space.
-  WORKER_SPACES: ${WORKER_SPACES:-}
+  # The workspace slugs the workers serve, comma-separated. Empty: any workspace.
+  WORKER_WORKSPACES: ${WORKER_WORKSPACES:-}
   WORKER_MAX_RUNS: ${WORKER_MAX_RUNS:-1}
 
 x-worker: &worker
@@ -51,7 +51,7 @@ services:
     environment:
       <<: *worker-env
       WORKER_NAME: ${WORKER_NAME_PREFIX:-worker}-2
-      # acceptEdits asks a person before anything but edits and the space's tools. bypassPermissions never asks:
+      # acceptEdits asks a person before anything but edits and the workspace's tools. bypassPermissions never asks:
       # give it only a container you can throw away.
       WORKER_CLAUDE_PERMISSION_MODE: ${WORKER_CLAUDE_PERMISSION_MODE:-acceptEdits}
     volumes:

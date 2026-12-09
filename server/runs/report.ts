@@ -238,7 +238,7 @@ async function endRun(runtime: TaskRuntime, runId: string, reason: RunEnd): Prom
   }
   publishTask(runtime, changed);
   if (changed.status === TaskStatus.Queued) {
-    await wakeWorkers(runtime, changed.spaceId);
+    await wakeWorkers(runtime, changed.workspaceId);
   }
 }
 

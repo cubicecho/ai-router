@@ -58,7 +58,7 @@ input CreateServerInput {
   url: String
 }
 
-input CreateSpaceInput {
+input CreateWorkspaceInput {
   createdAt: DateTime
   id: UUID
   name: String!
@@ -66,14 +66,14 @@ input CreateSpaceInput {
   updatedAt: DateTime
 }
 
-input CreateSpaceServerInput {
+input CreateWorkspaceServerInput {
   serverId: UUID!
-  spaceId: UUID!
+  workspaceId: UUID!
 }
 
-input CreateSpaceWorkerInput {
-  spaceId: UUID!
+input CreateWorkspaceWorkerInput {
   workerId: UUID!
+  workspaceId: UUID!
 }
 
 """
@@ -472,12 +472,12 @@ type Mutation {
   createProviders(values: [CreateProviderInput!]!): [Provider!]!
   createServer(values: CreateServerInput!): Server!
   createServers(values: [CreateServerInput!]!): [Server!]!
-  createSpace(values: CreateSpaceInput!): Space!
-  createSpaceServer(values: CreateSpaceServerInput!): SpaceServer!
-  createSpaceServers(values: [CreateSpaceServerInput!]!): [SpaceServer!]!
-  createSpaceWorker(values: CreateSpaceWorkerInput!): SpaceWorker!
-  createSpaceWorkers(values: [CreateSpaceWorkerInput!]!): [SpaceWorker!]!
-  createSpaces(values: [CreateSpaceInput!]!): [Space!]!
+  createWorkspace(values: CreateWorkspaceInput!): Workspace!
+  createWorkspaceServer(values: CreateWorkspaceServerInput!): WorkspaceServer!
+  createWorkspaceServers(values: [CreateWorkspaceServerInput!]!): [WorkspaceServer!]!
+  createWorkspaceWorker(values: CreateWorkspaceWorkerInput!): WorkspaceWorker!
+  createWorkspaceWorkers(values: [CreateWorkspaceWorkerInput!]!): [WorkspaceWorker!]!
+  createWorkspaces(values: [CreateWorkspaceInput!]!): [Workspace!]!
   deleteMachine(where: MachineFilters!): Machine
   deleteMachines(where: MachineFilters): [Machine!]!
   deleteProvider(where: ProviderFilters!): Provider
@@ -488,20 +488,20 @@ type Mutation {
   deleteRuns(where: RunFilters): [Run!]!
   deleteServer(where: ServerFilters!): Server
   deleteServers(where: ServerFilters): [Server!]!
-  deleteSpace(where: SpaceFilters!): Space
-  deleteSpaceRunner(where: SpaceRunnerFilters!): SpaceRunner
-  deleteSpaceRunners(where: SpaceRunnerFilters): [SpaceRunner!]!
-  deleteSpaceServer(where: SpaceServerFilters!): SpaceServer
-  deleteSpaceServers(where: SpaceServerFilters): [SpaceServer!]!
-  deleteSpaceWorker(where: SpaceWorkerFilters!): SpaceWorker
-  deleteSpaceWorkers(where: SpaceWorkerFilters): [SpaceWorker!]!
-  deleteSpaces(where: SpaceFilters): [Space!]!
   deleteTask(where: TaskFilters!): Task
   deleteTaskMessage(where: TaskMessageFilters!): TaskMessage
   deleteTaskMessages(where: TaskMessageFilters): [TaskMessage!]!
   deleteTasks(where: TaskFilters): [Task!]!
   deleteWorker(where: WorkerFilters!): Worker
   deleteWorkers(where: WorkerFilters): [Worker!]!
+  deleteWorkspace(where: WorkspaceFilters!): Workspace
+  deleteWorkspaceRunner(where: WorkspaceRunnerFilters!): WorkspaceRunner
+  deleteWorkspaceRunners(where: WorkspaceRunnerFilters): [WorkspaceRunner!]!
+  deleteWorkspaceServer(where: WorkspaceServerFilters!): WorkspaceServer
+  deleteWorkspaceServers(where: WorkspaceServerFilters): [WorkspaceServer!]!
+  deleteWorkspaceWorker(where: WorkspaceWorkerFilters!): WorkspaceWorker
+  deleteWorkspaceWorkers(where: WorkspaceWorkerFilters): [WorkspaceWorker!]!
+  deleteWorkspaces(where: WorkspaceFilters): [Workspace!]!
 
   """Queues a failed or cancelled task again."""
   retryTask(taskId: ID!): Task!
@@ -523,14 +523,14 @@ type Mutation {
   setServerHeaders(headers: [SecretEntryInput!]!, id: UUID!): Server!
 
   """
-  Replaces a space's runners with the picked set. A runner picked again keeps its id; each is named from its model; one is the default (left out: the old one while it is picked, else the first).
+  Replaces a workspace's runners with the picked set. A runner picked again keeps its id; each is named from its model; one is the default (left out: the old one while it is picked, else the first).
   """
-  setSpaceRunners(default: RunnerPick, runners: [RunnerPick!]!, space: String!): Space!
+  setWorkspaceRunners(default: RunnerPick, runners: [RunnerPick!]!, workspace: String!): Workspace!
 
   """
-  Starts a task in a space: queued, with its first message. Left out, the title is made from the message and the space's default runner runs it.
+  Starts a task in a workspace: queued, with its first message. Left out, the title is made from the message and the workspace's default runner runs it.
   """
-  startTask(message: String!, runnerId: ID, space: String!, title: String): Task!
+  startTask(message: String!, runnerId: ID, title: String, workspace: String!): Task!
 
   """
   Stops a queued or running task: it is cancelled, its worker stops the run, and a Claude Code kept open after its last run is stopped.
@@ -553,27 +553,27 @@ type Mutation {
   Each entry's updated rows, in entry order. An entry whose `where` matched no rows contributes `null` in its slot; an entry that matched several contributes each of its rows.
   """
   updateServersMany(updates: [UpdateServerManyInput!]!): [Server]!
-  updateSpace(set: UpdateSpaceInput!, where: SpaceFilters!): Space
-  updateSpaceServer(set: UpdateSpaceServerInput!, where: SpaceServerFilters!): SpaceServer
-  updateSpaceServers(set: UpdateSpaceServerInput!, where: SpaceServerFilters): [SpaceServer!]!
+  updateWorkspace(set: UpdateWorkspaceInput!, where: WorkspaceFilters!): Workspace
+  updateWorkspaceServer(set: UpdateWorkspaceServerInput!, where: WorkspaceServerFilters!): WorkspaceServer
+  updateWorkspaceServers(set: UpdateWorkspaceServerInput!, where: WorkspaceServerFilters): [WorkspaceServer!]!
 
   """
   Each entry's updated rows, in entry order. An entry whose `where` matched no rows contributes `null` in its slot; an entry that matched several contributes each of its rows.
   """
-  updateSpaceServersMany(updates: [UpdateSpaceServerManyInput!]!): [SpaceServer]!
-  updateSpaceWorker(set: UpdateSpaceWorkerInput!, where: SpaceWorkerFilters!): SpaceWorker
-  updateSpaceWorkers(set: UpdateSpaceWorkerInput!, where: SpaceWorkerFilters): [SpaceWorker!]!
+  updateWorkspaceServersMany(updates: [UpdateWorkspaceServerManyInput!]!): [WorkspaceServer]!
+  updateWorkspaceWorker(set: UpdateWorkspaceWorkerInput!, where: WorkspaceWorkerFilters!): WorkspaceWorker
+  updateWorkspaceWorkers(set: UpdateWorkspaceWorkerInput!, where: WorkspaceWorkerFilters): [WorkspaceWorker!]!
 
   """
   Each entry's updated rows, in entry order. An entry whose `where` matched no rows contributes `null` in its slot; an entry that matched several contributes each of its rows.
   """
-  updateSpaceWorkersMany(updates: [UpdateSpaceWorkerManyInput!]!): [SpaceWorker]!
-  updateSpaces(set: UpdateSpaceInput!, where: SpaceFilters): [Space!]!
+  updateWorkspaceWorkersMany(updates: [UpdateWorkspaceWorkerManyInput!]!): [WorkspaceWorker]!
+  updateWorkspaces(set: UpdateWorkspaceInput!, where: WorkspaceFilters): [Workspace!]!
 
   """
   Each entry's updated rows, in entry order. An entry whose `where` matched no rows contributes `null` in its slot; an entry that matched several contributes each of its rows.
   """
-  updateSpacesMany(updates: [UpdateSpaceManyInput!]!): [Space]!
+  updateWorkspacesMany(updates: [UpdateWorkspaceManyInput!]!): [Workspace]!
 }
 
 """Order by direction"""
@@ -879,106 +879,6 @@ type Query {
     """Filters the rows before they are grouped."""
     where: ServerFilters
   ): [ServerGroupBy!]!
-  space(offset: Int, orderBy: SpaceOrderBy, where: SpaceFilters): Space
-  spaceRunner(offset: Int, orderBy: SpaceRunnerOrderBy, where: SpaceRunnerFilters): SpaceRunner
-  spaceRunners(
-    """
-    Keyset pagination: only return rows strictly after this cursor (a row's `cursor` field from a previous page, under the same orderBy).
-    """
-    after: String
-    distinct: [SpaceRunnerDistinctColumn!]
-    limit: Int
-    offset: Int
-    orderBy: SpaceRunnerOrderBy
-    where: SpaceRunnerFilters
-  ): [SpaceRunner!]!
-  spaceRunnersAggregate(where: SpaceRunnerFilters): SpaceRunnerAggregate!
-  spaceRunnersGroupBy(
-    """
-    Columns to group by. One result row per distinct combination of their values.
-    """
-    groupBy: [SpaceRunnerGroupByColumn!]!
-
-    """Filters the groups after they are aggregated."""
-    having: SpaceRunnerHaving
-
-    """Filters the rows before they are grouped."""
-    where: SpaceRunnerFilters
-  ): [SpaceRunnerGroupBy!]!
-  spaceServer(offset: Int, orderBy: SpaceServerOrderBy, where: SpaceServerFilters): SpaceServer
-  spaceServers(
-    """
-    Keyset pagination: only return rows strictly after this cursor (a row's `cursor` field from a previous page, under the same orderBy).
-    """
-    after: String
-    distinct: [SpaceServerDistinctColumn!]
-    limit: Int
-    offset: Int
-    orderBy: SpaceServerOrderBy
-    where: SpaceServerFilters
-  ): [SpaceServer!]!
-  spaceServersAggregate(where: SpaceServerFilters): SpaceServerAggregate!
-  spaceServersGroupBy(
-    """
-    Columns to group by. One result row per distinct combination of their values.
-    """
-    groupBy: [SpaceServerGroupByColumn!]!
-
-    """Filters the groups after they are aggregated."""
-    having: SpaceServerHaving
-
-    """Filters the rows before they are grouped."""
-    where: SpaceServerFilters
-  ): [SpaceServerGroupBy!]!
-  spaceWorker(offset: Int, orderBy: SpaceWorkerOrderBy, where: SpaceWorkerFilters): SpaceWorker
-  spaceWorkers(
-    """
-    Keyset pagination: only return rows strictly after this cursor (a row's `cursor` field from a previous page, under the same orderBy).
-    """
-    after: String
-    distinct: [SpaceWorkerDistinctColumn!]
-    limit: Int
-    offset: Int
-    orderBy: SpaceWorkerOrderBy
-    where: SpaceWorkerFilters
-  ): [SpaceWorker!]!
-  spaceWorkersAggregate(where: SpaceWorkerFilters): SpaceWorkerAggregate!
-  spaceWorkersGroupBy(
-    """
-    Columns to group by. One result row per distinct combination of their values.
-    """
-    groupBy: [SpaceWorkerGroupByColumn!]!
-
-    """Filters the groups after they are aggregated."""
-    having: SpaceWorkerHaving
-
-    """Filters the rows before they are grouped."""
-    where: SpaceWorkerFilters
-  ): [SpaceWorkerGroupBy!]!
-  spaces(
-    """
-    Keyset pagination: only return rows strictly after this cursor (a row's `cursor` field from a previous page, under the same orderBy).
-    """
-    after: String
-    distinct: [SpaceDistinctColumn!]
-    limit: Int
-    offset: Int
-    orderBy: SpaceOrderBy
-    where: SpaceFilters
-  ): [Space!]!
-  spacesAggregate(where: SpaceFilters): SpaceAggregate!
-  spacesGroupBy(
-    """
-    Columns to group by. One result row per distinct combination of their values.
-    """
-    groupBy: [SpaceGroupByColumn!]!
-
-    """Filters the groups after they are aggregated."""
-    having: SpaceHaving
-
-    """Filters the rows before they are grouped."""
-    where: SpaceFilters
-  ): [SpaceGroupBy!]!
   task(offset: Int, orderBy: TaskOrderBy, where: TaskFilters): Task
   taskMessage(offset: Int, orderBy: TaskMessageOrderBy, where: TaskMessageFilters): TaskMessage
   taskMessages(
@@ -1059,6 +959,106 @@ type Query {
     """Filters the rows before they are grouped."""
     where: WorkerFilters
   ): [WorkerGroupBy!]!
+  workspace(offset: Int, orderBy: WorkspaceOrderBy, where: WorkspaceFilters): Workspace
+  workspaceRunner(offset: Int, orderBy: WorkspaceRunnerOrderBy, where: WorkspaceRunnerFilters): WorkspaceRunner
+  workspaceRunners(
+    """
+    Keyset pagination: only return rows strictly after this cursor (a row's `cursor` field from a previous page, under the same orderBy).
+    """
+    after: String
+    distinct: [WorkspaceRunnerDistinctColumn!]
+    limit: Int
+    offset: Int
+    orderBy: WorkspaceRunnerOrderBy
+    where: WorkspaceRunnerFilters
+  ): [WorkspaceRunner!]!
+  workspaceRunnersAggregate(where: WorkspaceRunnerFilters): WorkspaceRunnerAggregate!
+  workspaceRunnersGroupBy(
+    """
+    Columns to group by. One result row per distinct combination of their values.
+    """
+    groupBy: [WorkspaceRunnerGroupByColumn!]!
+
+    """Filters the groups after they are aggregated."""
+    having: WorkspaceRunnerHaving
+
+    """Filters the rows before they are grouped."""
+    where: WorkspaceRunnerFilters
+  ): [WorkspaceRunnerGroupBy!]!
+  workspaceServer(offset: Int, orderBy: WorkspaceServerOrderBy, where: WorkspaceServerFilters): WorkspaceServer
+  workspaceServers(
+    """
+    Keyset pagination: only return rows strictly after this cursor (a row's `cursor` field from a previous page, under the same orderBy).
+    """
+    after: String
+    distinct: [WorkspaceServerDistinctColumn!]
+    limit: Int
+    offset: Int
+    orderBy: WorkspaceServerOrderBy
+    where: WorkspaceServerFilters
+  ): [WorkspaceServer!]!
+  workspaceServersAggregate(where: WorkspaceServerFilters): WorkspaceServerAggregate!
+  workspaceServersGroupBy(
+    """
+    Columns to group by. One result row per distinct combination of their values.
+    """
+    groupBy: [WorkspaceServerGroupByColumn!]!
+
+    """Filters the groups after they are aggregated."""
+    having: WorkspaceServerHaving
+
+    """Filters the rows before they are grouped."""
+    where: WorkspaceServerFilters
+  ): [WorkspaceServerGroupBy!]!
+  workspaceWorker(offset: Int, orderBy: WorkspaceWorkerOrderBy, where: WorkspaceWorkerFilters): WorkspaceWorker
+  workspaceWorkers(
+    """
+    Keyset pagination: only return rows strictly after this cursor (a row's `cursor` field from a previous page, under the same orderBy).
+    """
+    after: String
+    distinct: [WorkspaceWorkerDistinctColumn!]
+    limit: Int
+    offset: Int
+    orderBy: WorkspaceWorkerOrderBy
+    where: WorkspaceWorkerFilters
+  ): [WorkspaceWorker!]!
+  workspaceWorkersAggregate(where: WorkspaceWorkerFilters): WorkspaceWorkerAggregate!
+  workspaceWorkersGroupBy(
+    """
+    Columns to group by. One result row per distinct combination of their values.
+    """
+    groupBy: [WorkspaceWorkerGroupByColumn!]!
+
+    """Filters the groups after they are aggregated."""
+    having: WorkspaceWorkerHaving
+
+    """Filters the rows before they are grouped."""
+    where: WorkspaceWorkerFilters
+  ): [WorkspaceWorkerGroupBy!]!
+  workspaces(
+    """
+    Keyset pagination: only return rows strictly after this cursor (a row's `cursor` field from a previous page, under the same orderBy).
+    """
+    after: String
+    distinct: [WorkspaceDistinctColumn!]
+    limit: Int
+    offset: Int
+    orderBy: WorkspaceOrderBy
+    where: WorkspaceFilters
+  ): [Workspace!]!
+  workspacesAggregate(where: WorkspaceFilters): WorkspaceAggregate!
+  workspacesGroupBy(
+    """
+    Columns to group by. One result row per distinct combination of their values.
+    """
+    groupBy: [WorkspaceGroupByColumn!]!
+
+    """Filters the groups after they are aggregated."""
+    having: WorkspaceHaving
+
+    """Filters the rows before they are grouped."""
+    where: WorkspaceFilters
+  ): [WorkspaceGroupBy!]!
 }
 
 type Run {
@@ -1530,13 +1530,13 @@ input RunSumHaving {
   handedSeq: AggregateNumberFilter
 }
 
-"""A harness and a model, picked as one of a space's runners."""
+"""A harness and a model, picked as one of a workspace's runners."""
 input RunnerPick {
   """agent-core or claude."""
   harness: String!
 
   """
-  agent-core: <provider>/<model>, as the space's /v1 names it. claude: Claude Code's --model, such as sonnet.
+  agent-core: <provider>/<model>, as the workspace's /v1 names it. claude: Claude Code's --model, such as sonnet.
   """
   model: String!
 }
@@ -1617,20 +1617,20 @@ type Server {
   id: UUID!
   kind: ServersKindEnum!
   name: String!
-  spaces(
+  updatedAt: DateTime!
+  url: String
+  workspaces(
     """
     Keyset pagination: only return related rows strictly after this cursor (a row's `cursor` field from a previous page of this relation, under the same orderBy).
     """
     after: String
-    distinct: [SpaceDistinctColumn!]
+    distinct: [WorkspaceDistinctColumn!]
     limit: Int
     offset: Int
-    orderBy: SpaceOrderBy
-    where: SpaceFilters
-  ): [Space!]!
-  spacesAggregate(where: SpaceFilters): SpaceAggregate!
-  updatedAt: DateTime!
-  url: String
+    orderBy: WorkspaceOrderBy
+    where: WorkspaceFilters
+  ): [Workspace!]!
+  workspacesAggregate(where: WorkspaceFilters): WorkspaceAggregate!
 }
 
 type ServerAggregate {
@@ -1709,9 +1709,9 @@ input ServerFilters {
   id: IdFilter
   kind: ServersKindEnumFilter
   name: StringFilter
-  spaces: SpaceListRelationFilter
   updatedAt: DateTimeFilter
   url: StringFilter
+  workspaces: WorkspaceListRelationFilter
 }
 
 type ServerGroupBy {
@@ -1851,601 +1851,6 @@ input ServersKindEnumFilter {
   notInArray: [ServersKindEnum!]
 }
 
-type Space {
-  createdAt: DateTime!
-
-  """
-  Opaque cursor of this row's position in the query's ordering. Pass it as `after` to resume from here. Only set on rows returned by a list query.
-  """
-  cursor: String
-  id: UUID!
-  name: String!
-  runners(
-    """
-    Keyset pagination: only return related rows strictly after this cursor (a row's `cursor` field from a previous page of this relation, under the same orderBy).
-    """
-    after: String
-    distinct: [SpaceRunnerDistinctColumn!]
-    limit: Int
-    offset: Int
-    orderBy: SpaceRunnerOrderBy
-    where: SpaceRunnerFilters
-  ): [SpaceRunner!]!
-  runnersAggregate(where: SpaceRunnerFilters): SpaceRunnerAggregate!
-  servers(
-    """
-    Keyset pagination: only return related rows strictly after this cursor (a row's `cursor` field from a previous page of this relation, under the same orderBy).
-    """
-    after: String
-    distinct: [ServerDistinctColumn!]
-    limit: Int
-    offset: Int
-    orderBy: ServerOrderBy
-    where: ServerFilters
-  ): [Server!]!
-  serversAggregate(where: ServerFilters): ServerAggregate!
-  slug: String!
-  tasks(
-    """
-    Keyset pagination: only return related rows strictly after this cursor (a row's `cursor` field from a previous page of this relation, under the same orderBy).
-    """
-    after: String
-    distinct: [TaskDistinctColumn!]
-    limit: Int
-    offset: Int
-    orderBy: TaskOrderBy
-    where: TaskFilters
-  ): [Task!]!
-  tasksAggregate(where: TaskFilters): TaskAggregate!
-  updatedAt: DateTime!
-  workers(
-    """
-    Keyset pagination: only return related rows strictly after this cursor (a row's `cursor` field from a previous page of this relation, under the same orderBy).
-    """
-    after: String
-    distinct: [WorkerDistinctColumn!]
-    limit: Int
-    offset: Int
-    orderBy: WorkerOrderBy
-    where: WorkerFilters
-  ): [Worker!]!
-  workersAggregate(where: WorkerFilters): WorkerAggregate!
-}
-
-type SpaceAggregate {
-  count: Int!
-  countDistinct: SpaceCountDistinctAggregate
-  countNonNull: SpaceCountNonNullAggregate
-  max: SpaceMaxAggregate
-  min: SpaceMinAggregate
-}
-
-type SpaceCountDistinctAggregate {
-  createdAt: Int!
-  id: Int!
-  name: Int!
-  slug: Int!
-  updatedAt: Int!
-}
-
-input SpaceCountDistinctHaving {
-  createdAt: AggregateNumberFilter
-  id: AggregateNumberFilter
-  name: AggregateNumberFilter
-  slug: AggregateNumberFilter
-  updatedAt: AggregateNumberFilter
-}
-
-type SpaceCountNonNullAggregate {
-  createdAt: Int!
-  id: Int!
-  name: Int!
-  slug: Int!
-  updatedAt: Int!
-}
-
-input SpaceCountNonNullHaving {
-  createdAt: AggregateNumberFilter
-  id: AggregateNumberFilter
-  name: AggregateNumberFilter
-  slug: AggregateNumberFilter
-  updatedAt: AggregateNumberFilter
-}
-
-"""Columns of Space that a query can be made distinct on"""
-enum SpaceDistinctColumn {
-  createdAt
-  id
-  name
-  slug
-  updatedAt
-}
-
-input SpaceFilters {
-  """Every branch matches"""
-  AND: [SpaceFilters!]
-
-  """Negates the nested filters"""
-  NOT: SpaceFilters
-
-  """At least one branch matches; ANDed with any sibling fields"""
-  OR: [SpaceFilters!]
-  createdAt: DateTimeFilter
-  id: IdFilter
-  name: StringFilter
-  runners: SpaceRunnerListRelationFilter
-  servers: ServerListRelationFilter
-  slug: StringFilter
-  tasks: TaskListRelationFilter
-  updatedAt: DateTimeFilter
-  workers: WorkerListRelationFilter
-}
-
-type SpaceGroupBy {
-  count: Int!
-  countDistinct: SpaceCountDistinctAggregate
-  countNonNull: SpaceCountNonNullAggregate
-  group: SpaceGroupKeys!
-  max: SpaceMaxAggregate
-  min: SpaceMinAggregate
-}
-
-"""Columns of Space that a query can group by"""
-enum SpaceGroupByColumn {
-  createdAt
-  id
-  name
-  slug
-  updatedAt
-}
-
-"""
-The grouped column values of one Space group. A column the query did not group by is null.
-"""
-type SpaceGroupKeys {
-  createdAt: DateTime
-  id: UUID
-  name: String
-  slug: String
-  updatedAt: DateTime
-}
-
-"""Filters Space groups by their aggregated values"""
-input SpaceHaving {
-  """Filters groups by how many rows they contain"""
-  count: AggregateNumberFilter
-  countDistinct: SpaceCountDistinctHaving
-  countNonNull: SpaceCountNonNullHaving
-}
-
-input SpaceListRelationFilter {
-  """Every related row matches"""
-  every: SpaceFilters
-
-  """No related row matches"""
-  none: SpaceFilters
-
-  """At least one related row matches"""
-  some: SpaceFilters
-}
-
-type SpaceMaxAggregate {
-  createdAt: DateTime
-  name: String
-  slug: String
-  updatedAt: DateTime
-}
-
-type SpaceMinAggregate {
-  createdAt: DateTime
-  name: String
-  slug: String
-  updatedAt: DateTime
-}
-
-input SpaceOrderBy {
-  createdAt: InnerOrder
-  id: InnerOrder
-  name: InnerOrder
-  slug: InnerOrder
-  updatedAt: InnerOrder
-}
-
-type SpaceRunner {
-  createdAt: DateTime!
-
-  """
-  Opaque cursor of this row's position in the query's ordering. Pass it as `after` to resume from here. Only set on rows returned by a list query.
-  """
-  cursor: String
-  harness: String!
-  id: UUID!
-  isDefault: Boolean!
-  machine(where: MachineFilters): Machine
-  machineId: UUID
-  model: String!
-  name: String!
-  space(where: SpaceFilters): Space
-  spaceId: UUID!
-  updatedAt: DateTime!
-  worker(where: WorkerFilters): Worker
-  workerId: UUID
-}
-
-type SpaceRunnerAggregate {
-  count: Int!
-  countDistinct: SpaceRunnerCountDistinctAggregate
-  countNonNull: SpaceRunnerCountNonNullAggregate
-  max: SpaceRunnerMaxAggregate
-  min: SpaceRunnerMinAggregate
-}
-
-type SpaceRunnerCountDistinctAggregate {
-  createdAt: Int!
-  harness: Int!
-  id: Int!
-  machineId: Int!
-  model: Int!
-  name: Int!
-  spaceId: Int!
-  updatedAt: Int!
-  workerId: Int!
-}
-
-input SpaceRunnerCountDistinctHaving {
-  createdAt: AggregateNumberFilter
-  harness: AggregateNumberFilter
-  id: AggregateNumberFilter
-  machineId: AggregateNumberFilter
-  model: AggregateNumberFilter
-  name: AggregateNumberFilter
-  spaceId: AggregateNumberFilter
-  updatedAt: AggregateNumberFilter
-  workerId: AggregateNumberFilter
-}
-
-type SpaceRunnerCountNonNullAggregate {
-  createdAt: Int!
-  harness: Int!
-  id: Int!
-  isDefault: Int!
-  machineId: Int!
-  model: Int!
-  name: Int!
-  spaceId: Int!
-  updatedAt: Int!
-  workerId: Int!
-}
-
-input SpaceRunnerCountNonNullHaving {
-  createdAt: AggregateNumberFilter
-  harness: AggregateNumberFilter
-  id: AggregateNumberFilter
-  isDefault: AggregateNumberFilter
-  machineId: AggregateNumberFilter
-  model: AggregateNumberFilter
-  name: AggregateNumberFilter
-  spaceId: AggregateNumberFilter
-  updatedAt: AggregateNumberFilter
-  workerId: AggregateNumberFilter
-}
-
-"""Columns of SpaceRunner that a query can be made distinct on"""
-enum SpaceRunnerDistinctColumn {
-  createdAt
-  harness
-  id
-  isDefault
-  machineId
-  model
-  name
-  spaceId
-  updatedAt
-  workerId
-}
-
-input SpaceRunnerFilters {
-  """Every branch matches"""
-  AND: [SpaceRunnerFilters!]
-
-  """Negates the nested filters"""
-  NOT: SpaceRunnerFilters
-
-  """At least one branch matches; ANDed with any sibling fields"""
-  OR: [SpaceRunnerFilters!]
-  createdAt: DateTimeFilter
-  harness: StringFilter
-  id: IdFilter
-  isDefault: BooleanFilter
-
-  """Matches rows whose machine matches these filters"""
-  machine: MachineFilters
-  machineId: IdFilter
-  model: StringFilter
-  name: StringFilter
-
-  """Matches rows whose space matches these filters"""
-  space: SpaceFilters
-  spaceId: IdFilter
-  updatedAt: DateTimeFilter
-
-  """Matches rows whose worker matches these filters"""
-  worker: WorkerFilters
-  workerId: IdFilter
-}
-
-type SpaceRunnerGroupBy {
-  count: Int!
-  countDistinct: SpaceRunnerCountDistinctAggregate
-  countNonNull: SpaceRunnerCountNonNullAggregate
-  group: SpaceRunnerGroupKeys!
-  max: SpaceRunnerMaxAggregate
-  min: SpaceRunnerMinAggregate
-}
-
-"""Columns of SpaceRunner that a query can group by"""
-enum SpaceRunnerGroupByColumn {
-  createdAt
-  harness
-  id
-  isDefault
-  machineId
-  model
-  name
-  spaceId
-  updatedAt
-  workerId
-}
-
-"""
-The grouped column values of one SpaceRunner group. A column the query did not group by is null.
-"""
-type SpaceRunnerGroupKeys {
-  createdAt: DateTime
-  harness: String
-  id: UUID
-  isDefault: Boolean
-  machineId: UUID
-  model: String
-  name: String
-  spaceId: UUID
-  updatedAt: DateTime
-  workerId: UUID
-}
-
-"""Filters SpaceRunner groups by their aggregated values"""
-input SpaceRunnerHaving {
-  """Filters groups by how many rows they contain"""
-  count: AggregateNumberFilter
-  countDistinct: SpaceRunnerCountDistinctHaving
-  countNonNull: SpaceRunnerCountNonNullHaving
-}
-
-input SpaceRunnerListRelationFilter {
-  """Every related row matches"""
-  every: SpaceRunnerFilters
-
-  """No related row matches"""
-  none: SpaceRunnerFilters
-
-  """At least one related row matches"""
-  some: SpaceRunnerFilters
-}
-
-type SpaceRunnerMaxAggregate {
-  createdAt: DateTime
-  harness: String
-  model: String
-  name: String
-  updatedAt: DateTime
-}
-
-type SpaceRunnerMinAggregate {
-  createdAt: DateTime
-  harness: String
-  model: String
-  name: String
-  updatedAt: DateTime
-}
-
-input SpaceRunnerOrderBy {
-  createdAt: InnerOrder
-  harness: InnerOrder
-  id: InnerOrder
-  isDefault: InnerOrder
-
-  """Order by columns of the related machine row"""
-  machine: MachineOrderBy
-  machineId: InnerOrder
-  model: InnerOrder
-  name: InnerOrder
-
-  """Order by columns of the related space row"""
-  space: SpaceOrderBy
-  spaceId: InnerOrder
-  updatedAt: InnerOrder
-
-  """Order by columns of the related worker row"""
-  worker: WorkerOrderBy
-  workerId: InnerOrder
-}
-
-type SpaceServer {
-  """
-  Opaque cursor of this row's position in the query's ordering. Pass it as `after` to resume from here. Only set on rows returned by a list query.
-  """
-  cursor: String
-  serverId: UUID!
-  spaceId: UUID!
-}
-
-type SpaceServerAggregate {
-  count: Int!
-  countDistinct: SpaceServerCountDistinctAggregate
-  countNonNull: SpaceServerCountNonNullAggregate
-}
-
-type SpaceServerCountDistinctAggregate {
-  serverId: Int!
-  spaceId: Int!
-}
-
-input SpaceServerCountDistinctHaving {
-  serverId: AggregateNumberFilter
-  spaceId: AggregateNumberFilter
-}
-
-type SpaceServerCountNonNullAggregate {
-  serverId: Int!
-  spaceId: Int!
-}
-
-input SpaceServerCountNonNullHaving {
-  serverId: AggregateNumberFilter
-  spaceId: AggregateNumberFilter
-}
-
-"""Columns of SpaceServer that a query can be made distinct on"""
-enum SpaceServerDistinctColumn {
-  serverId
-  spaceId
-}
-
-input SpaceServerFilters {
-  """Every branch matches"""
-  AND: [SpaceServerFilters!]
-
-  """Negates the nested filters"""
-  NOT: SpaceServerFilters
-
-  """At least one branch matches; ANDed with any sibling fields"""
-  OR: [SpaceServerFilters!]
-  serverId: IdFilter
-  spaceId: IdFilter
-}
-
-type SpaceServerGroupBy {
-  count: Int!
-  countDistinct: SpaceServerCountDistinctAggregate
-  countNonNull: SpaceServerCountNonNullAggregate
-  group: SpaceServerGroupKeys!
-}
-
-"""Columns of SpaceServer that a query can group by"""
-enum SpaceServerGroupByColumn {
-  serverId
-  spaceId
-}
-
-"""
-The grouped column values of one SpaceServer group. A column the query did not group by is null.
-"""
-type SpaceServerGroupKeys {
-  serverId: UUID
-  spaceId: UUID
-}
-
-"""Filters SpaceServer groups by their aggregated values"""
-input SpaceServerHaving {
-  """Filters groups by how many rows they contain"""
-  count: AggregateNumberFilter
-  countDistinct: SpaceServerCountDistinctHaving
-  countNonNull: SpaceServerCountNonNullHaving
-}
-
-input SpaceServerOrderBy {
-  serverId: InnerOrder
-  spaceId: InnerOrder
-}
-
-type SpaceWorker {
-  """
-  Opaque cursor of this row's position in the query's ordering. Pass it as `after` to resume from here. Only set on rows returned by a list query.
-  """
-  cursor: String
-  spaceId: UUID!
-  workerId: UUID!
-}
-
-type SpaceWorkerAggregate {
-  count: Int!
-  countDistinct: SpaceWorkerCountDistinctAggregate
-  countNonNull: SpaceWorkerCountNonNullAggregate
-}
-
-type SpaceWorkerCountDistinctAggregate {
-  spaceId: Int!
-  workerId: Int!
-}
-
-input SpaceWorkerCountDistinctHaving {
-  spaceId: AggregateNumberFilter
-  workerId: AggregateNumberFilter
-}
-
-type SpaceWorkerCountNonNullAggregate {
-  spaceId: Int!
-  workerId: Int!
-}
-
-input SpaceWorkerCountNonNullHaving {
-  spaceId: AggregateNumberFilter
-  workerId: AggregateNumberFilter
-}
-
-"""Columns of SpaceWorker that a query can be made distinct on"""
-enum SpaceWorkerDistinctColumn {
-  spaceId
-  workerId
-}
-
-input SpaceWorkerFilters {
-  """Every branch matches"""
-  AND: [SpaceWorkerFilters!]
-
-  """Negates the nested filters"""
-  NOT: SpaceWorkerFilters
-
-  """At least one branch matches; ANDed with any sibling fields"""
-  OR: [SpaceWorkerFilters!]
-  spaceId: IdFilter
-  workerId: IdFilter
-}
-
-type SpaceWorkerGroupBy {
-  count: Int!
-  countDistinct: SpaceWorkerCountDistinctAggregate
-  countNonNull: SpaceWorkerCountNonNullAggregate
-  group: SpaceWorkerGroupKeys!
-}
-
-"""Columns of SpaceWorker that a query can group by"""
-enum SpaceWorkerGroupByColumn {
-  spaceId
-  workerId
-}
-
-"""
-The grouped column values of one SpaceWorker group. A column the query did not group by is null.
-"""
-type SpaceWorkerGroupKeys {
-  spaceId: UUID
-  workerId: UUID
-}
-
-"""Filters SpaceWorker groups by their aggregated values"""
-input SpaceWorkerHaving {
-  """Filters groups by how many rows they contain"""
-  count: AggregateNumberFilter
-  countDistinct: SpaceWorkerCountDistinctHaving
-  countNonNull: SpaceWorkerCountNonNullHaving
-}
-
-input SpaceWorkerOrderBy {
-  spaceId: InnerOrder
-  workerId: InnerOrder
-}
-
 input StringFilter {
   """Every branch matches"""
   AND: [StringFilter!]
@@ -2526,8 +1931,10 @@ type Subscription {
   """
   runEventAdded(taskId: ID!): RunEvent!
 
-  """Fires when any task in the space changes, with the task as it is now."""
-  taskChanged(space: String!): Task!
+  """
+  Fires when any task in the workspace changes, with the task as it is now.
+  """
+  taskChanged(workspace: String!): Task!
 }
 
 type Task {
@@ -2557,7 +1964,7 @@ type Task {
   ): [TaskMessage!]!
   messagesAggregate(where: TaskMessageFilters): TaskMessageAggregate!
   retries: Int!
-  runner(where: SpaceRunnerFilters): SpaceRunner
+  runner(where: WorkspaceRunnerFilters): WorkspaceRunner
   runnerId: UUID
   runs(
     """
@@ -2571,12 +1978,12 @@ type Task {
     where: RunFilters
   ): [Run!]!
   runsAggregate(where: RunFilters): RunAggregate!
-  space(where: SpaceFilters): Space
-  spaceId: UUID!
   status: TasksStatusEnum!
   systemPrompt: String
   title: String!
   updatedAt: DateTime!
+  workspace(where: WorkspaceFilters): Workspace
+  workspaceId: UUID!
 }
 
 type TaskAggregate {
@@ -2603,11 +2010,11 @@ type TaskCountDistinctAggregate {
   id: Int!
   retries: Int!
   runnerId: Int!
-  spaceId: Int!
   status: Int!
   systemPrompt: Int!
   title: Int!
   updatedAt: Int!
+  workspaceId: Int!
 }
 
 input TaskCountDistinctHaving {
@@ -2616,11 +2023,11 @@ input TaskCountDistinctHaving {
   id: AggregateNumberFilter
   retries: AggregateNumberFilter
   runnerId: AggregateNumberFilter
-  spaceId: AggregateNumberFilter
   status: AggregateNumberFilter
   systemPrompt: AggregateNumberFilter
   title: AggregateNumberFilter
   updatedAt: AggregateNumberFilter
+  workspaceId: AggregateNumberFilter
 }
 
 type TaskCountNonNullAggregate {
@@ -2629,11 +2036,11 @@ type TaskCountNonNullAggregate {
   id: Int!
   retries: Int!
   runnerId: Int!
-  spaceId: Int!
   status: Int!
   systemPrompt: Int!
   title: Int!
   updatedAt: Int!
+  workspaceId: Int!
 }
 
 input TaskCountNonNullHaving {
@@ -2642,11 +2049,11 @@ input TaskCountNonNullHaving {
   id: AggregateNumberFilter
   retries: AggregateNumberFilter
   runnerId: AggregateNumberFilter
-  spaceId: AggregateNumberFilter
   status: AggregateNumberFilter
   systemPrompt: AggregateNumberFilter
   title: AggregateNumberFilter
   updatedAt: AggregateNumberFilter
+  workspaceId: AggregateNumberFilter
 }
 
 """Columns of Task that a query can be made distinct on"""
@@ -2656,11 +2063,11 @@ enum TaskDistinctColumn {
   id
   retries
   runnerId
-  spaceId
   status
   systemPrompt
   title
   updatedAt
+  workspaceId
 }
 
 input TaskFilters {
@@ -2679,17 +2086,17 @@ input TaskFilters {
   retries: IntFilter
 
   """Matches rows whose runner matches these filters"""
-  runner: SpaceRunnerFilters
+  runner: WorkspaceRunnerFilters
   runnerId: IdFilter
   runs: RunListRelationFilter
-
-  """Matches rows whose space matches these filters"""
-  space: SpaceFilters
-  spaceId: IdFilter
   status: TasksStatusEnumFilter
   systemPrompt: StringFilter
   title: StringFilter
   updatedAt: DateTimeFilter
+
+  """Matches rows whose workspace matches these filters"""
+  workspace: WorkspaceFilters
+  workspaceId: IdFilter
 }
 
 type TaskGroupBy {
@@ -2710,11 +2117,11 @@ enum TaskGroupByColumn {
   id
   retries
   runnerId
-  spaceId
   status
   systemPrompt
   title
   updatedAt
+  workspaceId
 }
 
 """
@@ -2726,11 +2133,11 @@ type TaskGroupKeys {
   id: UUID
   retries: Int
   runnerId: UUID
-  spaceId: UUID
   status: TasksStatusEnum
   systemPrompt: String
   title: String
   updatedAt: DateTime
+  workspaceId: UUID
 }
 
 """Filters Task groups by their aggregated values"""
@@ -3054,16 +2461,16 @@ input TaskOrderBy {
   retries: InnerOrder
 
   """Order by columns of the related runner row"""
-  runner: SpaceRunnerOrderBy
+  runner: WorkspaceRunnerOrderBy
   runnerId: InnerOrder
-
-  """Order by columns of the related space row"""
-  space: SpaceOrderBy
-  spaceId: InnerOrder
   status: InnerOrder
   systemPrompt: InnerOrder
   title: InnerOrder
   updatedAt: InnerOrder
+
+  """Order by columns of the related workspace row"""
+  workspace: WorkspaceOrderBy
+  workspaceId: InnerOrder
 }
 
 type TaskSumAggregate {
@@ -3170,7 +2577,7 @@ input UpdateServerManyInput {
   where: ServerFilters
 }
 
-input UpdateSpaceInput {
+input UpdateWorkspaceInput {
   createdAt: DateTime
   id: UUID
   name: String
@@ -3179,43 +2586,43 @@ input UpdateSpaceInput {
 }
 
 """
-One entry of a batch update of Space: the rows `where` matches get this entry's `set` applied.
+One entry of a batch update of Workspace: the rows `where` matches get this entry's `set` applied.
 """
-input UpdateSpaceManyInput {
-  set: UpdateSpaceInput!
+input UpdateWorkspaceManyInput {
+  set: UpdateWorkspaceInput!
 
   """Rows this entry updates. An omitted filter updates every row."""
-  where: SpaceFilters
+  where: WorkspaceFilters
 }
 
-input UpdateSpaceServerInput {
+input UpdateWorkspaceServerInput {
   serverId: UUID
-  spaceId: UUID
+  workspaceId: UUID
 }
 
 """
-One entry of a batch update of SpaceServer: the rows `where` matches get this entry's `set` applied.
+One entry of a batch update of WorkspaceServer: the rows `where` matches get this entry's `set` applied.
 """
-input UpdateSpaceServerManyInput {
-  set: UpdateSpaceServerInput!
+input UpdateWorkspaceServerManyInput {
+  set: UpdateWorkspaceServerInput!
 
   """Rows this entry updates. An omitted filter updates every row."""
-  where: SpaceServerFilters
+  where: WorkspaceServerFilters
 }
 
-input UpdateSpaceWorkerInput {
-  spaceId: UUID
+input UpdateWorkspaceWorkerInput {
   workerId: UUID
+  workspaceId: UUID
 }
 
 """
-One entry of a batch update of SpaceWorker: the rows `where` matches get this entry's `set` applied.
+One entry of a batch update of WorkspaceWorker: the rows `where` matches get this entry's `set` applied.
 """
-input UpdateSpaceWorkerManyInput {
-  set: UpdateSpaceWorkerInput!
+input UpdateWorkspaceWorkerManyInput {
+  set: UpdateWorkspaceWorkerInput!
 
   """Rows this entry updates. An omitted filter updates every row."""
-  where: SpaceWorkerFilters
+  where: WorkspaceWorkerFilters
 }
 
 type Worker {
@@ -3228,18 +2635,18 @@ type Worker {
   harnesses: JSON!
   id: UUID!
   lastSeenAt: DateTime
-  listedInSpaces(
+  listedInWorkspaces(
     """
     Keyset pagination: only return related rows strictly after this cursor (a row's `cursor` field from a previous page of this relation, under the same orderBy).
     """
     after: String
-    distinct: [SpaceDistinctColumn!]
+    distinct: [WorkspaceDistinctColumn!]
     limit: Int
     offset: Int
-    orderBy: SpaceOrderBy
-    where: SpaceFilters
-  ): [Space!]!
-  listedInSpacesAggregate(where: SpaceFilters): SpaceAggregate!
+    orderBy: WorkspaceOrderBy
+    where: WorkspaceFilters
+  ): [Workspace!]!
+  listedInWorkspacesAggregate(where: WorkspaceFilters): WorkspaceAggregate!
   machine(where: MachineFilters): Machine
   machineId: UUID!
   maxConcurrentRuns: Int!
@@ -3259,9 +2666,9 @@ type Worker {
     where: RunFilters
   ): [Run!]!
   runsAggregate(where: RunFilters): RunAggregate!
-  spaces: JSON
   updatedAt: DateTime!
   version: String!
+  workspaces: JSON
 }
 
 type WorkerAggregate {
@@ -3312,9 +2719,9 @@ type WorkerCountNonNullAggregate {
   machineId: Int!
   maxConcurrentRuns: Int!
   name: Int!
-  spaces: Int!
   updatedAt: Int!
   version: Int!
+  workspaces: Int!
 }
 
 input WorkerCountNonNullHaving {
@@ -3325,9 +2732,9 @@ input WorkerCountNonNullHaving {
   machineId: AggregateNumberFilter
   maxConcurrentRuns: AggregateNumberFilter
   name: AggregateNumberFilter
-  spaces: AggregateNumberFilter
   updatedAt: AggregateNumberFilter
   version: AggregateNumberFilter
+  workspaces: AggregateNumberFilter
 }
 
 """Columns of Worker that a query can be made distinct on"""
@@ -3355,7 +2762,7 @@ input WorkerFilters {
   harnesses: JSONFilter
   id: IdFilter
   lastSeenAt: DateTimeFilter
-  listedInSpaces: SpaceListRelationFilter
+  listedInWorkspaces: WorkspaceListRelationFilter
 
   """Matches rows whose machine matches these filters"""
   machine: MachineFilters
@@ -3363,9 +2770,9 @@ input WorkerFilters {
   maxConcurrentRuns: IntFilter
   name: StringFilter
   runs: RunListRelationFilter
-  spaces: JSONFilter
   updatedAt: DateTimeFilter
   version: StringFilter
+  workspaces: JSONFilter
 }
 
 type WorkerGroupBy {
@@ -3475,4 +2882,599 @@ type WorkerSumAggregate {
 
 input WorkerSumHaving {
   maxConcurrentRuns: AggregateNumberFilter
+}
+
+type Workspace {
+  createdAt: DateTime!
+
+  """
+  Opaque cursor of this row's position in the query's ordering. Pass it as `after` to resume from here. Only set on rows returned by a list query.
+  """
+  cursor: String
+  id: UUID!
+  name: String!
+  runners(
+    """
+    Keyset pagination: only return related rows strictly after this cursor (a row's `cursor` field from a previous page of this relation, under the same orderBy).
+    """
+    after: String
+    distinct: [WorkspaceRunnerDistinctColumn!]
+    limit: Int
+    offset: Int
+    orderBy: WorkspaceRunnerOrderBy
+    where: WorkspaceRunnerFilters
+  ): [WorkspaceRunner!]!
+  runnersAggregate(where: WorkspaceRunnerFilters): WorkspaceRunnerAggregate!
+  servers(
+    """
+    Keyset pagination: only return related rows strictly after this cursor (a row's `cursor` field from a previous page of this relation, under the same orderBy).
+    """
+    after: String
+    distinct: [ServerDistinctColumn!]
+    limit: Int
+    offset: Int
+    orderBy: ServerOrderBy
+    where: ServerFilters
+  ): [Server!]!
+  serversAggregate(where: ServerFilters): ServerAggregate!
+  slug: String!
+  tasks(
+    """
+    Keyset pagination: only return related rows strictly after this cursor (a row's `cursor` field from a previous page of this relation, under the same orderBy).
+    """
+    after: String
+    distinct: [TaskDistinctColumn!]
+    limit: Int
+    offset: Int
+    orderBy: TaskOrderBy
+    where: TaskFilters
+  ): [Task!]!
+  tasksAggregate(where: TaskFilters): TaskAggregate!
+  updatedAt: DateTime!
+  workers(
+    """
+    Keyset pagination: only return related rows strictly after this cursor (a row's `cursor` field from a previous page of this relation, under the same orderBy).
+    """
+    after: String
+    distinct: [WorkerDistinctColumn!]
+    limit: Int
+    offset: Int
+    orderBy: WorkerOrderBy
+    where: WorkerFilters
+  ): [Worker!]!
+  workersAggregate(where: WorkerFilters): WorkerAggregate!
+}
+
+type WorkspaceAggregate {
+  count: Int!
+  countDistinct: WorkspaceCountDistinctAggregate
+  countNonNull: WorkspaceCountNonNullAggregate
+  max: WorkspaceMaxAggregate
+  min: WorkspaceMinAggregate
+}
+
+type WorkspaceCountDistinctAggregate {
+  createdAt: Int!
+  id: Int!
+  name: Int!
+  slug: Int!
+  updatedAt: Int!
+}
+
+input WorkspaceCountDistinctHaving {
+  createdAt: AggregateNumberFilter
+  id: AggregateNumberFilter
+  name: AggregateNumberFilter
+  slug: AggregateNumberFilter
+  updatedAt: AggregateNumberFilter
+}
+
+type WorkspaceCountNonNullAggregate {
+  createdAt: Int!
+  id: Int!
+  name: Int!
+  slug: Int!
+  updatedAt: Int!
+}
+
+input WorkspaceCountNonNullHaving {
+  createdAt: AggregateNumberFilter
+  id: AggregateNumberFilter
+  name: AggregateNumberFilter
+  slug: AggregateNumberFilter
+  updatedAt: AggregateNumberFilter
+}
+
+"""Columns of Workspace that a query can be made distinct on"""
+enum WorkspaceDistinctColumn {
+  createdAt
+  id
+  name
+  slug
+  updatedAt
+}
+
+input WorkspaceFilters {
+  """Every branch matches"""
+  AND: [WorkspaceFilters!]
+
+  """Negates the nested filters"""
+  NOT: WorkspaceFilters
+
+  """At least one branch matches; ANDed with any sibling fields"""
+  OR: [WorkspaceFilters!]
+  createdAt: DateTimeFilter
+  id: IdFilter
+  name: StringFilter
+  runners: WorkspaceRunnerListRelationFilter
+  servers: ServerListRelationFilter
+  slug: StringFilter
+  tasks: TaskListRelationFilter
+  updatedAt: DateTimeFilter
+  workers: WorkerListRelationFilter
+}
+
+type WorkspaceGroupBy {
+  count: Int!
+  countDistinct: WorkspaceCountDistinctAggregate
+  countNonNull: WorkspaceCountNonNullAggregate
+  group: WorkspaceGroupKeys!
+  max: WorkspaceMaxAggregate
+  min: WorkspaceMinAggregate
+}
+
+"""Columns of Workspace that a query can group by"""
+enum WorkspaceGroupByColumn {
+  createdAt
+  id
+  name
+  slug
+  updatedAt
+}
+
+"""
+The grouped column values of one Workspace group. A column the query did not group by is null.
+"""
+type WorkspaceGroupKeys {
+  createdAt: DateTime
+  id: UUID
+  name: String
+  slug: String
+  updatedAt: DateTime
+}
+
+"""Filters Workspace groups by their aggregated values"""
+input WorkspaceHaving {
+  """Filters groups by how many rows they contain"""
+  count: AggregateNumberFilter
+  countDistinct: WorkspaceCountDistinctHaving
+  countNonNull: WorkspaceCountNonNullHaving
+}
+
+input WorkspaceListRelationFilter {
+  """Every related row matches"""
+  every: WorkspaceFilters
+
+  """No related row matches"""
+  none: WorkspaceFilters
+
+  """At least one related row matches"""
+  some: WorkspaceFilters
+}
+
+type WorkspaceMaxAggregate {
+  createdAt: DateTime
+  name: String
+  slug: String
+  updatedAt: DateTime
+}
+
+type WorkspaceMinAggregate {
+  createdAt: DateTime
+  name: String
+  slug: String
+  updatedAt: DateTime
+}
+
+input WorkspaceOrderBy {
+  createdAt: InnerOrder
+  id: InnerOrder
+  name: InnerOrder
+  slug: InnerOrder
+  updatedAt: InnerOrder
+}
+
+type WorkspaceRunner {
+  createdAt: DateTime!
+
+  """
+  Opaque cursor of this row's position in the query's ordering. Pass it as `after` to resume from here. Only set on rows returned by a list query.
+  """
+  cursor: String
+  harness: String!
+  id: UUID!
+  isDefault: Boolean!
+  machine(where: MachineFilters): Machine
+  machineId: UUID
+  model: String!
+  name: String!
+  updatedAt: DateTime!
+  worker(where: WorkerFilters): Worker
+  workerId: UUID
+  workspace(where: WorkspaceFilters): Workspace
+  workspaceId: UUID!
+}
+
+type WorkspaceRunnerAggregate {
+  count: Int!
+  countDistinct: WorkspaceRunnerCountDistinctAggregate
+  countNonNull: WorkspaceRunnerCountNonNullAggregate
+  max: WorkspaceRunnerMaxAggregate
+  min: WorkspaceRunnerMinAggregate
+}
+
+type WorkspaceRunnerCountDistinctAggregate {
+  createdAt: Int!
+  harness: Int!
+  id: Int!
+  machineId: Int!
+  model: Int!
+  name: Int!
+  updatedAt: Int!
+  workerId: Int!
+  workspaceId: Int!
+}
+
+input WorkspaceRunnerCountDistinctHaving {
+  createdAt: AggregateNumberFilter
+  harness: AggregateNumberFilter
+  id: AggregateNumberFilter
+  machineId: AggregateNumberFilter
+  model: AggregateNumberFilter
+  name: AggregateNumberFilter
+  updatedAt: AggregateNumberFilter
+  workerId: AggregateNumberFilter
+  workspaceId: AggregateNumberFilter
+}
+
+type WorkspaceRunnerCountNonNullAggregate {
+  createdAt: Int!
+  harness: Int!
+  id: Int!
+  isDefault: Int!
+  machineId: Int!
+  model: Int!
+  name: Int!
+  updatedAt: Int!
+  workerId: Int!
+  workspaceId: Int!
+}
+
+input WorkspaceRunnerCountNonNullHaving {
+  createdAt: AggregateNumberFilter
+  harness: AggregateNumberFilter
+  id: AggregateNumberFilter
+  isDefault: AggregateNumberFilter
+  machineId: AggregateNumberFilter
+  model: AggregateNumberFilter
+  name: AggregateNumberFilter
+  updatedAt: AggregateNumberFilter
+  workerId: AggregateNumberFilter
+  workspaceId: AggregateNumberFilter
+}
+
+"""Columns of WorkspaceRunner that a query can be made distinct on"""
+enum WorkspaceRunnerDistinctColumn {
+  createdAt
+  harness
+  id
+  isDefault
+  machineId
+  model
+  name
+  updatedAt
+  workerId
+  workspaceId
+}
+
+input WorkspaceRunnerFilters {
+  """Every branch matches"""
+  AND: [WorkspaceRunnerFilters!]
+
+  """Negates the nested filters"""
+  NOT: WorkspaceRunnerFilters
+
+  """At least one branch matches; ANDed with any sibling fields"""
+  OR: [WorkspaceRunnerFilters!]
+  createdAt: DateTimeFilter
+  harness: StringFilter
+  id: IdFilter
+  isDefault: BooleanFilter
+
+  """Matches rows whose machine matches these filters"""
+  machine: MachineFilters
+  machineId: IdFilter
+  model: StringFilter
+  name: StringFilter
+  updatedAt: DateTimeFilter
+
+  """Matches rows whose worker matches these filters"""
+  worker: WorkerFilters
+  workerId: IdFilter
+
+  """Matches rows whose workspace matches these filters"""
+  workspace: WorkspaceFilters
+  workspaceId: IdFilter
+}
+
+type WorkspaceRunnerGroupBy {
+  count: Int!
+  countDistinct: WorkspaceRunnerCountDistinctAggregate
+  countNonNull: WorkspaceRunnerCountNonNullAggregate
+  group: WorkspaceRunnerGroupKeys!
+  max: WorkspaceRunnerMaxAggregate
+  min: WorkspaceRunnerMinAggregate
+}
+
+"""Columns of WorkspaceRunner that a query can group by"""
+enum WorkspaceRunnerGroupByColumn {
+  createdAt
+  harness
+  id
+  isDefault
+  machineId
+  model
+  name
+  updatedAt
+  workerId
+  workspaceId
+}
+
+"""
+The grouped column values of one WorkspaceRunner group. A column the query did not group by is null.
+"""
+type WorkspaceRunnerGroupKeys {
+  createdAt: DateTime
+  harness: String
+  id: UUID
+  isDefault: Boolean
+  machineId: UUID
+  model: String
+  name: String
+  updatedAt: DateTime
+  workerId: UUID
+  workspaceId: UUID
+}
+
+"""Filters WorkspaceRunner groups by their aggregated values"""
+input WorkspaceRunnerHaving {
+  """Filters groups by how many rows they contain"""
+  count: AggregateNumberFilter
+  countDistinct: WorkspaceRunnerCountDistinctHaving
+  countNonNull: WorkspaceRunnerCountNonNullHaving
+}
+
+input WorkspaceRunnerListRelationFilter {
+  """Every related row matches"""
+  every: WorkspaceRunnerFilters
+
+  """No related row matches"""
+  none: WorkspaceRunnerFilters
+
+  """At least one related row matches"""
+  some: WorkspaceRunnerFilters
+}
+
+type WorkspaceRunnerMaxAggregate {
+  createdAt: DateTime
+  harness: String
+  model: String
+  name: String
+  updatedAt: DateTime
+}
+
+type WorkspaceRunnerMinAggregate {
+  createdAt: DateTime
+  harness: String
+  model: String
+  name: String
+  updatedAt: DateTime
+}
+
+input WorkspaceRunnerOrderBy {
+  createdAt: InnerOrder
+  harness: InnerOrder
+  id: InnerOrder
+  isDefault: InnerOrder
+
+  """Order by columns of the related machine row"""
+  machine: MachineOrderBy
+  machineId: InnerOrder
+  model: InnerOrder
+  name: InnerOrder
+  updatedAt: InnerOrder
+
+  """Order by columns of the related worker row"""
+  worker: WorkerOrderBy
+  workerId: InnerOrder
+
+  """Order by columns of the related workspace row"""
+  workspace: WorkspaceOrderBy
+  workspaceId: InnerOrder
+}
+
+type WorkspaceServer {
+  """
+  Opaque cursor of this row's position in the query's ordering. Pass it as `after` to resume from here. Only set on rows returned by a list query.
+  """
+  cursor: String
+  serverId: UUID!
+  workspaceId: UUID!
+}
+
+type WorkspaceServerAggregate {
+  count: Int!
+  countDistinct: WorkspaceServerCountDistinctAggregate
+  countNonNull: WorkspaceServerCountNonNullAggregate
+}
+
+type WorkspaceServerCountDistinctAggregate {
+  serverId: Int!
+  workspaceId: Int!
+}
+
+input WorkspaceServerCountDistinctHaving {
+  serverId: AggregateNumberFilter
+  workspaceId: AggregateNumberFilter
+}
+
+type WorkspaceServerCountNonNullAggregate {
+  serverId: Int!
+  workspaceId: Int!
+}
+
+input WorkspaceServerCountNonNullHaving {
+  serverId: AggregateNumberFilter
+  workspaceId: AggregateNumberFilter
+}
+
+"""Columns of WorkspaceServer that a query can be made distinct on"""
+enum WorkspaceServerDistinctColumn {
+  serverId
+  workspaceId
+}
+
+input WorkspaceServerFilters {
+  """Every branch matches"""
+  AND: [WorkspaceServerFilters!]
+
+  """Negates the nested filters"""
+  NOT: WorkspaceServerFilters
+
+  """At least one branch matches; ANDed with any sibling fields"""
+  OR: [WorkspaceServerFilters!]
+  serverId: IdFilter
+  workspaceId: IdFilter
+}
+
+type WorkspaceServerGroupBy {
+  count: Int!
+  countDistinct: WorkspaceServerCountDistinctAggregate
+  countNonNull: WorkspaceServerCountNonNullAggregate
+  group: WorkspaceServerGroupKeys!
+}
+
+"""Columns of WorkspaceServer that a query can group by"""
+enum WorkspaceServerGroupByColumn {
+  serverId
+  workspaceId
+}
+
+"""
+The grouped column values of one WorkspaceServer group. A column the query did not group by is null.
+"""
+type WorkspaceServerGroupKeys {
+  serverId: UUID
+  workspaceId: UUID
+}
+
+"""Filters WorkspaceServer groups by their aggregated values"""
+input WorkspaceServerHaving {
+  """Filters groups by how many rows they contain"""
+  count: AggregateNumberFilter
+  countDistinct: WorkspaceServerCountDistinctHaving
+  countNonNull: WorkspaceServerCountNonNullHaving
+}
+
+input WorkspaceServerOrderBy {
+  serverId: InnerOrder
+  workspaceId: InnerOrder
+}
+
+type WorkspaceWorker {
+  """
+  Opaque cursor of this row's position in the query's ordering. Pass it as `after` to resume from here. Only set on rows returned by a list query.
+  """
+  cursor: String
+  workerId: UUID!
+  workspaceId: UUID!
+}
+
+type WorkspaceWorkerAggregate {
+  count: Int!
+  countDistinct: WorkspaceWorkerCountDistinctAggregate
+  countNonNull: WorkspaceWorkerCountNonNullAggregate
+}
+
+type WorkspaceWorkerCountDistinctAggregate {
+  workerId: Int!
+  workspaceId: Int!
+}
+
+input WorkspaceWorkerCountDistinctHaving {
+  workerId: AggregateNumberFilter
+  workspaceId: AggregateNumberFilter
+}
+
+type WorkspaceWorkerCountNonNullAggregate {
+  workerId: Int!
+  workspaceId: Int!
+}
+
+input WorkspaceWorkerCountNonNullHaving {
+  workerId: AggregateNumberFilter
+  workspaceId: AggregateNumberFilter
+}
+
+"""Columns of WorkspaceWorker that a query can be made distinct on"""
+enum WorkspaceWorkerDistinctColumn {
+  workerId
+  workspaceId
+}
+
+input WorkspaceWorkerFilters {
+  """Every branch matches"""
+  AND: [WorkspaceWorkerFilters!]
+
+  """Negates the nested filters"""
+  NOT: WorkspaceWorkerFilters
+
+  """At least one branch matches; ANDed with any sibling fields"""
+  OR: [WorkspaceWorkerFilters!]
+  workerId: IdFilter
+  workspaceId: IdFilter
+}
+
+type WorkspaceWorkerGroupBy {
+  count: Int!
+  countDistinct: WorkspaceWorkerCountDistinctAggregate
+  countNonNull: WorkspaceWorkerCountNonNullAggregate
+  group: WorkspaceWorkerGroupKeys!
+}
+
+"""Columns of WorkspaceWorker that a query can group by"""
+enum WorkspaceWorkerGroupByColumn {
+  workerId
+  workspaceId
+}
+
+"""
+The grouped column values of one WorkspaceWorker group. A column the query did not group by is null.
+"""
+type WorkspaceWorkerGroupKeys {
+  workerId: UUID
+  workspaceId: UUID
+}
+
+"""Filters WorkspaceWorker groups by their aggregated values"""
+input WorkspaceWorkerHaving {
+  """Filters groups by how many rows they contain"""
+  count: AggregateNumberFilter
+  countDistinct: WorkspaceWorkerCountDistinctHaving
+  countNonNull: WorkspaceWorkerCountNonNullHaving
+}
+
+input WorkspaceWorkerOrderBy {
+  workerId: InnerOrder
+  workspaceId: InnerOrder
 }

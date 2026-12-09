@@ -8,8 +8,8 @@ import { TaskStatusBadge } from './task-status-badge';
 
 /** What the task list is given. */
 export interface TaskListProps {
-  /** The space's slug, for the links. */
-  space: string;
+  /** The workspace's slug, for the links. */
+  workspace: string;
   tasks: readonly TaskRowFragment[];
   /** Epoch milliseconds, which the ages count from. */
   now: number;
@@ -30,9 +30,9 @@ export function runnerLabel(task: Pick<TaskRowFragment, 'runner' | 'runs'>): str
 }
 
 /**
- * A space's tasks, running and queued first: each with its status, runner, worker and when it last changed.
+ * A workspace's tasks, running and queued first: each with its status, runner, worker and when it last changed.
  */
-export function TaskList({ space, tasks, now }: TaskListProps) {
+export function TaskList({ workspace, tasks, now }: TaskListProps) {
   return (
     <List
       label="Tasks"
@@ -51,7 +51,7 @@ export function TaskList({ space, tasks, now }: TaskListProps) {
                 </time>
               </span>
             }
-            linkSlot={<Link to="/spaces/$slug/tasks/$taskId" params={{ slug: space, taskId: task.id }} />}
+            linkSlot={<Link to="/workspaces/$slug/tasks/$taskId" params={{ slug: workspace, taskId: task.id }} />}
           />
         );
       })}

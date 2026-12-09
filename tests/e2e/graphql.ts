@@ -24,48 +24,52 @@ export async function gql(base: string, query: string, variables: Record<string,
 }
 
 /**
- * Makes a space, through the mutations the Settings pages use.
+ * Makes a workspace, through the mutations the Settings pages use.
  *
  * @param base - The app's address.
  * @param slug - Its slug.
  * @returns Its id.
  */
-export async function createSpace(base: string, slug: string): Promise<string> {
-  const data = await gql(base, 'mutation($v: CreateSpaceInput!) { createSpace(values: $v) { id } }', {
+export async function createWorkspace(base: string, slug: string): Promise<string> {
+  const data = await gql(base, 'mutation($v: CreateWorkspaceInput!) { createWorkspace(values: $v) { id } }', {
     v: { slug, name: slug },
   });
-  return data.createSpace.id;
+  return data.createWorkspace.id;
 }
 
 /**
- * Sets a space's runners, as its Settings page does: the first is the default.
+ * Sets a workspace's runners, as its Settings page does: the first is the default.
  *
  * @param base - The app's address.
- * @param space - The space's slug.
+ * @param workspace - The workspace's slug.
  * @param runners - Each runner's harness and model.
  */
 export async function setRunners(
   base: string,
-  space: string,
+  workspace: string,
   runners: readonly { harness: string; model: string }[],
 ): Promise<void> {
-  await gql(base, 'mutation($s: String!, $r: [RunnerPick!]!) { setSpaceRunners(space: $s, runners: $r) { id } }', {
-    s: space,
-    r: runners,
-  });
+  await gql(
+    base,
+    'mutation($s: String!, $r: [RunnerPick!]!) { setWorkspaceRunners(workspace: $s, runners: $r) { id } }',
+    {
+      s: workspace,
+      r: runners,
+    },
+  );
 }
 
 /**
  * Starts a task.
  *
  * @param base - The app's address.
- * @param space - The space's slug.
+ * @param workspace - The workspace's slug.
  * @param message - Its first message.
  * @returns Its id.
  */
-export async function startTask(base: string, space: string, message: string): Promise<string> {
-  const data = await gql(base, 'mutation($s: String!, $m: String!) { startTask(space: $s, message: $m) { id } }', {
-    s: space,
+export async function startTask(base: string, workspace: string, message: string): Promise<string> {
+  const data = await gql(base, 'mutation($s: String!, $m: String!) { startTask(workspace: $s, message: $m) { id } }', {
+    s: workspace,
     m: message,
   });
   return data.startTask.id;

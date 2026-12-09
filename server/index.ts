@@ -36,9 +36,9 @@ try {
 // At boot, so `docker compose up` on a fresh volume is the whole install.
 await database.migrate();
 
-const { box, madeDefaultSpace } = await firstStart(database.db, config.secretKey);
-if (madeDefaultSpace) {
-  console.log('[spaces] made the default space');
+const { box, madeDefaultWorkspace } = await firstStart(database.db, config.secretKey);
+if (madeDefaultWorkspace) {
+  console.log('[workspaces] made the default workspace');
 }
 if (config.secretKey === null) {
   console.log('[secrets] sealing with the key kept in the database; set AI_ROUTER_SECRET_KEY to keep it elsewhere');

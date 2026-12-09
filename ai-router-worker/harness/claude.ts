@@ -6,7 +6,7 @@
  * Claude Code finds its session there again. The worker starts `claude` in a pty with:
  *
  * - `--session-id` (a new session) or `--resume` (the session the task's last run returned);
- * - the space's tools as its only MCP server (`--mcp-config`, `--strict-mcp-config`), all of them allowed;
+ * - the workspace's tools as its only MCP server (`--mcp-config`, `--strict-mcp-config`), all of them allowed;
  * - the task's system prompt after Claude Code's own (`--append-system-prompt`);
  * - `--settings` with command hooks that post each hook's input to a server the worker opens for the session, on
  *   127.0.0.1 at a random path (see `claude-hook.ts`).
@@ -34,7 +34,7 @@ import { z } from 'zod';
 import { type Assignment, type ChatMessage, type RunFinish, RunOutcome } from '../../protocol/worker.ts';
 import type { ClaudeHarnessSettings } from '../defaults.ts';
 import type { Delivery } from '../doors.ts';
-import { createTranscriptReader, SPACE_SERVER, type TranscriptReader } from './claude-transcript.ts';
+import { createTranscriptReader, type TranscriptReader, WORKSPACE_SERVER } from './claude-transcript.ts';
 import type { HarnessReport, HarnessRun } from './harness.ts';
 
 /** The script every hook runs. */
@@ -308,7 +308,7 @@ export function claudeArgs(
     timeout: options.hookTimeoutSeconds,
   };
   const hooks = Object.fromEntries(Object.values(HookEvent).map((event) => [event, [{ hooks: [hook] }]]));
-  const mcpConfig = { mcpServers: { [SPACE_SERVER]: { type: 'http', url: assignment.mcpUrl } } };
+  const mcpConfig = { mcpServers: { [WORKSPACE_SERVER]: { type: 'http', url: assignment.mcpUrl } } };
   const systemPrompt = assignment.systemPrompt ?? '';
   return [
     ...sessionArgs,
@@ -320,7 +320,7 @@ export function claudeArgs(
     '--permission-mode',
     options.permissionMode,
     '--allowedTools',
-    `mcp__${SPACE_SERVER}`,
+    `mcp__${WORKSPACE_SERVER}`,
     '--settings',
     JSON.stringify({ hooks }),
     ...(systemPrompt === '' ? [] : ['--append-system-prompt', systemPrompt]),

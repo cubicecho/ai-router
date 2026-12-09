@@ -4,11 +4,11 @@ import { BOTH_ERAS, type Client } from '@cubicecho/mcp-host/testing';
 import { eq } from 'drizzle-orm';
 import express from 'express';
 import { servers } from '../../server/db/tables/servers.ts';
-import { spaceServers } from '../../server/db/tables/space-servers.ts';
-import { spaces } from '../../server/db/tables/spaces.ts';
+import { workspaceServers } from '../../server/db/tables/workspace-servers.ts';
+import { workspaces } from '../../server/db/tables/workspaces.ts';
 import { sealEntries } from '../../server/secrets/secret-box.ts';
-import { SPACE_DOORS_PATH } from '../../server/spaces/doors.ts';
 import { createToolsDoor, type ExtraTools, type ToolsDoor } from '../../server/tools/door.ts';
+import { WORKSPACE_DOORS_PATH } from '../../server/workspaces/doors.ts';
 import { closeTestDb, createTestBox, createTestDb, portOf, type TestDb } from '../helpers.ts';
 import { FIXTURE_HEADER, type HttpFixture, startHttpFixture } from './fixture-http.ts';
 
@@ -23,8 +23,8 @@ const extraTools: ExtraTools = {
       inputSchema: { type: 'object', properties: { message: { type: 'string' } } },
     },
   ],
-  call: async (spaceSlug, name, args) => ({
-    content: [{ type: 'text', text: `${spaceSlug} ${name} ${JSON.stringify(args)}` }],
+  call: async (workspaceSlug, name, args) => ({
+    content: [{ type: 'text', text: `${workspaceSlug} ${name} ${JSON.stringify(args)}` }],
   }),
 };
 
@@ -39,7 +39,7 @@ function textOf(result: Awaited<ReturnType<Client['callTool']>>): string {
   return first?.type === 'text' ? first.text : '';
 }
 
-describe('a space’s /mcp', () => {
+describe('a workspace’s /mcp', () => {
   const box = createTestBox();
   let db: TestDb;
   let fixture: HttpFixture;
@@ -51,8 +51,8 @@ describe('a space’s /mcp', () => {
   beforeAll(async () => {
     db = await createTestDb();
     fixture = await startHttpFixture();
-    const [alpha] = await db.insert(spaces).values({ slug: 'alpha', name: 'Alpha' }).returning();
-    const [beta] = await db.insert(spaces).values({ slug: 'beta', name: 'Beta' }).returning();
+    const [alpha] = await db.insert(workspaces).values({ slug: 'alpha', name: 'Alpha' }).returning();
+    const [beta] = await db.insert(workspaces).values({ slug: 'beta', name: 'Beta' }).returning();
     const [local] = await db
       .insert(servers)
       .values({
@@ -83,15 +83,15 @@ describe('a space’s /mcp', () => {
       throw new Error('The fixtures were not inserted.');
     }
     localId = local.id;
-    await db.insert(spaceServers).values([
-      { spaceId: alpha.id, serverId: local.id },
-      { spaceId: alpha.id, serverId: remote.id },
-      { spaceId: beta.id, serverId: other.id },
+    await db.insert(workspaceServers).values([
+      { workspaceId: alpha.id, serverId: local.id },
+      { workspaceId: alpha.id, serverId: remote.id },
+      { workspaceId: beta.id, serverId: other.id },
     ]);
 
     door = createToolsDoor({ db, box, extraTools });
     const app = express();
-    app.use(`${SPACE_DOORS_PATH}/mcp`, door);
+    app.use(`${WORKSPACE_DOORS_PATH}/mcp`, door);
     listening = await new Promise((resolve) => {
       const server = app.listen(0, '127.0.0.1', () => resolve(server));
     });
@@ -106,7 +106,7 @@ describe('a space’s /mcp', () => {
     await closeTestDb(db);
   });
 
-  it('answers 404 for a space that does not exist', async () => {
+  it('answers 404 for a workspace that does not exist', async () => {
     const response = await fetch(`${base}/s/nowhere/mcp`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
@@ -123,7 +123,7 @@ describe('a space’s /mcp', () => {
     });
     afterEach(() => client.close());
 
-    it('lists the space’s servers’ tools by server, then the extra tools', async () => {
+    it('lists the workspace’s servers’ tools by server, then the extra tools', async () => {
       const { tools } = await client.listTools();
       expect(tools.map(({ name }) => name).sort()).toEqual([
         'local__echo',
@@ -149,18 +149,18 @@ describe('a space’s /mcp', () => {
       expect(textOf(remote)).toBe('from-header');
     });
 
-    it('calls an extra tool through the hook, naming the space', async () => {
+    it('calls an extra tool through the hook, naming the workspace', async () => {
       const result = await client.callTool({ name: 'start_task', arguments: { message: 'go' } });
       expect(textOf(result)).toBe('alpha start_task {"message":"go"}');
     });
 
-    it('refuses a tool of a server the space does not have', async () => {
+    it('refuses a tool of a server the workspace does not have', async () => {
       const result = await client.callTool({ name: 'other__echo', arguments: { text: 'hi' } });
       expect(result.isError).toBe(true);
     });
   });
 
-  it('offers another space only its own servers', async () => {
+  it('offers another workspace only its own servers', async () => {
     const [, connect] = BOTH_ERAS[0];
     const client = await connect({ fetch: (request) => fetch(request) }, { url: `${base}/s/beta/mcp` });
     const { tools } = await client.listTools();

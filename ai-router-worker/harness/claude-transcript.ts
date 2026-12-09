@@ -11,10 +11,10 @@ import { closeSync, openSync, readSync, statSync } from 'node:fs';
 import { type RunEventInput, RunEventKind } from '@cubicecho/agent-core';
 import type { ChatMessage, RunUsage } from '../../protocol/worker.ts';
 
-/** The name the space's MCP door is given in `--mcp-config`. */
-export const SPACE_SERVER = 'ai-router';
-/** What Claude Code puts before a tool of the space: `mcp__ai-router__<name>`. */
-const SPACE_TOOL_PREFIX = `mcp__${SPACE_SERVER}__`;
+/** The name the workspace's MCP door is given in `--mcp-config`. */
+export const WORKSPACE_SERVER = 'ai-router';
+/** What Claude Code puts before a tool of the workspace: `mcp__ai-router__<name>`. */
+const WORKSPACE_TOOL_PREFIX = `mcp__${WORKSPACE_SERVER}__`;
 /** What a local command's lines open with (`/status` typed by someone attached): not part of the conversation. */
 const LOCAL_COMMAND = /^<(command-|local-command-)/;
 
@@ -101,13 +101,13 @@ function textOf(content: unknown): string {
 }
 
 /**
- * The name the space knows a tool by.
+ * The name the workspace knows a tool by.
  *
  * @param name - The name Claude Code called it by.
- * @returns A space tool's own name; a built-in tool's name as it is.
+ * @returns A workspace tool's own name; a built-in tool's name as it is.
  */
-export function spaceToolName(name: string): string {
-  return name.startsWith(SPACE_TOOL_PREFIX) ? name.slice(SPACE_TOOL_PREFIX.length) : name;
+export function workspaceToolName(name: string): string {
+  return name.startsWith(WORKSPACE_TOOL_PREFIX) ? name.slice(WORKSPACE_TOOL_PREFIX.length) : name;
 }
 
 /**
@@ -173,7 +173,7 @@ export function createTranscriptReader(): TranscriptReader {
         events.push({ kind: RunEventKind.Thinking, text: stringField(block, 'thinking') });
       } else if (type === 'tool_use') {
         const callId = stringField(block, 'id');
-        const name = spaceToolName(stringField(block, 'name'));
+        const name = workspaceToolName(stringField(block, 'name'));
         const args = JSON.stringify(Reflect.get(block, 'input') ?? {});
         names.set(callId, name);
         const call: ToolCall = { id: callId, type: 'function', function: { name, arguments: args } };

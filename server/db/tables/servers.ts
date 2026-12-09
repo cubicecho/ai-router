@@ -12,7 +12,7 @@ export const servers = pgTable(
   'servers',
   {
     id: id(),
-    /** What its tools are prefixed with in a space's `/mcp`, such as `github`. */
+    /** What its tools are prefixed with in a workspace's `/mcp`, such as `github`. */
     name: text('name').notNull(),
     kind: text('kind', { enum: wordsOf(ServerKind) }).notNull(),
     /** Where it answers, for a `url` server. */

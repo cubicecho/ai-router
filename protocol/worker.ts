@@ -102,7 +102,7 @@ export const runEventInputSchema = z.custom<RunEventInput>((value) => runEventSh
 /** A harness a worker offers, with the models it can run on it. */
 export const offeredHarnessSchema = z.object({
   name: z.enum(Harness),
-  /** Empty means any model the space offers: `agent-core` calls the space's own `/v1`. */
+  /** Empty means any model the workspace offers: `agent-core` calls the workspace's own `/v1`. */
   models: z.array(z.string().min(1)),
 });
 export type OfferedHarness = z.infer<typeof offeredHarnessSchema>;
@@ -114,8 +114,8 @@ export const helloSchema = z.object({
   machine: z.string().min(1),
   version: z.string().min(1),
   harnesses: z.array(offeredHarnessSchema),
-  /** The spaces it serves; `null` means any. */
-  spaces: z.array(z.string().min(1)).nullable(),
+  /** The workspaces it serves; `null` means any. */
+  workspaces: z.array(z.string().min(1)).nullable(),
   maxConcurrentRuns: z.int().positive(),
   /** The runs it still holds. The app ends any run it gave this worker that isn't here. */
   runs: z.array(z.string().min(1)),
@@ -146,16 +146,16 @@ export type ChannelMessage = z.infer<typeof channelMessageSchema>;
 export const assignmentSchema = z.object({
   runId: z.string().min(1),
   taskId: z.string().min(1),
-  space: z.string().min(1),
+  workspace: z.string().min(1),
   harness: z.enum(Harness),
   model: z.string().min(1),
   /** The task's system prompt, the caller's: put before the conversation. Null for none. */
   systemPrompt: z.string().nullable(),
   /** The task's conversation so far, ending with the newest user message. */
   messages: z.array(chatMessageSchema),
-  /** `<app>/s/<space>/v1`: where `agent-core` calls models. */
+  /** `<app>/s/<workspace>/v1`: where `agent-core` calls models. */
   modelsUrl: z.url(),
-  /** `<app>/s/<space>/mcp`: the space's tools. */
+  /** `<app>/s/<workspace>/mcp`: the workspace's tools. */
   mcpUrl: z.url(),
   /**
    * What the last run's `finish` returned; for `claude`, the session to resume. Null for a `claude` run on another

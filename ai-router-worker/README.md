@@ -1,11 +1,11 @@
 # @cubicecho/ai-router-worker
 
-The program that runs ai-router's tasks on your machines. It dials in to the app, says which spaces and harnesses it
+The program that runs ai-router's tasks on your machines. It dials in to the app, says which workspaces and harnesses it
 serves, claims queued tasks while it has room, and runs each one as a child process, so a crash or a cancel ends only
 that run. It reports each run's events as they happen and how the run ended.
 
-A run never holds a provider key or an MCP server's config. It calls models at the space's own `/s/<space>/v1` and
-tools at the space's own `/s/<space>/mcp`, so models and tools are set up once, on the app.
+A run never holds a provider key or an MCP server's config. It calls models at the workspace's own `/s/<workspace>/v1` and
+tools at the workspace's own `/s/<workspace>/mcp`, so models and tools are set up once, on the app.
 
 There is no auth yet: run workers only on a network you trust. The protocol it speaks is
 [`protocol/worker.ts`](https://github.com/cubicecho/ai-router/blob/main/protocol/worker.ts), described in
@@ -28,7 +28,7 @@ It stops cleanly on SIGTERM or SIGINT: it kills its runs' children and finishes 
 | `AI_ROUTER_URL` | required | The app's address. |
 | `WORKER_NAME` | the hostname | The worker's name, as the Machines page shows it. |
 | `WORKER_MACHINE` | `/etc/machine-id`, else the hostname | The machine it runs on. Workers that say the same machine are grouped under it. |
-| `WORKER_SPACES` | any space | The space slugs it serves, comma-separated. |
+| `WORKER_WORKSPACES` | any workspace | The workspace slugs it serves, comma-separated. |
 | `WORKER_MAX_RUNS` | `1` | The most runs at once. |
 | `WORKER_ROOT` | the current directory | The working directory of every run. |
 | `WORKER_ENABLE_CLAUDE` | on | `0` stops the worker offering the `claude` harness. It is offered only when `claude` is on `PATH` and `node-pty` is installed. |
@@ -36,7 +36,7 @@ It stops cleanly on SIGTERM or SIGINT: it kills its runs' children and finishes 
 | `WORKER_CLAUDE_IDLE_CLOSE_MS` | `3600000` (1 hour) | How long Claude Code is kept open after a run for the task's next one, in milliseconds. Keys from an attached person start the wait again. |
 | `WORKER_CLAUDE_MAX_KEPT_SESSIONS` | `4` | The most Claude Codes kept open between runs. One more stops the one kept longest. |
 
-The `agent-core` harness is always offered, with any model the space offers. The `claude` harness is offered with
+The `agent-core` harness is always offered, with any model the workspace offers. The `claude` harness is offered with
 the models `sonnet`, `opus` and `haiku`, passed to Claude Code as `--model`.
 
 ## The `claude` harness
@@ -52,7 +52,7 @@ A `claude` run is Claude Code in its own terminal UI, on your Claude plan, drive
   the install still succeeds and the worker doesn't offer `claude`.
 
 **Whose plan it is.** A `claude` run spends the plan of whoever signed Claude Code in on that machine. Use it only for
-your own app, in spaces only you use: don't let other people's tasks run on your subscription. Check Anthropic's
+your own app, in workspaces only you use: don't let other people's tasks run on your subscription. Check Anthropic's
 current terms for Claude Code before you rely on this.
 
 **Working folders.** Each task gets its own folder, `<WORKER_ROOT>/tasks/<taskId>`, made on its first run and reused
@@ -62,8 +62,8 @@ seen; the worker answers yes for these folders, since it made them. Nothing clea
 **How a run goes:**
 
 1. The worker starts `claude` in the task's folder, in a 120×40 terminal, with `--session-id <new uuid>` (or
-   `--resume <session>` when the task's last run returned one), `--model`, the space's tools as its only MCP server
-   (`--mcp-config` with the space's `/mcp` over HTTP, and `--strict-mcp-config`), the task's system prompt
+   `--resume <session>` when the task's last run returned one), `--model`, the workspace's tools as its only MCP server
+   (`--mcp-config` with the workspace's `/mcp` over HTTP, and `--strict-mcp-config`), the task's system prompt
    (`--append-system-prompt`), and `--settings` with hooks for SessionStart, UserPromptSubmit, PreToolUse,
    PostToolUse, Notification and Stop.
 2. Each hook runs `harness/claude-hook.ts`, which posts the hook's input to a server the worker opens for that
@@ -91,8 +91,8 @@ so the task's Attach goes away. The task's next run then starts Claude Code agai
 Claude Codes are idle: they don't count against `WORKER_MAX_RUNS`, so a worker with one run slot still takes new
 tasks while it keeps others open.
 
-**Permissions.** By default Claude Code runs with `--permission-mode acceptEdits` and every tool of the space
-allowed (`--allowedTools mcp__ai-router`): edits in the task's folder and the space's tools go ahead, and anything
+**Permissions.** By default Claude Code runs with `--permission-mode acceptEdits` and every tool of the workspace
+allowed (`--allowedTools mcp__ai-router`): edits in the task's folder and the workspace's tools go ahead, and anything
 else (a shell command, say) asks, which ends the run `needs_you`. Your own Claude Code settings still apply, so tools
 you have allowed there are allowed here too. Set `WORKER_CLAUDE_PERMISSION_MODE` for another mode;
 `bypassPermissions` never asks, so give it only a worker in a container you can throw away.
@@ -123,7 +123,7 @@ docker run -d --init --name ai-router-worker-1 \
   -v ai-router-work-1:/work \
   -e AI_ROUTER_URL=http://ai-router.lan:3000 \
   -e WORKER_NAME=box-1 \
-  -e WORKER_SPACES=default \
+  -e WORKER_WORKSPACES=default \
   ai-router-worker
 ```
 
@@ -147,5 +147,5 @@ since `--resume` needs the task's folder as well as its session.
 ## Several workers on one machine
 
 Start one worker per container or process, each with its own `WORKER_NAME`, limits and `WORKER_ROOT`. They share the
-machine id, so the app shows them under one machine. Use `WORKER_SPACES` to keep a worker for some spaces only, and
+machine id, so the app shows them under one machine. Use `WORKER_WORKSPACES` to keep a worker for some workspaces only, and
 `WORKER_MAX_RUNS` to let one worker run several tasks at once in the same limits.

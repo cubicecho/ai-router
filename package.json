@@ -3,7 +3,7 @@
   "version": "0.32.1",
   "private": true,
   "license": "MIT",
-  "description": "One app where tasks get done: spaces, tasks, the workers that run them, and the models and MCP servers they use.",
+  "description": "One app where tasks get done: workspaces, tasks, the workers that run them, and the models and MCP servers they use.",
   "type": "module",
   "engines": {
     "node": ">=26"

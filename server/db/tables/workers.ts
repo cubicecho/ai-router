@@ -23,8 +23,8 @@ export const workers = pgTable(
     /** The worker program's release, from its hello. */
     version: text('version').notNull(),
     harnesses: jsonb('harnesses').$type<OfferedHarness[]>().notNull().default(sql`'[]'::jsonb`),
-    /** The slugs of the spaces it serves. Null for any space. */
-    spaces: jsonb('workspaces').$type<string[]>(),
+    /** The slugs of the workspaces it serves. Null for any workspace. */
+    workspaces: jsonb('workspaces').$type<string[]>(),
     /** The most runs it holds at once. */
     maxConcurrentRuns: integer('max_concurrent_runs').notNull(),
     /** When its channel last answered. Null before it ever dialled in. */

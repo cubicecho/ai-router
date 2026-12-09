@@ -3,7 +3,7 @@
  *
  * @remarks
  * Run with `fork`. It hears `start` and `input` over IPC, and answers with its events and one `finish`. Models are the
- * space's own (`assignment.modelsUrl`), and tools are the space's MCP door (`assignment.mcpUrl`).
+ * workspace's own (`assignment.modelsUrl`), and tools are the workspace's MCP door (`assignment.mcpUrl`).
  */
 import {
   errorMessage,
@@ -17,7 +17,7 @@ import { type Assignment, type ChatMessage, type RunFinish, RunOutcome, type Run
 import { AGENT_CORE_HARNESS_DEFAULTS } from '../defaults.ts';
 import { workerVersion } from '../version.ts';
 import { type FromChild, FromChildType, ToChildType, toChildSchema } from './ipc.ts';
-import { connectSpaceTools, type SpaceTools } from './space-tools.ts';
+import { connectWorkspaceTools, type WorkspaceTools } from './workspace-tools.ts';
 
 /** Why the loop was stopped when a server asked a person something. */
 const ASKED_A_PERSON = 'a tool asked a person';
@@ -97,9 +97,9 @@ function addUsage(a: RunUsage | undefined, b: LoopUsage): RunUsage {
 async function execute(assignment: Assignment): Promise<RunFinish> {
   const stopping = new AbortController();
   let question: string | undefined;
-  let spaceTools: SpaceTools;
+  let workspaceTools: WorkspaceTools;
   try {
-    spaceTools = await connectSpaceTools(assignment.mcpUrl, {
+    workspaceTools = await connectWorkspaceTools(assignment.mcpUrl, {
       version: workerVersion(),
       timeoutMs: mcpConnectTimeoutMs,
       onQuestion: (params) => {
@@ -109,7 +109,7 @@ async function execute(assignment: Assignment): Promise<RunFinish> {
       },
     });
   } catch (error) {
-    const reason = `could not reach the space's tools at ${assignment.mcpUrl}: ${errorMessage(error)}`;
+    const reason = `could not reach the workspace's tools at ${assignment.mcpUrl}: ${errorMessage(error)}`;
     return { outcome: RunOutcome.Failed, error: reason, messages: [] };
   }
   const given = assignment.messages.length;
@@ -129,8 +129,8 @@ async function execute(assignment: Assignment): Promise<RunFinish> {
         },
         ...(assignment.systemPrompt === null ? {} : { systemPrompt: assignment.systemPrompt }),
         messages,
-        tools: spaceTools.tools,
-        dispatch: (call, signal) => spaceTools.call(call.name, call.args, signal),
+        tools: workspaceTools.tools,
+        dispatch: (call, signal) => workspaceTools.call(call.name, call.args, signal),
         takeInput,
         signal: stopping.signal,
         session: assignment.runId,
@@ -154,7 +154,7 @@ async function execute(assignment: Assignment): Promise<RunFinish> {
     }
     return { outcome: RunOutcome.Failed, error: errorMessage(error), messages: added, ...withUsage };
   } finally {
-    await spaceTools.close();
+    await workspaceTools.close();
   }
 }
 

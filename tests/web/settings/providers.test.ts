@@ -20,7 +20,7 @@ describe('nameError', () => {
     expect(nameError('open-router_2')).toBeUndefined();
   });
 
-  it.each(['', 'has/slash', 'has space', '-leading'])('refuses %j', (name) => {
+  it.each(['', 'has/slash', 'has workspace', '-leading'])('refuses %j', (name) => {
     expect(nameError(name)).toBeDefined();
   });
 });

@@ -1,0 +1,15 @@
+query Workspaces {
+  workspaces(orderBy: { name: { direction: asc, priority: 1 } }) {
+    id
+    slug
+    name
+  }
+}
+
+query WorkspaceBySlug($slug: String!) {
+  workspace(where: { slug: { eq: $slug } }) {
+    id
+    slug
+    name
+  }
+}

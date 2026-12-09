@@ -41,16 +41,16 @@ export const SEALING_DEFAULTS: Readonly<SealingSettings> = Object.freeze({
 
 /** What the first start creates. */
 export interface FirstStartSettings {
-  /** The slug of the space made when there is none. */
-  defaultSpaceSlug: string;
+  /** The slug of the workspace made when there is none. */
+  defaultWorkspaceSlug: string;
   /** Its name. */
-  defaultSpaceName: string;
+  defaultWorkspaceName: string;
 }
 
 /** The first start's defaults. */
 export const FIRST_START_DEFAULTS: Readonly<FirstStartSettings> = Object.freeze({
-  defaultSpaceSlug: 'default',
-  defaultSpaceName: 'Default',
+  defaultWorkspaceSlug: 'default',
+  defaultWorkspaceName: 'Default',
 });
 
 /** Calls to a provider: the models door's forwarding, and `testProvider`. */
@@ -67,7 +67,7 @@ export const PROVIDER_CALL_DEFAULTS: Readonly<ProviderCallSettings> = Object.fre
   testTimeoutSeconds: 10,
 });
 
-/** The models door, `/s/<space>/v1`. */
+/** The models door, `/s/<workspace>/v1`. */
 export interface ModelsDoorSettings {
   /** The largest chat body it takes, as `express.json` reads it. A call carries the whole conversation. */
   bodyLimit: string;
@@ -78,7 +78,7 @@ export const MODELS_DOOR_DEFAULTS: Readonly<ModelsDoorSettings> = Object.freeze(
   bodyLimit: '32mb',
 });
 
-/** Reaching the MCP servers a space's `/mcp` offers tools from. */
+/** Reaching the MCP servers a workspace's `/mcp` offers tools from. */
 export interface ToolsSettings {
   /** How long connecting to a server may take: the handshake and its tool list together. */
   connectTimeoutMs: number;

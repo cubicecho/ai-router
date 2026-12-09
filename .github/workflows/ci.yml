@@ -61,12 +61,12 @@ jobs:
           cache-to: type=gha,mode=max
       - name: Start the app and its Postgres
         run: AI_ROUTER_IMAGE=ai-router docker compose up -d --no-build
-      - name: /healthz answers, the default space exists, and the UI is served
+      - name: /healthz answers, the default workspace exists, and the UI is served
         run: |
           for i in $(seq 60); do curl -fsS http://127.0.0.1:3000/healthz && break; sleep 1; done
           curl -fsS http://127.0.0.1:3000/graphql -H 'content-type: application/json' \
-            -d '{"query":"{ spaces { slug } }"}' | grep -q '"slug":"default"'
-          curl -fsS http://127.0.0.1:3000/spaces | grep -q '<div id="root">'
+            -d '{"query":"{ workspaces { slug } }"}' | grep -q '"slug":"default"'
+          curl -fsS http://127.0.0.1:3000/workspaces | grep -q '<div id="root">'
       - name: Logs
         if: failure()
         run: docker compose logs

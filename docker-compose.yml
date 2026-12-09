@@ -14,7 +14,7 @@ services:
       DATABASE_URL: postgres://ai-router:ai-router@postgres:5432/ai-router
       # Seals providers' keys and servers' secrets. Unset, the first start makes one and keeps it in Postgres.
       AI_ROUTER_SECRET_KEY: ${AI_ROUTER_SECRET_KEY:-}
-      # The app as workers reach it: each run calls the space's /v1 and /mcp under it. Unset: http://localhost:<port>.
+      # The app as workers reach it: each run calls the workspace's /v1 and /mcp under it. Unset: http://localhost:<port>.
       AI_ROUTER_PUBLIC_URL: ${AI_ROUTER_PUBLIC_URL:-}
     ports:
       - "${PORT:-3000}:3000"
@@ -36,7 +36,7 @@ services:
     environment:
       AI_ROUTER_URL: http://localhost:3000
       WORKER_NAME: ${WORKER_NAME:-local}
-      WORKER_SPACES: ${WORKER_SPACES:-}
+      WORKER_WORKSPACES: ${WORKER_WORKSPACES:-}
       WORKER_MAX_RUNS: ${WORKER_MAX_RUNS:-1}
     volumes:
       - /etc/machine-id:/etc/machine-id:ro

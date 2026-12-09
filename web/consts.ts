@@ -6,9 +6,9 @@ export const MS_PER_SECOND = 1000;
 export const SECONDS_PER_MINUTE = 60;
 /** Milliseconds in one minute. */
 export const MS_PER_MINUTE = 60_000;
-/** The spaces JSON is indented by wherever it is shown or edited. */
+/** The workspaces JSON is indented by wherever it is shown or edited. */
 export const JSON_INDENT = 2;
 /** The app's name, as its brand says it. */
 export const APP_NAME = 'ai-router';
-/** The space the app makes on its first start, and opens on. */
-export const DEFAULT_SPACE = 'default';
+/** The workspace the app makes on its first start, and opens on. */
+export const DEFAULT_WORKSPACE = 'default';

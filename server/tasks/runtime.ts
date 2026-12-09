@@ -88,17 +88,17 @@ export function createTaskRuntime(options: TaskRuntimeOptions): TaskRuntime {
 }
 
 /**
- * Tells the task's space that it changed.
+ * Tells the task's workspace that it changed.
  *
  * @param runtime - The runtime.
  * @param task - The task as it is now.
  */
 export function publishTask(runtime: TaskRuntime, task: Task): void {
-  runtime.live.publish(topics.tasksOf(task.spaceId), task);
+  runtime.live.publish(topics.tasksOf(task.workspaceId), task);
 }
 
 /**
- * Reads a task and tells its space that it changed.
+ * Reads a task and tells its workspace that it changed.
  *
  * @param runtime - The runtime.
  * @param taskId - The task; nothing is told when it no longer exists.

@@ -3,11 +3,11 @@ import { ChannelMessageType, Harness, RunError, RunOutcome } from '../../protoco
 import { machines } from '../../server/db/tables/machines.ts';
 import { runEvents } from '../../server/db/tables/run-events.ts';
 import { runs } from '../../server/db/tables/runs.ts';
-import { spaceWorkers } from '../../server/db/tables/space-workers.ts';
-import { spaces } from '../../server/db/tables/spaces.ts';
 import { taskMessages } from '../../server/db/tables/task-messages.ts';
 import { tasks } from '../../server/db/tables/tasks.ts';
 import { workers } from '../../server/db/tables/workers.ts';
+import { workspaceWorkers } from '../../server/db/tables/workspace-workers.ts';
+import { workspaces } from '../../server/db/tables/workspaces.ts';
 import { recoverOpenRuns } from '../../server/runs/report.ts';
 import { RunStatus } from '../../server/runs/vocabulary.ts';
 import { createTaskRuntime } from '../../server/tasks/runtime.ts';
@@ -15,7 +15,7 @@ import { closeTask, retryTask, sendToTask, startTask, stopTask } from '../../ser
 import { TaskStatus } from '../../server/tasks/vocabulary.ts';
 import { wakeWorkers } from '../../server/tasks/wake.ts';
 import { closeTestDb, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
-import { type FakeWorker, helloWorker, seedRunner, seedSpace, startTestApp, type TestApp } from './fixtures.ts';
+import { type FakeWorker, helloWorker, seedRunner, seedWorkspace, startTestApp, type TestApp } from './fixtures.ts';
 
 let db: TestDb;
 let app: TestApp;
@@ -48,10 +48,10 @@ async function taskRow(taskId: string) {
 describe('a task, start to finish', () => {
   it('finishes idle when its run started at a time with microseconds, as Postgres keeps it', async () => {
     // PGlite stamps whole milliseconds; Postgres doesn't, and a JS Date drops the rest.
-    await seedSpace(db, 'work');
+    await seedWorkspace(db, 'work');
     const worker = await helloWorker(app);
     await worker.connect();
-    const task = await startTask(app.tasks, { space: 'work', message: 'Tell me a joke.' });
+    const task = await startTask(app.tasks, { workspace: 'work', message: 'Tell me a joke.' });
     const run = await worker.claim();
     if (run === undefined) {
       throw new Error('no assignment');
@@ -71,10 +71,10 @@ describe('a task, start to finish', () => {
   });
 
   it('is claimed, reports events, finishes idle, and a reply queues a run with the whole conversation', async () => {
-    await seedSpace(db, 'work');
+    await seedWorkspace(db, 'work');
     const worker = await helloWorker(app);
     await worker.connect();
-    const task = await startTask(app.tasks, { space: 'work', message: 'Say hello.\nAnd more.' });
+    const task = await startTask(app.tasks, { workspace: 'work', message: 'Say hello.\nAnd more.' });
     expect(task).toMatchObject({ status: TaskStatus.Queued, title: 'Say hello.' });
     // Nothing sets a task's prompt yet but its caller's system messages, which /agents will hand over.
     await db.update(tasks).set({ systemPrompt: 'Be brief.' }).where(eq(tasks.id, task.id));
@@ -83,7 +83,7 @@ describe('a task, start to finish', () => {
     const first = await worker.claim();
     expect(first).toMatchObject({
       taskId: task.id,
-      space: 'work',
+      workspace: 'work',
       harness: Harness.AgentCore,
       model: 'prov-work/model-1',
       systemPrompt: 'Be brief.',
@@ -153,12 +153,12 @@ describe('a task, start to finish', () => {
   });
 
   it('gives each of two racing workers a different task, and the third claim nothing', async () => {
-    await seedSpace(db, 'work');
+    await seedWorkspace(db, 'work');
     const a = await helloWorker(app, { name: 'a' });
     const b = await helloWorker(app, { name: 'b' });
     const c = await helloWorker(app, { name: 'c' });
-    await startTask(app.tasks, { space: 'work', message: 'one' });
-    await startTask(app.tasks, { space: 'work', message: 'two' });
+    await startTask(app.tasks, { workspace: 'work', message: 'one' });
+    await startTask(app.tasks, { workspace: 'work', message: 'two' });
     const claims = await Promise.all([a.claim(), b.claim(), c.claim()]);
     const taken = claims.filter((claim) => claim !== undefined);
     expect(taken).toHaveLength(2);
@@ -177,61 +177,61 @@ describe('a task, start to finish', () => {
 });
 
 describe('which worker may claim a task', () => {
-  it("follows the worker's spaces and the space's listed workers", async () => {
-    const { spaceId } = await seedSpace(db, 'work');
-    const elsewhere = await helloWorker(app, { name: 'elsewhere', spaces: ['other'] });
-    const named = await helloWorker(app, { name: 'named', spaces: ['work'] });
+  it("follows the worker's workspaces and the workspace's listed workers", async () => {
+    const { workspaceId } = await seedWorkspace(db, 'work');
+    const elsewhere = await helloWorker(app, { name: 'elsewhere', workspaces: ['other'] });
+    const named = await helloWorker(app, { name: 'named', workspaces: ['work'] });
     const listed = await helloWorker(app, { name: 'listed' });
-    await db.insert(spaceWorkers).values({ spaceId, workerId: listed.workerId });
-    await startTask(app.tasks, { space: 'work', message: 'go' });
+    await db.insert(workspaceWorkers).values({ workspaceId, workerId: listed.workerId });
+    await startTask(app.tasks, { workspace: 'work', message: 'go' });
     expect(await elsewhere.claim()).toBeUndefined();
-    // Serves the space, but the space lists only `listed`.
+    // Serves the workspace, but the workspace lists only `listed`.
     expect(await named.claim()).toBeUndefined();
     expect(await listed.claim()).toBeDefined();
   });
 
   it("follows the runner's harness, model, worker and machine", async () => {
-    const { spaceId } = await seedSpace(db, 'work');
-    const claude = await seedRunner(db, spaceId, { name: 'claude', harness: Harness.Claude, model: 'opus' });
+    const { workspaceId } = await seedWorkspace(db, 'work');
+    const claude = await seedRunner(db, workspaceId, { name: 'claude', harness: Harness.Claude, model: 'opus' });
     const picky = await helloWorker(app, { name: 'picky', harnesses: [{ name: Harness.AgentCore, models: ['m'] }] });
     const coder = await helloWorker(app, {
       name: 'coder',
       harnesses: [{ name: Harness.Claude, models: ['sonnet'] }],
     });
     const anyClaude = await helloWorker(app, { name: 'any-claude', harnesses: [{ name: Harness.Claude, models: [] }] });
-    const task = await startTask(app.tasks, { space: 'work', message: 'go', runnerId: claude });
+    const task = await startTask(app.tasks, { workspace: 'work', message: 'go', runnerId: claude });
     expect(await picky.claim()).toBeUndefined();
     expect(await coder.claim()).toBeUndefined();
     expect(await anyClaude.claim()).toMatchObject({ taskId: task.id, harness: Harness.Claude, model: 'opus' });
 
     const [machine] = await db.insert(machines).values({ name: 'elsewhere' }).returning();
-    const tied = await seedRunner(db, spaceId, { name: 'tied', model: 'm', machineId: machine?.id });
-    await startTask(app.tasks, { space: 'work', message: 'tied', runnerId: tied });
+    const tied = await seedRunner(db, workspaceId, { name: 'tied', model: 'm', machineId: machine?.id });
+    await startTask(app.tasks, { workspace: 'work', message: 'tied', runnerId: tied });
     expect(await picky.claim()).toBeUndefined();
     await db.update(workers).set({ machineId: machine?.id }).where(eq(workers.id, picky.workerId));
     expect(await picky.claim()).toMatchObject({ model: 'm' });
   });
 
-  it("uses the space's default runner, and with no runner nothing can take the task", async () => {
-    const { spaceId } = await seedSpace(db, 'work');
-    await seedRunner(db, spaceId, { name: 'plain', model: 'plain-model' });
-    await seedRunner(db, spaceId, { name: 'main', model: 'main-model', isDefault: true });
+  it("uses the workspace's default runner, and with no runner nothing can take the task", async () => {
+    const { workspaceId } = await seedWorkspace(db, 'work');
+    await seedRunner(db, workspaceId, { name: 'plain', model: 'plain-model' });
+    await seedRunner(db, workspaceId, { name: 'main', model: 'main-model', isDefault: true });
     const worker = await helloWorker(app, { maxConcurrentRuns: 5 });
-    await startTask(app.tasks, { space: 'work', message: 'go' });
+    await startTask(app.tasks, { workspace: 'work', message: 'go' });
     expect(await worker.claim()).toMatchObject({ model: 'main-model' });
 
-    await db.insert(spaces).values({ slug: 'bare', name: 'bare' });
-    await startTask(app.tasks, { space: 'bare', message: 'go' });
+    await db.insert(workspaces).values({ slug: 'bare', name: 'bare' });
+    await startTask(app.tasks, { workspace: 'bare', message: 'go' });
     expect(await worker.claim()).toBeUndefined();
   });
 });
 
 describe('steering, stopping and closing', () => {
   it('steers a running task over the channel, and its finish brings the steering back', async () => {
-    await seedSpace(db, 'work');
+    await seedWorkspace(db, 'work');
     const worker = await helloWorker(app);
     await worker.connect();
-    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    const task = await startTask(app.tasks, { workspace: 'work', message: 'go' });
     const assignment = await worker.claim();
     if (assignment === undefined) {
       throw new Error('no assignment');
@@ -257,18 +257,18 @@ describe('steering, stopping and closing', () => {
   });
 
   it('refuses to steer a running task whose worker is offline', async () => {
-    await seedSpace(db, 'work');
+    await seedWorkspace(db, 'work');
     const worker = await helloWorker(app);
-    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    const task = await startTask(app.tasks, { workspace: 'work', message: 'go' });
     await worker.claim();
     await expect(sendToTask(app.tasks, task.id, 'hello?')).rejects.toThrow(/offline/);
   });
 
   it('stops a running task: cancel on the channel, and its finish keeps it cancelled', async () => {
-    await seedSpace(db, 'work');
+    await seedWorkspace(db, 'work');
     const worker = await helloWorker(app);
     await worker.connect();
-    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    const task = await startTask(app.tasks, { workspace: 'work', message: 'go' });
     const assignment = await worker.claim();
     if (assignment === undefined) {
       throw new Error('no assignment');
@@ -297,41 +297,41 @@ describe("a claude task's session", () => {
   const SESSION = 'claude-session-1';
 
   /**
-   * Seeds a space that runs on `claude`, two workers that offer it, both online, and a task the first has run once.
+   * Seeds a workspace that runs on `claude`, two workers that offer it, both online, and a task the first has run once.
    *
-   * @returns The workers, the task, its first run, and the space.
+   * @returns The workers, the task, its first run, and the workspace.
    */
   async function ranOnce(): Promise<{
     holder: FakeWorker;
     other: FakeWorker;
     taskId: string;
     runId: string;
-    spaceId: string;
+    workspaceId: string;
   }> {
-    const { spaceId } = await seedSpace(db, 'code');
-    await seedRunner(db, spaceId, { name: 'sonnet', harness: Harness.Claude, model: 'sonnet', isDefault: true });
+    const { workspaceId } = await seedWorkspace(db, 'code');
+    await seedRunner(db, workspaceId, { name: 'sonnet', harness: Harness.Claude, model: 'sonnet', isDefault: true });
     const harnesses = [{ name: Harness.Claude, models: ['sonnet'] }];
     const holder = await helloWorker(app, { name: 'holder', harnesses });
     const other = await helloWorker(app, { name: 'other', harnesses });
     await holder.connect();
     await other.connect();
-    const task = await startTask(app.tasks, { space: 'code', message: 'go' });
+    const task = await startTask(app.tasks, { workspace: 'code', message: 'go' });
     const first = await holder.claim();
     if (first === undefined) {
       throw new Error('no assignment');
     }
     expect(first.harnessSession).toBeNull();
     await holder.finish(first.runId, { outcome: RunOutcome.Idle, messages: [], harnessSession: SESSION });
-    return { holder, other, taskId: task.id, runId: first.runId, spaceId };
+    return { holder, other, taskId: task.id, runId: first.runId, workspaceId };
   }
 
   it('goes back to the worker holding it while that worker is online, which is woken first', async () => {
-    const { holder, other, taskId, spaceId } = await ranOnce();
+    const { holder, other, taskId, workspaceId } = await ranOnce();
     await sendToTask(app.tasks, taskId, 'next');
     expect(await other.claim()).toBeUndefined();
     expect(await holder.claim()).toMatchObject({ taskId, harnessSession: SESSION });
-    expect(await wakeWorkers(app.tasks, spaceId, holder.workerId)).toEqual([holder.workerId, other.workerId]);
-    expect(await wakeWorkers(app.tasks, spaceId, other.workerId)).toEqual([other.workerId, holder.workerId]);
+    expect(await wakeWorkers(app.tasks, workspaceId, holder.workerId)).toEqual([holder.workerId, other.workerId]);
+    expect(await wakeWorkers(app.tasks, workspaceId, other.workerId)).toEqual([other.workerId, holder.workerId]);
   });
 
   it('goes to another worker with no session once the holder is offline', async () => {
@@ -356,10 +356,10 @@ describe("a claude task's session", () => {
 
 describe('when a worker goes away', () => {
   it('requeues its task once after the grace, then fails it the second time', async () => {
-    await seedSpace(db, 'work');
+    await seedWorkspace(db, 'work');
     const worker = await helloWorker(app);
     await worker.connect();
-    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    const task = await startTask(app.tasks, { workspace: 'work', message: 'go' });
     const first = await worker.claim();
     worker.disconnect();
     await vi.waitFor(async () => expect((await taskRow(task.id))?.status).toBe(TaskStatus.Queued));
@@ -377,10 +377,10 @@ describe('when a worker goes away', () => {
   });
 
   it('keeps the runs of a worker that comes back within the grace', async () => {
-    await seedSpace(db, 'work');
+    await seedWorkspace(db, 'work');
     const worker = await helloWorker(app);
     await worker.connect();
-    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    const task = await startTask(app.tasks, { workspace: 'work', message: 'go' });
     await worker.claim();
     worker.disconnect();
     await worker.connect();
@@ -389,9 +389,9 @@ describe('when a worker goes away', () => {
   });
 
   it('ends the runs a hello no longer names', async () => {
-    await seedSpace(db, 'work');
+    await seedWorkspace(db, 'work');
     const worker = await helloWorker(app);
-    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    const task = await startTask(app.tasks, { workspace: 'work', message: 'go' });
     const assignment = await worker.claim();
     await helloWorker(app, { runs: [] });
     expect((await taskRow(task.id))?.status).toBe(TaskStatus.Queued);
@@ -399,9 +399,9 @@ describe('when a worker goes away', () => {
   });
 
   it('gives the workers of runs left open at boot their grace, then requeues', async () => {
-    await seedSpace(db, 'work');
+    await seedWorkspace(db, 'work');
     const worker = await helloWorker(app);
-    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    const task = await startTask(app.tasks, { workspace: 'work', message: 'go' });
     await worker.claim();
     // A new process over the same database.
     const rebooted = createTaskRuntime({ db, publicUrl: app.base, workerSettings: { reconnectGraceMs: 50 } });

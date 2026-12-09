@@ -34,7 +34,7 @@ const END_SLACK = 24;
  * asking, with the box that steers or continues it.
  */
 export function TaskRoute() {
-  const { slug, taskId } = useParams({ from: '/app/spaces/$slug/tasks/$taskId' });
+  const { slug, taskId } = useParams({ from: '/app/workspaces/$slug/tasks/$taskId' });
   const live = useTaskLive(slug, taskId);
   const { task, runs } = live;
   const latest = runs.at(-1);
@@ -78,7 +78,7 @@ export function TaskRoute() {
           size="xs"
           iconSlot={<ArrowLeft />}
           content={slug}
-          linkSlot={<Link to="/spaces/$slug" params={{ slug }} />}
+          linkSlot={<Link to="/workspaces/$slug" params={{ slug }} />}
         />
       }
       description={
@@ -107,7 +107,7 @@ export function TaskRoute() {
                 onClick={() => setAttached(true)}
               />
             ) : null}
-            <TaskActions space={slug} taskId={task.id} status={task.status} />
+            <TaskActions workspace={slug} taskId={task.id} status={task.status} />
           </span>
         )
       }

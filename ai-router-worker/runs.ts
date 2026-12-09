@@ -255,7 +255,7 @@ export function createRunHost(options: RunHostOptions): RunHost {
         onFree();
       });
     runs.set(runId, held);
-    console.log(`[ai-router-worker] run ${runId} started: task ${assignment.taskId} in ${assignment.space}`);
+    console.log(`[ai-router-worker] run ${runId} started: task ${assignment.taskId} in ${assignment.workspace}`);
   };
 
   const cancel = (runId: string, reason: RunError): void => {

@@ -187,7 +187,7 @@ export function withOrphanOptions<T extends SelectEntry>(
  * @returns false for an empty name and for one an option already has.
  *
  * @remarks
- * Exact match only, ignoring case and surrounding space. Not a substring test: "Work" must stay
+ * Exact match only, ignoring case and surrounding workspace. Not a substring test: "Work" must stay
  * addable while "Workshop" exists.
  */
 export function isAddableOptionName(name: string, options: readonly SelectEntry[]): boolean {

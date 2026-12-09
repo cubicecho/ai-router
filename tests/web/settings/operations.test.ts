@@ -11,7 +11,7 @@ const FILES = [
   'web/providers/providers.graphql',
   'web/servers/servers.graphql',
   'web/machines/machines.graphql',
-  'web/spaces/settings/space-settings.graphql',
+  'web/workspaces/settings/workspace-settings.graphql',
 ];
 const SOURCE = FILES.map((file) => readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8')).join('\n');
 const DOCUMENT = parse(SOURCE);
@@ -84,7 +84,7 @@ describe('the settings pages’ operations', () => {
     await expect(run('Providers')).resolves.toEqual({ providers: [] });
     await expect(run('Servers')).resolves.toEqual({ servers: [] });
     await expect(run('Machines')).resolves.toEqual({ machines: [], runs: [] });
-    await expect(run('SpaceSettings', { slug: 'none' })).resolves.toMatchObject({ space: null });
+    await expect(run('WorkspaceSettings', { slug: 'none' })).resolves.toMatchObject({ workspace: null });
   });
 
   it('save a provider, set and clear its key', async () => {
@@ -108,19 +108,19 @@ describe('the settings pages’ operations', () => {
     expect(setServerEnv.envNames).toEqual(['TOKEN']);
   });
 
-  it('set up a space: servers, and runners with one default', async () => {
-    const { createSpace: space } = await run('CreateSpace', { values: { name: 'Work', slug: 'work' } });
+  it('set up a workspace: servers, and runners with one default', async () => {
+    const { createWorkspace: workspace } = await run('CreateWorkspace', { values: { name: 'Work', slug: 'work' } });
     await run('CreateProvider', { values: { name: 'ollama', baseUrl: 'http://o/v1' } });
     const { createServer } = await run('CreateServer', { values: { name: 'gh', kind: 'command', command: 'npx' } });
-    await run('AddSpaceServer', { spaceId: space.id, serverId: createServer.id });
+    await run('AddWorkspaceServer', { workspaceId: workspace.id, serverId: createServer.id });
 
     const opus = { harness: 'claude', model: 'opus' };
     const qwen = { harness: 'agent-core', model: 'ollama/qwen3' };
-    await run('SetSpaceRunners', { space: 'work', runners: [opus, qwen] });
-    const { space: first } = await run('SpaceSettings', { slug: 'work' });
-    await run('SetSpaceRunners', { space: 'work', runners: [opus, qwen], default: qwen });
+    await run('SetWorkspaceRunners', { workspace: 'work', runners: [opus, qwen] });
+    const { workspace: first } = await run('WorkspaceSettings', { slug: 'work' });
+    await run('SetWorkspaceRunners', { workspace: 'work', runners: [opus, qwen], default: qwen });
 
-    let { space: read } = await run('SpaceSettings', { slug: 'work' });
+    let { workspace: read } = await run('WorkspaceSettings', { slug: 'work' });
     expect(read.servers).toEqual([{ id: createServer.id }]);
     expect(read.runners.map((row: { name: string; isDefault: boolean }) => [row.name, row.isDefault])).toEqual([
       ['opus', false],
@@ -130,12 +130,12 @@ describe('the settings pages’ operations', () => {
       first.runners.map((row: { id: string }) => row.id),
     );
 
-    await run('RemoveSpaceServer', { spaceId: space.id, serverId: createServer.id });
-    ({ space: read } = await run('SpaceSettings', { slug: 'work' }));
+    await run('RemoveWorkspaceServer', { workspaceId: workspace.id, serverId: createServer.id });
+    ({ workspace: read } = await run('WorkspaceSettings', { slug: 'work' }));
     expect(read.servers).toEqual([]);
 
-    await run('DeleteSpace', { id: space.id });
-    ({ space: read } = await run('SpaceSettings', { slug: 'work' }));
+    await run('DeleteWorkspace', { id: workspace.id });
+    ({ workspace: read } = await run('WorkspaceSettings', { slug: 'work' }));
     expect(read).toBeNull();
   });
 });

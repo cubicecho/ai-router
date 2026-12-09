@@ -3,7 +3,7 @@ import { PageLayout } from '@/components/page-layout';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FIRST_SETTINGS_TAB, SETTINGS_TABS, settingsTabAt } from '@/shell/nav';
 
-/** Settings: a tab per thing set up once for every space, each at its own URL. */
+/** Settings: a tab per thing set up once for every workspace, each at its own URL. */
 export function SettingsRoute() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const current = settingsTabAt(pathname) ?? FIRST_SETTINGS_TAB;

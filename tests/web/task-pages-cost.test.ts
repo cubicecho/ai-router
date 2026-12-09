@@ -2,7 +2,7 @@ import type { Server } from 'node:http';
 import { assertWithinLimits, OPERATION_LIMIT_DEFAULTS } from '@cubicecho/server-kit/graphql';
 import { print } from 'graphql';
 import { createApp } from '../../server/app.ts';
-import { SpaceTasksDocument, TaskPageDocument } from '../../web/__generated__/graphql.ts';
+import { TaskPageDocument, WorkspaceTasksDocument } from '../../web/__generated__/graphql.ts';
 import { TASK_PAGE_DEFAULTS } from '../../web/defaults.ts';
 import { schemaOf } from '../graphql-client.ts';
 import { closeTestDb, createTestBox, createTestDb, portOf, type TestDb } from '../helpers.ts';
@@ -60,8 +60,8 @@ describe('the task pages’ reads', () => {
     ).not.toThrow();
   });
 
-  it('reads a space’s task list within the cost cap', async () => {
+  it('reads a workspace’s task list within the cost cap', async () => {
     const variables = { slug: 'default', where: {}, limit: TASK_PAGE_DEFAULTS.listLimit };
-    await expect(errorsOf(print(SpaceTasksDocument), variables)).resolves.toEqual([]);
+    await expect(errorsOf(print(WorkspaceTasksDocument), variables)).resolves.toEqual([]);
   });
 });

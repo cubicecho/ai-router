@@ -18,8 +18,8 @@ fragment TaskRow on Task {
   }
 }
 
-query SpaceTasks($slug: String!, $where: TaskFilters!, $limit: Int!) {
-  space(where: { slug: { eq: $slug } }) {
+query WorkspaceTasks($slug: String!, $where: TaskFilters!, $limit: Int!) {
+  workspace(where: { slug: { eq: $slug } }) {
     id
     slug
     name
@@ -48,7 +48,7 @@ query TaskPage($id: UUID!, $before: String, $runsPerPage: Int!) {
       harness
       model
     }
-    space {
+    workspace {
       id
       slug
       name
@@ -91,8 +91,8 @@ query TaskPage($id: UUID!, $before: String, $runsPerPage: Int!) {
   }
 }
 
-mutation StartTask($space: String!, $message: String!, $title: String, $runnerId: ID) {
-  startTask(space: $space, message: $message, title: $title, runnerId: $runnerId) {
+mutation StartTask($workspace: String!, $message: String!, $title: String, $runnerId: ID) {
+  startTask(workspace: $workspace, message: $message, title: $title, runnerId: $runnerId) {
     id
   }
 }
@@ -125,8 +125,8 @@ mutation RetryTask($taskId: ID!) {
   }
 }
 
-subscription TaskChanged($space: String!) {
-  taskChanged(space: $space) {
+subscription TaskChanged($workspace: String!) {
+  taskChanged(workspace: $workspace) {
     ...TaskRow
   }
 }

@@ -12,7 +12,7 @@ import { attach } from '../runs/attach.ts';
 import { post, startTestApp, type TestApp } from '../tasks/fixtures.ts';
 import {
   closeTask,
-  createSpace,
+  createWorkspace,
   readTask,
   sendToTask,
   setRunners,
@@ -40,7 +40,7 @@ let bin: string;
 beforeAll(async () => {
   db = await createTestDb();
   app = await startTestApp(db);
-  await createSpace(app.base, 'code');
+  await createWorkspace(app.base, 'code');
   await setRunners(app.base, 'code', [{ harness: Harness.Claude, model: 'sonnet' }]);
 
   // Outside the checkout: a network share may not keep the bit that makes the stand-in executable.
@@ -53,7 +53,7 @@ beforeAll(async () => {
     appUrl: app.base,
     name: 'claude-worker',
     machine: 'e2e-machine',
-    spaces: null,
+    workspaces: null,
     maxRuns: 1,
     root,
     harnesses: [{ name: Harness.Claude, models: ['sonnet'] }],

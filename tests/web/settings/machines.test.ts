@@ -1,4 +1,4 @@
-import { harnessesOf, harnessText, spacesOf, workerCommandsFor } from '../../../web/machines/worker-facts.ts';
+import { harnessesOf, harnessText, workerCommandsFor, workspacesOf } from '../../../web/machines/worker-facts.ts';
 
 describe('harnessesOf', () => {
   it('reads what a worker said at hello', () => {
@@ -20,10 +20,10 @@ describe('harnessesOf', () => {
   });
 });
 
-describe('spacesOf', () => {
-  it('reads null as any space', () => {
-    expect(spacesOf(null)).toBeNull();
-    expect(spacesOf(['default', 3])).toEqual(['default']);
+describe('workspacesOf', () => {
+  it('reads null as any workspace', () => {
+    expect(workspacesOf(null)).toBeNull();
+    expect(workspacesOf(['default', 3])).toEqual(['default']);
   });
 });
 

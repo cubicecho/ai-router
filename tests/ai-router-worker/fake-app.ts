@@ -14,8 +14,8 @@ import {
   runFinishSchema,
 } from '../../protocol/worker.ts';
 
-/** The space every fake assignment runs in. */
-export const SPACE = 'x';
+/** The workspace every fake assignment runs in. */
+export const WORKSPACE = 'x';
 /** The id the fake app gives every worker. */
 export const WORKER_ID = 'worker-1';
 
@@ -134,13 +134,13 @@ export async function startFakeApp(): Promise<FakeApp> {
       const assignment: Assignment = {
         runId: randomUUIDv7(),
         taskId: randomUUIDv7(),
-        space: SPACE,
+        workspace: WORKSPACE,
         harness: Harness.AgentCore,
         model: 'fake',
         systemPrompt: 'Be brief.',
         messages,
-        modelsUrl: `${app.url}/s/${SPACE}/v1`,
-        mcpUrl: `${app.url}/s/${SPACE}/mcp`,
+        modelsUrl: `${app.url}/s/${WORKSPACE}/v1`,
+        mcpUrl: `${app.url}/s/${WORKSPACE}/mcp`,
         harnessSession: null,
         ...overrides,
       };
@@ -210,13 +210,13 @@ export async function startFakeApp(): Promise<FakeApp> {
         app.finishes.set(runId, runFinishSchema.parse(body));
       }
       response.writeHead(200).end();
-    } else if (request.method === 'POST' && path === `/s/${SPACE}/v1/chat/completions`) {
+    } else if (request.method === 'POST' && path === `/s/${WORKSPACE}/v1/chat/completions`) {
       const body = (await readJson(request)) as { messages: ChatMessage[] };
       app.modelCalls.push(body);
       await app.model(body, response);
-    } else if (request.method === 'POST' && path === `/s/${SPACE}/mcp`) {
+    } else if (request.method === 'POST' && path === `/s/${WORKSPACE}/mcp`) {
       answerMcp(await readJson(request), response);
-    } else if (path === `/s/${SPACE}/mcp`) {
+    } else if (path === `/s/${WORKSPACE}/mcp`) {
       response.writeHead(405).end();
     } else {
       response.writeHead(404).end();

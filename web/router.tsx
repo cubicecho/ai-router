@@ -1,5 +1,5 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from '@tanstack/react-router';
-import { DEFAULT_SPACE } from '@/consts';
+import { DEFAULT_WORKSPACE } from '@/consts';
 import { AppShell } from '@/shell/app-shell';
 import { FIRST_SETTINGS_TAB, MOVED_TO_SETTINGS, SETTINGS_PATH } from '@/shell/nav';
 
@@ -12,26 +12,26 @@ const indexRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/',
   beforeLoad: () => {
-    // The space every install has, where most work is done.
-    throw redirect({ to: '/spaces/$slug', params: { slug: DEFAULT_SPACE } });
+    // The workspace every install has, where most work is done.
+    throw redirect({ to: '/workspaces/$slug', params: { slug: DEFAULT_WORKSPACE } });
   },
 });
 
-const spaceRoute = createRoute({
+const workspaceRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: '/spaces/$slug',
-  component: lazyRouteComponent(() => import('@/routes/space'), 'SpaceRoute'),
+  path: '/workspaces/$slug',
+  component: lazyRouteComponent(() => import('@/routes/workspace'), 'WorkspaceRoute'),
 });
 
-const spaceSettingsRoute = createRoute({
+const workspaceSettingsRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: '/spaces/$slug/settings',
-  component: lazyRouteComponent(() => import('@/routes/space-settings'), 'SpaceSettingsRoute'),
+  path: '/workspaces/$slug/settings',
+  component: lazyRouteComponent(() => import('@/routes/workspace-settings'), 'WorkspaceSettingsRoute'),
 });
 
 const taskRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: '/spaces/$slug/tasks/$taskId',
+  path: '/workspaces/$slug/tasks/$taskId',
   component: lazyRouteComponent(() => import('@/routes/task'), 'TaskRoute'),
 });
 
@@ -68,10 +68,10 @@ const machinesRoute = createRoute({
   component: lazyRouteComponent(() => import('@/routes/machines'), 'MachinesRoute'),
 });
 
-const spacesRoute = createRoute({
+const workspacesRoute = createRoute({
   getParentRoute: () => settingsRoute,
-  path: 'spaces',
-  component: lazyRouteComponent(() => import('@/routes/spaces'), 'SpacesRoute'),
+  path: 'workspaces',
+  component: lazyRouteComponent(() => import('@/routes/workspaces'), 'WorkspacesRoute'),
 });
 
 /** The old addresses of what are now settings tabs, kept for links and bookmarks. */
@@ -89,10 +89,10 @@ export const router = createRouter({
   routeTree: rootRoute.addChildren([
     appRoute.addChildren([
       indexRoute,
-      spaceRoute,
-      spaceSettingsRoute,
+      workspaceRoute,
+      workspaceSettingsRoute,
       taskRoute,
-      settingsRoute.addChildren([settingsIndexRoute, providersRoute, serversRoute, machinesRoute, spacesRoute]),
+      settingsRoute.addChildren([settingsIndexRoute, providersRoute, serversRoute, machinesRoute, workspacesRoute]),
       ...movedRoutes,
     ]),
   ]),

@@ -9,7 +9,16 @@ import { eq } from 'drizzle-orm';
 import { tasks } from '../../server/db/tables/tasks.ts';
 import { closeTestDb, createTestDb, type TestDb } from '../helpers.ts';
 import { startTestApp, type TestApp } from '../tasks/fixtures.ts';
-import { createSpace, gql, readTask, sendToTask, setRunners, startTask, taskReaches, transcriptOf } from './graphql.ts';
+import {
+  createWorkspace,
+  gql,
+  readTask,
+  sendToTask,
+  setRunners,
+  startTask,
+  taskReaches,
+  transcriptOf,
+} from './graphql.ts';
 import { SCRIPTED_PROVIDER_KEY, type ScriptedProvider, startScriptedProvider } from './scripted-provider.ts';
 
 // The whole path, as an install runs it: the app on a port with its own address as the public URL, set up over
@@ -22,7 +31,7 @@ const TASK_TIMEOUT_MS = 30_000;
 const TEST_TIMEOUT_MS = 2 * TASK_TIMEOUT_MS;
 const WORKER_MAIN = fileURLToPath(new URL('../../ai-router-worker/main.ts', import.meta.url));
 const STDIO_FIXTURE = fileURLToPath(new URL('../fixtures/stdio-server.ts', import.meta.url));
-/** The tool the model's first answer calls: the stdio fixture's `echo`, as the space's `/mcp` names it. */
+/** The tool the model's first answer calls: the stdio fixture's `echo`, as the workspace's `/mcp` names it. */
 const ECHO_TOOL = 'fixture__echo';
 
 let db: TestDb;
@@ -34,11 +43,11 @@ let root: string;
 let workerOutput = '';
 
 /**
- * Sets the space up as a person would on the Settings pages: a provider with its key, a command server with its env,
- * the space's model and server, and an `agent-core` runner as its default.
+ * Sets the workspace up as a person would on the Settings pages: a provider with its key, a command server with its env,
+ * the workspace's model and server, and an `agent-core` runner as its default.
  */
 async function setUp(): Promise<void> {
-  const spaceId = await createSpace(app.base, 'work');
+  const workspaceId = await createWorkspace(app.base, 'work');
   const { createProvider } = await gql(
     app.base,
     'mutation($v: CreateProviderInput!) { createProvider(values: $v) { id } }',
@@ -55,8 +64,8 @@ async function setUp(): Promise<void> {
     id: createServer.id,
     e: [{ name: 'FIXTURE_SECRET', value: 'sealed' }],
   });
-  await gql(app.base, 'mutation($v: CreateSpaceServerInput!) { createSpaceServer(values: $v) { serverId } }', {
-    v: { spaceId, serverId: createServer.id },
+  await gql(app.base, 'mutation($v: CreateWorkspaceServerInput!) { createWorkspaceServer(values: $v) { serverId } }', {
+    v: { workspaceId, serverId: createServer.id },
   });
   await setRunners(app.base, 'work', [{ harness: 'agent-core', model: 'scripted/model-1' }]);
 }
@@ -114,7 +123,7 @@ describe('end to end, on agent-core', () => {
       expect(kinds).toContain(RunEventKind.ToolResult);
       const result = run?.events.find((event) => event.kind === RunEventKind.ToolResult);
       expect(JSON.stringify(result?.data)).toContain('stdio: hi');
-      // The model was offered the space's tools, by the names /mcp gives them.
+      // The model was offered the workspace's tools, by the names /mcp gives them.
       const tools = (provider.calls[0]?.tools ?? []) as { function: { name: string } }[];
       const offered = tools.map((tool) => tool.function.name);
       expect(offered).toContain(ECHO_TOOL);
@@ -141,7 +150,7 @@ describe('end to end, on agent-core', () => {
   );
 
   it(
-    "answers /s/<space>/v1 on the model 'agent' through a task on the worker",
+    "answers /s/<workspace>/v1 on the model 'agent' through a task on the worker",
     async () => {
       const response = await fetch(`${app.base}/s/work/v1/chat/completions`, {
         method: 'POST',

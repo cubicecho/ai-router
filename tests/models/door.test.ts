@@ -2,7 +2,7 @@ import type { Server } from 'node:http';
 import { HttpStatus } from '@cubicecho/server-kit/http';
 import express from 'express';
 import { providers } from '../../server/db/tables/providers.ts';
-import { spaces } from '../../server/db/tables/spaces.ts';
+import { workspaces } from '../../server/db/tables/workspaces.ts';
 import { createModelsDoor, type RunnerChat } from '../../server/models/door.ts';
 import { closeTestDb, createTestBox, createTestDb, portOf, resetTestDb, type TestDb } from '../helpers.ts';
 import { FAKE_PROVIDER_KEY, FAKE_STREAM_CHUNKS, type FakeProvider, startFakeProvider } from './fake-provider.ts';
@@ -12,7 +12,7 @@ const RUNNER_ANSWER = { object: 'chat.completion', choices: [{ index: 0, message
 
 /** What the fake runners were asked. */
 interface RunnerCall {
-  spaceSlug: string;
+  workspaceSlug: string;
   model: string;
   taskId: string | null;
 }
@@ -26,14 +26,14 @@ interface RunnerCall {
 function fakeRunnerChat(calls: RunnerCall[]): RunnerChat {
   return {
     listRunnerModels: async () => [{ id: 'agent' }],
-    complete: async ({ spaceSlug, model, taskId }) => {
-      calls.push({ spaceSlug, model, taskId });
+    complete: async ({ workspaceSlug, model, taskId }) => {
+      calls.push({ workspaceSlug, model, taskId });
       return model === 'agent' ? Response.json(RUNNER_ANSWER) : undefined;
     },
   };
 }
 
-describe('the models door, /s/<space>/v1', () => {
+describe('the models door, /s/<workspace>/v1', () => {
   const box = createTestBox();
   const runnerCalls: RunnerCall[] = [];
   let db: TestDb;
@@ -42,15 +42,15 @@ describe('the models door, /s/<space>/v1', () => {
   let base: string;
 
   /**
-   * Posts a chat call to a space's door.
+   * Posts a chat call to a workspace's door.
    *
    * @param body - The body.
    * @param headers - Extra headers.
-   * @param space - The space's slug.
+   * @param workspace - The workspace's slug.
    * @returns The response.
    */
-  const chat = (body: unknown, headers: Record<string, string> = {}, space = 'lab'): Promise<Response> =>
-    fetch(`${base}/s/${space}/v1/chat/completions`, {
+  const chat = (body: unknown, headers: Record<string, string> = {}, workspace = 'lab'): Promise<Response> =>
+    fetch(`${base}/s/${workspace}/v1/chat/completions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...headers },
       body: JSON.stringify(body),
@@ -59,7 +59,10 @@ describe('the models door, /s/<space>/v1', () => {
   beforeAll(async () => {
     db = await createTestDb();
     provider = await startFakeProvider();
-    const app = express().use('/s/:space/v1', createModelsDoor({ db, box, runnerChat: fakeRunnerChat(runnerCalls) }));
+    const app = express().use(
+      '/s/:workspace/v1',
+      createModelsDoor({ db, box, runnerChat: fakeRunnerChat(runnerCalls) }),
+    );
     server = app.listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
     base = `http://127.0.0.1:${portOf(server)}`;
@@ -73,17 +76,17 @@ describe('the models door, /s/<space>/v1', () => {
     await resetTestDb(db);
     provider.calls.length = 0;
     runnerCalls.length = 0;
-    const [space] = await db.insert(spaces).values({ slug: 'lab', name: 'Lab' }).returning();
+    const [workspace] = await db.insert(workspaces).values({ slug: 'lab', name: 'Lab' }).returning();
     const [ollama] = await db
       .insert(providers)
       .values({ name: 'ollama', baseUrl: `${provider.baseUrl}/`, apiKeySealed: box.seal(FAKE_PROVIDER_KEY) })
       .returning();
-    if (space === undefined || ollama === undefined) {
+    if (workspace === undefined || ollama === undefined) {
       throw new Error('The seed rows were not written.');
     }
   });
 
-  it("lists the space's runners", async () => {
+  it("lists the workspace's runners", async () => {
     const response = await fetch(`${base}/s/lab/v1/models`);
     expect(response.status).toBe(HttpStatus.Ok);
     expect(await response.json()).toEqual({
@@ -122,11 +125,11 @@ describe('the models door, /s/<space>/v1', () => {
     expect(provider.calls[0]?.body).toEqual({ model: 'llama3:8b', messages: [] });
   });
 
-  it('answers 404 in OpenAI words for a space that does not exist', async () => {
+  it('answers 404 in OpenAI words for a workspace that does not exist', async () => {
     const response = await chat({ model: 'ollama/qwen3:32b', messages: [] }, {}, 'nowhere');
     expect(response.status).toBe(HttpStatus.NotFound);
     expect(await response.json()).toMatchObject({
-      error: { code: 'not_found', message: 'There is no space "nowhere".' },
+      error: { code: 'not_found', message: 'There is no workspace "nowhere".' },
     });
   });
 
@@ -134,14 +137,14 @@ describe('the models door, /s/<space>/v1', () => {
     const response = await chat({ model: 'agent', messages: [] }, { 'x-task-id': 'task-1' });
     expect(response.status).toBe(HttpStatus.Ok);
     expect(await response.json()).toEqual(RUNNER_ANSWER);
-    expect(runnerCalls).toEqual([{ spaceSlug: 'lab', model: 'agent', taskId: 'task-1' }]);
+    expect(runnerCalls).toEqual([{ workspaceSlug: 'lab', model: 'agent', taskId: 'task-1' }]);
   });
 
   it('answers model_not_found when no runner has the name', async () => {
     const response = await chat({ model: 'nobody', messages: [] });
     expect(response.status).toBe(HttpStatus.NotFound);
     expect(await response.json()).toMatchObject({ error: { code: 'model_not_found' } });
-    expect(runnerCalls).toEqual([{ spaceSlug: 'lab', model: 'nobody', taskId: null }]);
+    expect(runnerCalls).toEqual([{ workspaceSlug: 'lab', model: 'nobody', taskId: null }]);
   });
 
   it('refuses a body with no model', async () => {

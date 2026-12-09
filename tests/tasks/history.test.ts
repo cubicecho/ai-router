@@ -8,7 +8,7 @@ import { endWorkerRuns, RunEnd } from '../../server/runs/report.ts';
 import { sendToTask, startTask } from '../../server/tasks/service.ts';
 import { createClient, type TestClient } from '../graphql-client.ts';
 import { closeTestDb, createTestBox, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
-import { type FakeWorker, helloWorker, seedSpace, startTestApp, type TestApp } from './fixtures.ts';
+import { type FakeWorker, helloWorker, seedWorkspace, startTestApp, type TestApp } from './fixtures.ts';
 
 // A task's history, a page at a time: every run and message once, each prompt with the run that was handed it.
 
@@ -102,9 +102,9 @@ async function claimRun(worker: FakeWorker): Promise<string> {
  * @returns The task.
  */
 async function longTask(): Promise<string> {
-  await seedSpace(db, 'work');
+  await seedWorkspace(db, 'work');
   const worker = await helloWorker(app);
-  const task = await startTask(app.tasks, { space: 'work', message: 'prompt 1' });
+  const task = await startTask(app.tasks, { workspace: 'work', message: 'prompt 1' });
   for (let number = 1; number <= 25; number++) {
     const runId = await claimRun(worker);
     if (number === 5) {
@@ -173,16 +173,16 @@ describe("a task's history", () => {
   });
 
   it('has the first prompt, and no runs, before any run', async () => {
-    await seedSpace(db, 'work');
-    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    await seedWorkspace(db, 'work');
+    const task = await startTask(app.tasks, { workspace: 'work', message: 'go' });
     const page = await pageOf(task.id, null);
     expect(page).toMatchObject({ runs: [], hasMore: false, before: null });
     expect(page.messages).toEqual([expect.objectContaining({ seq: 1, runId: null })]);
   });
 
   it('refuses a cursor it did not give', async () => {
-    await seedSpace(db, 'work');
-    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    await seedWorkspace(db, 'work');
+    const task = await startTask(app.tasks, { workspace: 'work', message: 'go' });
     const forged = Buffer.from(JSON.stringify({ startedAt: 'yesterday', id: task.id, seq: 1 })).toString('base64url');
     for (const before of ['not a cursor', forged, '']) {
       const refused = await client.expectError(HISTORY, { id: task.id, before });
@@ -191,9 +191,9 @@ describe("a task's history", () => {
   });
 
   it('links what a run’s finish stored to the run, and leaves prompts unlinked', async () => {
-    await seedSpace(db, 'work');
+    await seedWorkspace(db, 'work');
     const worker = await helloWorker(app);
-    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    const task = await startTask(app.tasks, { workspace: 'work', message: 'go' });
     const runId = await claimRun(worker);
     await worker.finish(runId, {
       outcome: RunOutcome.Idle,

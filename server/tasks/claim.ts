@@ -22,10 +22,10 @@ interface Candidate {
  * The oldest queued task the worker may take, locked, skipping any another claim holds.
  *
  * @remarks
- * The task's runner is its own, else the space's default, else the space's first. With no runner at all, nothing
+ * The task's runner is its own, else the workspace's default, else the workspace's first. With no runner at all, nothing
  * can run it, and it stays queued.
  *
- * The worker may take the task when it serves the space (its `spaces` is null or names it, and the space lists no
+ * The worker may take the task when it serves the workspace (its `workspaces` is null or names it, and the workspace lists no
  * workers or lists it), it offers the runner's harness with the runner's model (an empty model list is any model),
  * and the runner's worker and machine, when set, are it and its machine.
  *
@@ -137,17 +137,17 @@ export async function claimTask(runtime: TaskRuntime, workerId: string): Promise
   }
   const { run, task, candidate, messages } = claimed;
   publishTask(runtime, task);
-  const spaceUrl = `${runtime.publicUrl}/s/${encodeURIComponent(candidate.slug)}`;
+  const workspaceUrl = `${runtime.publicUrl}/s/${encodeURIComponent(candidate.slug)}`;
   return {
     runId: run.id,
     taskId: task.id,
-    space: candidate.slug,
+    workspace: candidate.slug,
     harness: candidate.harness,
     model: candidate.model,
     systemPrompt: candidate.systemPrompt,
     messages,
-    modelsUrl: `${spaceUrl}/v1`,
-    mcpUrl: `${spaceUrl}/mcp`,
+    modelsUrl: `${workspaceUrl}/v1`,
+    mcpUrl: `${workspaceUrl}/mcp`,
     harnessSession: candidate.harnessSession,
   };
 }

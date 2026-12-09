@@ -162,8 +162,8 @@ export const HEADING_GAP = "gap-1";
 /**
  * The room between a block's heading and its body: 24px, a step past the 16px between the rows in
  * the body (`gap-4`, #474). At 16px a card's heading drew exactly like the rows under it, the same
- * type at the same spacing, and read as one more row of them; the space round a group has to be
- * more than the space inside it (#512). `Section` spaces its heading and body with this.
+ * type at the same spacing, and read as one more row of them; the workspace round a group has to be
+ * more than the workspace inside it (#512). `Section` workspaces its heading and body with this.
  */
 export const HEADING_BODY_GAP = "gap-6";
 

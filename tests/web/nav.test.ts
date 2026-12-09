@@ -3,9 +3,9 @@ import {
   MOVED_TO_SETTINGS,
   SETTINGS_TABS,
   settingsTabAt,
-  spaceSlugAt,
+  workspaceSlugAt,
 } from '../../web/shell/nav.ts';
-import { orderSpaces } from '../../web/spaces/order.ts';
+import { orderWorkspaces } from '../../web/workspaces/order.ts';
 
 describe('settingsTabAt', () => {
   it.each(SETTINGS_TABS.map((tab) => [tab.to, tab.value]))('finds %s as the %s tab', (path, value) => {
@@ -16,7 +16,7 @@ describe('settingsTabAt', () => {
     expect(settingsTabAt('/settings/servers/anything')?.value).toBe('servers');
   });
 
-  it.each(['/settings', '/settings/providersx', '/providers', '/spaces/default'])('finds no tab at %s', (path) => {
+  it.each(['/settings', '/settings/providersx', '/providers', '/workspaces/default'])('finds no tab at %s', (path) => {
     expect(settingsTabAt(path)).toBeUndefined();
   });
 
@@ -33,37 +33,37 @@ describe('MOVED_TO_SETTINGS', () => {
   });
 });
 
-describe('spaceSlugAt', () => {
+describe('workspaceSlugAt', () => {
   it.each([
-    ['/spaces/default', 'default'],
-    ['/spaces/work/settings', 'work'],
-    ['/spaces/work/tasks/123', 'work'],
-  ])('finds the space of %s', (path, slug) => {
-    expect(spaceSlugAt(path)).toBe(slug);
+    ['/workspaces/default', 'default'],
+    ['/workspaces/work/settings', 'work'],
+    ['/workspaces/work/tasks/123', 'work'],
+  ])('finds the workspace of %s', (path, slug) => {
+    expect(workspaceSlugAt(path)).toBe(slug);
   });
 
-  it.each(['/', '/spaces', '/spaces/', '/settings/spaces'])('finds no space at %s', (path) => {
-    expect(spaceSlugAt(path)).toBeUndefined();
+  it.each(['/', '/workspaces', '/workspaces/', '/settings/workspaces'])('finds no workspace at %s', (path) => {
+    expect(workspaceSlugAt(path)).toBeUndefined();
   });
 });
 
-describe('orderSpaces', () => {
-  it('puts the default space first, then the rest by name whatever their case', () => {
-    const spaces = [
+describe('orderWorkspaces', () => {
+  it('puts the default workspace first, then the rest by name whatever their case', () => {
+    const workspaces = [
       { slug: 'zed', name: 'zed' },
       { slug: 'default', name: 'Default' },
       { slug: 'alpha', name: 'Alpha' },
       { slug: 'beta', name: 'beta' },
     ];
-    expect(orderSpaces(spaces).map((space) => space.slug)).toEqual(['default', 'alpha', 'beta', 'zed']);
+    expect(orderWorkspaces(workspaces).map((workspace) => workspace.slug)).toEqual(['default', 'alpha', 'beta', 'zed']);
   });
 
   it('leaves the list it is given as it was', () => {
-    const spaces = [
+    const workspaces = [
       { slug: 'b', name: 'B' },
       { slug: 'a', name: 'A' },
     ];
-    orderSpaces(spaces);
-    expect(spaces[0]?.slug).toBe('b');
+    orderWorkspaces(workspaces);
+    expect(workspaces[0]?.slug).toBe('b');
   });
 });

@@ -3,17 +3,17 @@ import { sql } from 'drizzle-orm';
 import { check, index, integer, pgTable, text, uuid } from 'drizzle-orm/pg-core';
 import { TaskStatus } from '../../tasks/vocabulary.ts';
 import { isWordOf, wordsOf } from '../vocabulary-column.ts';
-import { spaceRunners } from './space-runners.ts';
-import { spaces } from './spaces.ts';
+import { workspaceRunners } from './workspace-runners.ts';
+import { workspaces } from './workspaces.ts';
 
-/** A session of work in a space: its conversation, a runner and a status. Its runs are its turns. */
+/** A session of work in a workspace: its conversation, a runner and a status. Its runs are its turns. */
 export const tasks = pgTable(
   'tasks',
   {
     id: id(),
-    spaceId: uuid('workspace_id')
+    workspaceId: uuid('workspace_id')
       .notNull()
-      .references(() => spaces.id, { onDelete: 'cascade' }),
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
     /** The caller's prompt, put before the conversation. Null for none. */
     systemPrompt: text('system_prompt'),
@@ -21,7 +21,7 @@ export const tasks = pgTable(
       .notNull()
       .default(TaskStatus.Queued),
     /** The runner it runs with. Null once that runner is deleted. */
-    runnerId: uuid('runner_id').references(() => spaceRunners.id, { onDelete: 'set null' }),
+    runnerId: uuid('runner_id').references(() => workspaceRunners.id, { onDelete: 'set null' }),
     /** What the last run's finish returned, for the next run to resume: Claude's session id for `claude`. */
     harnessSession: text('harness_session'),
     /** How many times it went back to the queue after its worker went away. */
@@ -29,7 +29,7 @@ export const tasks = pgTable(
     ...timestamps(),
   },
   (table) => [
-    index('idx_tasks_workspace_id_status').on(table.spaceId, table.status),
+    index('idx_tasks_workspace_id_status').on(table.workspaceId, table.status),
     index('idx_tasks_runner_id').on(table.runnerId),
     check('ck_tasks_status', isWordOf(table.status, TaskStatus)),
     check('ck_tasks_retries', sql`${table.retries} >= 0`),

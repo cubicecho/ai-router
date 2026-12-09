@@ -2,7 +2,7 @@ import { foldEvents } from '../../server/runs/timeline.ts';
 import { startTask } from '../../server/tasks/service.ts';
 import { createClient } from '../graphql-client.ts';
 import { closeTestDb, createTestBox, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
-import { helloWorker, seedSpace, startTestApp, type TestApp } from '../tasks/fixtures.ts';
+import { helloWorker, seedWorkspace, startTestApp, type TestApp } from '../tasks/fixtures.ts';
 
 let db: TestDb;
 let app: TestApp;
@@ -62,9 +62,9 @@ describe('foldEvents', () => {
 
 describe('Run.timeline', () => {
   it('serves a run of tokens as blocks', async () => {
-    await seedSpace(db, 'work');
+    await seedWorkspace(db, 'work');
     const worker = await helloWorker(app);
-    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    const task = await startTask(app.tasks, { workspace: 'work', message: 'go' });
     const assignment = await worker.claim();
     await worker.events(assignment?.runId ?? '', {
       events: [

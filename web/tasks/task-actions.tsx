@@ -10,15 +10,15 @@ import { actionsFor, TaskAction } from './status';
 
 /** What the task's buttons are given. */
 export interface TaskActionsProps {
-  space: string;
+  workspace: string;
   taskId: string;
   status: string;
 }
 
 /** The task's own buttons, as its status allows: Stop while it is queued or running, Done, or Retry. */
-export function TaskActions({ space, taskId, status }: TaskActionsProps) {
+export function TaskActions({ workspace, taskId, status }: TaskActionsProps) {
   const invalidate = useInvalidate();
-  const settle = () => invalidate(TASKS_QUERY_KEYS.one(taskId), TASKS_QUERY_KEYS.ofSpaceAll(space));
+  const settle = () => invalidate(TASKS_QUERY_KEYS.one(taskId), TASKS_QUERY_KEYS.ofWorkspaceAll(workspace));
   const stop = useMutation({ mutationFn: () => request(StopTaskDocument, { taskId }), onSuccess: settle });
   const close = useMutation({ mutationFn: () => request(CloseTaskDocument, { taskId }), onSuccess: settle });
   const retry = useMutation({ mutationFn: () => request(RetryTaskDocument, { taskId }), onSuccess: settle });

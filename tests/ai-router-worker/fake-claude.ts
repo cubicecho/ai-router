@@ -8,7 +8,7 @@
  *
  * - one with "hold" in it does nothing more, until the next prompt;
  * - one with "permission" in it sends a permission_prompt Notification and waits;
- * - any other calls the space's `search` tool, answers `Done: <prompt>`, and stops.
+ * - any other calls the workspace's `search` tool, answers `Done: <prompt>`, and stops.
  *
  * Keys outside a paste are printed as `KEYS:<json>`, and a resize as `SIZE:<cols>x<rows>`.
  */

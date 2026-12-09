@@ -5,7 +5,7 @@ import { topics } from '../../server/tasks/live.ts';
 import { startTask } from '../../server/tasks/service.ts';
 import { createClient } from '../graphql-client.ts';
 import { closeTestDb, createTestBox, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
-import { type FakeWorker, helloWorker, post, seedSpace, startTestApp, type TestApp } from '../tasks/fixtures.ts';
+import { type FakeWorker, helloWorker, post, seedWorkspace, startTestApp, type TestApp } from '../tasks/fixtures.ts';
 import { attach } from './attach.ts';
 
 /** An id no run has. */
@@ -33,16 +33,16 @@ afterEach(async () => {
  *
  * @returns The worker, its channel open, and the run's id.
  */
-async function claimedRun(): Promise<{ worker: FakeWorker; runId: string; spaceId: string }> {
-  const { spaceId } = await seedSpace(db, 'work');
+async function claimedRun(): Promise<{ worker: FakeWorker; runId: string; workspaceId: string }> {
+  const { workspaceId } = await seedWorkspace(db, 'work');
   const worker = await helloWorker(app);
   await worker.connect();
-  await startTask(app.tasks, { space: 'work', message: 'Go.' });
+  await startTask(app.tasks, { workspace: 'work', message: 'Go.' });
   const assignment = await worker.claim();
   if (assignment === undefined) {
     throw new Error('Nothing to claim.');
   }
-  return { worker, runId: assignment.runId, spaceId };
+  return { worker, runId: assignment.runId, workspaceId };
 }
 
 /**
@@ -111,9 +111,9 @@ describe('GET /runs/:runId/terminal', () => {
 
 describe('POST /workers/runs/:runId/terminal/closed', () => {
   it('ends the streams and flips terminalOpen, telling the task changed each time', async () => {
-    const { runId, spaceId } = await claimedRun();
+    const { runId, workspaceId } = await claimedRun();
     const told: string[] = [];
-    app.tasks.live.listen(topics.tasksOf(spaceId), (task) => told.push(task.status));
+    app.tasks.live.listen(topics.tasksOf(workspaceId), (task) => told.push(task.status));
     expect(await terminalOpen(runId)).toBe(false);
 
     await print(runId, 'open');

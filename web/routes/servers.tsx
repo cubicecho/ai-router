@@ -26,7 +26,7 @@ export function ServersRoute() {
   );
   return (
     <SettingsTabLayout
-      description="MCP servers, set up once with their secrets. A space picks which of them its /mcp offers."
+      description="MCP servers, set up once with their secrets. A workspace picks which of them its /mcp offers."
       actionSlot={rows.length > 0 ? add : undefined}
       contentSlot={
         <>
@@ -38,7 +38,7 @@ export function ServersRoute() {
               <EmptyState
                 title="No servers yet"
                 iconSlot={<Server />}
-                description="Add one to give your spaces tools: a URL, or a command the app runs, such as npx -y @modelcontextprotocol/server-github."
+                description="Add one to give your workspaces tools: a URL, or a command the app runs, such as npx -y @modelcontextprotocol/server-github."
                 actionSlot={add}
               />
             }

@@ -9,7 +9,7 @@ import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { TASKS_QUERY_KEYS } from './query-keys';
 
-/** A runner of the space, as the picker offers it. */
+/** A runner of the workspace, as the picker offers it. */
 export interface RunnerChoice {
   id: string;
   name: string;
@@ -20,9 +20,9 @@ export interface RunnerChoice {
 
 /** What the new task box is given. */
 export interface NewTaskFormProps {
-  /** The space's slug. */
-  space: string;
-  /** The space's runners; the default is picked to start with. */
+  /** The workspace's slug. */
+  workspace: string;
+  /** The workspace's runners; the default is picked to start with. */
   runners: readonly RunnerChoice[];
 }
 
@@ -32,33 +32,33 @@ const MESSAGE_MAX_ROWS = 10;
 const MESSAGE_ROWS = 3;
 
 /**
- * The runner a new task starts on: the space's default, else its first.
+ * The runner a new task starts on: the workspace's default, else its first.
  *
- * @param runners - The space's runners.
- * @returns Its id, or an empty string when the space has none.
+ * @param runners - The workspace's runners.
+ * @returns Its id, or an empty string when the workspace has none.
  */
 function startingRunner(runners: readonly RunnerChoice[]): string {
   return (runners.find((runner) => runner.isDefault) ?? runners[0])?.id ?? '';
 }
 
 /**
- * The New task box at the top of a space: a message, an optional title, and the runner to run it on. Starting the
+ * The New task box at the top of a workspace: a message, an optional title, and the runner to run it on. Starting the
  * task opens its page.
  */
-export function NewTaskForm({ space, runners }: NewTaskFormProps) {
+export function NewTaskForm({ workspace, runners }: NewTaskFormProps) {
   const navigate = useNavigate();
   const invalidate = useInvalidate();
   const start = useMutation({
     mutationFn: (values: { message: string; title: string; runnerId: string }) =>
       request(StartTaskDocument, {
-        space,
+        workspace,
         message: values.message,
         title: values.title.trim() === '' ? null : values.title.trim(),
         runnerId: values.runnerId === '' ? null : values.runnerId,
       }),
     onSuccess: async ({ startTask }) => {
-      await invalidate(TASKS_QUERY_KEYS.ofSpaceAll(space));
-      await navigate({ to: '/spaces/$slug/tasks/$taskId', params: { slug: space, taskId: startTask.id } });
+      await invalidate(TASKS_QUERY_KEYS.ofWorkspaceAll(workspace));
+      await navigate({ to: '/workspaces/$slug/tasks/$taskId', params: { slug: workspace, taskId: startTask.id } });
     },
   });
   const form = useAppForm({

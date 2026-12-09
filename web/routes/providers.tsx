@@ -26,7 +26,7 @@ export function ProvidersRoute() {
   );
   return (
     <SettingsTabLayout
-      description="OpenAI-compatible model servers. A space offers some of their models on its /v1, and agent-core runners use them."
+      description="OpenAI-compatible model servers. A workspace offers some of their models on its /v1, and agent-core runners use them."
       actionSlot={rows.length > 0 ? add : undefined}
       contentSlot={
         <>
@@ -38,7 +38,7 @@ export function ProvidersRoute() {
               <EmptyState
                 title="No providers yet"
                 iconSlot={<Plug />}
-                description="Add one to give your spaces models: a URL such as http://ollama.lan:11434/v1, and a key if it needs one."
+                description="Add one to give your workspaces models: a URL such as http://ollama.lan:11434/v1, and a key if it needs one."
                 actionSlot={add}
               />
             }

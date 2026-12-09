@@ -4,43 +4,43 @@ import * as schema from './schema.ts';
 /** Drizzle v2 relations. drizzle-graphql generates nested read fields from these; nested writes stay off. */
 export const relations = defineRelations(schema, (relate) => ({
   servers: {
-    spaces: relate.many.spaces({
-      from: relate.servers.id.through(relate.spaceServers.serverId),
-      to: relate.spaces.id.through(relate.spaceServers.spaceId),
+    workspaces: relate.many.workspaces({
+      from: relate.servers.id.through(relate.workspaceServers.serverId),
+      to: relate.workspaces.id.through(relate.workspaceServers.workspaceId),
     }),
   },
-  spaces: {
+  workspaces: {
     servers: relate.many.servers({
-      from: relate.spaces.id.through(relate.spaceServers.spaceId),
-      to: relate.servers.id.through(relate.spaceServers.serverId),
+      from: relate.workspaces.id.through(relate.workspaceServers.workspaceId),
+      to: relate.servers.id.through(relate.workspaceServers.serverId),
     }),
-    runners: relate.many.spaceRunners(),
+    runners: relate.many.workspaceRunners(),
     workers: relate.many.workers({
-      from: relate.spaces.id.through(relate.spaceWorkers.spaceId),
-      to: relate.workers.id.through(relate.spaceWorkers.workerId),
+      from: relate.workspaces.id.through(relate.workspaceWorkers.workspaceId),
+      to: relate.workers.id.through(relate.workspaceWorkers.workerId),
     }),
     tasks: relate.many.tasks(),
   },
-  spaceRunners: {
-    space: relate.one.spaces({ from: relate.spaceRunners.spaceId, to: relate.spaces.id }),
-    worker: relate.one.workers({ from: relate.spaceRunners.workerId, to: relate.workers.id }),
-    machine: relate.one.machines({ from: relate.spaceRunners.machineId, to: relate.machines.id }),
+  workspaceRunners: {
+    workspace: relate.one.workspaces({ from: relate.workspaceRunners.workspaceId, to: relate.workspaces.id }),
+    worker: relate.one.workers({ from: relate.workspaceRunners.workerId, to: relate.workers.id }),
+    machine: relate.one.machines({ from: relate.workspaceRunners.machineId, to: relate.machines.id }),
   },
   machines: {
     workers: relate.many.workers(),
   },
   workers: {
     machine: relate.one.machines({ from: relate.workers.machineId, to: relate.machines.id }),
-    // The spaces that list it. Its `spaces` column is what it says it serves.
-    listedInSpaces: relate.many.spaces({
-      from: relate.workers.id.through(relate.spaceWorkers.workerId),
-      to: relate.spaces.id.through(relate.spaceWorkers.spaceId),
+    // The workspaces that list it. Its `workspaces` column is what it says it serves.
+    listedInWorkspaces: relate.many.workspaces({
+      from: relate.workers.id.through(relate.workspaceWorkers.workerId),
+      to: relate.workspaces.id.through(relate.workspaceWorkers.workspaceId),
     }),
     runs: relate.many.runs(),
   },
   tasks: {
-    space: relate.one.spaces({ from: relate.tasks.spaceId, to: relate.spaces.id }),
-    runner: relate.one.spaceRunners({ from: relate.tasks.runnerId, to: relate.spaceRunners.id }),
+    workspace: relate.one.workspaces({ from: relate.tasks.workspaceId, to: relate.workspaces.id }),
+    runner: relate.one.workspaceRunners({ from: relate.tasks.runnerId, to: relate.workspaceRunners.id }),
     messages: relate.many.taskMessages(),
     runs: relate.many.runs(),
   },

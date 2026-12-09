@@ -33,7 +33,7 @@ function frameOf(block: string): SseFrame | null {
     }
     const colon = line.indexOf(':');
     const field = colon === -1 ? line : line.slice(0, colon);
-    // One space after the colon is part of the syntax, not the value.
+    // One workspace after the colon is part of the syntax, not the value.
     const value = colon === -1 ? '' : line.slice(colon + 1).replace(/^ /, '');
     if (field === 'event') {
       event = value;

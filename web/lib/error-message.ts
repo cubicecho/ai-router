@@ -46,7 +46,7 @@ function ownMessage(error: unknown): string {
  *
  * ```ts
  * const describe = (error: unknown) =>
- *   isQuotaError(error) ? "You are out of space." : describeError(error);
+ *   isQuotaError(error) ? "You are out of workspace." : describeError(error);
  * ```
  */
 export function describeError(error: unknown): string {

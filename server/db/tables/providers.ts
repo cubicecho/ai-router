@@ -7,7 +7,7 @@ export const providers = pgTable(
   'providers',
   {
     id: id(),
-    /** How a space's models name it, such as `ollama`. */
+    /** How a workspace's models name it, such as `ollama`. */
     name: text('name').notNull(),
     /** Its OpenAI-compatible base URL, such as `http://ollama.lan:11434/v1`. */
     baseUrl: text('base_url').notNull(),

@@ -29,12 +29,12 @@ describe('the app over HTTP', () => {
     const response = await fetch(`${base}/graphql`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ query: '{ spaces { slug } }' }),
+      body: JSON.stringify({ query: '{ workspaces { slug } }' }),
     });
-    expect(await response.json()).toEqual({ data: { spaces: [] } });
+    expect(await response.json()).toEqual({ data: { workspaces: [] } });
   });
 
-  it('mounts a space’s /mcp, which answers 404 for a space that does not exist', async () => {
+  it('mounts a workspace’s /mcp, which answers 404 for a workspace that does not exist', async () => {
     const response = await fetch(`${base}/s/nowhere/mcp`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

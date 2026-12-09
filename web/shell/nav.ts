@@ -3,7 +3,7 @@ export const SETTINGS_TABS = [
   { value: 'providers', to: '/settings/providers', label: 'Providers' },
   { value: 'servers', to: '/settings/servers', label: 'Servers' },
   { value: 'machines', to: '/settings/machines', label: 'Machines' },
-  { value: 'spaces', to: '/settings/spaces', label: 'Spaces' },
+  { value: 'workspaces', to: '/settings/workspaces', label: 'Workspaces' },
 ] as const;
 
 /** One settings tab. */
@@ -17,14 +17,14 @@ export const MOVED_TO_SETTINGS = [
   { from: '/providers', to: '/settings/providers' },
   { from: '/servers', to: '/settings/servers' },
   { from: '/machines', to: '/settings/machines' },
-  { from: '/spaces', to: '/settings/spaces' },
+  { from: '/workspaces', to: '/settings/workspaces' },
 ] as const;
 
 /** The path the Settings page is at. */
 export const SETTINGS_PATH = '/settings';
 
-/** A space's pages: `/spaces/<slug>` and everything under it. */
-const SPACE_PATH = /^\/spaces\/([^/]+)/;
+/** A workspace's pages: `/workspaces/<slug>` and everything under it. */
+const WORKSPACE_PATH = /^\/workspaces\/([^/]+)/;
 
 /**
  * Finds the settings tab a path is on.
@@ -37,12 +37,12 @@ export function settingsTabAt(pathname: string): SettingsTab | undefined {
 }
 
 /**
- * Finds the space a path is in.
+ * Finds the workspace a path is in.
  *
  * @param pathname - The location's path.
- * @returns The space's slug, or `undefined` outside a space.
+ * @returns The workspace's slug, or `undefined` outside a workspace.
  */
-export function spaceSlugAt(pathname: string): string | undefined {
-  const slug = SPACE_PATH.exec(pathname)?.[1];
+export function workspaceSlugAt(pathname: string): string | undefined {
+  const slug = WORKSPACE_PATH.exec(pathname)?.[1];
   return slug === undefined ? undefined : decodeURIComponent(slug);
 }

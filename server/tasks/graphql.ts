@@ -1,8 +1,8 @@
 import { badInput, notFound } from '@cubicecho/server-kit/graphql';
 import { eq } from 'drizzle-orm';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
-import { spaces } from '../db/tables/spaces.ts';
 import type { Task } from '../db/tables/tasks.ts';
+import { workspaces } from '../db/tables/workspaces.ts';
 import { TASK_HISTORY_DEFAULTS } from '../defaults.ts';
 import type { GraphQLContext } from '../graphql/context.ts';
 import { objectType } from '../graphql/object-type.ts';
@@ -15,8 +15,8 @@ import { closeTask, retryTask, sendToTask, startTask, stopTask } from './service
 
 const TASKS_SDL = parse(`
   extend type Mutation {
-    "Starts a task in a space: queued, with its first message. Left out, the title is made from the message and the space's default runner runs it."
-    startTask(space: String!, message: String!, title: String, runnerId: ID): Task!
+    "Starts a task in a workspace: queued, with its first message. Left out, the title is made from the message and the workspace's default runner runs it."
+    startTask(workspace: String!, message: String!, title: String, runnerId: ID): Task!
     "Sends a message to a task. A running task is steered; an idle, waiting or ended one keeps it and is queued for its next run."
     sendToTask(taskId: ID!, text: String!): Task!
     "Stops a queued or running task: it is cancelled, its worker stops the run, and a Claude Code kept open after its last run is stopped."
@@ -45,8 +45,8 @@ const TASKS_SDL = parse(`
   }
 
   extend type Subscription {
-    "Fires when any task in the space changes, with the task as it is now."
-    taskChanged(space: String!): Task!
+    "Fires when any task in the workspace changes, with the task as it is now."
+    taskChanged(workspace: String!): Task!
     "Each event of the task's runs once it is stored, in order. It follows from the moment it starts: read the stored ones first."
     runEventAdded(taskId: ID!): RunEvent!
   }
@@ -59,7 +59,7 @@ interface TaskArgs {
 
 /** `startTask`'s arguments. */
 interface StartTaskArgs {
-  space: string;
+  workspace: string;
   message: string;
   title?: string | null;
   runnerId?: string | null;
@@ -109,7 +109,7 @@ function extendTasks(schema: GraphQLSchema): GraphQLSchema {
   const mutations = objectType(extended, 'Mutation').getFields();
   mutations.startTask.resolve = (_parent: unknown, args: StartTaskArgs, { tasks }: GraphQLContext): Promise<Task> => {
     if (args.runnerId != null && !isUuid(args.runnerId)) {
-      throw badInput("That runner is not one of the space's.");
+      throw badInput("That runner is not one of the workspace's.");
     }
     return startTask(tasks, args);
   };
@@ -133,12 +133,12 @@ function extendTasks(schema: GraphQLSchema): GraphQLSchema {
   const subscriptions = objectType(extended, 'Subscription').getFields();
   subscriptions.taskChanged.subscribe = async (
     _parent: unknown,
-    { space }: { space: string },
+    { workspace }: { workspace: string },
     { db, tasks, request }: GraphQLContext,
   ): Promise<AsyncIterableIterator<Task>> => {
-    const [row] = await db.select({ id: spaces.id }).from(spaces).where(eq(spaces.slug, space));
+    const [row] = await db.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.slug, workspace));
     if (row === undefined) {
-      throw notFound(`There is no space "${space}".`);
+      throw notFound(`There is no workspace "${workspace}".`);
     }
     return tasks.live.follow(topics.tasksOf(row.id), request?.signal);
   };

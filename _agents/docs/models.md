@@ -1,6 +1,6 @@
-# The models door: `/s/<space>/v1`
+# The models door: `/s/<workspace>/v1`
 
-Each space serves OpenAI's chat completions and model list at `/s/<space>/v1`, for apps. Point an OpenAI client's
+Each workspace serves OpenAI's chat completions and model list at `/s/<workspace>/v1`, for apps. Point an OpenAI client's
 base URL at it, such as `http://ai-router.lan:3000/s/default/v1`. There is no key: use it only on a network you trust.
 
 ## Model names
@@ -8,14 +8,14 @@ base URL at it, such as `http://ai-router.lan:3000/s/default/v1`. There is no ke
 | `model` | What answers |
 | --- | --- |
 | `<provider>/<model>`, such as `ollama/qwen3:32b` | The provider named `ollama`, asked for `qwen3:32b`. Any model of any provider. |
-| Anything else, such as a runner's name or `agent` | The space's runners: a task is made, or continued with `X-Task-Id`, and its answer returned. Until the tasks are wired in, every such name is `model_not_found`. |
+| Anything else, such as a runner's name or `agent` | The workspace's runners: a task is made, or continued with `X-Task-Id`, and its answer returned. Until the tasks are wired in, every such name is `model_not_found`. |
 
 The provider's name is the part before the first `/`, so a model name may itself hold a slash
 (`openrouter/meta-llama/llama-3-70b` is `meta-llama/llama-3-70b` at `openrouter`).
 
 ## `GET /models`
 
-OpenAI's list: the space's runners (`owned_by` is `ai-router`). Provider models are not listed, but any of them
+OpenAI's list: the workspace's runners (`owned_by` is `ai-router`). Provider models are not listed, but any of them
 answers.
 
 ```json
@@ -44,7 +44,7 @@ Every refusal the door makes itself is OpenAI's envelope,
 | Status | `code` | When |
 | --- | --- | --- |
 | 400 | `invalid_request` | The body is not JSON, or has no `model` string. |
-| 404 | `not_found` | There is no space with that slug, or the path is not one of the two above. |
+| 404 | `not_found` | There is no workspace with that slug, or the path is not one of the two above. |
 | 404 | `model_not_found` | No provider and no runner has the name. |
 | 413 | `request_too_large` | The body is over 32 MB. |
 | 502 | `upstream_failed` | The provider could not be reached. |

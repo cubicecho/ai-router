@@ -157,7 +157,7 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
       onOpenChange={onOpenChange}
       size="lg"
       title={isEdit ? `Edit ${server.name}` : 'New server'}
-      description="An MCP server whose tools spaces can use. The app reaches it; workers never see its config."
+      description="An MCP server whose tools workspaces can use. The app reaches it; workers never see its config."
       hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={formWrapperSlot(form)}
       contentSlot={
@@ -167,7 +167,7 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
             name="name"
             label="Name"
             required
-            description={`${NAME_HINT} Its tools are named <name>__<tool> on a space's /mcp.`}
+            description={`${NAME_HINT} Its tools are named <name>__<tool> on a workspace's /mcp.`}
             validators={{ onChange: ({ value }) => nameError(value) }}
           />
           <SelectField

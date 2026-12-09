@@ -26,8 +26,8 @@ export interface WorkerConfig {
   name: string;
   /** The machine it runs on. `WORKER_MACHINE`. */
   machine: string;
-  /** The spaces it serves, or null for any. `WORKER_SPACES`. */
-  spaces: string[] | null;
+  /** The workspaces it serves, or null for any. `WORKER_WORKSPACES`. */
+  workspaces: string[] | null;
   /** The most runs at once. `WORKER_MAX_RUNS`. */
   maxRuns: number;
   /** The working directory of every run. `WORKER_ROOT`. */
@@ -80,7 +80,7 @@ export function readWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
     appUrl,
     name: nonEmpty(env.WORKER_NAME) ?? host,
     machine: nonEmpty(env.WORKER_MACHINE) ?? readMachineId() ?? host,
-    spaces: readSpaces(env.WORKER_SPACES),
+    workspaces: readWorkspaces(env.WORKER_WORKSPACES),
     maxRuns: readCount('WORKER_MAX_RUNS', env.WORKER_MAX_RUNS, WORKER_DEFAULTS.maxRuns),
     root: nonEmpty(env.WORKER_ROOT) ?? process.cwd(),
     harnesses,
@@ -160,17 +160,17 @@ function readClaude(env: NodeJS.ProcessEnv): WorkerConfig['claude'] {
 }
 
 /**
- * Reads `WORKER_SPACES`.
+ * Reads `WORKER_WORKSPACES`.
  *
- * @param value - Its value: space slugs, comma-separated.
- * @returns The slugs, or null for any space when it is unset or empty.
+ * @param value - Its value: workspace slugs, comma-separated.
+ * @returns The slugs, or null for any workspace when it is unset or empty.
  */
-function readSpaces(value: string | undefined): string[] | null {
-  const spaces = (value ?? '')
+function readWorkspaces(value: string | undefined): string[] | null {
+  const workspaces = (value ?? '')
     .split(',')
-    .map((space) => space.trim())
-    .filter((space) => space !== '');
-  return spaces.length === 0 ? null : spaces;
+    .map((workspace) => workspace.trim())
+    .filter((workspace) => workspace !== '');
+  return workspaces.length === 0 ? null : workspaces;
 }
 
 /**
