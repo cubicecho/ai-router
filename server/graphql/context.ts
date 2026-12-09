@@ -7,8 +7,6 @@ export interface GraphQLContext {
   db: DB;
   /** Seals what a mutation stores as a secret. */
   box: SecretBox;
-  /** Tasks, runs and workers: the live bus, the open channels, and what the task mutations act on. */
+  /** Tasks, runs and workers: what `Run.terminalOpen` and `Worker.online` read. */
   tasks: TaskRuntime;
-  /** The HTTP request, as Yoga adds it. Its signal ends a subscription whose client left. */
-  request?: { signal?: AbortSignal };
 }
