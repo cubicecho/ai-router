@@ -1,8 +1,9 @@
 import { checkHealth, createStaticHandler, HTTP_DEFAULTS, HttpStatus } from '@cubicecho/server-kit/http';
 import express, { type Express } from 'express';
+import { AGENT_TOOLS_PATH, createAgentToolsDoor } from './agent-tools/door.ts';
 import { version } from './config.ts';
 import type { DB } from './db/client.ts';
-import { LISTEN_DEFAULTS } from './defaults.ts';
+import { AGENT_TOOLS_DEFAULTS, LISTEN_DEFAULTS } from './defaults.ts';
 import { createGraphQLHandler, GRAPHQL_PATH } from './graphql/handler.ts';
 import { createModelsDoor, MODELS_PATH } from './models/door.ts';
 import { createRunDoors, RUNS_PATH } from './runs/doors.ts';
@@ -58,10 +59,19 @@ export function createApp({ db, box, isProduction, staticDir, tasks }: AppDeps):
   app.use(MODELS_PATH, createModelsDoor({ db, box }));
   const tools = createToolsDoor({ db, box });
   app.use(TOOLS_PATH, tools);
+  const agentTools = createAgentToolsDoor(runtime);
+  // `all` on the exact path: a workspace's tools under `/mcp/w/` are another door.
+  app.all(AGENT_TOOLS_PATH, express.json({ limit: AGENT_TOOLS_DEFAULTS.maxRequestBodyBytes }), (request, response) =>
+    agentTools(request, response),
+  );
   app.use(WORKERS_PATH, createWorkerDoors(runtime));
   app.use(RUNS_PATH, createRunDoors(runtime));
   if (staticDir !== undefined) {
     app.use(createStaticHandler(staticDir));
   }
-  return Object.assign(app, { closeDoors: tools.close });
+  const closeDoors = async (): Promise<void> => {
+    await agentTools.close();
+    await tools.close();
+  };
+  return Object.assign(app, { closeDoors });
 }

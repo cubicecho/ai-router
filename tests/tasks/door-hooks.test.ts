@@ -2,7 +2,8 @@ import { eq } from 'drizzle-orm';
 import { type Assignment, ChannelMessageType, RunOutcome } from '../../protocol/worker.ts';
 import { tasks } from '../../server/db/tables/tasks.ts';
 import { TASK_ID_HEADER } from '../../server/models/relay.ts';
-import { createRunnerChat, createTaskTools } from '../../server/tasks/door-hooks.ts';
+import { createRunnerChat } from '../../server/tasks/door-hooks.ts';
+import { startTask } from '../../server/tasks/service.ts';
 import { TaskStatus } from '../../server/tasks/vocabulary.ts';
 import { closeTestDb, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
 import { type FakeWorker, helloWorker, seedRunner, seedWorkspace, startTestApp, type TestApp } from './fixtures.ts';
@@ -132,13 +133,11 @@ describe('runners on /v1', () => {
     expect(
       await runnerChat.complete({ workspaceSlug: 'work', model: 'prov/model', taskId: null, body: chat('x'), signal }),
     ).toBeUndefined();
-    const [elsewhere] = await createTaskTools(app.tasks)
-      .call('other', 'start_task', { message: 'x' })
-      .then((answer) => answer.content.map((block) => JSON.parse(block.text) as { taskId: string }));
+    const elsewhere = await startTask(app.tasks, { workspace: 'other', message: 'x' });
     const refused = await runnerChat.complete({
       workspaceSlug: 'work',
       model: 'agent',
-      taskId: elsewhere?.taskId ?? null,
+      taskId: elsewhere.id,
       body: chat('x'),
       signal,
     });
@@ -176,36 +175,5 @@ describe('runners on /v1', () => {
     const taskId = late?.headers.get(TASK_ID_HEADER) ?? '';
     const [task] = await db.select().from(tasks).where(eq(tasks.id, taskId));
     expect(task?.status).toBe(TaskStatus.Queued);
-  });
-});
-
-describe('task tools on /mcp', () => {
-  it('lists them, starts a task, reads it, and sends to it', async () => {
-    const { workspaceId } = await seedWorkspace(db, 'work');
-    await seedRunner(db, workspaceId, { name: 'coder' });
-    const tools = createTaskTools(app.tasks);
-    expect((await tools.list('work')).map((tool) => tool.name)).toEqual(['start_task', 'get_task', 'send_to_task']);
-    expect(await tools.list('nowhere')).toEqual([]);
-
-    const started = await tools.call('work', 'start_task', { message: 'Fix it', runner: 'coder' });
-    const { taskId } = JSON.parse(started.content[0]?.text ?? '') as { taskId: string };
-    const [task] = await db.select().from(tasks).where(eq(tasks.id, taskId));
-    expect(task?.runnerId).not.toBeNull();
-
-    const worker = await helloWorker(app);
-    const assignment = await worker.claim();
-    await worker.finish(assignment?.runId ?? '', {
-      outcome: RunOutcome.NeedsYou,
-      messages: [{ role: 'assistant', content: 'Which one?' }],
-    });
-    const got = await tools.call('work', 'get_task', { taskId });
-    expect(JSON.parse(got.content[0]?.text ?? '')).toMatchObject({ status: 'needs_you', answer: 'Which one?' });
-
-    const sent = await tools.call('work', 'send_to_task', { taskId, text: 'The first.' });
-    expect(JSON.parse(sent.content[0]?.text ?? '')).toMatchObject({ status: 'queued' });
-
-    expect(await tools.call('work', 'start_task', { message: 'x', runner: 'nobody' })).toMatchObject({ isError: true });
-    expect(await tools.call('work', 'get_task', { taskId: 'nope' })).toMatchObject({ isError: true });
-    expect(await tools.call('work', 'send_to_task', { taskId, text: '' })).toMatchObject({ isError: true });
   });
 });

@@ -299,3 +299,47 @@ export async function retryTask(runtime: TaskRuntime, taskId: string): Promise<T
   });
   return changed(runtime, task);
 }
+
+/** What starting a task with the caller's prompt takes, its workspace and runner already found. */
+export interface StartPromptedTaskInput {
+  workspaceId: string;
+  /** One of the workspace's runners, or null for its default. */
+  runnerId: string | null;
+  /** The caller's prompt, put before the conversation. Null for none. */
+  systemPrompt: string | null;
+  /** The first message: what to do. */
+  message: string;
+}
+
+/**
+ * Starts a task with the caller's prompt, as root `/mcp`'s `run_agent` makes one: queued, with its first message and
+ * its `system_prompt` written together, so no worker claims it without the prompt.
+ *
+ * @param runtime - The runtime.
+ * @param input - The workspace, the runner, the prompt and the message.
+ * @returns The task.
+ * @throws BAD_USER_INPUT for an empty message.
+ */
+export async function startPromptedTask(runtime: TaskRuntime, input: StartPromptedTaskInput): Promise<Task> {
+  if (input.message.trim() === '') {
+    throw badInput('A task needs a message: what to do.');
+  }
+  const task = await runtime.db.transaction(async (tx) => {
+    const [made] = await tx
+      .insert(tasks)
+      .values({
+        workspaceId: input.workspaceId,
+        title: titleFrom(input.message, runtime.taskSettings.titleLength),
+        runnerId: input.runnerId,
+        systemPrompt: input.systemPrompt,
+        status: TaskStatus.Queued,
+      })
+      .returning();
+    if (made === undefined) {
+      throw new Error('Starting a task wrote nothing.');
+    }
+    await appendMessages(tx, made.id, [{ role: 'user', content: input.message }], null);
+    return made;
+  });
+  return changed(runtime, task);
+}

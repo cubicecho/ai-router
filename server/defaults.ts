@@ -132,6 +132,29 @@ export const TASK_DEFAULTS: Readonly<TaskSettings> = Object.freeze({
   chatTimeoutMs: 600_000,
 });
 
+/** Root `/mcp`: the agents as tools, and MCP tasks over ai-router's tasks. */
+export interface AgentToolsSettings {
+  /** How long a client may poll an MCP task, as `ttlMs` advertises it. The ai-router task itself is kept for good. */
+  taskTtlMs: number;
+  /** How often a client is asked to poll `tasks/get`, as `pollIntervalMs`. */
+  pollIntervalMs: number;
+  /** How long `run_agent` waits for its run when the client didn't declare the Tasks extension. The task goes on. */
+  waitTimeoutMs: number;
+  /** The largest JSON-RPC body `/mcp` reads. */
+  maxRequestBodyBytes: number;
+}
+
+/** Root `/mcp`'s defaults. */
+export const AGENT_TOOLS_DEFAULTS: Readonly<AgentToolsSettings> = Object.freeze({
+  // 24 hours.
+  taskTtlMs: 86_400_000,
+  pollIntervalMs: 2000,
+  // 10 minutes, as a runner chat waits.
+  waitTimeoutMs: 600_000,
+  // 1 MiB.
+  maxRequestBodyBytes: 1_048_576,
+});
+
 /** Attach: a run's terminal, as the `/runs` doors serve it. */
 export interface TerminalSettings {
   /** How many of a run's newest terminal bytes are kept for whoever attaches next. */

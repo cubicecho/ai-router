@@ -1,0 +1,109 @@
+# Root `/mcp`: agents as tools
+
+`/mcp` is ai-router's own MCP server: two tools, `list_agents` and `run_agent`, and MCP's Tasks extension
+(`io.modelcontextprotocol/tasks`) for following the work `run_agent` starts. It serves 2026-07-28 clients and
+2025-era ones on the same URL. Only the exact path: a workspace's tools are at `/mcp/w/<workspace>`
+([tools.md](tools.md)). No auth: trusted networks only.
+
+Code: `server/agent-tools/`. Tunables: `AGENT_TOOLS_DEFAULTS` in `server/defaults.ts`.
+
+## Agents
+
+An agent is a workspace's tools with one of its runners. It is not stored: it is read from the workspace's runners.
+
+| Name | Runs on |
+| --- | --- |
+| `<workspace>` | the runner its tasks get: the default, else the first made |
+| `<workspace>/<runner>` | that runner. The slug ends at the first `/`; a runner's name may hold more |
+
+A workspace with no runners has no agents.
+
+## The tools
+
+**`list_agents()`** answers every agent, as text (JSON) and as `structuredContent: { agents }`, each
+`{ name, workspace, runner, harness, model }`.
+
+**`run_agent({ agent, message, system?, task? })`**
+
+- Without `task`: a new task in the agent's workspace, on its runner (none for a bare `<workspace>`, so the claim
+  picks), `system` as its `system_prompt` and `message` as its one message. Queued.
+- With `task` (an ai-router task id, from an answer's `task.id`): `message` continues it as `/agents` with
+  `X-Task-Id` does: a running task is steered, any other one gets the message and is queued. `system` is ignored.
+  The task must be the agent's workspace's.
+- An unknown agent, an empty message, a task of another workspace or a running task whose worker is offline is a
+  result with `isError: true`.
+
+Then what the client gets depends on whether it declared the Tasks extension.
+
+## A client that declared the Tasks extension
+
+A 2026-07-28 client that puts `extensions: { "io.modelcontextprotocol/tasks": {} }` in its request's capabilities
+gets a `CreateTaskResult` at once:
+
+```json
+{ "resultType": "task", "taskId": "0193…-….1", "status": "working", "statusMessage": "Queued: waiting for a worker to take it.",
+  "createdAt": "…", "lastUpdatedAt": "…", "ttlMs": 86400000, "pollIntervalMs": 2000, "content": [] }
+```
+
+(The SDK adds the empty `content`.) The server advertises the extension in `server/discover`.
+
+**The MCP task id** is `<ai-router task id>.<n>`: the task, and the conversation length from which runs answer it
+(a run handed at least `n` messages). `run_agent` answers before any worker has claimed the task, so there is no run
+id to name yet. The MCP task follows its ai-router task from the run that takes the message until a run ends it.
+
+| ai-router | MCP task (`tasks/get`) |
+| --- | --- |
+| queued, running | `working`; `statusMessage` names the latest stored event of the latest run (`tool call: light.turn_on`, `writing`), or `Queued: waiting for a worker to take it.` |
+| `needs_you` | `input_required`; `statusMessage` is the question, and `inputRequests` holds one form elicitation, keyed by the asking run's id, with one text field, `answer` |
+| a run ended `completed` (task `idle`) | `completed`; `result` is the tool result (below). The first such run ends the MCP task for good |
+| `failed` | `completed`, its `result` with `isError: true` and the run's error. `failed` is only for JSON-RPC errors |
+| `cancelled`, `done` before an answer | `cancelled` |
+
+**The tool result:** the run's last assistant message as text, and
+`structuredContent: { task: { id, title, status, workspace }, run: { id, status, harness, model, worker, error },
+toolCalls: [{ name, arguments, result }], usage }`.
+
+**`tasks/update { taskId, inputResponses }`** answers an `input_required` task. The key must be the outstanding
+request's; anything else is an invalid-params error. `accept` with `content.answer` becomes the task's next message;
+`decline` or `cancel` sends "The person declined to answer.". Either way the next run is queued. The answer is an
+empty result.
+
+**`tasks/cancel { taskId }`** stops a working task (`stopTask`: the run's worker is told to stop it), or closes one
+that waits for an answer (`closeTask`). It answers the task, now `cancelled`. An ended task, or an unknown id, is an
+invalid-params error.
+
+Every answer is read from the stored task, runs, run events and messages, so it holds across a restart.
+
+## Any other client
+
+A client that didn't declare the extension (every 2025-era client) waits: `run_agent` answers once the MCP task
+stops working.
+
+- **Ended:** the tool result above.
+- **A question:** the question as text, with how to answer (call `run_agent` with `task`), and
+  `structuredContent: { task, question }`.
+- **Cancelled:** an error result.
+- **Past `AGENT_TOOLS_DEFAULTS.waitTimeoutMs` (10 minutes):** a result naming the task id, to send it more with
+  `task`. The task goes on.
+
+A client that ends its request (or cancels the call) ends only its wait: the task goes on.
+
+## A worked example
+
+A modern client with the extension, and the `home` workspace with a `qwen4` runner:
+
+1. `tools/call run_agent { agent: "home/qwen4", message: "Turn on the kitchen light", system: "You run a house." }`
+   → `{ resultType: "task", taskId: "0193….1", status: "working" }`.
+2. A worker claims the task: its assignment carries the system prompt. `tasks/get` → `working`, `statusMessage:
+   "tool call: rooms.list"`.
+3. The run ends `needs_you` asking "Which kitchen?". `tasks/get` → `input_required` with
+   `inputRequests: { "<run id>": { method: "elicitation/create", params: { mode: "form", message: "Which kitchen?",
+   requestedSchema: { … answer … } } } }`.
+4. `tasks/update { taskId, inputResponses: { "<run id>": { action: "accept", content: { answer: "Upstairs" } } } }`
+   → `{}`. The task is queued with "Upstairs" as its next message.
+5. The next run turns the light on and ends `idle`. `tasks/get` → `completed`, `result: { content: [{ text: "The
+   upstairs kitchen light is on." }], structuredContent: { task, run, toolCalls: [{ name: "light.turn_on", … }],
+   usage } }`.
+
+A 2025-era client making the same call waits at step 1 and gets the question as the tool's result; it answers with
+`run_agent { agent: "home/qwen4", task: "<task id>", message: "Upstairs" }` and waits for the reply.
