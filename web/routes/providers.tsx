@@ -26,7 +26,7 @@ export function ProvidersRoute() {
   );
   return (
     <SettingsTabLayout
-      description="OpenAI-compatible model servers. A workspace offers some of their models on its /v1, and agent-core runners use them."
+      description="OpenAI-compatible model servers. Every model of theirs is on the app's /v1, and agent-core runners run on them."
       actionSlot={rows.length > 0 ? add : undefined}
       contentSlot={
         <>

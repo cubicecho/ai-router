@@ -10,7 +10,7 @@ const WORKSPACES_SDL = parse(`
   input RunnerPick {
     "agent-core or claude."
     harness: String!
-    "agent-core: <provider>/<model>, as the workspace's /v1 names it. claude: Claude Code's --model, such as sonnet."
+    "agent-core: <provider>/<model>, as /v1 names it. claude: Claude Code's --model, such as sonnet."
     model: String!
   }
 

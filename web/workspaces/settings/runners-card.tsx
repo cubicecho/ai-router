@@ -180,7 +180,7 @@ function providerModels(providerName: string, answer: ProviderModels, scope: Har
 /**
  * The workspace's runners as one set of ticked models, grouped by harness: `claude` with the models its workers name, and
  * `agent-core` with every provider's, each provider asked on its own. Saving replaces the set; the agent-core ones
- * are also the workspace's `/v1` models.
+ * are models on the app's `/v1`.
  *
  * @param props - The workspace, the providers, and every machine with its workers.
  * @returns The card.
@@ -287,8 +287,8 @@ export function RunnersCard({ workspace, providers, machines }: RunnersCardProps
                   title="agent-core"
                   description={
                     agentScope.isOffered
-                      ? 'Our loop, calling the model through the workspace’s /v1. Each provider is asked for its models.'
-                      : `Our loop, calling the model through the workspace’s /v1. ${NOT_OFFERED}`
+                      ? 'Our loop, calling the model through the app’s /v1. Each provider is asked for its models.'
+                      : `Our loop, calling the model through the app’s /v1. ${NOT_OFFERED}`
                   }
                   contentSlot={
                     <>
