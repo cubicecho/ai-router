@@ -5,13 +5,13 @@ import { CardLayout } from '@/components/card-layout';
 import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
 import { LoadState } from '@/components/load-state';
-import { PageLayout } from '@/components/page-layout';
 import { Button } from '@/components/ui/button';
 import { Plug, Plus } from '@/components/ui/icons';
 import { request } from '@/lib/gql';
 import { ProviderDialog } from '@/providers/provider-dialog';
 import { ProviderRow } from '@/providers/provider-row';
 import { PROVIDERS_QUERY_KEYS } from '@/providers/query-keys';
+import { SettingsTabLayout } from '@/shell/settings-tab-layout';
 
 /** Which dialog is open: none, a new provider, or one provider by id. */
 type Editing = { kind: 'none' } | { kind: 'new' } | { kind: 'edit'; provider: ProviderFieldsFragment };
@@ -25,9 +25,7 @@ export function ProvidersRoute() {
     <Button variant="info" iconSlot={<Plus />} onClick={() => setEditing({ kind: 'new' })} content="New provider" />
   );
   return (
-    <PageLayout
-      width="page"
-      title="Providers"
+    <SettingsTabLayout
       description="OpenAI-compatible model servers. A space offers some of their models on its /v1, and agent-core runners use them."
       actionSlot={rows.length > 0 ? add : undefined}
       contentSlot={
