@@ -6,63 +6,87 @@ import type { DB } from '../db/client.ts';
 import { TOOLS_DEFAULTS } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import { CLIENT_NAME } from './server-rows.ts';
-import { createWorkspaceTools, type ExtraTools } from './workspace-tools.ts';
+import { createWorkspaceTools } from './workspace-tools.ts';
 
-export type { ExtraTool, ExtraToolResult, ExtraTools } from './workspace-tools.ts';
+/** Where the tools door is mounted; `:workspace` is the workspace's slug. */
+export const TOOLS_PATH = '/mcp/w/:workspace';
 
 /** The JSON-RPC code of a refusal that is no method's error, as MCP's HTTP transports answer it. */
 const JSON_RPC_SERVER_ERROR = -32_000;
+
+/**
+ * A tool the task tools offered beside a workspace's servers' tools.
+ *
+ * @deprecated The door no longer offers extra tools. It stays only for `server/tasks/door-hooks.ts`, until root `/mcp`
+ * takes the task tools over; delete it then.
+ */
+export interface ExtraTool {
+  name: string;
+  description: string;
+  inputSchema: object;
+}
+
+/**
+ * An extra tool's answer.
+ *
+ * @deprecated As {@link ExtraTool}.
+ */
+export interface ExtraToolResult {
+  content: Array<{ type: 'text'; text: string }>;
+  isError?: boolean;
+}
+
+/**
+ * The task tools as the workspace door used to offer them.
+ *
+ * @deprecated As {@link ExtraTool}.
+ */
+export interface ExtraTools {
+  list(workspaceSlug: string): Promise<ExtraTool[]>;
+  call(workspaceSlug: string, name: string, args: unknown): Promise<ExtraToolResult>;
+}
 
 /** What the tools door is built from. */
 export interface ToolsDoorDeps {
   db: DB;
   box: SecretBox;
-  /** Tools offered beside the servers' in every workspace, such as the tasks' `start_task`. */
-  extraTools?: ExtraTools;
 }
 
-/** The `/mcp` router, and how to close what it keeps open. */
+/** The `/mcp/w/<workspace>` router, and how to close what it keeps open. */
 export type ToolsDoor = Router & {
   /** Ends open MCP exchanges, then closes every server's connection and child. Called once, on shutdown. */
   close: () => Promise<void>;
 };
 
-/** The workspace a request is for, as the router found it, read back by the MCP server built for that request. */
-interface WorkspaceOfRequest {
-  id: string;
-  slug: string;
-}
-
 /**
- * Builds a workspace's `/mcp`: one Streamable HTTP endpoint serving both protocol eras, whose tools are the tools of the
- * workspace's servers, each as `<server>__<tool>`, then the extra tools. A call goes to the server that owns the tool.
+ * Builds a workspace's MCP door: one Streamable HTTP endpoint serving both protocol eras, whose tools are the tools of
+ * the workspace's servers, each as `<server>__<tool>`. A call goes to the server that owns the tool.
  *
- * @param deps - The database, the secret box, and the extra tools.
- * @returns The router, mounted at `/s/:workspace/mcp`, with `close` for shutdown.
+ * @param deps - The database and the secret box.
+ * @returns The router, mounted at {@link TOOLS_PATH}, with `close` for shutdown.
  */
-export function createToolsDoor({ db, box, extraTools }: ToolsDoorDeps): ToolsDoor {
-  const workspaceTools = createWorkspaceTools({ db, box, ...(extraTools === undefined ? {} : { extraTools }) });
-  const workspaceOf = new WeakMap<object, WorkspaceOfRequest>();
+export function createToolsDoor({ db, box }: ToolsDoorDeps): ToolsDoor {
+  const workspaceTools = createWorkspaceTools({ db, box });
+  /** The id of the workspace a request is for, as the router found it, read back by the server built for it. */
+  const workspaceOf = new WeakMap<object, string>();
 
   const factory = createMcpServer({
     name: CLIENT_NAME,
     version: version(),
     capabilities: { tools: {} },
     register: (mcp, request) => {
-      const workspace = request.nodeRequest === undefined ? undefined : workspaceOf.get(request.nodeRequest);
-      if (workspace === undefined) {
+      const workspaceId = request.nodeRequest === undefined ? undefined : workspaceOf.get(request.nodeRequest);
+      if (workspaceId === undefined) {
         return;
       }
-      mcp.server.setRequestHandler('tools/list', async () => ({
-        tools: await workspaceTools.list(workspace.id, workspace.slug),
-      }));
+      mcp.server.setRequestHandler('tools/list', async () => ({ tools: await workspaceTools.list(workspaceId) }));
       mcp.server.setRequestHandler('tools/call', (call, ctx) =>
-        workspaceTools.call(workspace.id, workspace.slug, call.params.name, call.params.arguments, ctx.mcpReq.signal),
+        workspaceTools.call(workspaceId, call.params.name, call.params.arguments, ctx.mcpReq.signal),
       );
     },
   });
   const mcp = createMcpHttpHandler(factory, { maxRequestBodyBytes: TOOLS_DEFAULTS.maxRequestBodyBytes }, (error) =>
-    console.error('[tools] /mcp failed:', error),
+    console.error('[tools] /mcp/w failed:', error),
   );
 
   const router = Router({ mergeParams: true });
@@ -80,7 +104,7 @@ export function createToolsDoor({ db, box, extraTools }: ToolsDoorDeps): ToolsDo
         });
         return;
       }
-      workspaceOf.set(request, { id, slug });
+      workspaceOf.set(request, id);
       await mcp(request, response);
     },
   );

@@ -137,7 +137,6 @@ export async function claimTask(runtime: TaskRuntime, workerId: string): Promise
   }
   const { run, task, candidate, messages } = claimed;
   publishTask(runtime, task);
-  const workspaceUrl = `${runtime.publicUrl}/s/${encodeURIComponent(candidate.slug)}`;
   return {
     runId: run.id,
     taskId: task.id,
@@ -146,8 +145,8 @@ export async function claimTask(runtime: TaskRuntime, workerId: string): Promise
     model: candidate.model,
     systemPrompt: candidate.systemPrompt,
     messages,
-    modelsUrl: `${workspaceUrl}/v1`,
-    mcpUrl: `${workspaceUrl}/mcp`,
+    modelsUrl: `${runtime.publicUrl}/v1`,
+    mcpUrl: `${runtime.publicUrl}/mcp/w/${encodeURIComponent(candidate.slug)}`,
     harnessSession: candidate.harnessSession,
   };
 }

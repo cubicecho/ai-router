@@ -4,8 +4,8 @@ The program that runs ai-router's tasks on your machines. It dials in to the app
 serves, claims queued tasks while it has room, and runs each one as a child process, so a crash or a cancel ends only
 that run. It reports each run's events as they happen and how the run ended.
 
-A run never holds a provider key or an MCP server's config. It calls models at the workspace's own `/s/<workspace>/v1` and
-tools at the workspace's own `/s/<workspace>/mcp`, so models and tools are set up once, on the app.
+A run never holds a provider key or an MCP server's config. It calls models at the app's `/v1` and tools at the
+workspace's own `/mcp/w/<workspace>`, so models and tools are set up once, on the app.
 
 There is no auth yet: run workers only on a network you trust. The protocol it speaks is
 [`protocol/worker.ts`](https://github.com/cubicecho/ai-router/blob/main/protocol/worker.ts), described in
