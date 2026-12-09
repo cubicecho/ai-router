@@ -153,9 +153,9 @@ export const assignmentSchema = z.object({
   systemPrompt: z.string().nullable(),
   /** The task's conversation so far, ending with the newest user message. */
   messages: z.array(chatMessageSchema),
-  /** `<app>/s/<workspace>/v1`: where `agent-core` calls models. */
+  /** `<app>/v1`: where `agent-core` calls models, each as `<provider>/<model>`. */
   modelsUrl: z.url(),
-  /** `<app>/s/<workspace>/mcp`: the workspace's tools. */
+  /** `<app>/mcp/w/<workspace>`: the workspace's tools. */
   mcpUrl: z.url(),
   /**
    * What the last run's `finish` returned; for `claude`, the session to resume. Null for a `claude` run on another

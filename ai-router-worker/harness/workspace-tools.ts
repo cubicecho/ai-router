@@ -47,7 +47,7 @@ export interface WorkspaceTools {
 /**
  * Connects to the workspace's MCP door and lists its tools.
  *
- * @param mcpUrl - The door: `<app>/s/<workspace>/mcp`.
+ * @param mcpUrl - The door: `<app>/mcp/w/<workspace>`.
  * @param options - Who answers a server's question, the client's version, and how long connecting may take.
  * @returns The tools.
  */

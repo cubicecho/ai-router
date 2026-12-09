@@ -22,7 +22,7 @@ export const WORKER_ID = 'worker-1';
 /** The model's side of one chat completion, scripted by a test. */
 export type ModelScript = (request: { messages: ChatMessage[] }, response: ServerResponse) => void | Promise<void>;
 
-/** A fake ai-router: the worker doors, a streaming model at `/s/x/v1`, and an MCP door with no tools. */
+/** A fake ai-router: the worker doors, a streaming model at `/v1`, and an MCP door with no tools. */
 export interface FakeApp {
   url: string;
   hellos: Hello[];
@@ -139,8 +139,8 @@ export async function startFakeApp(): Promise<FakeApp> {
         model: 'fake',
         systemPrompt: 'Be brief.',
         messages,
-        modelsUrl: `${app.url}/s/${WORKSPACE}/v1`,
-        mcpUrl: `${app.url}/s/${WORKSPACE}/mcp`,
+        modelsUrl: `${app.url}/v1`,
+        mcpUrl: `${app.url}/mcp/w/${WORKSPACE}`,
         harnessSession: null,
         ...overrides,
       };
@@ -210,13 +210,13 @@ export async function startFakeApp(): Promise<FakeApp> {
         app.finishes.set(runId, runFinishSchema.parse(body));
       }
       response.writeHead(200).end();
-    } else if (request.method === 'POST' && path === `/s/${WORKSPACE}/v1/chat/completions`) {
+    } else if (request.method === 'POST' && path === `/v1/chat/completions`) {
       const body = (await readJson(request)) as { messages: ChatMessage[] };
       app.modelCalls.push(body);
       await app.model(body, response);
-    } else if (request.method === 'POST' && path === `/s/${WORKSPACE}/mcp`) {
+    } else if (request.method === 'POST' && path === `/mcp/w/${WORKSPACE}`) {
       answerMcp(await readJson(request), response);
-    } else if (path === `/s/${WORKSPACE}/mcp`) {
+    } else if (path === `/mcp/w/${WORKSPACE}`) {
       response.writeHead(405).end();
     } else {
       response.writeHead(404).end();

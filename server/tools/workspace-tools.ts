@@ -10,36 +10,10 @@ import { TOOLS_DEFAULTS } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import { CHILD_ENV, CLIENT_NAME, exactEnvTransport, poolRowOf, UnreachableServerError } from './server-rows.ts';
 
-/** What joins a server's name to its tool's in a workspace's tool names. Never in an extra tool's name. */
-export const TOOL_SEPARATOR = '__';
-
-/** A tool a workspace offers beside its servers' tools, as `ExtraTools.list` describes it. */
-export interface ExtraTool {
-  name: string;
-  description: string;
-  inputSchema: object;
-}
-
-/** A tool call's answer, as `ExtraTools.call` gives it. */
-export interface ExtraToolResult {
-  content: Array<{ type: 'text'; text: string }>;
-  isError?: boolean;
-}
-
-/**
- * Tools added to every workspace's `/mcp` beside its servers' tools, such as `start_task`. The tasks implement it.
- */
-export interface ExtraTools {
-  /** Tools added to every workspace's /mcp beside its servers' tools, e.g. start_task. Names must not contain `__`. */
-  list(workspaceSlug: string): Promise<ExtraTool[]>;
-  call(workspaceSlug: string, name: string, args: unknown): Promise<ExtraToolResult>;
-}
-
 /** What a workspace's tools are read from. */
 export interface WorkspaceToolsDeps {
   db: DB;
   box: SecretBox;
-  extraTools?: ExtraTools;
 }
 
 /** Every workspace's tools, over one pool of connections to the servers, kept open and shared between requests. */
@@ -50,16 +24,10 @@ export interface WorkspaceTools {
    * @returns Its id, or null when no workspace has that slug.
    */
   workspaceId(workspaceSlug: string): Promise<string | null>;
-  /** The workspace's tools: its servers' as `<server>__<tool>`, then the extra tools. */
-  list(workspaceId: string, workspaceSlug: string): Promise<Tool[]>;
+  /** The workspace's tools: its servers' as `<server>__<tool>`. */
+  list(workspaceId: string): Promise<Tool[]>;
   /** Calls one of the workspace's tools. A failure is answered as a result with `isError`, never thrown. */
-  call(
-    workspaceId: string,
-    workspaceSlug: string,
-    name: string,
-    args: unknown,
-    signal: AbortSignal,
-  ): Promise<CallToolResult>;
+  call(workspaceId: string, name: string, args: unknown, signal: AbortSignal): Promise<CallToolResult>;
   /** Closes every server's connection and child. Called once, on shutdown. */
   close(): Promise<void>;
 }
@@ -78,10 +46,10 @@ function failedResult(error: unknown): CallToolResult {
 /**
  * Builds the workspace's tools over a pool of the servers.
  *
- * @param deps - The database, the box the servers' secrets are sealed with, and the extra tools.
+ * @param deps - The database, and the box the servers' secrets are sealed with.
  * @returns The workspace tools.
  */
-export function createWorkspaceTools({ db, box, extraTools }: WorkspaceToolsDeps): WorkspaceTools {
+export function createWorkspaceTools({ db, box }: WorkspaceToolsDeps): WorkspaceTools {
   /**
    * Reads every server as a row to dial. A row that can't be opened is left out, so the rest still work.
    *
@@ -106,7 +74,7 @@ export function createWorkspaceTools({ db, box, extraTools }: WorkspaceToolsDeps
     clientName: CLIENT_NAME,
     clientVersion: version(),
     load,
-    // A server is started when a workspace's /mcp first needs it, and then kept for every later request.
+    // A server is started when a workspace's /mcp/w/<workspace> first needs it, and then kept for every later request.
     lazy: true,
     childEnv: CHILD_ENV,
     createTransport: exactEnvTransport,
@@ -145,10 +113,10 @@ export function createWorkspaceTools({ db, box, extraTools }: WorkspaceToolsDeps
       return workspace?.id ?? null;
     },
 
-    list: async (workspaceId, workspaceSlug) => {
+    list: async (workspaceId) => {
       const ids = await readyServers(workspaceId);
       const scope = new Set(ids);
-      const serverTools = pool
+      return pool
         .state()
         .filter(({ id }) => scope.has(id))
         .flatMap(({ tools }) => tools)
@@ -166,24 +134,10 @@ export function createWorkspaceTools({ db, box, extraTools }: WorkspaceToolsDeps
           };
           return [tool];
         });
-      const extra = (await extraTools?.list(workspaceSlug)) ?? [];
-      const extraListed = extra.map(
-        ({ name, description, inputSchema }): Tool => ({
-          name,
-          description,
-          inputSchema: { ...inputSchema, type: 'object' },
-        }),
-      );
-      return [...serverTools, ...extraListed];
     },
 
-    call: async (workspaceId, workspaceSlug, name, args, signal) => {
+    call: async (workspaceId, name, args, signal) => {
       try {
-        const isServerTool = name.includes(TOOL_SEPARATOR);
-        if (!isServerTool && extraTools !== undefined) {
-          const { content, isError } = await extraTools.call(workspaceSlug, name, args);
-          return { content, ...(isError === undefined ? {} : { isError }) };
-        }
         const ids = await readyServers(workspaceId);
         return await pool.call(name, args, { servers: ids, raw: true, signal });
       } catch (error) {

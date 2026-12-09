@@ -67,18 +67,21 @@ export const PROVIDER_CALL_DEFAULTS: Readonly<ProviderCallSettings> = Object.fre
   testTimeoutSeconds: 10,
 });
 
-/** The models door, `/s/<workspace>/v1`. */
+/** The models door, `/v1`. */
 export interface ModelsDoorSettings {
   /** The largest chat body it takes, as `express.json` reads it. A call carries the whole conversation. */
   bodyLimit: string;
+  /** How long `/v1/models` waits for each provider's model list, in seconds. One that takes longer is left out. */
+  listTimeoutSeconds: number;
 }
 
 /** The models door's defaults. */
 export const MODELS_DOOR_DEFAULTS: Readonly<ModelsDoorSettings> = Object.freeze({
   bodyLimit: '32mb',
+  listTimeoutSeconds: 5,
 });
 
-/** Reaching the MCP servers a workspace's `/mcp` offers tools from. */
+/** Reaching the MCP servers a workspace's `/mcp/w/<workspace>` offers tools from. */
 export interface ToolsSettings {
   /** How long connecting to a server may take: the handshake and its tool list together. */
   connectTimeoutMs: number;
@@ -86,7 +89,7 @@ export interface ToolsSettings {
   callTimeoutMs: number;
   /** How long `testServer` waits for a server to connect and list its tools. */
   testTimeoutMs: number;
-  /** The largest JSON-RPC body `/mcp` reads. */
+  /** The largest JSON-RPC body `/mcp/w/<workspace>` reads. */
   maxRequestBodyBytes: number;
 }
 

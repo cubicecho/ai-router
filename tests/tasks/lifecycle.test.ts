@@ -88,8 +88,8 @@ describe('a task, start to finish', () => {
       model: 'prov-work/model-1',
       systemPrompt: 'Be brief.',
       messages: [{ role: 'user', content: 'Say hello.\nAnd more.' }],
-      modelsUrl: `${app.base}/s/work/v1`,
-      mcpUrl: `${app.base}/s/work/mcp`,
+      modelsUrl: `${app.base}/v1`,
+      mcpUrl: `${app.base}/mcp/w/work`,
       harnessSession: null,
     });
     if (first === undefined) {

@@ -1,20 +1,23 @@
 import type { Server } from 'node:http';
 import { HttpStatus } from '@cubicecho/server-kit/http';
-import { createApp } from '../../server/app.ts';
+import { type App, createApp } from '../../server/app.ts';
 import { closeTestDb, createTestBox, createTestDb, portOf, type TestDb } from '../helpers.ts';
 
 describe('the app over HTTP', () => {
   let db: TestDb;
+  let app: App;
   let server: Server;
   let base: string;
 
   beforeAll(async () => {
     db = await createTestDb();
-    server = createApp({ db, box: createTestBox(), isProduction: true }).listen(0);
+    app = createApp({ db, box: createTestBox(), isProduction: true });
+    server = app.listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
     base = `http://127.0.0.1:${portOf(server)}`;
   });
   afterAll(async () => {
+    await app.closeDoors();
     await new Promise((resolve) => server.close(resolve));
     await closeTestDb(db);
   });
@@ -34,8 +37,13 @@ describe('the app over HTTP', () => {
     expect(await response.json()).toEqual({ data: { workspaces: [] } });
   });
 
-  it('mounts a workspace’s /mcp, which answers 404 for a workspace that does not exist', async () => {
-    const response = await fetch(`${base}/s/nowhere/mcp`, {
+  it('mounts /v1, which lists no models while there are no providers', async () => {
+    const response = await fetch(`${base}/v1/models`);
+    expect(await response.json()).toEqual({ object: 'list', data: [] });
+  });
+
+  it('mounts a workspace’s /mcp/w/<workspace>, which answers 404 for a workspace that does not exist', async () => {
+    const response = await fetch(`${base}/mcp/w/nowhere`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),

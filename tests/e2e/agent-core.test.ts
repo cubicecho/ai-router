@@ -4,21 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RunEventKind } from '@cubicecho/agent-core';
-import { HttpStatus } from '@cubicecho/server-kit/http';
 import { eq } from 'drizzle-orm';
 import { tasks } from '../../server/db/tables/tasks.ts';
 import { closeTestDb, createTestDb, type TestDb } from '../helpers.ts';
 import { startTestApp, type TestApp } from '../tasks/fixtures.ts';
-import {
-  createWorkspace,
-  gql,
-  readTask,
-  sendToTask,
-  setRunners,
-  startTask,
-  taskReaches,
-  transcriptOf,
-} from './graphql.ts';
+import { createWorkspace, gql, sendToTask, setRunners, startTask, taskReaches, transcriptOf } from './graphql.ts';
 import { SCRIPTED_PROVIDER_KEY, type ScriptedProvider, startScriptedProvider } from './scripted-provider.ts';
 
 // The whole path, as an install runs it: the app on a port with its own address as the public URL, set up over
@@ -147,27 +137,5 @@ describe('end to end, on agent-core', () => {
       expect(provider.calls[2]?.messages).toMatchObject([{ role: 'system', content: 'Be brief.' }, {}, {}, {}, {}, {}]);
     },
     TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "answers /s/<workspace>/v1 on the model 'agent' through a task on the worker",
-    async () => {
-      const response = await fetch(`${app.base}/s/work/v1/chat/completions`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ model: 'agent', messages: [{ role: 'user', content: 'Quick one.' }] }),
-      });
-      expect(response.status).toBe(HttpStatus.Ok);
-      const taskId = response.headers.get('x-task-id');
-      const body = (await response.json()) as { choices: { message: { role: string; content: string } }[] };
-      const answer = `Answer ${provider.calls.length}`;
-      expect(body.choices[0]?.message).toMatchObject({ role: 'assistant', content: answer });
-      const task = await readTask(app.base, taskId ?? '');
-      expect(transcriptOf(task)).toEqual([
-        ['user', 'Quick one.'],
-        ['assistant', answer],
-      ]);
-    },
-    TASK_TIMEOUT_MS,
   );
 });

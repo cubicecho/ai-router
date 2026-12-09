@@ -2,7 +2,7 @@ import { id, timestamps } from '@cubicecho/server-kit/columns';
 import { sql } from 'drizzle-orm';
 import { check, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 
-/** Where tasks get done, named by a slug in the URL (`/s/<slug>/…`). */
+/** Where tasks get done, named by a slug in the URL (`/mcp/w/<slug>`). */
 export const workspaces = pgTable(
   'workspaces',
   {

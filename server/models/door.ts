@@ -1,33 +1,23 @@
 import { errorMessage } from '@cubicecho/server-kit/graphql';
-import { eq } from 'drizzle-orm';
-import express, {
-  type Response as ExpressResponse,
-  type NextFunction,
-  type Request,
-  type RequestHandler,
-  Router,
-} from 'express';
+import express, { type Response as ExpressResponse, type NextFunction, type Request, Router } from 'express';
 import type { DB } from '../db/client.ts';
-import { type Workspace, workspaces } from '../db/tables/workspaces.ts';
-import { MODELS_DOOR_DEFAULTS } from '../defaults.ts';
+import { MODELS_DOOR_DEFAULTS, type ModelsDoorSettings } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import { DoorFailure, refuse } from './failures.ts';
 import { forwardToProvider } from './forward.ts';
-import { findProviderModel } from './provider-models.ts';
-import { relayAnswer, TASK_ID_HEADER } from './relay.ts';
+import { findProviderModel, listProviderModels } from './provider-models.ts';
 
-// A workspace's /v1: OpenAI's chat completions and model list, for apps. A provider model (`<provider>/<model>`) goes
-// straight to its provider; any other name is asked of the runners, through the `RunnerChat` the tasks plug in.
+// The app's /v1: OpenAI's chat completions and model list, for apps. Every model is `<provider>/<model>`, and a call
+// goes straight to its provider.
 
-/** The runners a workspace offers as models, and how a chat call reaches one. The tasks implement it. */
+/**
+ * The runners a workspace offered as models on `/s/<workspace>/v1`, and how a chat call reached one.
+ *
+ * @deprecated The door no longer uses it. It stays only for `server/tasks/door-hooks.ts`, until `/agents` takes the
+ * runner chat over; delete it then.
+ */
 export interface RunnerChat {
-  /** The runners a workspace offers as models on /v1/models: `{ id, ownedBy: 'ai-router' }`. */
   listRunnerModels(workspaceSlug: string): Promise<Array<{ id: string }>>;
-  /**
-   * Answers a chat completion whose `model` is a runner name or `agent`: makes or continues a task (taskId from
-   * `X-Task-Id`), waits for its run, and returns an OpenAI chat completion (non-streamed) or a stream of chunks.
-   * Returns undefined when `model` names no runner, so the door answers 404 model_not_found.
-   */
   complete(input: {
     workspaceSlug: string;
     model: string;
@@ -37,17 +27,16 @@ export interface RunnerChat {
   }): Promise<Response | undefined>;
 }
 
+/** Where the models door is mounted. */
+export const MODELS_PATH = '/v1';
+
 /** What the models door talks to. */
 export interface ModelsDoorDeps {
   db: DB;
   /** Opens providers' keys. */
   box: SecretBox;
-  /** The runners, when the tasks are wired in. Without it, every name but a provider model is 404. */
-  runnerChat?: RunnerChat;
 }
 
-/** The `owned_by` of a runner on /v1/models. */
-const RUNNER_OWNER = 'ai-router';
 /** body-parser's error types for a body over the limit, and one that is not JSON. */
 const BodyError = { TooLarge: 'entity.too.large', NotJson: 'entity.parse.failed' } as const;
 
@@ -69,7 +58,7 @@ function isChatBody(body: unknown): body is ChatBody {
  * OpenAI's model object.
  *
  * @param id - The name a caller sends as `model`.
- * @param ownedBy - The provider's name, or `ai-router` for a runner.
+ * @param ownedBy - The provider's name.
  * @returns The object.
  */
 function modelObject(id: string, ownedBy: string): Record<string, unknown> {
@@ -103,68 +92,38 @@ function bodyErrorType(error: unknown): unknown {
 }
 
 /**
- * Builds a workspace's `/v1`, mounted under `/s/:workspace`.
+ * Builds the app's `/v1`, mounted at {@link MODELS_PATH}.
  *
- * @param deps - The database, the box that opens providers' keys, and the runners when they are wired.
+ * @param deps - The database, and the box that opens providers' keys.
+ * @param overrides - The door's settings, for a test.
  * @returns The router: `GET /models` and `POST /chat/completions`, with OpenAI's error envelope on every refusal.
  */
-export function createModelsDoor({ db, box, runnerChat }: ModelsDoorDeps): Router {
-  const router = Router({ mergeParams: true });
+export function createModelsDoor({ db, box }: ModelsDoorDeps, overrides: Partial<ModelsDoorSettings> = {}): Router {
+  const { bodyLimit, listTimeoutSeconds } = { ...MODELS_DOOR_DEFAULTS, ...overrides };
+  const router = Router();
 
-  /**
-   * Runs a handler for a workspace that exists, and answers 404 for one that doesn't.
-   *
-   * @param handler - What to do with the workspace.
-   * @returns The Express handler.
-   */
-  const inWorkspace =
-    (handler: (workspace: Workspace, request: Request, response: ExpressResponse) => Promise<void>): RequestHandler =>
-    async (request, response) => {
-      const slug = String(request.params.workspace);
-      const [workspace] = await db.select().from(workspaces).where(eq(workspaces.slug, slug));
-      if (workspace === undefined) {
-        refuse(response, DoorFailure.NotFound, `There is no workspace "${slug}".`);
-        return;
-      }
-      await handler(workspace, request, response);
-    };
+  router.get('/models', async (_request, response) => {
+    const models = await listProviderModels(db, box, listTimeoutSeconds);
+    const data = models.map(({ id, ownedBy }) => modelObject(id, ownedBy));
+    response.json({ object: 'list', data });
+  });
 
-  router.get(
-    '/models',
-    inWorkspace(async (workspace, _request, response) => {
-      const runners = (await runnerChat?.listRunnerModels(workspace.slug)) ?? [];
-      const data = runners.map((runner) => modelObject(runner.id, RUNNER_OWNER));
-      response.json({ object: 'list', data });
-    }),
-  );
-
-  router.post(
-    '/chat/completions',
-    express.json({ limit: MODELS_DOOR_DEFAULTS.bodyLimit }),
-    inWorkspace(async (workspace, request, response) => {
-      const body: unknown = request.body;
-      if (!isChatBody(body)) {
-        const said = 'The body must be a JSON object with a "model" string: <provider>/<model>, or a runner.';
-        refuse(response, DoorFailure.BadRequest, said, 'model');
-        return;
-      }
-      const callerGone = callerGoneSignal(response);
-      const providerModel = await findProviderModel(db, body.model);
-      if (providerModel !== undefined) {
-        await forwardToProvider({ ...providerModel, body, accept: request.get('accept'), box, callerGone }, response);
-        return;
-      }
-      const taskId = request.get(TASK_ID_HEADER) ?? null;
-      const call = { workspaceSlug: workspace.slug, model: body.model, taskId, body, signal: callerGone };
-      const answer = await runnerChat?.complete(call);
-      if (answer === undefined) {
-        const said = `The model "${body.model}" does not exist in workspace "${workspace.slug}". Its models are on GET /models.`;
-        refuse(response, DoorFailure.ModelNotFound, said, 'model');
-        return;
-      }
-      await relayAnswer(answer, response);
-    }),
-  );
+  router.post('/chat/completions', express.json({ limit: bodyLimit }), async (request, response) => {
+    const body: unknown = request.body;
+    if (!isChatBody(body)) {
+      const said = 'The body must be a JSON object with a "model" string: <provider>/<model>.';
+      refuse(response, DoorFailure.BadRequest, said, 'model');
+      return;
+    }
+    const providerModel = await findProviderModel(db, body.model);
+    if (providerModel === undefined) {
+      const said = `The model "${body.model}" is no <provider>/<model> of a known provider. The models are on GET /v1/models.`;
+      refuse(response, DoorFailure.ModelNotFound, said, 'model');
+      return;
+    }
+    const callerGone = callerGoneSignal(response);
+    await forwardToProvider({ ...providerModel, body, accept: request.get('accept'), box, callerGone }, response);
+  });
 
   router.use((request: Request, response: ExpressResponse) => {
     const said = `${request.method} ${request.originalUrl} is not served. /v1 serves GET /models and POST /chat/completions.`;
@@ -174,7 +133,7 @@ export function createModelsDoor({ db, box, runnerChat }: ModelsDoorDeps): Route
   router.use((error: unknown, _request: Request, response: ExpressResponse, _next: NextFunction) => {
     const type = bodyErrorType(error);
     if (type === BodyError.TooLarge) {
-      refuse(response, DoorFailure.PayloadTooLarge, `The body is over ${MODELS_DOOR_DEFAULTS.bodyLimit}.`);
+      refuse(response, DoorFailure.PayloadTooLarge, `The body is over ${bodyLimit}.`);
       return;
     }
     if (type === BodyError.NotJson) {

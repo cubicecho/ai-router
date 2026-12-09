@@ -4,12 +4,12 @@ import { version } from './config.ts';
 import type { DB } from './db/client.ts';
 import { LISTEN_DEFAULTS } from './defaults.ts';
 import { createGraphQLHandler, GRAPHQL_PATH } from './graphql/handler.ts';
+import { createModelsDoor, MODELS_PATH } from './models/door.ts';
 import { createRunDoors, RUNS_PATH } from './runs/doors.ts';
 import type { SecretBox } from './secrets/secret-box.ts';
-import { createRunnerChat, createTaskTools } from './tasks/door-hooks.ts';
 import { createTaskRuntime, type TaskRuntime } from './tasks/runtime.ts';
+import { createToolsDoor, TOOLS_PATH } from './tools/door.ts';
 import { createWorkerDoors, WORKERS_PATH } from './workers/doors.ts';
-import { createWorkspaceDoors, WORKSPACE_DOORS_PATH } from './workspaces/doors.ts';
 
 /** Where health is answered. */
 export const HEALTH_PATH = '/healthz';
@@ -55,17 +55,13 @@ export function createApp({ db, box, isProduction, staticDir, tasks }: AppDeps):
     const health = await checkHealth(db, version());
     response.status(health.ok ? HttpStatus.Ok : HttpStatus.ServiceUnavailable).json(health);
   });
-  const workspaceDoors = createWorkspaceDoors({
-    db,
-    box,
-    runnerChat: createRunnerChat(runtime),
-    extraTools: createTaskTools(runtime),
-  });
-  app.use(WORKSPACE_DOORS_PATH, workspaceDoors);
+  app.use(MODELS_PATH, createModelsDoor({ db, box }));
+  const tools = createToolsDoor({ db, box });
+  app.use(TOOLS_PATH, tools);
   app.use(WORKERS_PATH, createWorkerDoors(runtime));
   app.use(RUNS_PATH, createRunDoors(runtime));
   if (staticDir !== undefined) {
     app.use(createStaticHandler(staticDir));
   }
-  return Object.assign(app, { closeDoors: workspaceDoors.close });
+  return Object.assign(app, { closeDoors: tools.close });
 }
