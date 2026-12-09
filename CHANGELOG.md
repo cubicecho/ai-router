@@ -1,3 +1,73 @@
+# [0.33.0](https://github.com/cubicecho/ai-router/compare/v0.32.1...v0.33.0) (2026-12-09)
+
+### Bug Fixes
+
+* **build:** copy protocol/ into the app image, which the server imports ([a6f30f0](https://github.com/cubicecho/ai-router/commit/a6f30f03ff2efff3e6b3726b85f36fdc8d5176a0))
+* **models:** pass a runner's x-task-id back on /v1 ([9f762e1](https://github.com/cubicecho/ai-router/commit/9f762e1d6baea79b879802e7ece62aa9051bce66))
+* **runs:** finish a run against Postgres's own start time, not a millisecond copy ([7746195](https://github.com/cubicecho/ai-router/commit/77461956323b7175de6597c9438ac92c491127ae))
+* **web:** /v1 is the app's, not a workspace's ([2cd179f](https://github.com/cubicecho/ai-router/commit/2cd179f0fab0b23c3fb7ef67c67f68ca7afcbfeb))
+* **web:** draw no row for an exchange that ended well, and the reason for one that didn't ([5a2de8c](https://github.com/cubicecho/ai-router/commit/5a2de8c6868297417cef35e2fd76643064472eb2))
+* **web:** name the default agent's runner once in its hint ([878566d](https://github.com/cubicecho/ai-router/commit/878566dc6ed679de8a931e9109f9cb1d263e6ae5))
+* **web:** read at most 100 runs on the task page, which keeps it under the cost cap ([ec11b88](https://github.com/cubicecho/ai-router/commit/ec11b8884b67e7426285955e66e1057f6e093264))
+* **worker:** send terminal bytes as a body fetch's types accept ([cc82699](https://github.com/cubicecho/ai-router/commit/cc826995606f7de0934e9902f2f81bbba55e38eb))
+
+### Code Refactoring
+
+* call spaces workspaces everywhere ([b73f14a](https://github.com/cubicecho/ai-router/commit/b73f14a2b3889de9faf83f0751f0e40dcf2c50da))
+* **graphql:** drop the task mutations, subscriptions, Run.timeline and Task.history ([161184d](https://github.com/cubicecho/ai-router/commit/161184db5e2943f8055ec4da0d571ed583832586))
+
+### Features
+
+* **agent-tools:** root /mcp with list_agents, run_agent and the Tasks extension ([96460d2](https://github.com/cubicecho/ai-router/commit/96460d276bbceb06005f346d4ac3675109833e2f))
+* **agents:** /agents, an OpenAI-shaped door for agents that streams run events ([5ae4b3a](https://github.com/cubicecho/ai-router/commit/5ae4b3af9e643204aec48665beffde10d12abd0e))
+* **db:** workspaces, task system prompts, no space models ([f763b5c](https://github.com/cubicecho/ai-router/commit/f763b5c0ff292dc45a8f46885b1bcdc7ce9ade4d))
+* keep Claude Code open between a task's runs ([c6ac32b](https://github.com/cubicecho/ai-router/commit/c6ac32b549f17876d37b57d9ee256f7fa32501d2))
+* **models:** /v1 for every provider's models, /mcp/w/<workspace> for a workspace's tools ([05ca9c7](https://github.com/cubicecho/ai-router/commit/05ca9c748d0ea39b02cded2a193335404c162fb3))
+* **models:** serve a space's /v1 and test providers ([4ec40ad](https://github.com/cubicecho/ai-router/commit/4ec40ada591701812cb900eb97ce18f02687d726))
+* **runs:** Attach doors for a run's terminal, keys and size ([590a71f](https://github.com/cubicecho/ai-router/commit/590a71fd394613ae1eda33edacde860ec8a14c2a))
+* **runs:** Run.timeline, a run's events with each stretch of tokens folded ([a185fa0](https://github.com/cubicecho/ai-router/commit/a185fa051df9a75d1c2e3ba7b53566c79be26c9c))
+* **spaces:** pick a space's runners from what its workers run ([6607a74](https://github.com/cubicecho/ai-router/commit/6607a74bf7db94ea895b7786ffe1f335015b49f6))
+* start ai-router again as one app on server-kit and postgres ([f3689c4](https://github.com/cubicecho/ai-router/commit/f3689c4c11a6fdd110a8f9a88ff927399a118580))
+* **tasks:** link messages to their runs and read a task's history a page at a time ([385954c](https://github.com/cubicecho/ai-router/commit/385954c13ac1d1c95f4d15c45aed9b047a2bb476))
+* **tasks:** runners on /v1 and task tools on /mcp, as door hooks ([525d6e0](https://github.com/cubicecho/ai-router/commit/525d6e0d00cf9abc42c43e84c14e3b35ab2f7510))
+* **tasks:** start a task from a conversation with the caller's prompt ([b60730c](https://github.com/cubicecho/ai-router/commit/b60730cd21816cfce6011156e1a51904e2563085))
+* **tasks:** tasks, the atomic claim, and the worker doors ([2c0e896](https://github.com/cubicecho/ai-router/commit/2c0e896d54f510e32468d9b0c12c69f559784c39))
+* **tools:** serve a space's servers' tools on /s/<space>/mcp ([101f4e4](https://github.com/cubicecho/ai-router/commit/101f4e4a82bf85aa586a6a57ba501dc391af529a))
+* **web:** a workspace opens its settings, and Attach moves to Machines ([4020043](https://github.com/cubicecho/ai-router/commit/4020043ecd35fdaa7ebbf0363776bc09fd25881c))
+* **web:** a workspace's page in tabs, and servers called MCP servers ([fb31b11](https://github.com/cubicecho/ai-router/commit/fb31b115f0658bddefbec9364d0ef4fd37130f46))
+* **web:** Attach on Machines follows a later run that takes the terminal over ([0a89bb3](https://github.com/cubicecho/ai-router/commit/0a89bb31bb6703984c7058fc237f81fc9b09572d))
+* **web:** Attach, the run's Claude Code terminal in xterm ([bcd0308](https://github.com/cubicecho/ai-router/commit/bcd03088e44bd55d5164648a6a90b1d017c85b65))
+* **web:** follow GraphQL subscriptions over Yoga's SSE on /graphql ([4cb6694](https://github.com/cubicecho/ai-router/commit/4cb66944793f8ddf784b06061d67fc61bceb42b4))
+* **web:** list the spaces in the sidebar and move the setup pages into Settings tabs ([dd13157](https://github.com/cubicecho/ai-router/commit/dd13157054534977cdd6a9c5ef9c71cc4fcd2a6a))
+* **web:** machines page with each worker's presence, harnesses, spaces and running tasks ([5bcd951](https://github.com/cubicecho/ai-router/commit/5bcd951bc59d096a237a572a4d172ad6328c9fec))
+* **web:** page the task page, ten runs at a time, with "Load earlier runs" ([e73e4a3](https://github.com/cubicecho/ai-router/commit/e73e4a3d69a5880378d353890a5a448ff6cc1252))
+* **web:** providers and servers pages: add, edit, test and delete, with write-only secrets ([991a7dc](https://github.com/cubicecho/ai-router/commit/991a7dc9b8fcad8e03c33bcf064a3536fef77fff))
+* **web:** space settings: models, runners, servers, workers, door URLs; create and delete spaces ([691eba3](https://github.com/cubicecho/ai-router/commit/691eba30441470ace845b66d98191642e79b93d4))
+* **web:** the space's task list and the task page, live ([43b0759](https://github.com/cubicecho/ai-router/commit/43b07595bade37dbdccbef6e5b871e6529307327))
+* **worker:** add the worker protocol and the ai-router-worker program ([42c9021](https://github.com/cubicecho/ai-router/commit/42c902169546ae3984b18cba6587cc3e6fc3472d))
+* **worker:** run the claude harness, Claude Code in a pseudo-terminal ([efe176a](https://github.com/cubicecho/ai-router/commit/efe176a564b5c375adc38ed5c6deedc67a6cf6e5))
+* **workspaces:** no default runner; every agent is <workspace>/<runner> ([196a775](https://github.com/cubicecho/ai-router/commit/196a775eba54b5dd2c8faa693e7629007f8d4a35))
+
+### BREAKING CHANGES
+
+* **web:** /workspaces/<slug>/tasks/<id> is gone.
+* **db:** a space's system prompt and its models are gone, and
+  model_not_offered is never answered.
+* ai-router no longer fronts the three services; it is a new
+  app with its own database and no auth.
+* GraphQL types, fields and arguments named for spaces
+  are named for workspaces; a worker says workspaces in its hello and
+  reads WORKER_WORKSPACES instead of WORKER_SPACES; the web app's pages
+  move from /spaces to /workspaces.
+* **workspaces:** no default runner; every agent is <workspace>/<runner>
+* **graphql:** startTask, sendToTask, stopTask, closeTask, retryTask,
+  taskChanged, runEventAdded, Run.timeline and Task.history are gone.
+* **models:** the /s/<workspace>/v1 and /s/<workspace>/mcp doors are
+  gone, with the runner models on /v1 and the task tools on the workspace's
+  MCP door.
+* **agent-tools:** the workspace door's start_task, get_task and
+  send_to_task (createTaskTools) are gone; run_agent replaces them.
+
 ## [0.32.1](https://github.com/cubicecho/ai-router/compare/v0.32.0...v0.32.1) (2026-12-08)
 
 ### Bug Fixes
