@@ -14,7 +14,7 @@ import type { SecretBox } from '../secrets/secret-box.ts';
 import { DoorFailure, refuse } from './failures.ts';
 import { forwardToProvider } from './forward.ts';
 import { findProviderModel, listOfferedModels, modelName } from './offered-models.ts';
-import { relayAnswer } from './relay.ts';
+import { relayAnswer, TASK_ID_HEADER } from './relay.ts';
 
 // A space's /v1: OpenAI's chat completions and model list, for apps. A provider model (`<provider>/<model>`) goes
 // straight to its provider; any other name is asked of the runners, through the `RunnerChat` the tasks plug in.
@@ -46,8 +46,6 @@ export interface ModelsDoorDeps {
   runnerChat?: RunnerChat;
 }
 
-/** The header that names the task a runner call continues. */
-export const TASK_ID_HEADER = 'x-task-id';
 /** The `owned_by` of a runner on /v1/models. */
 const RUNNER_OWNER = 'ai-router';
 /** body-parser's error types for a body over the limit, and one that is not JSON. */
