@@ -131,7 +131,12 @@ describe('end to end, on agent-core', () => {
       expect(done.status).toBe('idle');
 
       const [run] = done.runs;
-      expect(run).toMatchObject({ id: first.runId, status: 'completed', harness: 'agent-core', workerName: 'e2e-worker' });
+      expect(run).toMatchObject({
+        id: first.runId,
+        status: 'completed',
+        harness: 'agent-core',
+        workerName: 'e2e-worker',
+      });
       const kinds = run?.events.map((event) => event.kind) ?? [];
       expect(kinds).toContain(RunEventKind.ToolCall);
       expect(kinds).toContain(RunEventKind.ToolResult);
