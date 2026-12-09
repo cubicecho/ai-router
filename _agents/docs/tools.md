@@ -1,15 +1,16 @@
-# A workspace's tools: `/s/<workspace>/mcp`
+# A workspace's tools: `/mcp/w/<workspace>`
 
-Each workspace has one MCP endpoint that offers the tools of the servers the workspace allows, plus the tasks' own tools.
-Point any MCP client at it. There is no auth: use it only on a network you trust.
+Each workspace has one MCP endpoint that offers the tools of the servers the workspace allows, and nothing else (the
+tasks' and agents' tools are on root `/mcp`). Point any MCP client at it. There is no auth: use it only on a network
+you trust.
 
 ```sh
-claude mcp add --transport http ai-router http://<host>:3000/s/default/mcp
+claude mcp add --transport http ai-router-default http://<host>:3000/mcp/w/default
 ```
 
 ## The endpoint
 
-- **URL:** `/s/<workspace>/mcp`, where `<workspace>` is the workspace's slug. An unknown slug is answered `404`.
+- **URL:** `/mcp/w/<workspace>`, where `<workspace>` is the workspace's slug. An unknown slug is answered `404`.
 - **Transport:** Streamable HTTP. It serves both protocol eras on the one URL: a client on the 2026-07-28 revision
   (per request, `server/discover` for liveness) and a 2025-era client (the `initialize` handshake, served without
   sessions). A 2025-era client can't be asked questions mid-call and its `notifications/cancelled` does not stop a
@@ -18,10 +19,8 @@ claude mcp add --transport http ai-router http://<host>:3000/s/default/mcp
 
 ## Tool names
 
-| Tool | Named | Comes from |
-| --- | --- | --- |
-| A server's tool | `<server>__<tool>`, such as `github__create_issue` | Each server listed in the workspace's servers |
-| The tasks' tools | Plain names without `__`, such as `start_task` | The app itself (step 3) |
+Every tool is a server's, named `<server>__<tool>`, such as `github__create_issue`, for each server listed in the
+workspace's servers.
 
 A name is cut to 64 characters, and any character outside `A-Z a-z 0-9 _ -` becomes `_`, so a long or odd tool name
 may not split back at the first `__`. A call goes to the server that offers the name; a server the workspace doesn't
@@ -41,7 +40,8 @@ A server is set up once on the Servers page (or `createServer` over GraphQL) and
 - Secrets are sealed in the database and opened only to dial the server.
 - A command's child gets a short base environment (`PATH`, `HOME` and the like), then its own `env`. It sees none of
   the app's other variables.
-- A server is started the first time a workspace's `/mcp` needs it, then kept running and shared by every workspace and
+- On shutdown the app ends the endpoint's open exchanges, then closes every server's connection and child.
+- A server is started the first time a workspace's `/mcp/w/<workspace>` needs it, then kept running and shared by every workspace and
   request. A child that crashes is restarted on a later request. Changing a server's row (its url, headers,
   command, args or env) restarts it; deleting it stops it.
 - `testServer(id)` over GraphQL connects to the server as saved, lists its tools and hangs up: `{ ok, tools, error }`.
