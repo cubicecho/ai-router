@@ -16,6 +16,7 @@ const NO_CONTENT = 204;
 /** The status a run door answers when the app no longer has the run on this worker. */
 const NOT_FOUND = 404;
 const JSON_HEADERS = { 'content-type': 'application/json' };
+const BYTES_HEADERS = { 'content-type': 'application/octet-stream' };
 
 /** How the app took a run's report. */
 export const Delivery = {
@@ -69,6 +70,14 @@ export interface Doors {
    * @returns How the app took it.
    */
   finish(runId: string, finish: RunFinish): Promise<Delivery>;
+  /**
+   * Sends a chunk of a run's raw terminal output, once: a lost chunk is not sent again.
+   *
+   * @param runId - The run.
+   * @param bytes - The output.
+   * @returns How the app took it.
+   */
+  terminal(runId: string, bytes: Uint8Array): Promise<Delivery>;
 }
 
 /**
@@ -135,5 +144,22 @@ export function createDoors(
     events: (runId, batch) =>
       deliver(`${batch.events.length} of run ${runId}'s events`, WORKER_DOORS.events(runId), batch),
     finish: (runId, finish) => deliver(`run ${runId}'s finish`, WORKER_DOORS.finish(runId), finish),
+    terminal: async (runId, bytes) => {
+      try {
+        const response = await fetch(`${appUrl}${WORKER_DOORS.terminal(runId)}`, {
+          method: 'POST',
+          headers: BYTES_HEADERS,
+          body: bytes,
+        });
+        await response.body?.cancel();
+        if (response.status === NOT_FOUND) {
+          return Delivery.RunGone;
+        }
+        return response.ok ? Delivery.Taken : Delivery.Lost;
+      } catch {
+        // Terminal output is for people watching: a chunk lost on the way is not worth a retry or a log line each.
+        return Delivery.Lost;
+      }
+    },
   };
 }

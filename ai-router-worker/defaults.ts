@@ -58,3 +58,52 @@ export const AGENT_CORE_HARNESS_DEFAULTS: Readonly<AgentCoreHarnessSettings> = O
   temperature: 0.2,
   mcpConnectTimeoutMs: 30_000,
 });
+
+/** How the `claude` harness drives Claude Code in its terminal. */
+export interface ClaudeHarnessSettings {
+  /** The models the worker offers on `claude`, passed to `--model`. */
+  models: readonly string[];
+  /** The terminal's width in columns until someone attached resizes it. */
+  cols: number;
+  /** The terminal's height in rows until someone attached resizes it. */
+  rows: number;
+  /**
+   * The permission mode Claude Code runs in, when `WORKER_CLAUDE_PERMISSION_MODE` is not set: edits in the task's
+   * folder and the space's tools go ahead, and anything else asks a person, which ends the run `needs_you`.
+   */
+  permissionMode: string;
+  /** How long the terminal must be quiet after SessionStart before the task is pasted in. */
+  readyQuietMs: number;
+  /** How long to wait for SessionStart before pasting the task in anyway, once the terminal is quiet. */
+  sessionStartTimeoutMs: number;
+  /** How long after a paste Enter is pressed: Claude Code drops a key that arrives in the same chunk as the paste. */
+  pasteEnterDelayMs: number;
+  /** How long to wait for UserPromptSubmit after pressing Enter before pressing it once more. */
+  submitRetryMs: number;
+  /** How often the transcript is read for new lines while a turn runs, between hooks. */
+  transcriptPollMs: number;
+  /** How long a run's terminal output waits for more before it is posted. */
+  terminalFlushMs: number;
+  /** The most terminal output posted in one request. */
+  terminalChunkBytes: number;
+  /** How long Claude Code is kept running after a run ends `needs_you`, so a person can attach and answer. */
+  lingerMs: number;
+  /** How long Claude Code gives the hook script, in seconds as its settings take it. */
+  hookTimeoutSeconds: number;
+}
+
+export const CLAUDE_HARNESS_DEFAULTS: Readonly<ClaudeHarnessSettings> = Object.freeze({
+  models: Object.freeze(['sonnet', 'opus', 'haiku']),
+  cols: 120,
+  rows: 40,
+  permissionMode: 'acceptEdits',
+  readyQuietMs: 400,
+  sessionStartTimeoutMs: 30_000,
+  pasteEnterDelayMs: 150,
+  submitRetryMs: 3_000,
+  transcriptPollMs: 500,
+  terminalFlushMs: 50,
+  terminalChunkBytes: 16_384,
+  lingerMs: 600_000,
+  hookTimeoutSeconds: 10,
+});

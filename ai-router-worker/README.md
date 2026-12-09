@@ -31,9 +31,68 @@ It stops cleanly on SIGTERM or SIGINT: it kills its runs' children and finishes 
 | `WORKER_SPACES` | any space | The space slugs it serves, comma-separated. |
 | `WORKER_MAX_RUNS` | `1` | The most runs at once. |
 | `WORKER_ROOT` | the current directory | The working directory of every run. |
-| `WORKER_ENABLE_CLAUDE` | off | `1` offers the `claude` harness when a `claude` executable is on `PATH`. It is not run yet: such a run fails. |
+| `WORKER_ENABLE_CLAUDE` | on | `0` stops the worker offering the `claude` harness. It is offered only when `claude` is on `PATH` and `node-pty` is installed. |
+| `WORKER_CLAUDE_PERMISSION_MODE` | `acceptEdits` | Claude Code's `--permission-mode` for `claude` runs: `acceptEdits`, `manual` (or `default`), `plan`, `auto`, `dontAsk` or `bypassPermissions`. |
 
-The `agent-core` harness is always offered, with any model the space offers.
+The `agent-core` harness is always offered, with any model the space offers. The `claude` harness is offered with
+the models `sonnet`, `opus` and `haiku`, passed to Claude Code as `--model`.
+
+## The `claude` harness
+
+A `claude` run is Claude Code in its own terminal UI, on your Claude plan, driven by the worker in a pseudo-terminal
+(`node-pty`). You can watch that terminal live and type into it from the task's **Attach**.
+
+**What the machine needs:**
+
+- Claude Code installed, on `PATH` as `claude`, and **signed in** as the user the worker runs as. Run `claude` once
+  by hand first: a first run's theme picker and sign-in can't be answered by the worker.
+- `node-pty`, which `npm install` builds: it needs Python 3, `make` and a C++ compiler on Linux. If it fails to build,
+  the install still succeeds and the worker doesn't offer `claude`.
+
+**Whose plan it is.** A `claude` run spends the plan of whoever signed Claude Code in on that machine. Use it only for
+your own app, in spaces only you use: don't let other people's tasks run on your subscription. Check Anthropic's
+current terms for Claude Code before you rely on this.
+
+**Working folders.** Each task gets its own folder, `<WORKER_ROOT>/tasks/<taskId>`, made on its first run and reused
+by every later one, so Claude Code finds its session there again. Claude Code asks whether to trust a folder it hasn't
+seen; the worker answers yes for these folders, since it made them. Nothing cleans them up yet.
+
+**How a run goes:**
+
+1. The worker starts `claude` in the task's folder, in a 120×40 terminal, with `--session-id <new uuid>` (or
+   `--resume <session>` when the task's last run returned one), `--model`, the space's tools as its only MCP server
+   (`--mcp-config` with the space's `/mcp` over HTTP, and `--strict-mcp-config`), the space's system prompt
+   (`--append-system-prompt`), and `--settings` with hooks for SessionStart, UserPromptSubmit, PreToolUse,
+   PostToolUse, Notification and Stop.
+2. Each hook runs `harness/claude-hook.ts`, which posts the hook's input to a server the worker opens for that
+   Claude Code on `127.0.0.1`, at a random path it passes in `AI_ROUTER_HOOK_URL`.
+3. **Ready:** when SessionStart arrives and the terminal has then been quiet for a moment, the task's newest message
+   is pasted in (a bracketed paste) and Enter is pressed. If SessionStart doesn't come within 30 s, the worker pastes
+   once the terminal is quiet anyway. If UserPromptSubmit doesn't follow, it presses Enter once more.
+4. **While it works,** the worker reads Claude Code's transcript (the hooks name it) after each tool hook and every
+   half second, and reports its text, thinking, tool calls and results as the run's events.
+5. **Stop** ends the run `idle`, with Claude's answer, its token use, and the Claude session id, which the task's next
+   run resumes. Claude Code is then stopped.
+6. **A permission prompt or a question** (a permission_prompt or elicitation Notification, or the AskUserQuestion
+   tool) ends the run `needs_you`, with what Claude Code asked as the last message. Claude Code is **kept running for
+   10 minutes**, so a person can attach and answer it in the terminal. If the task's next run comes in that time, it
+   takes that terminal over and its message is pasted in; after that, Claude Code is stopped and the next run resumes
+   the session.
+
+**Permissions.** By default Claude Code runs with `--permission-mode acceptEdits` and every tool of the space
+allowed (`--allowedTools mcp__ai-router`): edits in the task's folder and the space's tools go ahead, and anything
+else (a shell command, say) asks, which ends the run `needs_you`. Your own Claude Code settings still apply, so tools
+you have allowed there are allowed here too. Set `WORKER_CLAUDE_PERMISSION_MODE` for another mode;
+`bypassPermissions` never asks, so give it only a worker in a container you can throw away.
+
+**Steering and Attach.** Text sent to a running `claude` task is pasted into the terminal and Enter is pressed, the
+same as the first message. The terminal's raw output goes to the app (`POST /workers/runs/:runId/terminal`), in
+batches of up to 16 KB every 50 ms, and the app relays it to whoever is attached. Their keystrokes come back on the
+channel as `keys` and their window size as `resize`. Both reach the terminal while the run lasts, and for as long as
+Claude Code is kept open after a `needs_you`. Cancelling a run kills Claude Code.
+
+**A task's runs must stay on one machine.** Claude Code keeps its sessions under the signed-in user's `~/.claude`, so
+a resumed run only works on the machine, and the `WORKER_ROOT`, that ran the task before.
 
 ## In Docker
 
@@ -53,6 +112,18 @@ docker run -d --name ai-router-worker-1 \
 ```
 
 Stop it with `docker stop`, which sends SIGTERM and gives it ten seconds to report its runs.
+
+**For the `claude` harness in Docker,** install Claude Code in the image and mount a Claude config folder that is
+signed in, so the container uses your sign-in and keeps its sessions between restarts. Claude Code reads
+`~/.claude/` and `~/.claude.json` for the container's user, or the folder `CLAUDE_CONFIG_DIR` names:
+
+```sh
+  -v "$HOME/.claude-worker:/claude" \
+  -e CLAUDE_CONFIG_DIR=/claude \
+```
+
+Sign in once with that folder (`CLAUDE_CONFIG_DIR=$HOME/.claude-worker claude`). Keep `WORKER_ROOT` on a volume too,
+since `--resume` needs the task's folder as well as its session.
 
 ## Several workers on one machine
 
