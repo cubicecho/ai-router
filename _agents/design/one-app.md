@@ -1,5 +1,11 @@
 # Plan: ai-router, one app where tasks get done (greenfield MVP)
 
+> **Superseded in parts.** The build below ran, and then
+> [`round-4-contracts.md`](round-4-contracts.md) reshaped it: spaces became workspaces, `/v1` serves every
+> provider's models for the whole app, a workspace's tools are at `/mcp/w/<workspace>`, agents are served on `/agents`
+> and root `/mcp` instead of a task UI, and the web app sets workspaces up and shows the machines. What the code does
+> now is [`../domain-model.md`](../domain-model.md); this page is the plan as first written.
+
 ## Context
 
 The cubicecho agent stack is hard to set up and use. It is four services plus Postgres, each with its own

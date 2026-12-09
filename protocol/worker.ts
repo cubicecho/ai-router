@@ -72,9 +72,9 @@ export const ChannelMessageType = {
   Wake: 'wake',
   /** Steering text for a run; it joins the conversation at the next turn. */
   Input: 'input',
-  /** Raw keystrokes (base64) from an attached person. Step 4. */
+  /** Raw keystrokes (base64) from an attached person. */
   Keys: 'keys',
-  /** The attached terminal's size. Step 4. */
+  /** The attached terminal's size. */
   Resize: 'resize',
   /** Stop the run and finish it `failed`, with the error `cancelled`. */
   Cancel: 'cancel',
