@@ -113,7 +113,8 @@ worker takes the task with no session, and replays the conversation so far into 
 ## The `opencode` harness (spike)
 
 An `opencode` run is opencode's agent, calling models through the app's `/v1` and the workspace's tools through its MCP
-door, with every opencode tool of its own denied. The worker starts one `opencode serve` on 127.0.0.1, behind a
+door, with every opencode tool of its own denied but the question tool, and the run's system prompt in place of
+opencode's (a small opencode plugin in `harness/opencode-plugin/` makes it the whole system prompt). The worker starts one `opencode serve` on 127.0.0.1, behind a
 password made at each start, at its first `opencode` run, and stops it when it stops. The server keeps its config,
 sessions and caches in `WORKER_ROOT/.opencode`, never in your own opencode folders. Each task gets the folder
 `tasks/<task id>` with an `opencode.jsonc` naming the router and the workspace's door, and its session resumes there on

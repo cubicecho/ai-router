@@ -9,7 +9,7 @@
 import { type RunEventInput, RunEventKind } from '@cubicecho/agent-core';
 import type { Assignment, ChatMessage, RunUsage } from '../../protocol/worker.ts';
 import type { OpenCodeEvent } from './opencode-server.ts';
-import { PROVIDER_ID, WORKSPACE_SERVER } from './opencode-server.ts';
+import { PROVIDER_ID, RUN_AGENT, WORKSPACE_SERVER } from './opencode-server.ts';
 
 type AssistantMessage = Extract<ChatMessage, { role: 'assistant' }>;
 type ToolCall = NonNullable<AssistantMessage['tool_calls']>[number];
@@ -92,13 +92,17 @@ function toolText(content: unknown[]): string {
 }
 
 /**
- * A task's `opencode.jsonc`: the router's `/v1` as a provider with the runner's model, and the workspace's MCP door.
+ * A task's `opencode.jsonc`: the router's `/v1` as a provider with the runner's model, the workspace's MCP door, and
+ * the run agent with the run's system prompt (no `system` when it has none; the system plugin then sends none).
  *
  * @param assignment - The run.
  * @returns The config.
  */
-export function taskConfig(assignment: Pick<Assignment, 'model' | 'modelsUrl' | 'mcpUrl'>): object {
+export function taskConfig(assignment: Pick<Assignment, 'model' | 'modelsUrl' | 'mcpUrl' | 'systemPrompt'>): object {
+  const system = assignment.systemPrompt ?? '';
   return {
+    default_agent: RUN_AGENT,
+    agents: { [RUN_AGENT]: { mode: 'primary', ...(system === '' ? {} : { system }) } },
     providers: {
       [PROVIDER_ID]: {
         name: 'ai-router',

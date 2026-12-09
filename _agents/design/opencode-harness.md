@@ -35,8 +35,11 @@ The worker writes two files.
     { "action": "provider.use", "resource": "*", "effect": "deny" },
     { "action": "provider.use", "resource": "cubic-router", "effect": "allow" }
   ],
-  // The title agent spends a model call per new session naming it.
-  "agents": { "title": { "disabled": true } },
+  // The title agent spends a model call per new session naming it. build and plan are opencode's primary agents, with
+  // its coding-agent prompt: off, so an attached TUI can't switch a session to them.
+  "agents": { "title": { "disabled": true }, "build": { "disabled": true }, "plan": { "disabled": true } },
+  // The system plugin (ai-router-worker/harness/opencode-plugin/): see "The system prompt".
+  "plugins": [{ "package": "<worker>/harness/opencode-plugin", "options": { "agent": "cubic-router" } }],
   // Last match wins. Everything built in is denied, so a run has only the workspace's tools, and the question tool.
   "permissions": [
     { "action": "*", "resource": "*", "effect": "deny" },
@@ -53,6 +56,9 @@ own workspace.
 
 ```jsonc
 {
+  "default_agent": "cubic-router",
+  // The run agent. No "system" when the run has no system prompt.
+  "agents": { "cubic-router": { "mode": "primary", "system": "<assignment.systemPrompt>" } },
   "providers": {
     "cubic-router": {
       "name": "ai-router",
@@ -79,11 +85,9 @@ own workspace.
 ## A run
 
 1. **Session.** Resume `harnessSession` when the assignment has one and `GET /api/session/<id>` finds it; otherwise
-   `POST /api/session` with `{ location: { directory }, model }`. When resuming, `POST /api/session/<id>/model`
-   sets the runner's model.
-2. **System prompt.** `PUT /api/experimental/session/<id>/instructions/entries/ai-router.system` with
-   `{ value: <systemPrompt> }`. opencode puts it at the end of its own system prompt as
-   `<context key="ai-router.system">…</context>` (checked in the provider's request). No plugin hook is needed.
+   `POST /api/session` with `{ location: { directory }, agent: "cubic-router", model }`. When resuming,
+   `POST /api/session/<id>/agent` and `POST /api/session/<id>/model` set the run agent and the runner's model.
+2. **System prompt.** The run agent's `system`, from the task's config, is the whole system prompt; see below.
 3. **Pending questions.** When the last run ended `needs_you` on a question, the session still holds the form
    (`GET /api/session/<id>/form`). A question form (`metadata.kind: "question"`) is answered with the newest user
    message as the answer to each field (`POST …/form/<formId>/reply`, `{ answer: { q0: "<text>" } }`); opencode tells
@@ -125,6 +129,34 @@ own workspace.
 `cancel` → `POST …/interrupt`, then every item still in the inbox is removed (`DELETE …/inbox/<id>`): checked, a
 queued message outlives an interrupt and is delivered with the next prompt otherwise. `release` → nothing.
 
+## The system prompt
+
+Decided (2026-12-09): opencode's own system prompt is replaced. A model call carries the run's `systemPrompt` as its
+only system message, and none at all when the run has none. Checked in the scripted provider's requests:
+
+- With no agent of ours, the system message is opencode's coding-agent prompt ("You are an AI agent running in
+  OpenCode, a coding agent harness…"), then `# Your Model` (the `opencode.prompt.identity` plugin), the date and an
+  `<env>` block (the `core/date` and `core/environment` instruction built-ins), then instruction entries such as
+  `<context key="ai-router.system">…</context>` (how the first version of the spike sent the prompt).
+- An agent's `system` replaces the coding-agent prompt, but the identity, date and environment blocks stay, and they
+  have no config switch. An agent with `system: ""` gets the coding-agent prompt back. `plugins: ["-<id>"]` can
+  remove a built-in plugin (the identity one), not the instruction built-ins.
+
+So the harness has a small server plugin, `ai-router-worker/harness/opencode-plugin/server.ts`, with no
+dependencies: opencode loads a plugin folder's `server` entry (Bun runs the `.ts` as is), and a default export of
+`{ id, setup(api) }` gets a promise-based API, so `@opencode/plugin` is not needed. On every `context` hook of a
+session on the run agent (its id comes in `options.agent`), it reads the agent's `system` and makes it the whole
+system prompt, or empties it. Built-in plugins run before configured ones, so it sees their blocks already in place.
+Compaction keeps opencode's own prompt. Tools are untouched.
+
+Checked: the requests of a first run, a resumed run, and both with `systemPrompt: null` (`opencode.test.ts`) carry
+exactly `['Be brief.']`, or no system message, and no `OpenCode`, `# Your Model` or `<env>` anywhere.
+
+## The question tool
+
+Decided (2026-12-09): it stays. It is the one built-in tool allowed, and its form is how a run ends `needs_you` with
+a question (above). It appears in every request's `tools` beside the workspace's.
+
 ## The process
 
 One `opencode serve` per worker, started at the first `opencode` run, not at boot. A random password
@@ -156,7 +188,7 @@ claim's session affinity (`SESSION_HARNESSES` in `server/tasks/claim.ts`) covers
 | OpenAPI at `/docs/openapi.json` | `/openapi.json` |
 | Provider `ai-router` | Collides with a built-in catalogue provider: `cubic-router` |
 | The MCP server added through the plugin's `ctx.mcp` | A per-task `opencode.jsonc` in the session's folder does it |
-| Per-run system prompt through a plugin's session hook | `instructions/entries` over HTTP |
+| Per-run system prompt through a plugin's session hook | The run agent's `system` in the task's config, and a plugin `context` hook so it is the only system prompt (instruction entries only append to opencode's) |
 | `needs_you` through a plugin | `form.created` (the question tool, MCP elicitation) and `permission.asked` on `/api/event` |
 | Follow the durable log | `/api/event`, since the log lacks permissions and forms |
 | `codemode: false` top level | It is per MCP server |
@@ -164,16 +196,16 @@ claim's session affinity (`SESSION_HARNESSES` in `server/tasks/claim.ts`) covers
 
 ## The plugin
 
-**Not needed, and not written.** Everything the plan gave the plugin is covered by HTTP and config: the system prompt
-by instruction entries, the workspace's MCP server by the task's `opencode.jsonc`, and `needs_you` by the event
-stream. So no `@opencode/plugin` dependency was added.
+**One, for the system prompt only** (above), with no dependency: `@opencode/plugin` was not added. Everything else
+the plan gave the plugin is covered by HTTP and config: the workspace's MCP server by the task's `opencode.jsonc`, and
+`needs_you` by the event stream.
 
 ## Tests
 
 - `tests/ai-router-worker/opencode-messages.test.ts`: the mapping of messages, events, usage and the task config, with
   no binary.
 - `tests/ai-router-worker/opencode.test.ts`: the worker against the fake app and the real binary: idle with only the
-  question tool offered and the system prompt in, resume with only the new message, replay into a new session,
+  question tool offered and the run's system prompt alone, none when the run has none, resume with only the new message, replay into a new session,
   `needs_you` on a question and the next run answering it, steering, cancel, and Attach. About 25 s.
 - `tests/e2e/opencode.test.ts`: the app, the worker program, a scripted provider and the stdio MCP fixture: a tool call
   through `/mcp/w`, `idle`, and the second run in the same session. Cancel and `needs_you` are left to the worker test,
@@ -185,7 +217,7 @@ stream. So no `@opencode/plugin` dependency was added.
 - MCP elicitation from a workspace tool: opencode advertises `elicitation: { form, url }` in `initialize`, and a form
   is what the question tool makes, so it should end a run `needs_you` the same way. Not run.
 - A real model through the router's `/v1`; only the scripted provider.
-- How opencode compacts a long session, and whether its own system prompt fights a workspace's.
+- How opencode compacts a long session (compaction keeps opencode's own prompt).
 
 ## What replacing agent-core would lose
 
@@ -199,7 +231,7 @@ The decision (2026-12-09) is that agent-core stays. Kept for later:
   experimental routes (instruction entries are `/api/experimental/…`).
 - **Exact control over behaviour.** agent-core sends only our system prompt and the workspace's tools. opencode adds
   its own coding-agent system prompt, environment block and the `question` tool; the built-in tools have to be denied
-  in config, and its prompt shapes every run.
+  in config, and its prompt replaced by a plugin hook on an API that may move.
 - **Exact events.** Our run events *are* agent-core's. With opencode they are a mapping (table above): streamed
   deltas are not passed on, only whole texts, and the `usage` event carries totals only.
 - **Fast, deterministic tests.** The agent-core tests run without an external binary. The opencode ones are slower

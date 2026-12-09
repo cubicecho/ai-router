@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
 import { errorMessage } from '@cubicecho/agent-core';
 
 /** The user opencode's Basic auth takes. */
@@ -22,6 +23,10 @@ const LISTENING = /server listening on (https?:\/\/\S+)/;
 export const OPENCODE_HOME = '.opencode';
 /** The id the router's `/v1` has as an opencode provider. `ai-router` is taken by opencode's own catalogue. */
 export const PROVIDER_ID = 'cubic-router';
+/** The agent a run's session is on, defined in the task's config with the run's system prompt as its `system`. */
+export const RUN_AGENT = 'cubic-router';
+/** The folder of the server plugin that makes the run agent's `system` the whole system prompt. */
+export const SYSTEM_PLUGIN = fileURLToPath(new URL('./opencode-plugin', import.meta.url));
 /** The name the workspace's MCP server has in opencode; its tools are `<name>_<tool>`. */
 export const WORKSPACE_SERVER = 'workspace';
 /** The event a stream opens with. */
@@ -30,8 +35,10 @@ const CONNECTED = 'server.connected';
 const NO_CONTENT = 204;
 
 /**
- * The server's own config: only the router's provider may be used, the title agent is off, and every built-in tool is
- * denied, so a run has the workspace's tools and the question tool alone. Permission rules match last-first.
+ * The server's own config: only the router's provider may be used, every built-in tool is denied, so a run has the
+ * workspace's tools and the question tool alone, and the system plugin sends the run's system prompt in place of
+ * opencode's. The title agent is off, and so are the built-in primary agents, so an attached TUI can't switch a
+ * session to opencode's prompt. Permission rules match last-first.
  */
 export const GLOBAL_CONFIG = {
   update: 'disable',
@@ -41,7 +48,8 @@ export const GLOBAL_CONFIG = {
     { action: 'provider.use', resource: '*', effect: 'deny' },
     { action: 'provider.use', resource: PROVIDER_ID, effect: 'allow' },
   ],
-  agents: { title: { disabled: true } },
+  agents: { title: { disabled: true }, build: { disabled: true }, plan: { disabled: true } },
+  plugins: [{ package: SYSTEM_PLUGIN, options: { agent: RUN_AGENT } }],
   permissions: [
     { action: '*', resource: '*', effect: 'deny' },
     { action: `${WORKSPACE_SERVER}_*`, resource: '*', effect: 'allow' },

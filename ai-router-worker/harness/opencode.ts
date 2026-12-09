@@ -3,11 +3,11 @@
  *
  * @remarks
  * Each task has a folder of its own under the worker's root, `tasks/<taskId>`, which is its session's location. The
- * worker writes an `opencode.jsonc` there with the router's `/v1` as the provider and the workspace's MCP door as the
- * only MCP server; the server's own config denies every built-in tool (`opencode-server.ts`). A run:
+ * worker writes an `opencode.jsonc` there with the router's `/v1` as the provider, the workspace's MCP door as the
+ * only MCP server, and the run agent with the run's system prompt; the server's own config denies every built-in tool,
+ * and its system plugin sends that prompt in place of opencode's (`opencode-server.ts`, `opencode-plugin/`). A run:
  *
- * - resumes the task's session, or makes one in the folder;
- * - sets the task's system prompt as the session's `ai-router.system` instruction entry;
+ * - resumes the task's session, or makes one in the folder, on the run agent;
  * - answers a question the last run ended on with the newest message, or prompts it (the whole conversation, when the
  *   session is new);
  * - follows the session's events into run events, and ends on `session.execution.succeeded` (`idle`), a form or a
@@ -41,14 +41,13 @@ import {
   OpenCodeRequestError,
   type OpenCodeServer,
   PROVIDER_ID,
+  RUN_AGENT,
 } from './opencode-server.ts';
 import { promptOf } from './prompt.ts';
 import { createTerminalStream, loadPty, type TerminalDoors, type TerminalStream } from './terminal.ts';
 
 /** A task id that is safe as a folder name. */
 const SAFE_ID = /^[A-Za-z0-9_-]+$/;
-/** The instruction entry the task's system prompt is set as. */
-const SYSTEM_ENTRY = 'ai-router.system';
 /** The status of a session that isn't there. */
 const NOT_FOUND = 404;
 /** How a steering prompt is delivered: at the next step of the turn going on. */
@@ -314,12 +313,13 @@ export function createOpenCodeHarness(options: OpenCodeHarnessOptions): OpenCode
     run.steering.set(stringOf(fieldOf(sent, 'data'), 'id'), text);
   };
 
-  /** Resumes the task's session, or makes one in its folder. */
+  /** Resumes the task's session, or makes one in its folder, on the run agent and the run's model. */
   const openSession = async (server: OpenCodeServer, assignment: Assignment, folder: string): Promise<string> => {
     const model = { providerID: PROVIDER_ID, id: assignment.model };
     if (assignment.harnessSession !== null) {
       try {
         await server.request('GET', `/api/session/${assignment.harnessSession}`);
+        await server.request('POST', `/api/session/${assignment.harnessSession}/agent`, { agent: RUN_AGENT });
         await server.request('POST', `/api/session/${assignment.harnessSession}/model`, { model });
         return assignment.harnessSession;
       } catch (error) {
@@ -332,7 +332,11 @@ export function createOpenCodeHarness(options: OpenCodeHarnessOptions): OpenCode
         );
       }
     }
-    const created = await server.request('POST', '/api/session', { location: { directory: folder }, model });
+    const created = await server.request('POST', '/api/session', {
+      location: { directory: folder },
+      agent: RUN_AGENT,
+      model,
+    });
     return stringOf(fieldOf(created, 'data'), 'id');
   };
 
@@ -392,11 +396,6 @@ export function createOpenCodeHarness(options: OpenCodeHarnessOptions): OpenCode
     run.unlisten.push(server.listen(sessionId, (event) => onEvent(run, event)));
     const newest = listOf(await server.request('GET', `/api/session/${sessionId}/message?order=desc&limit=1`), 'data');
     run.before = newest.length === 0 ? undefined : stringOf(newest[0], 'id');
-    if (assignment.systemPrompt !== null && assignment.systemPrompt !== '') {
-      await server.request('PUT', `/api/experimental/session/${sessionId}/instructions/entries/${SYSTEM_ENTRY}`, {
-        value: assignment.systemPrompt,
-      });
-    }
     run.server = server;
     run.sessionId = sessionId;
     if (run.isStopped) {

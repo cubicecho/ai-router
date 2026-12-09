@@ -124,6 +124,16 @@ function modelCalls(): ModelCall[] {
   return app.modelCalls as ModelCall[];
 }
 
+/**
+ * The system messages of a model call.
+ *
+ * @param call - The call.
+ * @returns Their contents.
+ */
+function systemOf(call: ModelCall | undefined): unknown[] {
+  return (call?.messages ?? []).filter((message) => message.role === 'system').map((message) => message.content);
+}
+
 /** Wakes the worker to claim what was queued. */
 function wake(): void {
   app.push({ type: ChannelMessageType.Wake });
@@ -151,7 +161,7 @@ describe.skipIf(OPENCODE === undefined)('the opencode harness', () => {
   });
 
   it(
-    'runs a task to idle with only the workspace tools, the system prompt, its answer, usage and session',
+    "runs a task to idle with only the workspace tools, the run's system prompt alone, its answer, usage and session",
     async () => {
       expect(app.hellos[0]?.harnesses).toEqual([{ name: Harness.OpenCode, models: [] }]);
       app.model = (_request, response) => streamAnswer(response, 'Hello there');
@@ -167,7 +177,9 @@ describe.skipIf(OPENCODE === undefined)('the opencode harness', () => {
       const [call] = modelCalls();
       // opencode's own tools are denied; its question tool is the one it keeps.
       expect(call?.tools?.map((tool) => tool.function.name)).toEqual(['question']);
-      expect(String(call?.messages[0]?.content)).toContain('Be brief.');
+      // The run's system prompt is the whole of it: not opencode's coding-agent prompt, its model, date or environment.
+      expect(systemOf(call)).toEqual(['Be brief.']);
+      expect(JSON.stringify(call?.messages)).not.toMatch(/OpenCode|# Your Model|<env>/);
       const kinds = (app.events.get(assignment.runId) ?? []).map((event) => event.kind);
       expect(kinds).toEqual(expect.arrayContaining([RunEventKind.Turn, RunEventKind.Output, RunEventKind.Usage]));
     },
@@ -196,12 +208,39 @@ describe.skipIf(OPENCODE === undefined)('the opencode harness', () => {
         messages: [{ role: 'assistant', content: 'Answer 2' }],
         harnessSession: done?.harnessSession,
       });
+      expect(systemOf(modelCalls()[1])).toEqual(['Be brief.']);
       const spoken = modelCalls()[1]?.messages.filter((message) => message.role !== 'system');
       expect(spoken?.map((message) => [message.role, message.content])).toEqual([
         ['user', 'One.'],
         ['assistant', 'Answer 1'],
         ['user', 'Two.'],
       ]);
+    },
+    RUN_TIMEOUT_MS * 2,
+  );
+
+  it(
+    'sends no system prompt at all for a run that has none, on its first run and its next',
+    async () => {
+      app.model = (_request, response) => streamAnswer(response, 'Fine');
+      const first = queue([{ role: 'user', content: 'One.' }], { systemPrompt: null });
+      wake();
+      const done = await finishOf(first.runId);
+      const next = queue(
+        [
+          { role: 'user', content: 'One.' },
+          { role: 'assistant', content: 'Fine' },
+          { role: 'user', content: 'Two.' },
+        ],
+        { taskId: first.taskId, harnessSession: done?.harnessSession ?? null, systemPrompt: null },
+      );
+      wake();
+      expect(await finishOf(next.runId)).toMatchObject({ outcome: RunOutcome.Idle });
+      expect(modelCalls()).toHaveLength(2);
+      for (const call of modelCalls()) {
+        expect(systemOf(call)).toEqual([]);
+        expect(JSON.stringify(call.messages)).not.toMatch(/OpenCode|# Your Model|<env>/);
+      }
     },
     RUN_TIMEOUT_MS * 2,
   );

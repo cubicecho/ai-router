@@ -84,8 +84,12 @@ describe("opencode's events as run events", () => {
 });
 
 describe("a task's opencode.jsonc", () => {
-  it('names the router as the cubic-router provider with the runner model, and the workspace door as the only MCP server', () => {
-    expect(taskConfig({ model: 'lan/qwen3', modelsUrl: 'http://app/v1', mcpUrl: 'http://app/mcp/w/work' })).toEqual({
+  const door = { model: 'lan/qwen3', modelsUrl: 'http://app/v1', mcpUrl: 'http://app/mcp/w/work' };
+
+  it('names the router as the cubic-router provider, the workspace door, and the run agent with its prompt', () => {
+    expect(taskConfig({ ...door, systemPrompt: 'Be brief.' })).toEqual({
+      default_agent: 'cubic-router',
+      agents: { 'cubic-router': { mode: 'primary', system: 'Be brief.' } },
       providers: {
         'cubic-router': {
           name: 'ai-router',
@@ -96,5 +100,13 @@ describe("a task's opencode.jsonc", () => {
       },
       mcp: { servers: { workspace: { type: 'remote', url: 'http://app/mcp/w/work', codemode: false } } },
     });
+  });
+
+  it('gives the run agent no system when the run has no system prompt', () => {
+    expect(taskConfig({ ...door, systemPrompt: null })).toMatchObject({
+      agents: { 'cubic-router': { mode: 'primary' } },
+    });
+    expect(taskConfig({ ...door, systemPrompt: '' })).not.toHaveProperty(['agents', 'cubic-router', 'system']);
+    expect(taskConfig({ ...door, systemPrompt: null })).not.toHaveProperty(['agents', 'cubic-router', 'system']);
   });
 });
