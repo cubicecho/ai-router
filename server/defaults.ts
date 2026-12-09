@@ -97,3 +97,34 @@ export const TOOLS_DEFAULTS: Readonly<ToolsSettings> = Object.freeze({
   testTimeoutMs: 15_000,
   maxRequestBodyBytes: 4_194_304,
 });
+
+/** How the app keeps its workers. */
+export interface WorkerSettings {
+  /** How long a worker whose channel closed may take to dial in again before its open runs fail. */
+  reconnectGraceMs: number;
+  /** How often an open channel gets a heartbeat comment. */
+  heartbeatMs: number;
+  /** The largest body a worker door takes: a finish carries every message its run added. */
+  bodyLimit: string;
+}
+
+/** The workers' defaults. `heartbeatMs` is `WORKER_HEARTBEAT_MS` in `protocol/worker.ts`, which the worker reads too. */
+export const WORKER_DEFAULTS: Readonly<WorkerSettings> = Object.freeze({
+  reconnectGraceMs: 30_000,
+  heartbeatMs: 15_000,
+  bodyLimit: '20mb',
+});
+
+/** How tasks are made and waited on. */
+export interface TaskSettings {
+  /** The longest title made from a task's first message, in characters. */
+  titleLength: number;
+  /** How long a `/v1` chat completion on a runner waits for its run before it answers 504. The task goes on. */
+  chatTimeoutMs: number;
+}
+
+/** The tasks' defaults. */
+export const TASK_DEFAULTS: Readonly<TaskSettings> = Object.freeze({
+  titleLength: 80,
+  chatTimeoutMs: 600_000,
+});

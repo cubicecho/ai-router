@@ -1,0 +1,256 @@
+import { badInput, conflict, notFound } from '@cubicecho/server-kit/graphql';
+import { and, desc, eq, isNull } from 'drizzle-orm';
+import { ChannelMessageType } from '../../protocol/worker.ts';
+import type { Transaction } from '../db/client.ts';
+import { runs } from '../db/tables/runs.ts';
+import { spaceRunners } from '../db/tables/space-runners.ts';
+import { spaces } from '../db/tables/spaces.ts';
+import { type Task, tasks } from '../db/tables/tasks.ts';
+import { RunStatus } from '../runs/vocabulary.ts';
+import { appendMessages } from './conversation.ts';
+import { publishTask, type TaskRuntime } from './runtime.ts';
+import { TaskStatus } from './vocabulary.ts';
+import { wakeWorkers } from './wake.ts';
+
+// What people and apps do to tasks. Each change is published on the live bus once it has committed, and a task that
+// becomes `queued` wakes the workers that may take it.
+
+/** What starting a task takes. */
+export interface StartTaskInput {
+  /** The space's slug. */
+  space: string;
+  /** The first message: what to do. */
+  message: string;
+  /** Made from the message when left out. */
+  title?: string | null;
+  /** One of the space's runners. Left out, the space's default runs it. */
+  runnerId?: string | null;
+}
+
+/** The statuses a task may be stopped in. */
+const STOPPABLE: readonly TaskStatus[] = [TaskStatus.Queued, TaskStatus.Running];
+/** The statuses a task may be retried from. */
+const RETRYABLE: readonly TaskStatus[] = [TaskStatus.Failed, TaskStatus.Cancelled];
+
+/**
+ * A title from a task's first message: its first line, cut to the longest title.
+ *
+ * @param message - The message.
+ * @param length - The longest title.
+ * @returns The title.
+ */
+export function titleFrom(message: string, length: number): string {
+  const line = message.trim().split('\n')[0]?.trim() ?? '';
+  if (line === '') {
+    return 'Untitled task';
+  }
+  return line.length <= length ? line : `${line.slice(0, length - 1).trimEnd()}…`;
+}
+
+/**
+ * Locks a task.
+ *
+ * @param tx - The transaction.
+ * @param taskId - The task.
+ * @returns It.
+ * @throws NOT_FOUND when there is no such task.
+ */
+async function lockTask(tx: Transaction, taskId: string): Promise<Task> {
+  const [task] = await tx.select().from(tasks).where(eq(tasks.id, taskId)).for('update');
+  if (task === undefined) {
+    throw notFound('Task not found.');
+  }
+  return task;
+}
+
+/**
+ * Sets a task's status.
+ *
+ * @param tx - The transaction that locked it.
+ * @param taskId - The task.
+ * @param status - Its new status.
+ * @returns It, changed.
+ */
+async function setStatus(tx: Transaction, taskId: string, status: TaskStatus): Promise<Task> {
+  const [task] = await tx.update(tasks).set({ status, updatedAt: new Date() }).where(eq(tasks.id, taskId)).returning();
+  if (task === undefined) {
+    throw notFound('Task not found.');
+  }
+  return task;
+}
+
+/**
+ * Publishes a task that changed, and wakes the workers when it is queued.
+ *
+ * @param runtime - The runtime.
+ * @param task - The task as it is now.
+ * @returns The task.
+ */
+async function changed(runtime: TaskRuntime, task: Task): Promise<Task> {
+  publishTask(runtime, task);
+  if (task.status === TaskStatus.Queued) {
+    await wakeWorkers(runtime, task.spaceId);
+  }
+  return task;
+}
+
+/**
+ * Cancels a task's open run, if it has one that is running: marks it `cancelled` and tells its worker to stop it.
+ * The run stays open (`ended_at` null) until the worker's finish, or its worker going away, ends it.
+ *
+ * @param tx - The transaction that locked the task.
+ * @param taskId - The task.
+ * @returns The worker to tell, once the transaction has committed, and the run.
+ */
+async function cancelRun(tx: Transaction, taskId: string): Promise<{ workerId: string; runId: string } | undefined> {
+  const [run] = await tx
+    .update(runs)
+    .set({ status: RunStatus.Cancelled })
+    .where(and(eq(runs.taskId, taskId), eq(runs.status, RunStatus.Running), isNull(runs.endedAt)))
+    .returning({ id: runs.id, workerId: runs.workerId });
+  return run?.workerId == null ? undefined : { workerId: run.workerId, runId: run.id };
+}
+
+/**
+ * Starts a task: queued, with its first message.
+ *
+ * @param runtime - The runtime.
+ * @param input - The space, the message, and an optional title and runner.
+ * @returns The task.
+ * @throws NOT_FOUND for an unknown space; BAD_USER_INPUT for an empty message or a runner of another space.
+ */
+export async function startTask(runtime: TaskRuntime, input: StartTaskInput): Promise<Task> {
+  if (input.message.trim() === '') {
+    throw badInput('A task needs a message: what to do.');
+  }
+  const task = await runtime.db.transaction(async (tx) => {
+    const [space] = await tx.select({ id: spaces.id }).from(spaces).where(eq(spaces.slug, input.space));
+    if (space === undefined) {
+      throw notFound(`There is no space "${input.space}".`);
+    }
+    const runnerId = input.runnerId ?? null;
+    if (runnerId !== null) {
+      const [runner] = await tx
+        .select({ id: spaceRunners.id })
+        .from(spaceRunners)
+        .where(and(eq(spaceRunners.id, runnerId), eq(spaceRunners.spaceId, space.id)));
+      if (runner === undefined) {
+        throw badInput("That runner is not one of the space's.");
+      }
+    }
+    const title = input.title?.trim() || titleFrom(input.message, runtime.taskSettings.titleLength);
+    const [made] = await tx
+      .insert(tasks)
+      .values({ spaceId: space.id, title, runnerId, status: TaskStatus.Queued })
+      .returning();
+    if (made === undefined) {
+      throw new Error('Starting a task wrote nothing.');
+    }
+    await appendMessages(tx, made.id, [{ role: 'user', content: input.message }]);
+    return made;
+  });
+  return changed(runtime, task);
+}
+
+/**
+ * Sends a person's message to a task. A running task is steered: the text goes to its run's worker, and comes back
+ * in the run's finish as one of the messages it added. Any other task keeps the message and is queued, so its next
+ * run picks the conversation up.
+ *
+ * @param runtime - The runtime.
+ * @param taskId - The task.
+ * @param text - The message.
+ * @returns The task.
+ * @throws NOT_FOUND for an unknown task; BAD_USER_INPUT for an empty message; CONFLICT when a running task's worker
+ * is offline, so the steering can't reach it.
+ */
+export async function sendToTask(runtime: TaskRuntime, taskId: string, text: string): Promise<Task> {
+  if (text.trim() === '') {
+    throw badInput('The message is empty.');
+  }
+  const result = await runtime.db.transaction(async (tx) => {
+    const task = await lockTask(tx, taskId);
+    if (task.status === TaskStatus.Running) {
+      const [run] = await tx
+        .select({ id: runs.id, workerId: runs.workerId })
+        .from(runs)
+        .where(and(eq(runs.taskId, taskId), eq(runs.status, RunStatus.Running), isNull(runs.endedAt)))
+        .orderBy(desc(runs.startedAt))
+        .limit(1);
+      return { task, steer: run };
+    }
+    await appendMessages(tx, taskId, [{ role: 'user', content: text }]);
+    return { task: task.status === TaskStatus.Queued ? task : await setStatus(tx, taskId, TaskStatus.Queued) };
+  });
+  if (result.steer === undefined) {
+    return result.task.status === TaskStatus.Queued ? changed(runtime, result.task) : result.task;
+  }
+  const { id: runId, workerId } = result.steer;
+  const isSent = workerId !== null && runtime.workers.send(workerId, { type: ChannelMessageType.Input, runId, text });
+  if (!isSent) {
+    throw conflict("The task's worker is offline, so the message can't reach its run. Try again once it is back.");
+  }
+  return result.task;
+}
+
+/**
+ * Stops a queued or running task: it is `cancelled`, and a running run's worker is told to stop it.
+ *
+ * @param runtime - The runtime.
+ * @param taskId - The task.
+ * @returns The task.
+ * @throws NOT_FOUND for an unknown task; BAD_USER_INPUT for a task that is neither queued nor running.
+ */
+export async function stopTask(runtime: TaskRuntime, taskId: string): Promise<Task> {
+  const { task, cancel } = await runtime.db.transaction(async (tx) => {
+    const locked = await lockTask(tx, taskId);
+    if (!STOPPABLE.includes(locked.status)) {
+      throw badInput(`Only a queued or running task can be stopped; this one is ${locked.status}.`);
+    }
+    const cancelled = await cancelRun(tx, taskId);
+    return { task: await setStatus(tx, taskId, TaskStatus.Cancelled), cancel: cancelled };
+  });
+  if (cancel !== undefined) {
+    runtime.workers.send(cancel.workerId, { type: ChannelMessageType.Cancel, runId: cancel.runId });
+  }
+  return changed(runtime, task);
+}
+
+/**
+ * Closes a task: it is `done`. A running run is stopped first. A new message reopens it.
+ *
+ * @param runtime - The runtime.
+ * @param taskId - The task.
+ * @returns The task.
+ * @throws NOT_FOUND for an unknown task.
+ */
+export async function closeTask(runtime: TaskRuntime, taskId: string): Promise<Task> {
+  const { task, cancel } = await runtime.db.transaction(async (tx) => {
+    await lockTask(tx, taskId);
+    const cancelled = await cancelRun(tx, taskId);
+    return { task: await setStatus(tx, taskId, TaskStatus.Done), cancel: cancelled };
+  });
+  if (cancel !== undefined) {
+    runtime.workers.send(cancel.workerId, { type: ChannelMessageType.Cancel, runId: cancel.runId });
+  }
+  return changed(runtime, task);
+}
+
+/**
+ * Queues a failed or cancelled task again.
+ *
+ * @param runtime - The runtime.
+ * @param taskId - The task.
+ * @returns The task.
+ * @throws NOT_FOUND for an unknown task; BAD_USER_INPUT for a task that is neither failed nor cancelled.
+ */
+export async function retryTask(runtime: TaskRuntime, taskId: string): Promise<Task> {
+  const task = await runtime.db.transaction(async (tx) => {
+    const locked = await lockTask(tx, taskId);
+    if (!RETRYABLE.includes(locked.status)) {
+      throw badInput(`Only a failed or cancelled task can be retried; this one is ${locked.status}.`);
+    }
+    return setStatus(tx, taskId, TaskStatus.Queued);
+  });
+  return changed(runtime, task);
+}

@@ -44,7 +44,7 @@ describe('the app over HTTP', () => {
     expect(response.status).toBe(HttpStatus.NotFound);
   });
 
-  it.each(['/workers/hello', '/runs/abc/events'])('answers 501 on %s until its step', async (path) => {
+  it.each(['/runs/abc/events'])('answers 501 on %s until its step', async (path) => {
     const response = await fetch(`${base}${path}`, { method: 'POST' });
     expect(response.status).toBe(HTTP_NOT_IMPLEMENTED);
   });
