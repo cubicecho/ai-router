@@ -1,0 +1,68 @@
+# Two ai-router workers on one machine, each in its own container with its own limits. Copy this file beside the
+# checkout, set AI_ROUTER_URL, and `docker compose -f docker-compose.workers.example.yml up -d --build`.
+#
+# - worker-1 runs `agent-core` tasks. worker-2 also offers `claude`: its image has Claude Code, and it uses the
+#   sign-in in CLAUDE_CONFIG_HOST_DIR (./claude-config). Make that folder first, owned by the container's user
+#   (`mkdir claude-config && sudo chown 1000:1000 claude-config`), then sign in there once:
+#   `docker compose -f docker-compose.workers.example.yml run --rm worker-2 claude`.
+# - The app's AI_ROUTER_PUBLIC_URL must be an address these containers reach: each run calls the space's /v1 and /mcp
+#   under it.
+# - Both mount the host's /etc/machine-id, so the app shows them under one machine.
+# No auth: run workers only on a network you trust.
+name: ai-router-workers
+
+x-worker-env: &worker-env
+  AI_ROUTER_URL: ${AI_ROUTER_URL:?set AI_ROUTER_URL to the app, such as http://ai-router.lan:3000}
+  # The space slugs the workers serve, comma-separated. Empty: any space.
+  WORKER_SPACES: ${WORKER_SPACES:-}
+  WORKER_MAX_RUNS: ${WORKER_MAX_RUNS:-1}
+
+x-worker: &worker
+  restart: unless-stopped
+  # tini as PID 1 reaps the runs' children; node still gets SIGTERM and finishes its runs within the stop grace.
+  init: true
+  stop_grace_period: 15s
+
+services:
+  worker-1:
+    <<: *worker
+    image: ${AI_ROUTER_WORKER_IMAGE:-ai-router-worker}
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    environment:
+      <<: *worker-env
+      WORKER_NAME: ${WORKER_NAME_PREFIX:-worker}-1
+    volumes:
+      - /etc/machine-id:/etc/machine-id:ro
+      - worker-1-work:/work
+    cpus: 2
+    mem_limit: 2g
+    pids_limit: 512
+
+  worker-2:
+    <<: *worker
+    image: ${AI_ROUTER_WORKER_CLAUDE_IMAGE:-ai-router-worker:claude}
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+      args:
+        WITH_CLAUDE: "1"
+    environment:
+      <<: *worker-env
+      WORKER_NAME: ${WORKER_NAME_PREFIX:-worker}-2
+      # acceptEdits asks a person before anything but edits and the space's tools. bypassPermissions never asks:
+      # give it only a container you can throw away.
+      WORKER_CLAUDE_PERMISSION_MODE: ${WORKER_CLAUDE_PERMISSION_MODE:-acceptEdits}
+    volumes:
+      - /etc/machine-id:/etc/machine-id:ro
+      # A task's later runs resume its Claude session: they need both its folder and the session, kept here.
+      - worker-2-work:/work
+      - ${CLAUDE_CONFIG_HOST_DIR:-./claude-config}:/claude
+    cpus: 4
+    mem_limit: 4g
+    pids_limit: 1024
+
+volumes:
+  worker-1-work:
+  worker-2-work:

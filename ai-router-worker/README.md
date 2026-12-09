@@ -96,33 +96,38 @@ a resumed run only works on the machine, and the `WORKER_ROOT`, that ran the tas
 
 ## In Docker
 
-Give each worker its own container with its own limits, and mount the host's `/etc/machine-id` read-only so the
-app groups the containers under their machine:
+Build the image from an ai-router checkout with
+[`Dockerfile.worker`](https://github.com/cubicecho/ai-router/blob/main/Dockerfile.worker). Give each worker its own
+container with its own limits, and mount the host's `/etc/machine-id` read-only so the app groups the containers
+under their machine:
 
 ```sh
-docker run -d --name ai-router-worker-1 \
+docker build -f Dockerfile.worker -t ai-router-worker .
+docker run -d --init --name ai-router-worker-1 \
   --memory 2g --cpus 2 --pids-limit 512 \
   -v /etc/machine-id:/etc/machine-id:ro \
-  -v "$PWD/work:/work" \
+  -v ai-router-work-1:/work \
   -e AI_ROUTER_URL=http://ai-router.lan:3000 \
   -e WORKER_NAME=box-1 \
-  -e WORKER_ROOT=/work \
   -e WORKER_SPACES=default \
-  <image> npm run ai-router-worker
+  ai-router-worker
 ```
 
-Stop it with `docker stop`, which sends SIGTERM and gives it ten seconds to report its runs.
+The image sets `WORKER_ROOT=/work`. `--init` reaps the runs' children. Stop it with `docker stop`, which sends SIGTERM
+and gives it ten seconds to report its runs.
+[`docker-compose.workers.example.yml`](https://github.com/cubicecho/ai-router/blob/main/docker-compose.workers.example.yml)
+runs two workers on one machine this way.
 
-**For the `claude` harness in Docker,** install Claude Code in the image and mount a Claude config folder that is
-signed in, so the container uses your sign-in and keeps its sessions between restarts. Claude Code reads
-`~/.claude/` and `~/.claude.json` for the container's user, or the folder `CLAUDE_CONFIG_DIR` names:
+**For the `claude` harness in Docker,** build the image with Claude Code in it (`--build-arg WITH_CLAUDE=1`, and
+`--build-arg CLAUDE_CODE_VERSION=<version>` to pin it) and mount a Claude config folder that is signed in, so the
+container uses your sign-in and keeps its sessions between restarts. The image sets `CLAUDE_CONFIG_DIR=/claude`:
 
 ```sh
   -v "$HOME/.claude-worker:/claude" \
-  -e CLAUDE_CONFIG_DIR=/claude \
 ```
 
-Sign in once with that folder (`CLAUDE_CONFIG_DIR=$HOME/.claude-worker claude`). Keep `WORKER_ROOT` on a volume too,
+The folder must be writable by the container's user (uid 1000). Sign in once with it:
+`docker run --rm -it -v "$HOME/.claude-worker:/claude" ai-router-worker:claude claude`. Keep `WORKER_ROOT` on a volume too,
 since `--resume` needs the task's folder as well as its session.
 
 ## Several workers on one machine

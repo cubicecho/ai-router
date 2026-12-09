@@ -26,15 +26,26 @@ provider key or a server's config.
 
 ## Docker, and several per machine
 
-One container per worker, each with its own limits, `WORKER_NAME` and `WORKER_ROOT`, and the host's machine id
-mounted so the app groups them:
+`Dockerfile.worker` builds the worker's image: Node 26, the worker's code and `protocol/`, the production
+dependencies with `node-pty` built in a build stage, as user `node`. `--build-arg WITH_CLAUDE=1` adds Claude Code
+(`@anthropic-ai/claude-code`, `CLAUDE_CODE_VERSION` to pin it) for the `claude` harness. `WORKER_ROOT` is `/work` and
+`CLAUDE_CONFIG_DIR` is `/claude`: mount a volume on each.
 
 ```sh
-docker run -d --name ai-router-worker-1 --memory 2g --cpus 2 \
-  -v /etc/machine-id:/etc/machine-id:ro -v "$PWD/work-1:/work" \
-  -e AI_ROUTER_URL=http://ai-router.lan:3000 -e WORKER_NAME=box-1 -e WORKER_ROOT=/work \
-  <image> npm run ai-router-worker
+docker build -f Dockerfile.worker -t ai-router-worker .
+docker run -d --init --name ai-router-worker-1 --memory 2g --cpus 2 \
+  -v /etc/machine-id:/etc/machine-id:ro -v ai-router-work-1:/work \
+  -e AI_ROUTER_URL=http://ai-router.lan:3000 -e WORKER_NAME=box-1 \
+  ai-router-worker
 ```
+
+- **One app and a worker on one machine:** `docker compose --profile worker up` starts a worker beside the app. It
+  shares the app's network, so the default `AI_ROUTER_PUBLIC_URL` (`http://localhost:3000`) reaches the app.
+- **Several workers on a machine:** `docker-compose.workers.example.yml` runs two, each with its own CPU and memory
+  limits, name and `/work` volume, and the host's machine id so the app groups them. The second is built with Claude
+  Code and mounts a signed-in Claude config folder.
+- `--init` (compose's `init: true`) puts tini in front, which reaps the runs' children; the worker still gets
+  SIGTERM and finishes its runs.
 
 Use `WORKER_SPACES`, a space's listed workers, or a runner tied to a worker or machine, to say which worker runs what.
 
