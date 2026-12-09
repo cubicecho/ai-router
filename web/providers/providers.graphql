@@ -1,0 +1,44 @@
+fragment ProviderFields on Provider {
+  id
+  name
+  baseUrl
+  hasApiKey
+}
+
+query Providers {
+  providers(orderBy: { name: { direction: asc, priority: 1 } }) {
+    ...ProviderFields
+  }
+}
+
+query TestProvider($id: UUID!) {
+  testProvider(id: $id) {
+    ok
+    models
+    error
+  }
+}
+
+mutation CreateProvider($values: CreateProviderInput!) {
+  createProvider(values: $values) {
+    ...ProviderFields
+  }
+}
+
+mutation UpdateProvider($id: UUID!, $set: UpdateProviderInput!) {
+  updateProvider(where: { id: { eq: $id } }, set: $set) {
+    ...ProviderFields
+  }
+}
+
+mutation SetProviderApiKey($id: UUID!, $apiKey: String) {
+  setProviderApiKey(id: $id, apiKey: $apiKey) {
+    ...ProviderFields
+  }
+}
+
+mutation DeleteProvider($id: UUID!) {
+  deleteProvider(where: { id: { eq: $id } }) {
+    id
+  }
+}

@@ -1,0 +1,57 @@
+fragment ServerFields on Server {
+  id
+  name
+  kind
+  url
+  command
+  args
+  envNames
+  headerNames
+}
+
+query Servers {
+  servers(orderBy: { name: { direction: asc, priority: 1 } }) {
+    ...ServerFields
+  }
+}
+
+mutation CreateServer($values: CreateServerInput!) {
+  createServer(values: $values) {
+    ...ServerFields
+  }
+}
+
+mutation UpdateServer($id: UUID!, $set: UpdateServerInput!) {
+  updateServer(where: { id: { eq: $id } }, set: $set) {
+    ...ServerFields
+  }
+}
+
+mutation SetServerEnv($id: UUID!, $env: [SecretEntryInput!]!) {
+  setServerEnv(id: $id, env: $env) {
+    ...ServerFields
+  }
+}
+
+mutation SetServerHeaders($id: UUID!, $headers: [SecretEntryInput!]!) {
+  setServerHeaders(id: $id, headers: $headers) {
+    ...ServerFields
+  }
+}
+
+mutation DeleteServer($id: UUID!) {
+  deleteServer(where: { id: { eq: $id } }) {
+    id
+  }
+}
+
+mutation TestServer($id: ID!) {
+  testServer(id: $id) {
+    ok
+    tools {
+      name
+      description
+    }
+    error
+  }
+}

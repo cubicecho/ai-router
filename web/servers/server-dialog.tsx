@@ -1,0 +1,278 @@
+import { useMutation } from '@tanstack/react-query';
+import {
+  CreateServerDocument,
+  type ServerFieldsFragment,
+  SetServerEnvDocument,
+  SetServerHeadersDocument,
+  UpdateServerDocument,
+} from '@/__generated__/graphql';
+import { InputField, SelectField, SwitchField, TextareaField, useAppForm } from '@/components/app-form';
+import { DialogLayout } from '@/components/dialog-layout';
+import { formWrapperSlot } from '@/components/form-wrapper';
+import { KeyValueRowsField } from '@/components/key-value-rows-field';
+import { Button } from '@/components/ui/button';
+import { request } from '@/lib/gql';
+import { headersError } from '@/lib/http-headers';
+import { httpUrlError } from '@/lib/http-url';
+import { useInvalidate } from '@/lib/invalidate';
+import { duplicateKeys, type KeyValueRow } from '@/lib/key-value';
+import { NAME_HINT, nameError } from '@/providers/names';
+import { SERVERS_QUERY_KEYS } from '@/servers/query-keys';
+import {
+  missingValueError,
+  rowsOfNames,
+  type SecretEntry,
+  type ServerKindValue,
+  type ServerValues,
+  secretEntriesOf,
+  serverValuesOf,
+  textFromArgs,
+} from '@/servers/server-draft';
+
+/** What the server dialog is given. */
+export interface ServerDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The server to edit, or null to add one. */
+  server: ServerFieldsFragment | null;
+}
+
+/** What one save sends: the row, and the secrets when they are replaced. */
+interface ServerSave {
+  values: ServerValues;
+  secrets: SecretEntry[] | null;
+}
+
+/** The kinds, as the select offers them. */
+const KIND_OPTIONS = [
+  { value: 'url', label: 'A URL (Streamable HTTP)' },
+  { value: 'command', label: 'A command the app runs (stdio)' },
+];
+
+/** What a server's secrets are called, by kind. */
+const SECRETS_WORDS = {
+  url: { many: 'headers', one: 'header', key: 'Name', add: 'Add header', field: 'Headers' },
+  command: { many: 'environment', one: 'variable', key: 'Variable', add: 'Add variable', field: 'Environment' },
+} as const satisfies Record<ServerKindValue, Record<string, string>>;
+
+/**
+ * Saves a server's row, then replaces its secrets when asked.
+ *
+ * @param server - The server edited, or null for a new one.
+ * @param save - The row and the secrets.
+ * @returns Settles once both are written.
+ */
+async function saveServer(server: ServerFieldsFragment | null, { values, secrets }: ServerSave) {
+  let id: string;
+  if (server === null) {
+    id = (await request(CreateServerDocument, { values })).createServer.id;
+  } else {
+    const { updateServer } = await request(UpdateServerDocument, { id: server.id, set: values });
+    if (updateServer === null) {
+      throw new Error('That server is gone. Someone may have deleted it.');
+    }
+    id = updateServer.id;
+  }
+  if (secrets === null) {
+    return;
+  }
+  if (values.kind === 'url') {
+    await request(SetServerHeadersDocument, { id, headers: secrets });
+  } else {
+    await request(SetServerEnvDocument, { id, env: secrets });
+  }
+}
+
+/**
+ * The names a server has set for a kind.
+ *
+ * @param server - The server, or null for a new one.
+ * @param kind - The kind.
+ * @returns Its header names for a URL, its variable names for a command.
+ */
+function namesOf(server: ServerFieldsFragment | null, kind: ServerKindValue): string[] {
+  if (server === null) {
+    return [];
+  }
+  return kind === 'url' ? server.headerNames : server.envNames;
+}
+
+/**
+ * Checks the secret rows.
+ *
+ * @param rows - The rows typed.
+ * @param kind - The server's kind.
+ * @returns What is wrong with the first bad row, or undefined.
+ */
+function secretsError(rows: readonly KeyValueRow[], kind: ServerKindValue): string | undefined {
+  const words = SECRETS_WORDS[kind];
+  if (kind === 'url') {
+    const error = headersError(rows);
+    if (error !== undefined) {
+      return error;
+    }
+  } else if (duplicateKeys(rows).length > 0) {
+    return 'Each variable may be set once.';
+  }
+  return missingValueError(rows, words.one);
+}
+
+/** Adds or edits an MCP server: a URL with headers, or a command with arguments and an environment. */
+export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) {
+  const invalidate = useInvalidate();
+  const isEdit = server !== null;
+  const initialKind: ServerKindValue = server?.kind ?? 'url';
+  const save = useMutation({
+    mutationFn: (values: ServerSave) => saveServer(server, values),
+    onSuccess: () => {
+      void invalidate(SERVERS_QUERY_KEYS.all);
+      onOpenChange(false);
+    },
+  });
+  const form = useAppForm({
+    defaultValues: {
+      name: server?.name ?? '',
+      kind: initialKind as string,
+      url: server?.url ?? '',
+      command: server?.command ?? '',
+      argsText: textFromArgs(server?.args),
+      // A new server's secrets are always written; an existing one's only when the reader asks to replace them.
+      replaceSecrets: !isEdit,
+      secrets: rowsOfNames(namesOf(server, initialKind)),
+    },
+    onSubmit: ({ value }) => {
+      const kind: ServerKindValue = value.kind === 'command' ? 'command' : 'url';
+      const entries = secretEntriesOf(value.secrets);
+      const isWritingSecrets = isEdit ? value.replaceSecrets : entries.length > 0;
+      return save.mutateAsync({
+        values: serverValuesOf({ ...value, kind }),
+        secrets: isWritingSecrets ? entries : null,
+      });
+    },
+  });
+
+  return (
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      size="lg"
+      title={isEdit ? `Edit ${server.name}` : 'New server'}
+      description="An MCP server whose tools spaces can use. The app reaches it; workers never see its config."
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
+      wrapperSlot={formWrapperSlot(form)}
+      contentSlot={
+        <>
+          <InputField
+            form={form}
+            name="name"
+            label="Name"
+            required
+            description={`${NAME_HINT} Its tools are named <name>__<tool> on a space's /mcp.`}
+            validators={{ onChange: ({ value }) => nameError(value) }}
+          />
+          <SelectField
+            form={form}
+            name="kind"
+            label="Reached by"
+            options={KIND_OPTIONS}
+            listeners={{
+              onChange: ({ value }) => {
+                const kind: ServerKindValue = value === 'command' ? 'command' : 'url';
+                form.setFieldValue('secrets', rowsOfNames(namesOf(server, kind)));
+              },
+            }}
+          />
+          <form.Subscribe selector={(state) => [state.values.kind, state.values.replaceSecrets] as const}>
+            {([kindValue, isReplacing]) => {
+              const kind: ServerKindValue = kindValue === 'command' ? 'command' : 'url';
+              const words = SECRETS_WORDS[kind];
+              const names = namesOf(server, kind);
+              return (
+                <>
+                  {kind === 'url' ? (
+                    <InputField
+                      form={form}
+                      name="url"
+                      label="URL"
+                      required
+                      placeholder="https://mcp.example.com/mcp"
+                      validators={{
+                        onChange: ({ value, fieldApi }) =>
+                          fieldApi.form.getFieldValue('kind') === 'url' ? httpUrlError(value) : undefined,
+                      }}
+                    />
+                  ) : (
+                    <>
+                      <InputField
+                        form={form}
+                        name="command"
+                        label="Command"
+                        required
+                        placeholder="npx"
+                        description="Run by the app, on the app's machine, with a short base environment and the variables below."
+                        validators={{
+                          onChange: ({ value, fieldApi }) =>
+                            fieldApi.form.getFieldValue('kind') === 'command' && value.trim() === ''
+                              ? 'Name the command to run.'
+                              : undefined,
+                        }}
+                      />
+                      <TextareaField
+                        form={form}
+                        name="argsText"
+                        label="Arguments"
+                        description="One per line."
+                        rows={3}
+                        className="font-mono"
+                        placeholder={'-y\n@modelcontextprotocol/server-github'}
+                      />
+                    </>
+                  )}
+                  {isEdit ? (
+                    <SwitchField
+                      form={form}
+                      name="replaceSecrets"
+                      label={`Replace the ${words.many}`}
+                      description={
+                        names.length === 0
+                          ? `None set. On, the ${words.many} below are sealed and saved.`
+                          : `Set now: ${names.join(', ')}. Values are never shown, so a replace sets every value again.`
+                      }
+                    />
+                  ) : null}
+                  {isReplacing ? (
+                    <KeyValueRowsField
+                      form={form}
+                      name="secrets"
+                      label={words.field}
+                      description={`Sealed when saved and never shown again.${isEdit ? ` Every ${words.one} not listed is removed.` : ''}`}
+                      keyLabel={words.key}
+                      valueLabel="Value"
+                      addLabel={words.add}
+                      removeLabel={`Remove ${words.one}`}
+                      emptyTitle={`No ${words.many}.`}
+                      masked
+                      validators={{
+                        onChangeListenTo: ['kind', 'replaceSecrets'],
+                        onChange: ({ value, fieldApi }) =>
+                          fieldApi.form.getFieldValue('replaceSecrets') === true
+                            ? secretsError(value, fieldApi.form.getFieldValue('kind') === 'command' ? 'command' : 'url')
+                            : undefined,
+                      }}
+                    />
+                  ) : null}
+                </>
+              );
+            }}
+          </form.Subscribe>
+        </>
+      }
+      footerActionsSlot={(close) => (
+        <>
+          <Button variant="outline" onClick={close} content="Cancel" />
+          <form.SubmitButton isEdit={isEdit} requireChanges={isEdit} createLabel="Add server" />
+        </>
+      )}
+    />
+  );
+}
