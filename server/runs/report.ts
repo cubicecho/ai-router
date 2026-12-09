@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, max, notInArray } from 'drizzle-orm';
+import { and, eq, gt, isNull, max, ne, notInArray } from 'drizzle-orm';
 import { RunError, type RunEventsBatch, type RunFinish, RunOutcome } from '../../protocol/worker.ts';
 import type { Transaction } from '../db/client.ts';
 import { runEvents } from '../db/tables/run-events.ts';
@@ -113,10 +113,18 @@ export async function finishRun(runtime: TaskRuntime, runId: string, finish: Run
       return false;
     }
     const { run, task } = open;
+    // Compared in SQL, against the row's own value: Postgres keeps microseconds and a JS Date only milliseconds, so the
+    // run read back into JS would count as newer than itself.
     const [newer] = await tx
       .select({ id: runs.id })
       .from(runs)
-      .where(and(eq(runs.taskId, task.id), gt(runs.startedAt, run.startedAt)))
+      .where(
+        and(
+          eq(runs.taskId, task.id),
+          ne(runs.id, run.id),
+          gt(runs.startedAt, tx.select({ startedAt: runs.startedAt }).from(runs).where(eq(runs.id, run.id))),
+        ),
+      )
       .limit(1);
     const isCurrent = newer === undefined;
     if (isCurrent) {

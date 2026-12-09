@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { ChannelMessageType, Harness, RunError, RunOutcome } from '../../protocol/worker.ts';
 import { machines } from '../../server/db/tables/machines.ts';
 import { runEvents } from '../../server/db/tables/run-events.ts';
@@ -45,6 +45,30 @@ async function taskRow(taskId: string) {
 }
 
 describe('a task, start to finish', () => {
+  it('finishes idle when its run started at a time with microseconds, as Postgres keeps it', async () => {
+    // PGlite stamps whole milliseconds; Postgres doesn't, and a JS Date drops the rest.
+    await seedSpace(db, 'work');
+    const worker = await helloWorker(app);
+    await worker.connect();
+    const task = await startTask(app.tasks, { space: 'work', message: 'Tell me a joke.' });
+    const run = await worker.claim();
+    if (run === undefined) {
+      throw new Error('no assignment');
+    }
+    await db.execute(
+      sql`update runs set started_at = started_at + interval '737 microseconds' where id = ${run.runId}`,
+    );
+    expect(
+      await worker.finish(run.runId, {
+        outcome: RunOutcome.Idle,
+        messages: [{ role: 'assistant', content: 'Atoms.' }],
+      }),
+    ).toBe(204);
+    expect((await taskRow(task.id))?.status).toBe(TaskStatus.Idle);
+    const stored = await db.select().from(taskMessages).where(eq(taskMessages.taskId, task.id));
+    expect(stored.map((message) => message.role)).toEqual(['user', 'assistant']);
+  });
+
   it('is claimed, reports events, finishes idle, and a reply queues a run with the whole conversation', async () => {
     await seedSpace(db, 'work');
     const worker = await helloWorker(app);
