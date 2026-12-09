@@ -1,4 +1,4 @@
-import { workspaceDoorUrls } from '../../../web/workspaces/settings/doors.ts';
+import { workspaceDoors } from '../../../web/workspaces/settings/doors.ts';
 import {
   claudeModelsOf,
   harnessScope,
@@ -11,12 +11,27 @@ import {
 } from '../../../web/workspaces/settings/runner-options.ts';
 import { slugError, slugFromName } from '../../../web/workspaces/settings/slug.ts';
 
-describe('workspaceDoorUrls', () => {
-  it('builds the two doors under /s/<slug>', () => {
-    expect(workspaceDoorUrls('http://ai-router.lan:3000/', 'default')).toEqual({
-      models: 'http://ai-router.lan:3000/s/default/v1',
-      tools: 'http://ai-router.lan:3000/s/default/mcp',
-    });
+describe('workspaceDoors', () => {
+  const qwen = { name: 'qwen4', isDefault: true };
+  const opus = { name: 'opus', isDefault: false };
+
+  it('builds the tools URL under /mcp/w/<slug> and the agents base URL', () => {
+    const doors = workspaceDoors('http://ai-router.lan:3000/', 'default', []);
+    expect(doors.tools).toBe('http://ai-router.lan:3000/mcp/w/default');
+    expect(doors.agentsBase).toBe('http://ai-router.lan:3000/agents');
+    expect(doors.agents).toEqual([]);
+  });
+
+  it('names the agents as /agents does: <slug> for the default runner first, then <slug>/<runner> for each', () => {
+    expect(workspaceDoors('http://x', 'home', [opus, qwen]).agents).toEqual([
+      { name: 'home', runner: qwen, isDefault: true },
+      { name: 'home/opus', runner: opus, isDefault: false },
+      { name: 'home/qwen4', runner: qwen, isDefault: false },
+    ]);
+  });
+
+  it('has no bare <slug> without a default runner', () => {
+    expect(workspaceDoors('http://x', 'home', [opus]).agents.map((agent) => agent.name)).toEqual(['home/opus']);
   });
 });
 

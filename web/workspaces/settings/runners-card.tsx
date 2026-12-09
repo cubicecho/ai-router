@@ -284,7 +284,7 @@ export function RunnersCard({ workspace, providers, machines }: RunnersCardProps
     <CardLayout
       level={2}
       title="Models"
-      description={`What its tasks run on. Each one ticked is a runner a new task can pick, and the default runs a task that picks none. The agent-core ones are also the models apps get on /s/${workspace.slug}/v1.`}
+      description={`What its tasks run on. Each one ticked is a runner, an agent apps ask /agents for as ${workspace.slug}/<runner>. The default is also ${workspace.slug}, and runs a task that names no runner.`}
       wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <form.Subscribe selector={(state) => state.values}>

@@ -31,7 +31,7 @@ export function NewWorkspaceDialog({ onOpenChange }: NewWorkspaceDialogProps) {
     onSuccess: async ({ createWorkspace }) => {
       await invalidate(WORKSPACES_QUERY_KEYS.all);
       onOpenChange(false);
-      await navigate({ to: '/workspaces/$slug/settings', params: { slug: createWorkspace.slug } });
+      await navigate({ to: '/workspaces/$slug', params: { slug: createWorkspace.slug } });
     },
   });
   const form = useAppForm({
@@ -68,7 +68,7 @@ export function NewWorkspaceDialog({ onOpenChange }: NewWorkspaceDialogProps) {
             name="slug"
             label="Slug"
             required
-            description="In its URLs, /s/<slug>/v1 and /s/<slug>/mcp. It cannot change later."
+            description="In its tools URL, /mcp/w/<slug>, and its agents' names. It cannot change later."
             validators={{ onChange: ({ value }) => slugError(value) }}
           />
         </>

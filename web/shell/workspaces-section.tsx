@@ -19,7 +19,7 @@ export interface WorkspacesSectionProps {
 }
 
 /**
- * Every workspace, each a link to its tasks, with a New workspace button over them.
+ * Every workspace, each a link to its page, with a New workspace button over them.
  *
  * @param props - The current workspace, and what a pick and the button do.
  * @returns The section.

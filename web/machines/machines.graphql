@@ -20,6 +20,8 @@ query Machines {
     workerId
     model
     harness
+    # Whether Attach can reach its Claude Code.
+    terminalOpen
     task {
       id
       title

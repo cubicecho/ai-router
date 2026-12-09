@@ -4,7 +4,7 @@ import { AttachedTerminal } from './attached-terminal';
 
 /** What the Attach dialog is given. */
 export interface TerminalDialogProps {
-  /** The task's latest `claude` run, whose terminal is attached to. */
+  /** The `claude` run whose terminal is attached to. */
   runId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;

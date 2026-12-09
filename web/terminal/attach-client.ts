@@ -249,10 +249,10 @@ export interface AttachableRun {
 const CLAUDE = 'claude';
 
 /**
- * Whether the task page offers Attach: the task's latest `claude` run still has its Claude Code open, running or kept
+ * Whether the Machines page offers Attach on a run: a `claude` run whose Claude Code is still open, running or kept
  * open after the run for the task's next one.
  *
- * @param run - The task's latest `claude` run.
+ * @param run - The run.
  * @returns Whether to show Attach.
  */
 export function canAttach(run: AttachableRun | undefined): boolean {

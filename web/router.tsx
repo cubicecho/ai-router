@@ -17,22 +17,20 @@ const indexRoute = createRoute({
   },
 });
 
+/** A workspace: its settings, and the doors apps reach it at. */
 const workspaceRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/workspaces/$slug',
-  component: lazyRouteComponent(() => import('@/routes/workspace'), 'WorkspaceRoute'),
-});
-
-const workspaceSettingsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: '/workspaces/$slug/settings',
   component: lazyRouteComponent(() => import('@/routes/workspace-settings'), 'WorkspaceSettingsRoute'),
 });
 
-const taskRoute = createRoute({
+/** Where a workspace's settings were while its page listed its tasks, kept for links and bookmarks. */
+const oldWorkspaceSettingsRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: '/workspaces/$slug/tasks/$taskId',
-  component: lazyRouteComponent(() => import('@/routes/task'), 'TaskRoute'),
+  path: '/workspaces/$slug/settings',
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: '/workspaces/$slug', params, replace: true });
+  },
 });
 
 /** Settings: its tabs, each a child route at its own URL. */
@@ -90,8 +88,7 @@ export const router = createRouter({
     appRoute.addChildren([
       indexRoute,
       workspaceRoute,
-      workspaceSettingsRoute,
-      taskRoute,
+      oldWorkspaceSettingsRoute,
       settingsRoute.addChildren([settingsIndexRoute, providersRoute, serversRoute, machinesRoute, workspacesRoute]),
       ...movedRoutes,
     ]),

@@ -31,7 +31,7 @@ type AttachState = (typeof AttachState)[keyof typeof AttachState];
 
 /** What an attached terminal is given. */
 export interface AttachedTerminalProps {
-  /** The run whose terminal it is: the task's latest `claude` run. */
+  /** The `claude` run whose terminal it is. */
   runId: string;
   /** The run it followed before this one, when a later run took the terminal over while it was open. */
   tookOverFrom: string | null;

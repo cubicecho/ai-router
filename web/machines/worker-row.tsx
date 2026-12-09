@@ -1,8 +1,11 @@
 import type { MachinesQuery } from '@/__generated__/graphql';
 import { ListItem } from '@/components/list-item';
+import { Button } from '@/components/ui/button';
+import { Monitor } from '@/components/ui/icons';
 import { StatusBadge, type StatusLook } from '@/components/ui/status-badge';
 import { formatAgo, formatCount, joinStats } from '@/lib/format';
 import { harnessesOf, harnessText, workspacesOf } from '@/machines/worker-facts';
+import { canAttach } from '@/terminal/attach-client';
 
 /** One worker, as the Machines query answers it. */
 export type MachineWorker = MachinesQuery['machines'][number]['workers'][number];
@@ -23,6 +26,8 @@ export interface WorkerRowProps {
   runs: readonly RunningRun[];
   /** The time ages are counted from, in epoch milliseconds. */
   now: number;
+  /** Opens Attach on one of its runs: a `claude` run with its Claude Code open. */
+  onAttach: (runId: string) => void;
 }
 
 /**
@@ -44,12 +49,13 @@ function factsOf(worker: MachineWorker, running: number, now: number): string {
 }
 
 /**
- * One worker: online or not, its facts, its harnesses and their models, and the tasks it is running.
+ * One worker: online or not, its facts, its harnesses and their models, and the tasks it is running, each `claude`
+ * one with Attach while its terminal is open.
  *
- * @param props - The worker, its runs and the time.
+ * @param props - The worker, its runs, the time, and what Attach does.
  * @returns The row.
  */
-export function WorkerRow({ worker, runs, now }: WorkerRowProps) {
+export function WorkerRow({ worker, runs, now, onAttach }: WorkerRowProps) {
   const harnesses = harnessesOf(worker.harnesses);
   return (
     <ListItem
@@ -62,12 +68,26 @@ export function WorkerRow({ worker, runs, now }: WorkerRowProps) {
           <span>
             {harnesses.length === 0 ? 'No harnesses' : harnesses.map((harness) => harnessText(harness)).join(' · ')}
           </span>
-          {runs.map((run) => (
-            <span key={run.id} className="text-foreground">
-              Running “{run.task?.title ?? 'a task'}”{run.task?.workspace ? ` in ${run.task.workspace.name}` : ''} on{' '}
-              {run.harness} ({run.model})
-            </span>
-          ))}
+          {runs.map((run) => {
+            const title = run.task?.title ?? 'a task';
+            const where = run.task?.workspace ? ` in ${run.task.workspace.name}` : '';
+            return (
+              <span key={run.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-foreground">
+                <span>{`Running “${title}”${where} on ${run.harness} (${run.model})`}</span>
+                {canAttach(run) ? (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    iconSlot={<Monitor />}
+                    content="Attach"
+                    aria-label={`Attach to “${title}”`}
+                    hint="Open its Claude Code terminal, live, to watch and type into."
+                    onClick={() => onAttach(run.id)}
+                  />
+                ) : null}
+              </span>
+            );
+          })}
         </span>
       }
     />
