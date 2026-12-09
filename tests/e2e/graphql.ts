@@ -1,4 +1,5 @@
-// GraphQL over HTTP, as the web app sends it.
+// GraphQL over HTTP, as the web app sends it: setting a workspace up, and reading a task back. Tasks are driven
+// through /agents (agents.ts).
 
 /**
  * Runs an operation on the app's `/graphql` and returns its data.
@@ -57,43 +58,6 @@ export async function setRunners(
       r: runners,
     },
   );
-}
-
-/**
- * Starts a task.
- *
- * @param base - The app's address.
- * @param workspace - The workspace's slug.
- * @param message - Its first message.
- * @returns Its id.
- */
-export async function startTask(base: string, workspace: string, message: string): Promise<string> {
-  const data = await gql(base, 'mutation($s: String!, $m: String!) { startTask(workspace: $s, message: $m) { id } }', {
-    s: workspace,
-    m: message,
-  });
-  return data.startTask.id;
-}
-
-/**
- * Sends a message to a task.
- *
- * @param base - The app's address.
- * @param taskId - The task.
- * @param text - The message.
- */
-export async function sendToTask(base: string, taskId: string, text: string): Promise<void> {
-  await gql(base, 'mutation($t: ID!, $x: String!) { sendToTask(taskId: $t, text: $x) { id } }', { t: taskId, x: text });
-}
-
-/**
- * Closes a task, as its Done button does.
- *
- * @param base - The app's address.
- * @param taskId - The task.
- */
-export async function closeTask(base: string, taskId: string): Promise<void> {
-  await gql(base, 'mutation($t: ID!) { closeTask(taskId: $t) { id } }', { t: taskId });
 }
 
 /** A task as the Task page reads it. */

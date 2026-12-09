@@ -5,20 +5,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RunEventKind } from '@cubicecho/agent-core';
 import { HttpStatus } from '@cubicecho/server-kit/http';
-import { eq } from 'drizzle-orm';
-import { tasks } from '../../server/db/tables/tasks.ts';
 import { closeTestDb, createTestDb, type TestDb } from '../helpers.ts';
 import { startTestApp, type TestApp } from '../tasks/fixtures.ts';
-import {
-  createWorkspace,
-  gql,
-  readTask,
-  sendToTask,
-  setRunners,
-  startTask,
-  taskReaches,
-  transcriptOf,
-} from './graphql.ts';
+import { type Answered, askAgent } from './agents.ts';
+import { createWorkspace, gql, readTask, setRunners, transcriptOf } from './graphql.ts';
 import { SCRIPTED_PROVIDER_KEY, type ScriptedProvider, startScriptedProvider } from './scripted-provider.ts';
 
 // The whole path, as an install runs it: the app on a port with its own address as the public URL, set up over
@@ -107,26 +97,55 @@ afterAll(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
+/**
+ * Asks the workspace's agent, with what the worker said on a failure.
+ *
+ * @param ask - The call.
+ * @returns Its answer, once it is 200.
+ */
+async function answered(ask: Promise<Answered>): Promise<Answered> {
+  const answer = await ask;
+  if (answer.status !== HttpStatus.Ok) {
+    throw new Error(`The agent answered ${answer.status}: ${answer.content}\nThe worker said:\n${workerOutput}`);
+  }
+  return answer;
+}
+
 describe('end to end, on agent-core', () => {
   it(
-    'runs a task with a tool call, stores its events and answer, and continues it',
+    'runs a task from a conversation with a tool call, streams and stores its events and answer, and continues it',
     async () => {
-      const taskId = await startTask(app.base, 'work', 'Echo hi, then answer.');
-      const done = await taskReaches(app.base, taskId, 'idle', TASK_TIMEOUT_MS).catch((error: unknown) => {
-        throw new Error(`${String(error)}\nThe worker said:\n${workerOutput}`);
-      });
+      const first = await answered(
+        askAgent(
+          app.base,
+          'work',
+          [
+            { role: 'system', content: 'Be brief.' },
+            { role: 'user', content: 'Echo hi, then answer.' },
+          ],
+          { stream: true },
+        ),
+      );
+      expect(first.content).toBe('Answer 2');
+      const done = await readTask(app.base, first.taskId);
+      expect(done.status).toBe('idle');
 
       const [run] = done.runs;
-      expect(run).toMatchObject({ status: 'completed', harness: 'agent-core', workerName: 'e2e-worker' });
+      expect(run).toMatchObject({ id: first.runId, status: 'completed', harness: 'agent-core', workerName: 'e2e-worker' });
       const kinds = run?.events.map((event) => event.kind) ?? [];
       expect(kinds).toContain(RunEventKind.ToolCall);
       expect(kinds).toContain(RunEventKind.ToolResult);
       const result = run?.events.find((event) => event.kind === RunEventKind.ToolResult);
       expect(JSON.stringify(result?.data)).toContain('stdio: hi');
-      // The model was offered the workspace's tools, by the names /mcp gives them.
+      // The stream carried every stored event, in order, under the run's id and seq.
+      expect(first.events.map((event) => event.kind)).toEqual(kinds);
+      expect(first.events.map((event) => event.seq)).toEqual(kinds.map((_kind, index) => index + 1));
+      expect(first.events.every((event) => event.runId === first.runId)).toBe(true);
+      // The model was offered the workspace's tools, by the names /mcp gives them, after the caller's prompt.
       const tools = (provider.calls[0]?.tools ?? []) as { function: { name: string } }[];
       const offered = tools.map((tool) => tool.function.name);
       expect(offered).toContain(ECHO_TOOL);
+      expect(provider.calls[0]?.messages).toMatchObject([{ role: 'system', content: 'Be brief.' }, {}]);
       expect(transcriptOf(done)).toEqual([
         ['user', 'Echo hi, then answer.'],
         ['assistant', null],
@@ -134,11 +153,11 @@ describe('end to end, on agent-core', () => {
         ['assistant', 'Answer 2'],
       ]);
 
-      // Nothing sets a task's prompt yet but tests; /agents will set it from the caller's system messages.
-      await db.update(tasks).set({ systemPrompt: 'Be brief.' }).where(eq(tasks.id, taskId));
-      await sendToTask(app.base, taskId, 'And again.');
-      const continued = await taskReaches(app.base, taskId, 'idle', TASK_TIMEOUT_MS);
+      const next = await answered(askAgent(app.base, 'work', 'And again.', { taskId: first.taskId }));
+      expect(next).toMatchObject({ taskId: first.taskId, content: 'Answer 3' });
+      const continued = await readTask(app.base, first.taskId);
       expect(continued.runs).toHaveLength(2);
+      expect(next.runId).toBe(continued.runs[1]?.id);
       expect(transcriptOf(continued).slice(-2)).toEqual([
         ['user', 'And again.'],
         ['assistant', 'Answer 3'],
@@ -150,22 +169,15 @@ describe('end to end, on agent-core', () => {
   );
 
   it(
-    "answers /s/<workspace>/v1 on the model 'agent' through a task on the worker",
+    'answers a plain chat completion on the bare workspace through a task on the worker',
     async () => {
-      const response = await fetch(`${app.base}/s/work/v1/chat/completions`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ model: 'agent', messages: [{ role: 'user', content: 'Quick one.' }] }),
-      });
-      expect(response.status).toBe(HttpStatus.Ok);
-      const taskId = response.headers.get('x-task-id');
-      const body = (await response.json()) as { choices: { message: { role: string; content: string } }[] };
-      const answer = `Answer ${provider.calls.length}`;
-      expect(body.choices[0]?.message).toMatchObject({ role: 'assistant', content: answer });
-      const task = await readTask(app.base, taskId ?? '');
+      const answer = await answered(askAgent(app.base, 'work', 'Quick one.'));
+      const expected = `Answer ${provider.calls.length}`;
+      expect(answer.content).toBe(expected);
+      const task = await readTask(app.base, answer.taskId);
       expect(transcriptOf(task)).toEqual([
         ['user', 'Quick one.'],
-        ['assistant', answer],
+        ['assistant', expected],
       ]);
     },
     TASK_TIMEOUT_MS,
