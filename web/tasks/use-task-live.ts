@@ -47,7 +47,12 @@ export function useTaskLive(space: string, taskId: string): TaskLive {
   const key = TASKS_QUERY_KEYS.one(taskId);
   const query = useQuery({
     queryKey: key,
-    queryFn: () => request(TaskPageDocument, { id: taskId, limit: TASK_PAGE_DEFAULTS.historyLimit }),
+    queryFn: () =>
+      request(TaskPageDocument, {
+        id: taskId,
+        messageLimit: TASK_PAGE_DEFAULTS.messageLimit,
+        runLimit: TASK_PAGE_DEFAULTS.runLimit,
+      }),
   });
   const [liveByRun, setLiveByRun] = useState<ReadonlyMap<string, readonly LiveRunEvent[]>>(() => new Map());
   const [pendingSteers, setPendingSteers] = useState<readonly PendingSteer[]>([]);

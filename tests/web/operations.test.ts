@@ -9,6 +9,7 @@ import {
   TaskChangedDocument,
   TaskPageDocument,
 } from '../../web/__generated__/graphql.ts';
+import { TASK_PAGE_DEFAULTS } from '../../web/defaults.ts';
 import { createClient, schemaOf } from '../graphql-client.ts';
 import { closeTestDb, createTestBox, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
 import { helloWorker, seedSpace, startTestApp, type TestApp } from '../tasks/fixtures.ts';
@@ -66,7 +67,11 @@ describe("the task pages' operations", () => {
       }),
     ]);
 
-    const page = await client.expectOk(print(TaskPageDocument), { id: taskId, limit: 500 });
+    const page = await client.expectOk(print(TaskPageDocument), {
+      id: taskId,
+      messageLimit: TASK_PAGE_DEFAULTS.messageLimit,
+      runLimit: TASK_PAGE_DEFAULTS.runLimit,
+    });
     expect(page.task.messages.map((message: { role: string }) => message.role)).toEqual(['user', 'assistant']);
     expect(page.task.runs[0].timeline).toEqual([expect.objectContaining({ kind: 'output', seq: 2 })]);
 
