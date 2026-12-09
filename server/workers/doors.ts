@@ -1,7 +1,6 @@
 import { HttpStatus } from '@cubicecho/server-kit/http';
-import { and, eq, isNull } from 'drizzle-orm';
-import express, { type Request, type Response, Router } from 'express';
-import type { z } from 'zod';
+import { eq } from 'drizzle-orm';
+import express, { type Response, Router } from 'express';
 import {
   type ChannelMessage,
   helloSchema,
@@ -11,41 +10,19 @@ import {
 } from '../../protocol/worker.ts';
 import { runs } from '../db/tables/runs.ts';
 import { workers } from '../db/tables/workers.ts';
+import { openEventStream } from '../http/event-stream.ts';
+import { readBody } from '../http/read-body.ts';
 import { addRunEvents, finishRun } from '../runs/report.ts';
 import { claimTask } from '../tasks/claim.ts';
-import { topics } from '../tasks/live.ts';
 import type { TaskRuntime } from '../tasks/runtime.ts';
 import { markSeen, takeHello } from './hello.ts';
 import { isUuid } from './uuid.ts';
 
 export { WORKERS_PATH };
 
-/** The heartbeat an open channel gets: an SSE comment, which the worker reads as a sign of life. */
-const HEARTBEAT = ': ping\n\n';
-
 /**
- * Reads a request's body with a schema, answering 400 when it doesn't fit.
- *
- * @param schema - The schema.
- * @param request - The request.
- * @param response - Where a refusal goes.
- * @returns The body, or undefined once it has answered 400.
- */
-function readBody<Schema extends z.ZodType>(
-  schema: Schema,
-  request: Request,
-  response: Response,
-): z.infer<Schema> | undefined {
-  const parsed = schema.safeParse(request.body);
-  if (!parsed.success) {
-    response.status(HttpStatus.BadRequest).json({ error: parsed.error.message });
-    return undefined;
-  }
-  return parsed.data;
-}
-
-/**
- * Answers 404 for a run door's run that isn't open, which tells the worker to stop sending for it.
+ * Answers 404 for a run door's run that isn't open (or, for terminal output, that doesn't exist), which tells the
+ * worker to stop sending for it.
  *
  * @param response - The response.
  */
@@ -101,21 +78,12 @@ export function createWorkerDoors(runtime: TaskRuntime): Router {
       unknownWorker(response);
       return;
     }
-    response.writeHead(HttpStatus.Ok, {
-      'content-type': 'text/event-stream',
-      'cache-control': 'no-cache',
-      connection: 'keep-alive',
-      // A proxy that buffers would hold the heartbeat back.
-      'x-accel-buffering': 'no',
-    });
-    response.write(': open\n\n');
+    openEventStream(response, runtime.workerSettings.heartbeatMs);
     const disconnect = runtime.workers.connect(workerId, {
       send: (message) => writeMessage(response, message),
       close: () => response.end(),
     });
-    const heartbeat = setInterval(() => response.write(HEARTBEAT), runtime.workerSettings.heartbeatMs);
     response.on('close', () => {
-      clearInterval(heartbeat);
       disconnect();
       markSeen(runtime, workerId).catch(() => undefined);
     });
@@ -164,24 +132,20 @@ export function createWorkerDoors(runtime: TaskRuntime): Router {
     response.status(HttpStatus.NoContent).end();
   });
 
-  // Step 4: raw terminal bytes, one chunk a request or a streaming body, relayed live to whoever follows the run.
-  // Nothing keeps them; the browser's side is a later step's.
+  // Raw terminal bytes, one chunk a request or a streaming body, kept for Attach and relayed to whoever is attached.
+  // A finished run's too: a `needs_you` Claude Code stays open under the id of the run that left it.
   router.post('/runs/:runId/terminal', async (request, response) => {
     const { runId } = request.params;
     const [run] = isUuid(runId)
-      ? await runtime.db
-          .select({ id: runs.id })
-          .from(runs)
-          .where(and(eq(runs.id, runId), isNull(runs.endedAt)))
+      ? await runtime.db.select({ taskId: runs.taskId }).from(runs).where(eq(runs.id, runId))
       : [];
     if (run === undefined) {
       request.resume();
       runGone(response);
       return;
     }
-    const topic = topics.terminalOf(runId);
     for await (const chunk of request) {
-      runtime.live.publish(topic, new Uint8Array(chunk as Buffer));
+      runtime.terminals.write(runId, run.taskId, new Uint8Array(chunk as Buffer));
     }
     response.status(HttpStatus.NoContent).end();
   });

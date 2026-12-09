@@ -1,7 +1,15 @@
 import type { DB } from '../db/client.ts';
 import type { Task } from '../db/tables/tasks.ts';
-import { TASK_DEFAULTS, type TaskSettings, WORKER_DEFAULTS, type WorkerSettings } from '../defaults.ts';
+import {
+  TASK_DEFAULTS,
+  type TaskSettings,
+  TERMINAL_DEFAULTS,
+  type TerminalSettings,
+  WORKER_DEFAULTS,
+  type WorkerSettings,
+} from '../defaults.ts';
 import { endWorkerRuns, RunEnd } from '../runs/report.ts';
+import { createTerminalBuffers, type TerminalBuffers } from '../runs/terminals.ts';
 import { createWorkerRegistry, type WorkerRegistry } from '../workers/registry.ts';
 import { createLiveBus, type LiveBus, topics } from './live.ts';
 
@@ -13,11 +21,14 @@ export interface TaskRuntime {
   db: DB;
   live: LiveBus;
   workers: WorkerRegistry;
+  /** Each run's terminal output, for Attach. */
+  terminals: TerminalBuffers;
   /** The app as workers reach it, with no trailing slash. */
   publicUrl: string;
   workerSettings: Readonly<WorkerSettings>;
   taskSettings: Readonly<TaskSettings>;
-  /** Clears the grace timers, closes the channels and ends every subscription, at shutdown. */
+  terminalSettings: Readonly<TerminalSettings>;
+  /** Clears the grace timers, closes the channels, and ends every subscription and attached terminal, at shutdown. */
   stop(): void;
 }
 
@@ -30,6 +41,8 @@ export interface TaskRuntimeOptions {
   workerSettings?: Partial<WorkerSettings>;
   /** Settings that replace `TASK_DEFAULTS`. */
   taskSettings?: Partial<TaskSettings>;
+  /** Settings that replace `TERMINAL_DEFAULTS`. */
+  terminalSettings?: Partial<TerminalSettings>;
 }
 
 /**
@@ -41,12 +54,15 @@ export interface TaskRuntimeOptions {
 export function createTaskRuntime(options: TaskRuntimeOptions): TaskRuntime {
   const live = createLiveBus();
   const workerSettings = { ...WORKER_DEFAULTS, ...options.workerSettings };
+  const terminalSettings = { ...TERMINAL_DEFAULTS, ...options.terminalSettings };
   const runtime: TaskRuntime = {
     db: options.db,
     live,
     publicUrl: options.publicUrl.replace(/\/+$/, ''),
     workerSettings,
     taskSettings: { ...TASK_DEFAULTS, ...options.taskSettings },
+    terminalSettings,
+    terminals: createTerminalBuffers(terminalSettings),
     workers: createWorkerRegistry({
       live,
       graceMs: workerSettings.reconnectGraceMs,
@@ -58,6 +74,7 @@ export function createTaskRuntime(options: TaskRuntimeOptions): TaskRuntime {
     }),
     stop: () => {
       runtime.workers.stop();
+      runtime.terminals.stop();
       live.endAll();
     },
   };

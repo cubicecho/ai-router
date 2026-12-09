@@ -63,7 +63,7 @@ export function createApp({ db, box, isProduction, staticDir, tasks }: AppDeps):
   });
   app.use(SPACE_DOORS_PATH, spaceDoors);
   app.use(WORKERS_PATH, createWorkerDoors(runtime));
-  app.use(RUNS_PATH, createRunDoors());
+  app.use(RUNS_PATH, createRunDoors(runtime));
   if (staticDir !== undefined) {
     app.use(createStaticHandler(staticDir));
   }

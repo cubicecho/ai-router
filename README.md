@@ -36,7 +36,8 @@ That starts the app and Postgres 18, with a volume for its data. The first start
 | `/graphql` | The GraphQL API the web app uses: spaces, providers, servers, tasks, runs, machines and workers. |
 | `/healthz` | `{ ok, version }`; 503 when Postgres doesn't answer. |
 | `/s/<space>/v1`, `/s/<space>/mcp` | A space's OpenAI-compatible and MCP doors. Step 2. |
-| `/workers/*`, `/runs/*` | Where workers dial in, and where runs are followed live. Step 3. |
+| `/workers/*` | Where workers dial in. |
+| `/runs/:runId/*` | Attach: a `claude` run's terminal, live, and the keys typed into it. |
 
 ## Development
 

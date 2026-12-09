@@ -26,7 +26,8 @@ machines pick them up; you watch each task's runs live and steer them.
 | **Run event** | One event of a run, as agent-core shapes it (its `kind`, such as `output`, `thinking`, `tool-call`, `tool-result`, kept as text), numbered by the app. | `run_events` |
 | **Worker** | A program on a machine that dials in, says which spaces, harnesses and models it serves, and claims queued tasks. The package is `@cubicecho/ai-router-worker` in `ai-router-worker/`. Online while its channel is open. | `workers`; `server/workers/` |
 | **Channel** | A worker's open SSE stream from the app: `wake`, `input`, `cancel` (and step 4's `keys`, `resize`). Kept in memory. | `server/workers/registry.ts` |
-| **Live bus** | What changed, in this process: tasks by space, run events by task, presence, terminal bytes. Subscriptions and `/v1`'s waits hear it. | `server/tasks/live.ts` |
+| **Live bus** | What changed, in this process: tasks by space, run events by task, presence. Subscriptions and `/v1`'s waits hear it. | `server/tasks/live.ts` |
+| **Terminal** | A `claude` run's terminal on its worker, as Attach shows it: the newest 256 KiB of its output, kept in memory for whoever attaches, and the people attached now. It can outlive its run (a `needs_you` Claude Code stays open 10 minutes), and a later run of the task can take it over. | `server/runs/terminals.ts`, the `/runs` doors |
 | **Machine** | A computer. It groups its workers. | `machines` |
 | **Harness** | What a run runs on: `agent-core` (our loop) or `claude` (Claude Code in its terminal). | `Harness` in `server/runs/vocabulary.ts` |
 | **Provider** | An OpenAI-compatible model server: a name, a base URL and a sealed API key. `testProvider` asks it for its models. | `providers`; `server/providers/` |
@@ -37,6 +38,8 @@ machines pick them up; you watch each task's runs live and steer them.
 
 - **A person**, through the web app and `/graphql`. There is no auth: whoever reaches the port is this actor.
 - **An app**, through a space's `/s/<space>/v1` and `/s/<space>/mcp`: its provider models and runners as models on `/v1`; its servers' tools and the task tools on `/mcp`.
+- **A person attached to a terminal**, through `/runs/:runId/*`: reads it, and sends keys and its size to the run's
+  worker.
 - **A worker**, through `/workers/*`. It reaches models and tools only through its space's doors, under
   `AI_ROUTER_PUBLIC_URL`.
 - **The server at boot**: migrates, makes the sealing key and the `default` space, and gives the worker of each run
@@ -53,6 +56,9 @@ machines pick them up; you watch each task's runs live and steer them.
   going away (`failed`). A stop marks it `cancelled` but leaves it open until one of those.
 - **A worker:** hello (upserted by name, with its machine) → channel open (online) → channel closed: a grace of
   `WORKER_DEFAULTS.reconnectGraceMs` (30 s), after which its running runs fail and their tasks are requeued once.
+- **A terminal:** made by its run's first output (or by someone attaching first); taken over, with its output so far,
+  by the next run of the task that prints; dropped after 30 minutes with no output, or when the app stops. Its
+  followers are ended then.
 - **A provider's key / a server's env and headers:** written only through `setProviderApiKey`, `setServerEnv`,
   `setServerHeaders`, sealed before they are stored; read back only as `hasApiKey`, `envNames`, `headerNames`.
 
@@ -73,7 +79,8 @@ machines pick them up; you watch each task's runs live and steer them.
 - A task goes back to the queue after its worker went away at most once (`retries`); the next time it fails.
 - A finish only moves its task when the run was still `running`; a stopped run's finish leaves the task as it is.
 - A worker name is one worker id, and a machine name one machine id, for as long as their rows live.
-- The channel registry and the live bus are in memory: the app runs as one process.
+- The channel registry, the live bus and the terminals are in memory: the app runs as one process.
+- Keys and resizes for a run go only to the worker in its `worker_id`, whatever the run's status; never to another.
 - Deleting a space deletes its tasks, runners and links; deleting a task deletes its messages and runs.
 
 ## Glossary

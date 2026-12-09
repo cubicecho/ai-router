@@ -30,7 +30,7 @@ operation limits, health, shutdown and static files. React 19 on Vite, Tailwind 
 | `server/graphql/` | `build-schema.ts` (`createSchema`), `extensions.ts` (`SCHEMA_EXTENSIONS`), `schema-extension.ts` (the `SchemaExtension` type), `handler.ts`, `context.ts`, helpers |
 | `server/<concept>/` | `providers`, `servers`, `spaces`, `tasks`, `runs`, `workers`: each concept's `graphql.ts`, `vocabulary.ts`, doors and logic |
 | `server/secrets/` | `secret-box.ts` (AES-256-GCM sealing), `sealing-key.ts` |
-| `server/http/` | `not-built.ts`, the 501 a door answers until its step |
+| `server/http/` | what the doors share: `read-body.ts` (a zod-checked body, or 400), `event-stream.ts` (an SSE answer with a heartbeat) |
 | `drizzle/` | the generated migrations, committed |
 | `schema.graphql` | the printed schema (`npm run codegen`), committed so a change shows in review |
 | `scripts/write-schema.ts` | prints it |

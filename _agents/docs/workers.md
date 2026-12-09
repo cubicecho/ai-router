@@ -49,10 +49,11 @@ Under `/workers`, as [`worker-protocol.md`](../design/worker-protocol.md) descri
 | `POST /workers/:workerId/claim` | 200 with an `Assignment`, or 204. |
 | `POST /workers/runs/:runId/events` | 204. Numbers and stores the events (`kind` is agent-core's), and publishes them. |
 | `POST /workers/runs/:runId/finish` | 204. Appends the run's messages and sets the task. |
-| `POST /workers/runs/:runId/terminal` | 204. Raw bytes, relayed live to the run's followers (Attach, step 4); not stored. |
+| `POST /workers/runs/:runId/terminal` | 204. Raw bytes, kept in the run's 256 KiB buffer and relayed to whoever is attached ([attach.md](attach.md)); not stored in Postgres. |
 
-A run door answers 404 when the run is not open (finished, or ended because its worker went away): the worker stops
-sending for it. A body may be up to 20 MB.
+`events` and `finish` answer 404 when the run is not open (finished, or ended because its worker went away): the
+worker stops sending for it. `terminal` answers 404 only for a run the app doesn't have, since a `needs_you` Claude
+Code keeps printing after its run ended. A body may be up to 20 MB.
 
 ## When a worker goes away
 
