@@ -1,12 +1,13 @@
 import { checkHealth, createStaticHandler, HTTP_DEFAULTS, HttpStatus } from '@cubicecho/server-kit/http';
 import express, { type Express } from 'express';
+import { AGENT_TOOLS_PATH, createAgentToolsDoor } from './agent-tools/door.ts';
 import { version } from './config.ts';
 import type { DB } from './db/client.ts';
-import { LISTEN_DEFAULTS } from './defaults.ts';
+import { AGENT_TOOLS_DEFAULTS, LISTEN_DEFAULTS } from './defaults.ts';
 import { createGraphQLHandler, GRAPHQL_PATH } from './graphql/handler.ts';
 import { createRunDoors, RUNS_PATH } from './runs/doors.ts';
 import type { SecretBox } from './secrets/secret-box.ts';
-import { createRunnerChat, createTaskTools } from './tasks/door-hooks.ts';
+import { createRunnerChat } from './tasks/door-hooks.ts';
 import { createTaskRuntime, type TaskRuntime } from './tasks/runtime.ts';
 import { createWorkerDoors, WORKERS_PATH } from './workers/doors.ts';
 import { createWorkspaceDoors, WORKSPACE_DOORS_PATH } from './workspaces/doors.ts';
@@ -59,13 +60,21 @@ export function createApp({ db, box, isProduction, staticDir, tasks }: AppDeps):
     db,
     box,
     runnerChat: createRunnerChat(runtime),
-    extraTools: createTaskTools(runtime),
   });
   app.use(WORKSPACE_DOORS_PATH, workspaceDoors);
+  const agentTools = createAgentToolsDoor(runtime);
+  // `all` on the exact path: a workspace's tools under `/mcp/w/` are another door.
+  app.all(AGENT_TOOLS_PATH, express.json({ limit: AGENT_TOOLS_DEFAULTS.maxRequestBodyBytes }), (request, response) =>
+    agentTools(request, response),
+  );
   app.use(WORKERS_PATH, createWorkerDoors(runtime));
   app.use(RUNS_PATH, createRunDoors(runtime));
   if (staticDir !== undefined) {
     app.use(createStaticHandler(staticDir));
   }
-  return Object.assign(app, { closeDoors: workspaceDoors.close });
+  const closeDoors = async (): Promise<void> => {
+    await agentTools.close();
+    await workspaceDoors.close();
+  };
+  return Object.assign(app, { closeDoors });
 }
