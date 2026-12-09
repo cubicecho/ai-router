@@ -50,7 +50,7 @@ beforeAll(async () => {
     maxRuns: 1,
     root,
     harnesses: [{ name: Harness.Claude, models: ['sonnet'] }],
-    claude: { command, permissionMode: 'acceptEdits', idleCloseMs: 60_000, maxKeptSessions: 4 },
+    claude: { command, permissionMode: 'acceptEdits', kept: { idleCloseMs: 60_000, maxKeptSessions: 4 } },
     opencode: null,
     version: '0.0.0-test',
   };

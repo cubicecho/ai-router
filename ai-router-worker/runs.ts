@@ -67,7 +67,7 @@ export interface RunHost {
    */
   cancel(runId: string, reason: RunError): void;
   /**
-   * Stops the Claude Code a finished `claude` run left open, unless a later run of its task is in it now.
+   * Stops the terminal a finished `claude` or `opencode` run left open, unless a later run of its task is in it now.
    *
    * @param runId - The finished run.
    */
@@ -79,7 +79,7 @@ export interface RunHost {
    */
   ids(): string[];
   /**
-   * Kills every child and finishes each run as `failed`, "worker stopped". Claude Code kept open after its run is
+   * Kills every child and finishes each run as `failed`, "worker stopped". A terminal kept open after its run is
    * stopped too, and the app told its terminal closed.
    *
    * @returns Resolves once each is finished, or the stop deadline passed.
@@ -306,7 +306,9 @@ export function createRunHost(options: RunHostOptions): RunHost {
     },
     cancel,
     release: (runId) => {
-      claudeHarness?.release(runId);
+      if (claudeHarness?.release(runId) !== true) {
+        opencodeHarness?.release(runId);
+      }
     },
     ids: () => [...runs.keys()],
     stop: async () => {

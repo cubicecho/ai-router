@@ -96,15 +96,17 @@ export function startWorker(config: WorkerConfig, deps: WorkerDeps = {}): Runnin
           permissionMode: config.claude.permissionMode,
           settings: {
             ...CLAUDE_HARNESS_DEFAULTS,
-            idleCloseMs: config.claude.idleCloseMs,
-            maxKeptSessions: config.claude.maxKeptSessions,
+            ...config.claude.kept,
             ...deps.claudeSettings,
           },
         };
   const opencode =
     config.opencode === null
       ? null
-      : { command: config.opencode.command, settings: { ...OPENCODE_HARNESS_DEFAULTS, ...deps.opencodeSettings } };
+      : {
+          command: config.opencode.command,
+          settings: { ...OPENCODE_HARNESS_DEFAULTS, ...config.opencode.kept, ...deps.opencodeSettings },
+        };
   const runs = createRunHost({ doors, root: config.root, claude, opencode, onFree: claim, settings });
 
   const hello = async (): Promise<string> => {

@@ -127,7 +127,8 @@ own workspace.
 
 **Messages from the app:** `input` → `POST …/prompt` with `delivery: "steer"` (it joins at the next step).
 `cancel` → `POST …/interrupt`, then every item still in the inbox is removed (`DELETE …/inbox/<id>`): checked, a
-queued message outlives an interrupt and is delivered with the next prompt otherwise. `release` → nothing.
+queued message outlives an interrupt and is delivered with the next prompt otherwise. `release` → the task's kept
+terminal is closed (see Attach).
 
 ## The system prompt
 
@@ -170,8 +171,15 @@ worker stops it (SIGTERM, then SIGKILL after the grace) when it stops.
 resize or keys the app sends for a running `opencode` run (someone attached), in the task's folder, and wires it to
 the same terminal doors as `claude`: output to `postTerminal`, keys and resizes from the channel, `postTerminalClosed`
 when it exits. It is a second client of the session; the run does not depend on it, and a person can type into it.
-It is closed when the run ends, so Attach is live only while a run is going. The web app's Attach button and harness
-labels for `opencode` wait for the UI branch.
+Decided (2026-12-09): it stays open between runs, as a `claude` terminal does. The worker holds one terminal per
+task: when the run ends it is kept, so a person can keep reading and typing, and the task's next run takes it over
+(its output goes to the new run's id; the TUI already follows the session, so nothing is typed into it). It is closed
+when the app releases the task's run, after `idleCloseMs` with no run in it (keys restart the wait), when more than
+`maxKeptSessions` are kept (the one kept longest goes), when the task's next run is in another session, and when the
+server or the worker stops; each close is told to the app. The settings are claude's (`KeptTerminalSettings`), read
+from `WORKER_OPENCODE_IDLE_CLOSE_MS` and `WORKER_OPENCODE_MAX_KEPT_SESSIONS`, with the same defaults (1 hour, 4). A
+terminal is opened only by someone attaching while a run goes; a finished run with none gets none. The web app's
+Attach button and harness labels for `opencode` wait for the UI branch.
 
 ## Offering it
 
@@ -206,7 +214,8 @@ the plan gave the plugin is covered by HTTP and config: the workspace's MCP serv
   no binary.
 - `tests/ai-router-worker/opencode.test.ts`: the worker against the fake app and the real binary: idle with only the
   question tool offered and the run's system prompt alone, none when the run has none, resume with only the new message, replay into a new session,
-  `needs_you` on a question and the next run answering it, steering, cancel, and Attach. About 25 s.
+  `needs_you` on a question and the next run answering it, steering, cancel, and Attach: the TUI kept open after a
+  run and taken over by the next one, closed on release, after `idleCloseMs`, and over `maxKeptSessions`. About 40 s.
 - `tests/e2e/opencode.test.ts`: the app, the worker program, a scripted provider and the stdio MCP fixture: a tool call
   through `/mcp/w`, `idle`, and the second run in the same session. Cancel and `needs_you` are left to the worker test,
   since the scripted provider answers at once and has no question.

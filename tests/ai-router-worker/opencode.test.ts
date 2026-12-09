@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RunEventKind } from '@cubicecho/agent-core';
 import { findOnPath, type WorkerConfig } from '../../ai-router-worker/config.ts';
+import { KEPT_TERMINAL_DEFAULTS, type KeptTerminalSettings } from '../../ai-router-worker/defaults.ts';
 import { type RunningWorker, startWorker } from '../../ai-router-worker/worker.ts';
 import {
   type Assignment,
@@ -68,9 +69,10 @@ function streamToolCall(response: ServerResponse, name: string, args: object): v
 /**
  * Starts a worker that offers `opencode`, the real one.
  *
+ * @param kept - How long and how many attached TUIs it keeps open between runs.
  * @returns The worker.
  */
-function start(): RunningWorker {
+function start(kept: Partial<KeptTerminalSettings> = {}): RunningWorker {
   const config: WorkerConfig = {
     appUrl: app.url,
     name: 'test-worker',
@@ -80,7 +82,7 @@ function start(): RunningWorker {
     root,
     harnesses: [{ name: Harness.OpenCode, models: [] }],
     claude: null,
-    opencode: { command: OPENCODE ?? 'opencode' },
+    opencode: { command: OPENCODE ?? 'opencode', kept: { ...KEPT_TERMINAL_DEFAULTS, ...kept } },
     version: '0.0.0-test',
   };
   worker = startWorker(config, { settings: SETTINGS, opencodeSettings: { terminalFlushMs: 20 } });
@@ -137,6 +139,56 @@ function systemOf(call: ModelCall | undefined): unknown[] {
 /** Wakes the worker to claim what was queued. */
 function wake(): void {
   app.push({ type: ChannelMessageType.Wake });
+}
+
+/**
+ * Runs a task with someone attached: the model waits until the TUI shows the run's message, then answers.
+ *
+ * @param text - The newest user message, which the TUI shows.
+ * @param overrides - Fields of the assignment to change.
+ * @returns The assignment and its finish.
+ */
+async function runAttached(text: string, overrides: Partial<Assignment> = {}) {
+  let answer: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  app.model = async (_request, response) => {
+    await held;
+    streamAnswer(response, 'Done');
+  };
+  const calls = app.modelCalls.length;
+  const assignment = queue([{ role: 'user', content: text }], overrides);
+  wake();
+  await vi.waitFor(() => expect(app.modelCalls.length).toBe(calls + 1), { timeout: RUN_TIMEOUT_MS });
+  app.push({ type: ChannelMessageType.Resize, runId: assignment.runId, cols: 100, rows: 30 });
+  await shown(assignment.runId, text);
+  answer();
+  const finish = await finishOf(assignment.runId);
+  expect(finish).toMatchObject({ outcome: RunOutcome.Idle });
+  return { assignment, finish };
+}
+
+/**
+ * Waits for a run's terminal to show a text.
+ *
+ * @param runId - The run.
+ * @param text - The text.
+ */
+async function shown(runId: string, text: string): Promise<void> {
+  await vi.waitFor(() => expect(app.terminal.get(runId) ?? '').toContain(text), {
+    timeout: RUN_TIMEOUT_MS,
+    interval: 50,
+  });
+}
+
+/**
+ * Waits for the worker to say a run's terminal closed.
+ *
+ * @param runId - The run its output went to last.
+ */
+async function closed(runId: string): Promise<void> {
+  await vi.waitFor(() => expect(app.terminalClosed).toContain(runId), { timeout: RUN_TIMEOUT_MS });
 }
 
 describe.skipIf(OPENCODE === undefined)('the opencode harness', () => {
@@ -345,28 +397,71 @@ describe.skipIf(OPENCODE === undefined)('the opencode harness', () => {
   );
 
   it(
-    "opens opencode's terminal on the session when someone attaches, and closes it with the run",
+    "keeps opencode's terminal open after the run, and the task's next run takes it over",
     async () => {
-      let release: () => void = () => undefined;
-      const held = new Promise<void>((resolve) => {
-        release = resolve;
+      const first = await runAttached('Wait for me.');
+      // Kept: an attached person's keys still reach it, and nothing said it closed.
+      app.push({
+        type: ChannelMessageType.Keys,
+        runId: first.assignment.runId,
+        data: Buffer.from('x').toString('base64'),
       });
-      app.model = async (_request, response) => {
-        await held;
-        streamAnswer(response, 'Done');
-      };
-      const assignment = queue([{ role: 'user', content: 'Wait for me.' }]);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(app.terminalClosed).toEqual([]);
+
+      app.model = (_request, response) => streamAnswer(response, 'Again');
+      const next = queue(
+        [
+          { role: 'user', content: 'Wait for me.' },
+          { role: 'assistant', content: 'Done' },
+          { role: 'user', content: 'Once more.' },
+        ],
+        { taskId: first.assignment.taskId, harnessSession: first.finish?.harnessSession ?? null },
+      );
       wake();
-      await vi.waitFor(() => expect(app.modelCalls.length).toBe(1), { timeout: RUN_TIMEOUT_MS });
-      app.push({ type: ChannelMessageType.Resize, runId: assignment.runId, cols: 100, rows: 30 });
-      await vi.waitFor(() => expect(app.terminal.get(assignment.runId) ?? '').toContain('Wait for me.'), {
-        timeout: RUN_TIMEOUT_MS,
-        interval: 50,
-      });
-      release();
-      expect(await finishOf(assignment.runId)).toMatchObject({ outcome: RunOutcome.Idle });
-      await vi.waitFor(() => expect(app.terminalClosed).toContain(assignment.runId), { timeout: RUN_TIMEOUT_MS });
+      expect(await finishOf(next.runId)).toMatchObject({ outcome: RunOutcome.Idle });
+      // The same TUI draws the next run, its output now under that run, with no attach of its own.
+      await shown(next.runId, 'Once more.');
+      expect(app.terminalClosed).toEqual([]);
+    },
+    RUN_TIMEOUT_MS * 3,
+  );
+
+  it(
+    'closes a kept terminal when the app releases its run, and tells the app',
+    async () => {
+      const { assignment } = await runAttached('Wait for me.');
+      expect(app.terminalClosed).toEqual([]);
+      app.push({ type: ChannelMessageType.Release, runId: assignment.runId });
+      await closed(assignment.runId);
+      expect(app.terminalClosed).toEqual([assignment.runId]);
     },
     RUN_TIMEOUT_MS * 2,
+  );
+
+  it(
+    'closes a kept terminal once it has waited idleCloseMs',
+    async () => {
+      await worker?.stop();
+      start({ idleCloseMs: 1_000 });
+      const { assignment } = await runAttached('Wait for me.');
+      await closed(assignment.runId);
+      expect(app.terminalClosed).toEqual([assignment.runId]);
+    },
+    RUN_TIMEOUT_MS * 2,
+  );
+
+  it(
+    'closes the terminal kept longest when more than maxKeptSessions wait',
+    async () => {
+      await worker?.stop();
+      start({ maxKeptSessions: 1 });
+      const older = await runAttached('First task.');
+      const newer = await runAttached('Second task.');
+      await closed(older.assignment.runId);
+      expect(app.terminalClosed).toEqual([older.assignment.runId]);
+      expect(newer.assignment.taskId).not.toBe(older.assignment.taskId);
+    },
+    RUN_TIMEOUT_MS * 3,
   );
 });

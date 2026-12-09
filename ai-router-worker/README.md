@@ -36,6 +36,8 @@ It stops cleanly on SIGTERM or SIGINT: it kills its runs' children and finishes 
 | `WORKER_CLAUDE_IDLE_CLOSE_MS` | `3600000` (1 hour) | How long Claude Code is kept open after a run for the task's next one, in milliseconds. Keys from an attached person start the wait again. |
 | `WORKER_CLAUDE_MAX_KEPT_SESSIONS` | `4` | The most Claude Codes kept open between runs. One more stops the one kept longest. |
 | `WORKER_ENABLE_OPENCODE` | on | `0` stops the worker offering the `opencode` harness. It is offered only when `opencode` (2.x) is on `PATH`. |
+| `WORKER_OPENCODE_IDLE_CLOSE_MS` | `3600000` (1 hour) | How long opencode's attached terminal is kept open after a run for the task's next one, in milliseconds. Keys from an attached person start the wait again. |
+| `WORKER_OPENCODE_MAX_KEPT_SESSIONS` | `4` | The most opencode terminals kept open between runs. One more closes the one kept longest. |
 
 The `agent-core` harness is always offered, with any model the workspace offers. The `claude` harness is offered with
 the models `sonnet`, `opus` and `haiku`, passed to Claude Code as `--model`. The `opencode` harness, a spike, is offered
@@ -119,7 +121,9 @@ password made at each start, at its first `opencode` run, and stops it when it s
 sessions and caches in `WORKER_ROOT/.opencode`, never in your own opencode folders. Each task gets the folder
 `tasks/<task id>` with an `opencode.jsonc` naming the router and the workspace's door, and its session resumes there on
 the task's next run, which the app sends back to this worker while it is online. Someone who attaches to a running
-`opencode` run gets opencode's own terminal UI on the run's session; it closes when the run ends. How it maps onto
+`opencode` run gets opencode's own terminal UI on the run's session. Like Claude Code, it is kept open after the run
+for the task's next one, and closed when the task is released, after `WORKER_OPENCODE_IDLE_CLOSE_MS`, or when more
+than `WORKER_OPENCODE_MAX_KEPT_SESSIONS` are kept. How it maps onto
 opencode's API is in [`_agents/design/opencode-harness.md`](../_agents/design/opencode-harness.md).
 
 ## In Docker

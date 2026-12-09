@@ -59,8 +59,27 @@ export const AGENT_CORE_HARNESS_DEFAULTS: Readonly<AgentCoreHarnessSettings> = O
   mcpConnectTimeoutMs: 30_000,
 });
 
+/**
+ * How a terminal harness keeps a task's terminal open after its run, for Attach and the task's next run. The worker
+ * sets them from `WORKER_CLAUDE_*` and `WORKER_OPENCODE_*`.
+ */
+export interface KeptTerminalSettings {
+  /**
+   * How long a terminal is kept open after a run ends with no later run of its task in it. A person's keys while
+   * attached restart the wait.
+   */
+  idleCloseMs: number;
+  /** The most terminals kept open with no run in them: one more stops the one that has waited longest. */
+  maxKeptSessions: number;
+}
+
+export const KEPT_TERMINAL_DEFAULTS: Readonly<KeptTerminalSettings> = Object.freeze({
+  idleCloseMs: 3_600_000,
+  maxKeptSessions: 4,
+});
+
 /** How the `claude` harness drives Claude Code in its terminal. */
-export interface ClaudeHarnessSettings {
+export interface ClaudeHarnessSettings extends KeptTerminalSettings {
   /** The models the worker offers on `claude`, passed to `--model`. */
   models: readonly string[];
   /** The terminal's width in columns until someone attached resizes it. */
@@ -86,16 +105,6 @@ export interface ClaudeHarnessSettings {
   terminalFlushMs: number;
   /** The most terminal output posted in one request. */
   terminalChunkBytes: number;
-  /**
-   * How long Claude Code is kept open after a run ends with no later run of its task in it, when
-   * `WORKER_CLAUDE_IDLE_CLOSE_MS` is not set. A person's keys while attached restart the wait.
-   */
-  idleCloseMs: number;
-  /**
-   * The most Claude Codes kept open with no run in them, when `WORKER_CLAUDE_MAX_KEPT_SESSIONS` is not set: one more
-   * stops the one that has waited longest.
-   */
-  maxKeptSessions: number;
   /** How long Claude Code gives the hook script, in seconds as its settings take it. */
   hookTimeoutSeconds: number;
 }
@@ -112,13 +121,12 @@ export const CLAUDE_HARNESS_DEFAULTS: Readonly<ClaudeHarnessSettings> = Object.f
   transcriptPollMs: 500,
   terminalFlushMs: 50,
   terminalChunkBytes: 16_384,
-  idleCloseMs: 3_600_000,
-  maxKeptSessions: 4,
+  ...KEPT_TERMINAL_DEFAULTS,
   hookTimeoutSeconds: 10,
 });
 
-/** How the `opencode` harness runs `opencode serve` and drives its sessions. */
-export interface OpenCodeHarnessSettings {
+/** How the `opencode` harness runs `opencode serve`, drives its sessions, and keeps an attached TUI open. */
+export interface OpenCodeHarnessSettings extends KeptTerminalSettings {
   /** How long `opencode serve` may take to say where it listens and answer `/api/info`. */
   readyTimeoutMs: number;
   /** How long a stopped run waits for opencode to say its session was interrupted before it ends anyway. */
@@ -143,4 +151,5 @@ export const OPENCODE_HARNESS_DEFAULTS: Readonly<OpenCodeHarnessSettings> = Obje
   rows: 40,
   terminalFlushMs: 50,
   terminalChunkBytes: 16_384,
+  ...KEPT_TERMINAL_DEFAULTS,
 });

@@ -4,7 +4,12 @@ import { hostname } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { z } from 'zod';
 import { Harness, type OfferedHarness } from '../protocol/worker.ts';
-import { CLAUDE_HARNESS_DEFAULTS, WORKER_DEFAULTS } from './defaults.ts';
+import {
+  CLAUDE_HARNESS_DEFAULTS,
+  KEPT_TERMINAL_DEFAULTS,
+  type KeptTerminalSettings,
+  WORKER_DEFAULTS,
+} from './defaults.ts';
 import { workerVersion } from './version.ts';
 
 /** Where a Linux machine keeps its stable id. Mounted read-only into a container, it groups the machine's workers. */
@@ -41,7 +46,10 @@ export interface WorkerConfig {
    * `WORKER_CLAUDE_PERMISSION_MODE`, `WORKER_CLAUDE_IDLE_CLOSE_MS` and `WORKER_CLAUDE_MAX_KEPT_SESSIONS`.
    */
   claude: ClaudeConfig | null;
-  /** How it runs the `opencode` harness, or null when it doesn't offer it: the executable found on `PATH`. */
+  /**
+   * How it runs the `opencode` harness, or null when it doesn't offer it: the executable found on `PATH`,
+   * `WORKER_OPENCODE_IDLE_CLOSE_MS` and `WORKER_OPENCODE_MAX_KEPT_SESSIONS`.
+   */
   opencode: OpenCodeConfig | null;
   /** The worker's version, said in its hello. */
   version: string;
@@ -53,16 +61,16 @@ export interface ClaudeConfig {
   command: string;
   /** Claude Code's `--permission-mode`. */
   permissionMode: string;
-  /** How long Claude Code is kept open after a run with nothing in it. */
-  idleCloseMs: number;
-  /** The most Claude Codes kept open with nothing in them. */
-  maxKeptSessions: number;
+  /** How long Claude Code is kept open after a run with nothing in it, and how many may be. */
+  kept: KeptTerminalSettings;
 }
 
 /** How the worker runs the `opencode` harness. */
 export interface OpenCodeConfig {
   /** The `opencode` executable. */
   command: string;
+  /** How long its TUI is kept open after a run with nothing in it, and how many may be. */
+  kept: KeptTerminalSettings;
 }
 
 /** The worker's environment was set wrong; the message says how to fix it. */
@@ -162,16 +170,24 @@ function readClaude(env: NodeJS.ProcessEnv): WorkerConfig['claude'] {
   return {
     command,
     permissionMode: parsed.data,
-    idleCloseMs: readCount(
-      'WORKER_CLAUDE_IDLE_CLOSE_MS',
-      env.WORKER_CLAUDE_IDLE_CLOSE_MS,
-      CLAUDE_HARNESS_DEFAULTS.idleCloseMs,
-    ),
-    maxKeptSessions: readCount(
-      'WORKER_CLAUDE_MAX_KEPT_SESSIONS',
-      env.WORKER_CLAUDE_MAX_KEPT_SESSIONS,
-      CLAUDE_HARNESS_DEFAULTS.maxKeptSessions,
-    ),
+    kept: readKept(env, 'WORKER_CLAUDE'),
+  };
+}
+
+/**
+ * Reads how long a terminal harness keeps a task's terminal open after its run, and how many it keeps.
+ *
+ * @param env - The environment.
+ * @param prefix - The harness's variables: `<prefix>_IDLE_CLOSE_MS` and `<prefix>_MAX_KEPT_SESSIONS`.
+ * @returns The settings, `KEPT_TERMINAL_DEFAULTS` where unset.
+ * @throws {WorkerConfigError} When either is not a whole number above 0.
+ */
+function readKept(env: NodeJS.ProcessEnv, prefix: 'WORKER_CLAUDE' | 'WORKER_OPENCODE'): KeptTerminalSettings {
+  const idleClose = `${prefix}_IDLE_CLOSE_MS`;
+  const maxKept = `${prefix}_MAX_KEPT_SESSIONS`;
+  return {
+    idleCloseMs: readCount(idleClose, env[idleClose], KEPT_TERMINAL_DEFAULTS.idleCloseMs),
+    maxKeptSessions: readCount(maxKept, env[maxKept], KEPT_TERMINAL_DEFAULTS.maxKeptSessions),
   };
 }
 
@@ -179,13 +195,15 @@ function readClaude(env: NodeJS.ProcessEnv): WorkerConfig['claude'] {
  * Reads whether the worker offers the `opencode` harness.
  *
  * @param env - The environment.
- * @returns The executable, or null when `opencode` is not on `PATH` or `WORKER_ENABLE_OPENCODE` is `0`. Without
- * node-pty it is still offered; only Attach is missing.
+ * @returns The executable and how long and how many attached TUIs are kept open, or null when `opencode` is not on
+ * `PATH` or `WORKER_ENABLE_OPENCODE` is `0`. Without node-pty it is still offered; only Attach is missing.
+ * @throws {WorkerConfigError} When `WORKER_OPENCODE_IDLE_CLOSE_MS` or `WORKER_OPENCODE_MAX_KEPT_SESSIONS` is not a
+ * whole number above 0.
  */
 function readOpenCode(env: NodeJS.ProcessEnv): WorkerConfig['opencode'] {
   const command = findOnPath(OPENCODE_COMMAND, env.PATH ?? '');
   const isOff = env.WORKER_ENABLE_OPENCODE?.trim() === DISABLED;
-  return command === undefined || isOff ? null : { command };
+  return command === undefined || isOff ? null : { command, kept: readKept(env, 'WORKER_OPENCODE') };
 }
 
 /**

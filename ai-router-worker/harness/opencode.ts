@@ -14,7 +14,10 @@
  *   permission request (`needs_you`), or a failure.
  *
  * Steering is a prompt delivered as `steer`; a stop interrupts the session and empties its inbox. Someone who attaches
- * gets `opencode --server <url> --session <id>` in a pty, opened at their first resize or keys and closed with the run.
+ * gets `opencode --server <url> --session <id>` in a pty, opened at their first resize or keys while a run goes. Like a
+ * `claude` terminal it is kept open after the run, for Attach and the task's next run, which takes it over. It is
+ * closed when the app releases it, when it has waited `idleCloseMs`, when more than `maxKeptSessions` wait (the one
+ * that waited longest goes), when the task's next run is in another session, and when the server or the worker stops.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -75,37 +78,60 @@ export interface OpenCodeHarness {
    */
   start(assignment: Assignment, report: HarnessReport): HarnessRun;
   /**
-   * Types an attached person's keys into a run's terminal, opening it first.
+   * Types an attached person's keys into the terminal that serves, or served, a run; a running one's is opened first.
    *
    * @param runId - The run.
    * @param data - The keys.
-   * @returns False when no run here has that id.
+   * @returns False when no terminal here serves the run, and it isn't running.
    */
   keys(runId: string, data: Buffer): boolean;
   /**
-   * Resizes a run's terminal, opening it first.
+   * Resizes the terminal that serves, or served, a run; a running one's is opened first.
    *
    * @param runId - The run.
    * @param cols - Columns.
    * @param rows - Rows.
-   * @returns False when no run here has that id.
+   * @returns False when no terminal here serves the run, and it isn't running.
    */
   resize(runId: string, cols: number, rows: number): boolean;
   /**
-   * Stops the server, and with it every run on it.
+   * Closes the terminal a finished run left open, unless a later run of its task is in it now.
    *
-   * @returns Resolves once it has exited.
+   * @param runId - The finished run.
+   * @returns False when there is none to close.
+   */
+  release(runId: string): boolean;
+  /**
+   * Closes every terminal and stops the server, and with it every run on it.
+   *
+   * @returns Resolves once the server has exited and the app was told each terminal closed.
    */
   stop(): Promise<void>;
 }
 
-/** A run's attached terminal: the TUI, as a second client of the run's session. */
-interface Attached {
+/** The TUI on a task's session, a second client of it: opened by someone attaching, kept between the task's runs. */
+interface Terminal {
+  taskId: string;
+  sessionId: string;
+  /** The server it is a client of. */
+  server: OpenCodeServer;
+  /** Undefined until node-pty is loaded and the TUI spawned. */
   pty: IPty | undefined;
   stream: TerminalStream;
   /** Keys typed before the TUI started. */
   pending: Buffer[];
+  /** Every run it served, so an attached person's keys still reach it after the run ended. */
+  runIds: Set<string>;
+  /** The run in it now; none while it is kept open for the task's next run. */
+  run: DrivenRun | undefined;
+  /** When it was last left with no run in it, or last typed into then, by `performance.now()`. */
+  idleSince: number;
+  isClosing: boolean;
   isExited: boolean;
+  /** Resolves once it has exited, or never started, and the app was told it closed. */
+  closed: Promise<void>;
+  markClosed: () => void;
+  timers: { idleClose?: NodeJS.Timeout; kill?: NodeJS.Timeout };
 }
 
 /** A run the harness is driving. */
@@ -130,7 +156,6 @@ interface DrivenRun {
   isEnded: boolean;
   /** Stops hearing the session's events and the server's exit. */
   unlisten: Array<() => void>;
-  terminal: Attached | undefined;
   stopTimer: NodeJS.Timeout | undefined;
 }
 
@@ -167,20 +192,81 @@ export function createOpenCodeHarness(options: OpenCodeHarnessOptions): OpenCode
   const { command, root, killGraceMs, settings } = options;
   const supervisor = createOpenCodeSupervisor({ command, root, readyTimeoutMs: settings.readyTimeoutMs, killGraceMs });
   const runs = new Map<string, DrivenRun>();
+  /** The open terminals, by task. */
+  const terminals = new Map<string, Terminal>();
+  /** The servers whose exit already closes their terminals. */
+  const watched = new WeakSet<OpenCodeServer>();
 
-  const closeTerminal = (run: DrivenRun): void => {
-    const attached = run.terminal;
-    if (attached === undefined) {
+  const terminalOfRun = (runId: string): Terminal | undefined =>
+    [...terminals.values()].find((terminal) => terminal.runIds.has(runId));
+
+  /** Closes a terminal: the TUI is asked to quit, then killed after the grace; one not spawned yet never is. */
+  const closeTerminal = (terminal: Terminal, why: string): void => {
+    if (terminal.isClosing || terminal.isExited) {
       return;
     }
-    if (attached.pty !== undefined && !attached.isExited) {
-      attached.pty.kill('SIGTERM');
-    } else if (attached.pty === undefined) {
-      void attached.stream.close();
+    terminal.isClosing = true;
+    clearTimeout(terminal.timers.idleClose);
+    if (why !== '') {
+      console.log(`[ai-router-worker] task ${terminal.taskId}: ${why}; closing opencode's terminal`);
     }
+    const { pty } = terminal;
+    if (pty === undefined) {
+      return;
+    }
+    pty.kill('SIGTERM');
+    terminal.timers.kill = setTimeout(() => {
+      if (!terminal.isExited) {
+        pty.kill('SIGKILL');
+      }
+    }, killGraceMs);
+    terminal.timers.kill.unref();
   };
 
-  /** Ends a run once: stops listening, closes its terminal, and tells the host. */
+  /** Marks a terminal gone: tells the app it closed and forgets it. */
+  const forget = (terminal: Terminal): void => {
+    terminal.isExited = true;
+    clearTimeout(terminal.timers.idleClose);
+    clearTimeout(terminal.timers.kill);
+    if (terminals.get(terminal.taskId) === terminal) {
+      terminals.delete(terminal.taskId);
+    }
+    void terminal.stream.close().then(terminal.markClosed);
+  };
+
+  /** Starts, or starts again, the wait after which a terminal with no run in it is closed. */
+  const waitIdle = (terminal: Terminal): void => {
+    clearTimeout(terminal.timers.idleClose);
+    terminal.idleSince = performance.now();
+    terminal.timers.idleClose = setTimeout(
+      () => closeTerminal(terminal, `the terminal waited ${settings.idleCloseMs} ms`),
+      settings.idleCloseMs,
+    );
+    terminal.timers.idleClose.unref();
+  };
+
+  /** Keeps a terminal open for its task's next run; one more than the cap closes the one that has waited longest. */
+  const keep = (terminal: Terminal): void => {
+    terminal.run = undefined;
+    waitIdle(terminal);
+    const kept = [...terminals.values()].filter((held) => held.run === undefined && !held.isClosing && !held.isExited);
+    if (kept.length <= settings.maxKeptSessions) {
+      return;
+    }
+    const longest = kept.reduce((oldest, held) => (held.idleSince < oldest.idleSince ? held : oldest));
+    closeTerminal(longest, `more than ${settings.maxKeptSessions} opencode terminals kept`);
+  };
+
+  /** Hands a kept terminal to its task's next run: its output goes to that run from now on. */
+  const bind = (terminal: Terminal, run: DrivenRun): void => {
+    const { runId } = run.assignment;
+    clearTimeout(terminal.timers.idleClose);
+    terminal.run = run;
+    terminal.runIds.add(runId);
+    terminal.stream.retarget(runId);
+  };
+
+  /** Ends a run once: stops listening, keeps its terminal for the task's next run, and tells the host. */
   const end = (run: DrivenRun, finish: RunFinish | undefined, why: string): void => {
     if (run.isEnded) {
       return;
@@ -190,7 +276,10 @@ export function createOpenCodeHarness(options: OpenCodeHarnessOptions): OpenCode
     for (const unlisten of run.unlisten.splice(0)) {
       unlisten();
     }
-    closeTerminal(run);
+    const terminal = terminals.get(run.assignment.taskId);
+    if (terminal?.run === run) {
+      keep(terminal);
+    }
     runs.delete(run.assignment.runId);
     run.report.end(finish, why);
   };
@@ -387,6 +476,16 @@ export function createOpenCodeHarness(options: OpenCodeHarnessOptions): OpenCode
       return;
     }
     run.unlisten.push(server.onExit((why) => end(run, undefined, `${why} before the run finished`)));
+    if (!watched.has(server)) {
+      watched.add(server);
+      server.onExit(() => {
+        for (const terminal of terminals.values()) {
+          if (terminal.server === server) {
+            closeTerminal(terminal, 'opencode serve stopped');
+          }
+        }
+      });
+    }
     const folder = join(root, 'tasks', assignment.taskId);
     mkdirSync(folder, { recursive: true });
     if (writeTaskConfig(folder, assignment)) {
@@ -398,6 +497,12 @@ export function createOpenCodeHarness(options: OpenCodeHarnessOptions): OpenCode
     run.before = newest.length === 0 ? undefined : stringOf(newest[0], 'id');
     run.server = server;
     run.sessionId = sessionId;
+    const held = terminals.get(assignment.taskId);
+    if (held !== undefined && held.sessionId === sessionId && held.server === server) {
+      bind(held, run);
+    } else if (held !== undefined) {
+      closeTerminal(held, 'its task is in another session');
+    }
     if (run.isStopped) {
       end(run, undefined, 'stopped before opencode started the run');
       return;
@@ -434,54 +539,73 @@ export function createOpenCodeHarness(options: OpenCodeHarnessOptions): OpenCode
     }
   };
 
-  /** Opens a run's attached terminal: the TUI on its session. */
-  const attach = (run: DrivenRun, cols: number, rows: number): Attached | undefined => {
-    if (run.terminal !== undefined) {
-      return run.terminal;
-    }
+  /** Opens a running run's terminal: the TUI on its session, in the task's folder. */
+  const openTerminal = (run: DrivenRun, cols: number, rows: number): Terminal | undefined => {
     const { server, sessionId } = run;
     if (server === undefined || sessionId === undefined || run.isEnded) {
       return undefined;
     }
     const { runId, taskId } = run.assignment;
-    const attached: Attached = {
+    let markClosed = (): void => undefined;
+    const closed = new Promise<void>((resolve) => {
+      markClosed = resolve;
+    });
+    const terminal: Terminal = {
+      taskId,
+      sessionId,
+      server,
       pty: undefined,
       stream: createTerminalStream(runId, options, settings),
       pending: [],
+      runIds: new Set([runId]),
+      run,
+      idleSince: performance.now(),
+      isClosing: false,
       isExited: false,
+      closed,
+      markClosed,
+      timers: {},
     };
-    run.terminal = attached;
+    const replaced = terminals.get(taskId);
+    if (replaced !== undefined) {
+      closeTerminal(replaced, 'another terminal opened');
+    }
+    terminals.set(taskId, terminal);
     void loadPty()
       .then((pty) => {
-        if (run.isEnded) {
-          void attached.stream.close();
+        if (terminal.isClosing) {
+          forget(terminal);
           return;
         }
-        const terminal = pty.spawn(command, ['--server', server.url, '--session', sessionId], {
+        const tui = pty.spawn(command, ['--server', server.url, '--session', sessionId], {
           name: 'xterm-256color',
           cols,
           rows,
           cwd: join(root, 'tasks', taskId),
           env: { ...server.env, TERM: 'xterm-256color' },
         });
-        attached.pty = terminal;
-        terminal.onData((data) => attached.stream.write(data));
-        terminal.onExit(() => {
-          attached.isExited = true;
-          void attached.stream.close();
-          if (run.terminal === attached) {
-            run.terminal = undefined;
-          }
-        });
-        for (const keys of attached.pending.splice(0)) {
-          terminal.write(keys.toString('utf8'));
+        terminal.pty = tui;
+        tui.onData((data) => terminal.stream.write(data));
+        tui.onExit(() => forget(terminal));
+        for (const keys of terminal.pending.splice(0)) {
+          tui.write(keys.toString('utf8'));
         }
       })
       .catch((error) => {
         console.warn(`[ai-router-worker] run ${runId}: could not open opencode's terminal: ${errorMessage(error)}`);
-        void attached.stream.close();
+        forget(terminal);
       });
-    return attached;
+    return terminal;
+  };
+
+  /** The terminal that serves, or served, a run; a running run's is opened when it has none. */
+  const terminalFor = (runId: string, cols: number, rows: number): Terminal | undefined => {
+    const held = terminalOfRun(runId);
+    if (held !== undefined) {
+      return held.isClosing || held.isExited ? undefined : held;
+    }
+    const run = runs.get(runId);
+    return run === undefined ? undefined : openTerminal(run, cols, rows);
   };
 
   return {
@@ -501,7 +625,6 @@ export function createOpenCodeHarness(options: OpenCodeHarnessOptions): OpenCode
         isFinishing: false,
         isEnded: false,
         unlisten: [],
-        terminal: undefined,
         stopTimer: undefined,
       };
       runs.set(assignment.runId, run);
@@ -526,35 +649,46 @@ export function createOpenCodeHarness(options: OpenCodeHarnessOptions): OpenCode
       };
     },
     keys: (runId, data) => {
-      const run = runs.get(runId);
-      const attached = run === undefined ? undefined : attach(run, settings.cols, settings.rows);
-      if (attached === undefined) {
+      const terminal = terminalFor(runId, settings.cols, settings.rows);
+      if (terminal === undefined) {
         return false;
       }
-      if (attached.pty === undefined) {
-        attached.pending.push(data);
-      } else if (!attached.isExited) {
-        attached.pty.write(data.toString('utf8'));
+      if (terminal.pty === undefined) {
+        terminal.pending.push(data);
+      } else {
+        terminal.pty.write(data.toString('utf8'));
+      }
+      // Someone is typing into a kept terminal: it isn't idle.
+      if (terminal.run === undefined) {
+        waitIdle(terminal);
       }
       return true;
     },
     resize: (runId, cols, rows) => {
-      const run = runs.get(runId);
-      const attached = run === undefined ? undefined : attach(run, cols, rows);
-      if (attached === undefined) {
+      const terminal = terminalFor(runId, cols, rows);
+      if (terminal === undefined) {
         return false;
       }
-      if (attached.pty !== undefined && !attached.isExited) {
-        attached.pty.resize(cols, rows);
+      terminal.pty?.resize(cols, rows);
+      return true;
+    },
+    release: (runId) => {
+      const terminal = terminalOfRun(runId);
+      if (terminal === undefined || terminal.isClosing || terminal.isExited || terminal.run !== undefined) {
+        return false;
       }
+      closeTerminal(terminal, 'released');
       return true;
     },
     stop: async () => {
       for (const run of [...runs.values()]) {
         run.isStopped = true;
-        closeTerminal(run);
       }
-      await supervisor.stop();
+      const held = [...terminals.values()];
+      for (const terminal of held) {
+        closeTerminal(terminal, '');
+      }
+      await Promise.all([supervisor.stop(), ...held.map((terminal) => terminal.closed)]);
     },
   };
 }
