@@ -149,7 +149,8 @@ export function createDoors(
         const response = await fetch(`${appUrl}${WORKER_DOORS.terminal(runId)}`, {
           method: 'POST',
           headers: BYTES_HEADERS,
-          body: bytes,
+          // A copy over a plain ArrayBuffer: fetch's BodyInit takes no Uint8Array over a SharedArrayBuffer.
+          body: new Uint8Array(bytes),
         });
         await response.body?.cancel();
         if (response.status === NOT_FOUND) {
