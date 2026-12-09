@@ -128,7 +128,7 @@ export async function finishRun(runtime: TaskRuntime, runId: string, finish: Run
       .limit(1);
     const isCurrent = newer === undefined;
     if (isCurrent) {
-      await appendMessages(tx, task.id, finish.messages);
+      await appendMessages(tx, task.id, finish.messages, runId);
     }
     const isStopped = finish.outcome === RunOutcome.Failed && finish.error === RunError.Cancelled;
     const ending = isStopped ? CANCELLED_ENDING : ENDINGS[finish.outcome];

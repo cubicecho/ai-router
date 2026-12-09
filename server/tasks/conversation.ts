@@ -58,25 +58,42 @@ export function textOf(content: unknown): string {
 }
 
 /**
+ * The seq of a task's last message.
+ *
+ * @param db - The database or a transaction.
+ * @param taskId - The task.
+ * @returns It, or 0 when the conversation is empty.
+ */
+export async function lastSeq(db: DB | Transaction, taskId: string): Promise<number> {
+  const [last] = await db
+    .select({ seq: max(taskMessages.seq) })
+    .from(taskMessages)
+    .where(eq(taskMessages.taskId, taskId));
+  return last?.seq ?? 0;
+}
+
+/**
  * Appends messages to a task's conversation, numbering them after the last. The caller holds the task's row lock, so
  * two appends never take one number.
  *
  * @param tx - The transaction that locked the task.
  * @param taskId - The task.
  * @param messages - The messages, in order.
+ * @param runId - The run whose finish stored them, or null for a prompt.
  */
-export async function appendMessages(tx: Transaction, taskId: string, messages: readonly ChatMessage[]): Promise<void> {
+export async function appendMessages(
+  tx: Transaction,
+  taskId: string,
+  messages: readonly ChatMessage[],
+  runId: string | null,
+): Promise<void> {
   if (messages.length === 0) {
     return;
   }
-  const [last] = await tx
-    .select({ seq: max(taskMessages.seq) })
-    .from(taskMessages)
-    .where(eq(taskMessages.taskId, taskId));
-  const after = last?.seq ?? 0;
+  const after = await lastSeq(tx, taskId);
   await tx
     .insert(taskMessages)
-    .values(messages.map((message, index) => ({ taskId, seq: after + index + 1, ...toStored(message) })));
+    .values(messages.map((message, index) => ({ taskId, runId, seq: after + index + 1, ...toStored(message) })));
 }
 
 /**

@@ -4,7 +4,7 @@ import { runs } from '../db/tables/runs.ts';
 import { tasks } from '../db/tables/tasks.ts';
 import { workers } from '../db/tables/workers.ts';
 import { RunStatus } from '../runs/vocabulary.ts';
-import { readConversation } from './conversation.ts';
+import { lastSeq, readConversation } from './conversation.ts';
 import { publishTask, type TaskRuntime } from './runtime.ts';
 import { TaskStatus } from './vocabulary.ts';
 
@@ -105,6 +105,7 @@ export async function claimTask(runtime: TaskRuntime, workerId: string): Promise
         harness: candidate.harness,
         model: candidate.model,
         status: RunStatus.Running,
+        handedSeq: await lastSeq(tx, candidate.taskId),
       })
       .returning();
     const [task] = await tx

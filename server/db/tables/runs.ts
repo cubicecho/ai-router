@@ -1,5 +1,5 @@
 import { id, moment } from '@cubicecho/server-kit/columns';
-import { check, index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { check, index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import type { RunUsage } from '../../../protocol/worker.ts';
 import { Harness, RunStatus } from '../../runs/vocabulary.ts';
 import { isWordOf, wordsOf } from '../vocabulary-column.ts';
@@ -28,12 +28,17 @@ export const runs = pgTable(
     error: text('error'),
     /** What it spent, as its worker's finish reported it. */
     usage: jsonb('usage').$type<RunUsage>(),
+    /**
+     * The seq of the conversation's last message when it was claimed: it was handed every message up to this one. A
+     * prompt with a seq at or below it came before the run; 0 for a conversation that was empty.
+     */
+    handedSeq: integer('handed_seq').notNull().default(0),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
     /** Null while it runs. */
     endedAt: moment('ended_at'),
   },
   (table) => [
-    index('idx_runs_task_id').on(table.taskId),
+    index('idx_runs_task_id_started_at_id').on(table.taskId, table.startedAt, table.id),
     index('idx_runs_worker_id').on(table.workerId),
     check('ck_runs_status', isWordOf(table.status, RunStatus)),
     check('ck_runs_harness', isWordOf(table.harness, Harness)),

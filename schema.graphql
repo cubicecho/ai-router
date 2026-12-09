@@ -1154,6 +1154,7 @@ type Run {
     where: RunEventFilters
   ): [RunEvent!]!
   eventsAggregate(where: RunEventFilters): RunEventAggregate!
+  handedSeq: Int!
   harness: String!
   id: UUID!
   model: String!
@@ -1173,16 +1174,27 @@ type Run {
 }
 
 type RunAggregate {
+  avg: RunAvgAggregate
   count: Int!
   countDistinct: RunCountDistinctAggregate
   countNonNull: RunCountNonNullAggregate
   max: RunMaxAggregate
   min: RunMinAggregate
+  sum: RunSumAggregate
+}
+
+type RunAvgAggregate {
+  handedSeq: Float
+}
+
+input RunAvgHaving {
+  handedSeq: AggregateNumberFilter
 }
 
 type RunCountDistinctAggregate {
   endedAt: Int!
   error: Int!
+  handedSeq: Int!
   harness: Int!
   id: Int!
   model: Int!
@@ -1196,6 +1208,7 @@ type RunCountDistinctAggregate {
 input RunCountDistinctHaving {
   endedAt: AggregateNumberFilter
   error: AggregateNumberFilter
+  handedSeq: AggregateNumberFilter
   harness: AggregateNumberFilter
   id: AggregateNumberFilter
   model: AggregateNumberFilter
@@ -1209,6 +1222,7 @@ input RunCountDistinctHaving {
 type RunCountNonNullAggregate {
   endedAt: Int!
   error: Int!
+  handedSeq: Int!
   harness: Int!
   id: Int!
   model: Int!
@@ -1223,6 +1237,7 @@ type RunCountNonNullAggregate {
 input RunCountNonNullHaving {
   endedAt: AggregateNumberFilter
   error: AggregateNumberFilter
+  handedSeq: AggregateNumberFilter
   harness: AggregateNumberFilter
   id: AggregateNumberFilter
   model: AggregateNumberFilter
@@ -1238,6 +1253,7 @@ input RunCountNonNullHaving {
 enum RunDistinctColumn {
   endedAt
   error
+  handedSeq
   harness
   id
   model
@@ -1440,6 +1456,7 @@ input RunFilters {
   endedAt: DateTimeFilter
   error: StringFilter
   events: RunEventListRelationFilter
+  handedSeq: IntFilter
   harness: StringFilter
   id: IdFilter
   model: StringFilter
@@ -1458,18 +1475,21 @@ input RunFilters {
 }
 
 type RunGroupBy {
+  avg: RunAvgAggregate
   count: Int!
   countDistinct: RunCountDistinctAggregate
   countNonNull: RunCountNonNullAggregate
   group: RunGroupKeys!
   max: RunMaxAggregate
   min: RunMinAggregate
+  sum: RunSumAggregate
 }
 
 """Columns of Run that a query can group by"""
 enum RunGroupByColumn {
   endedAt
   error
+  handedSeq
   harness
   id
   model
@@ -1486,6 +1506,7 @@ The grouped column values of one Run group. A column the query did not group by 
 type RunGroupKeys {
   endedAt: DateTime
   error: String
+  handedSeq: Int
   harness: String
   id: UUID
   model: String
@@ -1498,10 +1519,15 @@ type RunGroupKeys {
 
 """Filters Run groups by their aggregated values"""
 input RunHaving {
+  avg: RunAvgHaving
+
   """Filters groups by how many rows they contain"""
   count: AggregateNumberFilter
   countDistinct: RunCountDistinctHaving
   countNonNull: RunCountNonNullHaving
+  max: RunMaxHaving
+  min: RunMinHaving
+  sum: RunSumHaving
 }
 
 input RunListRelationFilter {
@@ -1518,16 +1544,22 @@ input RunListRelationFilter {
 type RunMaxAggregate {
   endedAt: DateTime
   error: String
+  handedSeq: Int
   harness: String
   model: String
   startedAt: DateTime
   status: RunsStatusEnum
   workerName: String
+}
+
+input RunMaxHaving {
+  handedSeq: AggregateNumberFilter
 }
 
 type RunMinAggregate {
   endedAt: DateTime
   error: String
+  handedSeq: Int
   harness: String
   model: String
   startedAt: DateTime
@@ -1535,9 +1567,14 @@ type RunMinAggregate {
   workerName: String
 }
 
+input RunMinHaving {
+  handedSeq: AggregateNumberFilter
+}
+
 input RunOrderBy {
   endedAt: InnerOrder
   error: InnerOrder
+  handedSeq: InnerOrder
   harness: InnerOrder
   id: InnerOrder
   model: InnerOrder
@@ -1552,6 +1589,14 @@ input RunOrderBy {
   worker: WorkerOrderBy
   workerId: InnerOrder
   workerName: InnerOrder
+}
+
+type RunSumAggregate {
+  handedSeq: Float
+}
+
+input RunSumHaving {
+  handedSeq: AggregateNumberFilter
 }
 
 enum RunsStatusEnum {
@@ -2721,6 +2766,11 @@ type Task {
   """
   cursor: String
   harnessSession: String
+
+  """
+  The task's runs a page at a time, newest page first, with their messages. Each run brings its whole timeline, so a page is `limit` runs (10 unless asked, at most 50). The first page also has the prompts no run has taken yet.
+  """
+  history(before: String, limit: Int): TaskHistory!
   id: UUID!
   messages(
     """
@@ -2915,6 +2965,25 @@ input TaskHaving {
   sum: TaskSumHaving
 }
 
+"""
+One page of a task's history: some of its runs and the messages that go with them.
+"""
+type TaskHistory {
+  """Pass it as `before` for the next, older page. Null when there is none."""
+  before: String
+
+  """Whether there are older runs."""
+  hasMore: Boolean!
+
+  """
+  The messages the page's runs stored, and the prompts that came before them, by seq.
+  """
+  messages: [TaskMessage!]!
+
+  """The page's runs, oldest first."""
+  runs: [Run!]!
+}
+
 input TaskListRelationFilter {
   """Every related row matches"""
   every: TaskFilters
@@ -2949,6 +3018,7 @@ type TaskMessage {
   cursor: String
   id: UUID!
   role: TaskMessagesRoleEnum!
+  runId: UUID
   seq: Int!
   task(where: TaskFilters): Task
   taskId: UUID!
@@ -2976,6 +3046,7 @@ type TaskMessageCountDistinctAggregate {
   createdAt: Int!
   id: Int!
   role: Int!
+  runId: Int!
   seq: Int!
   taskId: Int!
 }
@@ -2984,6 +3055,7 @@ input TaskMessageCountDistinctHaving {
   createdAt: AggregateNumberFilter
   id: AggregateNumberFilter
   role: AggregateNumberFilter
+  runId: AggregateNumberFilter
   seq: AggregateNumberFilter
   taskId: AggregateNumberFilter
 }
@@ -2993,6 +3065,7 @@ type TaskMessageCountNonNullAggregate {
   createdAt: Int!
   id: Int!
   role: Int!
+  runId: Int!
   seq: Int!
   taskId: Int!
 }
@@ -3002,6 +3075,7 @@ input TaskMessageCountNonNullHaving {
   createdAt: AggregateNumberFilter
   id: AggregateNumberFilter
   role: AggregateNumberFilter
+  runId: AggregateNumberFilter
   seq: AggregateNumberFilter
   taskId: AggregateNumberFilter
 }
@@ -3011,6 +3085,7 @@ enum TaskMessageDistinctColumn {
   createdAt
   id
   role
+  runId
   seq
   taskId
 }
@@ -3028,6 +3103,7 @@ input TaskMessageFilters {
   createdAt: DateTimeFilter
   id: IdFilter
   role: TaskMessagesRoleEnumFilter
+  runId: IdFilter
   seq: IntFilter
 
   """Matches rows whose task matches these filters"""
@@ -3051,6 +3127,7 @@ enum TaskMessageGroupByColumn {
   createdAt
   id
   role
+  runId
   seq
   taskId
 }
@@ -3062,6 +3139,7 @@ type TaskMessageGroupKeys {
   createdAt: DateTime
   id: UUID
   role: TaskMessagesRoleEnum
+  runId: UUID
   seq: Int
   taskId: UUID
 }
@@ -3114,6 +3192,7 @@ input TaskMessageOrderBy {
   createdAt: InnerOrder
   id: InnerOrder
   role: InnerOrder
+  runId: InnerOrder
   seq: InnerOrder
 
   """Order by columns of the related task row"""

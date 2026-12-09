@@ -37,13 +37,8 @@ export const SUBSCRIPTION_DEFAULTS: Readonly<SubscriptionSettings> = Object.free
 export interface TaskPageSettings {
   /** The most tasks the space page reads. */
   listLimit: number;
-  /** The most messages the task page reads. */
-  messageLimit: number;
-  /**
-   * The most runs the task page reads. Each brings its whole timeline, so this is what the server's cost limit bounds:
-   * 500 is over it, 100 is under.
-   */
-  runLimit: number;
+  /** How many runs the task page reads at a time, newest first. Each brings its whole timeline. */
+  runsPerPage: number;
   /** How long after a `needs_you` run ends its kept-open Claude Code can still be attached to. */
   attachWindowMinutes: number;
 }
@@ -51,7 +46,6 @@ export interface TaskPageSettings {
 /** The task pages' defaults. */
 export const TASK_PAGE_DEFAULTS: Readonly<TaskPageSettings> = Object.freeze({
   listLimit: 200,
-  messageLimit: 500,
-  runLimit: 100,
+  runsPerPage: 10,
   attachWindowMinutes: 10,
 });

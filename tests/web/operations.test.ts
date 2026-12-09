@@ -69,11 +69,17 @@ describe("the task pages' operations", () => {
 
     const page = await client.expectOk(print(TaskPageDocument), {
       id: taskId,
-      messageLimit: TASK_PAGE_DEFAULTS.messageLimit,
-      runLimit: TASK_PAGE_DEFAULTS.runLimit,
+      before: null,
+      runsPerPage: TASK_PAGE_DEFAULTS.runsPerPage,
     });
-    expect(page.task.messages.map((message: { role: string }) => message.role)).toEqual(['user', 'assistant']);
-    expect(page.task.runs[0].timeline).toEqual([expect.objectContaining({ kind: 'output', seq: 2 })]);
+    expect(page.task.runsAggregate.count).toBe(1);
+    expect(page.task.history).toMatchObject({ hasMore: false, before: null });
+    expect(page.task.history.messages).toEqual([
+      expect.objectContaining({ role: 'user', runId: null }),
+      expect.objectContaining({ role: 'assistant', runId }),
+    ]);
+    expect(page.task.history.runs[0]).toMatchObject({ id: runId, handedSeq: 1 });
+    expect(page.task.history.runs[0].timeline).toEqual([expect.objectContaining({ kind: 'output', seq: 2 })]);
 
     const sent = await client.expectOk(print(SendToTaskDocument), { taskId, text: 'the first' });
     expect(sent.sendToTask.status).toBe('queued');

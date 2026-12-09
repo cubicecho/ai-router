@@ -5,14 +5,16 @@ import { LoadState } from '@/components/load-state';
 import { PageLayout, titleColumn } from '@/components/page-layout';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, CircleQuestionMark, Monitor } from '@/components/ui/icons';
+import { LoadMoreButton } from '@/components/ui/load-more-button';
 import { MS_PER_MINUTE } from '@/consts';
 import { TASK_PAGE_DEFAULTS } from '@/defaults';
 import { joinStats } from '@/lib/format';
+import { useHeldPlace } from '@/lib/use-held-place';
 import { useNow } from '@/lib/use-now';
 import { cn } from '@/lib/utils';
 import { RunSection } from '@/runs/run-section';
-import { mergeLive } from '@/runs/timeline';
 import { lastQuestion, StoryItemType, storyOf } from '@/tasks/conversation';
+import { runNumber } from '@/tasks/history';
 import { MessageBox } from '@/tasks/message-box';
 import { PendingSteerBubble, StoredMessage } from '@/tasks/message-bubbles';
 import { TaskActions } from '@/tasks/task-actions';
@@ -29,12 +31,14 @@ const TerminalDialog = lazy(() =>
 /** How close to the end, in pixels, still counts as at it. */
 const END_SLACK = 24;
 
-/** One task: its conversation and every run's timeline in order, live, with the box that steers or continues it. */
+/**
+ * One task: its conversation and its runs' timelines in order, live, the newest runs first read and older ones on
+ * asking, with the box that steers or continues it.
+ */
 export function TaskRoute() {
   const { slug, taskId } = useParams({ from: '/app/spaces/$slug/tasks/$taskId' });
   const live = useTaskLive(slug, taskId);
-  const task = live.query.data?.task ?? null;
-  const runs = task?.runs ?? [];
+  const { task, runs } = live;
   const latest = runs.at(-1);
   const isRunning = task?.status === 'running' || task?.status === 'queued';
   const now = useNow(isRunning || latest?.harness === 'claude');
@@ -43,9 +47,17 @@ export function TaskRoute() {
   const [isAttached, setAttached] = useState(false);
 
   const scrollRef = useRef<ScrollHandle>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const storyRef = useRef<HTMLDivElement>(null);
   const [isAtEnd, setAtEnd] = useState(true);
-  const story = task === null ? [] : storyOf(task.messages, runs);
-  const liveCount = [...live.liveByRun.values()].reduce((count, events) => count + events.length, 0);
+  const story = task === null ? [] : storyOf(live.messages, runs);
+  const liveCount = runs.reduce((count, run) => count + run.timeline.length, 0);
+  // Older runs come in above the reader: what they were reading stays where it was.
+  const holdPlace = useHeldPlace(bodyRef, storyRef, live.query.data?.pages.length);
+  const loadEarlier = () => {
+    holdPlace();
+    void live.query.fetchNextPage();
+  };
   // Follows the newest line while the reader is at the end; leaves them be once they scroll up.
   useEffect(() => {
     void liveCount;
@@ -56,7 +68,7 @@ export function TaskRoute() {
     }
   }, [liveCount, story.length, live.pendingSteers.length, isAtEnd]);
 
-  const question = task?.status === 'needs_you' ? lastQuestion(task.messages) : null;
+  const question = task?.status === 'needs_you' ? lastQuestion(live.messages) : null;
   return (
     <PageLayout
       width="prose"
@@ -76,7 +88,10 @@ export function TaskRoute() {
           <span className="flex flex-wrap items-center gap-2">
             <TaskStatusBadge status={task.status} />
             <span>
-              {joinStats(runnerLabel(task), latest === undefined ? 'not picked up yet' : `on ${latest.workerName}`)}
+              {joinStats(
+                runnerLabel({ runner: task.runner, runs: latest === undefined ? [] : [latest] }),
+                latest === undefined ? 'not picked up yet' : `on ${latest.workerName}`,
+              )}
             </span>
           </span>
         )
@@ -111,27 +126,35 @@ export function TaskRoute() {
           </div>
         )
       }
+      contentRef={bodyRef}
       scrollRef={scrollRef}
       onScroll={(position) => setAtEnd(position.offset + position.viewportHeight >= position.contentHeight - END_SLACK)}
       contentSlot={
         <>
           <LoadState query={live.query} what="the task" record={task} notFoundLabel="There is no such task." />
-          {story.map((item) => {
-            if (item.type === StoryItemType.Message) {
-              return <StoredMessage key={item.key} message={item.message} />;
-            }
-            const number = runs.indexOf(item.run) + 1;
-            return (
-              <RunSection
-                key={item.key}
-                run={item.run}
-                number={number}
-                events={mergeLive(item.run.timeline, live.liveByRun.get(item.run.id) ?? [])}
-                added={item.added}
-                now={now}
-              />
-            );
-          })}
+          <LoadMoreButton
+            hasMore={live.query.hasNextPage}
+            onLoadMore={loadEarlier}
+            loading={live.query.isFetchingNextPage}
+            label="Load earlier runs"
+          />
+          <div ref={storyRef} className="flex flex-col gap-4">
+            {story.map((item) => {
+              if (item.type === StoryItemType.Message) {
+                return <StoredMessage key={item.key} message={item.message} />;
+              }
+              return (
+                <RunSection
+                  key={item.key}
+                  run={item.run}
+                  number={runNumber(runs.indexOf(item.run), runs.length, live.runCount)}
+                  events={item.run.timeline}
+                  added={item.added}
+                  now={now}
+                />
+              );
+            })}
+          </div>
           {live.pendingSteers.map((steer) => (
             <PendingSteerBubble key={steer.key} text={steer.text} />
           ))}
