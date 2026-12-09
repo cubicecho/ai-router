@@ -264,7 +264,18 @@ export function RunnersCard({ workspace, providers, machines }: RunnersCardProps
             description="Claude Code in its terminal, on the plan its machine is signed in to."
             contentSlot={
               claudeOptions.length === 0 ? (
-                <EmptyState compact title="No picked worker offers Claude Code." />
+                <EmptyState
+                  compact
+                  title="No picked worker offers Claude Code."
+                  actionSlot={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      linkSlot={<Link to="/settings/machines" />}
+                      content="Machines"
+                    />
+                  }
+                />
               ) : (
                 rowsOf(claudeOptions)
               )

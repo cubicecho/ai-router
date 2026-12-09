@@ -1,10 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { AddWorkspaceWorkerDocument, RemoveWorkspaceWorkerDocument } from '@/__generated__/graphql';
 import { CardLayout } from '@/components/card-layout';
 import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
@@ -56,7 +58,13 @@ export function WorkersCard({ workspace, machines }: WorkersCardProps) {
           : 'Only the picked workers run its tasks, and the Models tab offers what they run. Switch them all off for any worker.'
       }
       emptySlot={
-        <EmptyState compact title="No workers have dialled in yet. The Machines page says how to start one." />
+        <EmptyState
+          compact
+          title="No workers have dialled in yet."
+          actionSlot={
+            <Button variant="outline" size="sm" linkSlot={<Link to="/settings/machines" />} content="Start a worker" />
+          }
+        />
       }
       contentSlot={
         workers.length === 0 ? null : (

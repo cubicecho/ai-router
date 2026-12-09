@@ -49,7 +49,20 @@ export function ServersCard({ workspace, servers }: ServersCardProps) {
       actionSlot={
         <Button variant="outline" size="sm" linkSlot={<Link to="/settings/servers" />} content="Manage MCP servers" />
       }
-      emptySlot={<EmptyState compact title="No MCP servers yet. Add one in Settings, under MCP servers." />}
+      emptySlot={
+        <EmptyState
+          compact
+          title="No MCP servers yet."
+          actionSlot={
+            <Button
+              variant="outline"
+              size="sm"
+              linkSlot={<Link to="/settings/servers" />}
+              content="Add an MCP server"
+            />
+          }
+        />
+      }
       contentSlot={
         servers.length === 0 ? null : (
           <List
