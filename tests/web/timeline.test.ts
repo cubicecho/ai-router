@@ -79,4 +79,12 @@ describe('timelineOf', () => {
     ]);
     expect(entries[0]?.type === EntryType.Usage ? entries[0].usage.promptTokens : null).toBe(10);
   });
+
+  it('draws no row for an exchange that returned, and the reason for one that failed', () => {
+    const entries = timelineOf([
+      eventOf(stored(1, { kind: 'exchange-end', outcome: 'returned', ok: true })),
+      eventOf(stored(2, { kind: 'exchange-end', outcome: 'failed', ok: false, text: 'the model went away' })),
+    ]);
+    expect(entries).toEqual([expect.objectContaining({ type: EntryType.Note, text: 'the model went away' })]);
+  });
 });

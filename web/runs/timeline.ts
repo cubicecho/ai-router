@@ -26,6 +26,8 @@ export interface TimelineEvent {
 /** agent-core's `RunEventKind`, the kinds the timeline draws. Any other kind is drawn as a note. */
 export const EventKind = {
   Exchange: 'exchange',
+  ExchangeEnd: 'exchange-end',
+  Wait: 'wait',
   Decision: 'decision',
   Turn: 'turn',
   Thinking: 'thinking',
@@ -305,6 +307,15 @@ export function timelineOf(events: readonly TimelineEvent[]): TimelineEntry[] {
       }
       case EventKind.Exchange:
         entries.push({ ...base, type: EntryType.Exchange, name: event.name, text: event.text });
+        break;
+      case EventKind.ExchangeEnd:
+        // The run's header says how it ended; only a failed or stopped exchange has a reason worth a row.
+        if (event.ok === false) {
+          entries.push({ ...base, type: EntryType.Note, kind: event.kind, text: event.text });
+        }
+        break;
+      case EventKind.Wait:
+        entries.push({ ...base, type: EntryType.Note, kind: 'waiting', text: event.text });
         break;
       case EventKind.Decision:
         entries.push({ ...base, type: EntryType.Decision, text: event.text });
