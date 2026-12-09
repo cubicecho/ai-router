@@ -1,0 +1,32 @@
+# The limits keep the operation under the server's cost cap. The running runs are read flat, not under each worker,
+# since a list nested in a list costs their product.
+query Machines {
+  machines(limit: 50, orderBy: { name: { direction: asc, priority: 1 } }) {
+    id
+    name
+    workers(limit: 20, orderBy: { name: { direction: asc, priority: 1 } }) {
+      id
+      name
+      online
+      version
+      harnesses
+      spaces
+      maxConcurrentRuns
+      lastSeenAt
+    }
+  }
+  runs(limit: 100, where: { status: { eq: running } }) {
+    id
+    workerId
+    model
+    harness
+    task {
+      id
+      title
+      space {
+        slug
+        name
+      }
+    }
+  }
+}
