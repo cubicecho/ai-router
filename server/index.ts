@@ -6,6 +6,8 @@ import { ConfigError, ROOT, readConfig } from './config.ts';
 import { openDatabase } from './db/client.ts';
 import { LISTEN_DEFAULTS } from './defaults.ts';
 import { firstStart } from './first-start.ts';
+import { recoverOpenRuns } from './runs/report.ts';
+import { createTaskRuntime } from './tasks/runtime.ts';
 
 // Boot only: read the environment, ready Postgres, build the app, listen, and stop cleanly on a signal.
 
@@ -42,13 +44,23 @@ if (config.secretKey === null) {
   console.log('[secrets] sealing with the key kept in the database; set AI_ROUTER_SECRET_KEY to keep it elsewhere');
 }
 
+const tasks = createTaskRuntime({ db: database.db, publicUrl: config.publicUrl });
+// Runs the last process left open: each one's worker gets its grace to dial in again and say it still holds them.
+const recovered = await recoverOpenRuns(tasks);
+if (recovered > 0) {
+  console.log(`[runs] ${recovered} runs were open at the last stop; their workers have their grace to come back`);
+}
+
 const app = createApp({
   db: database.db,
   box,
+  tasks,
   isProduction: config.isProduction,
   ...(config.isProduction ? { staticDir: path.join(ROOT, 'dist') } : {}),
 });
 const server = app.listen(config.port, LISTEN_DEFAULTS.host, () => {
   console.log(`[server] ready on port ${config.port}, over ${database.location}. No auth: trusted networks only.`);
+  console.log(`[workers] runs reach this app at ${config.publicUrl}; set AI_ROUTER_PUBLIC_URL if workers can't`);
 });
-stopOnSignals(server, { after: database.close });
+// Worker channels and subscriptions are SSE streams that never end on their own: `cutOff` ends them cleanly.
+stopOnSignals(server, { cutOff: tasks.stop, after: database.close });

@@ -34,7 +34,7 @@ describe('the app over HTTP', () => {
     expect(await response.json()).toEqual({ data: { spaces: [] } });
   });
 
-  it.each(['/s/default/v1/chat/completions', '/s/default/mcp', '/workers/hello', '/runs/abc/events'])(
+  it.each(['/s/default/v1/chat/completions', '/s/default/mcp', '/runs/abc/events'])(
     'answers 501 on %s until its step',
     async (path) => {
       const response = await fetch(`${base}${path}`, { method: 'POST' });

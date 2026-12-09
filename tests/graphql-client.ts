@@ -2,6 +2,7 @@ import { type ExecutionResult, type GraphQLSchema, graphql } from 'graphql';
 import { createSchema } from '../server/graphql/build-schema.ts';
 import type { GraphQLContext } from '../server/graphql/context.ts';
 import type { SecretBox } from '../server/secrets/secret-box.ts';
+import { createTaskRuntime, type TaskRuntime } from '../server/tasks/runtime.ts';
 import type { TestDb } from './helpers.ts';
 
 // Runs operations against the served schema in-process, over the test database.
@@ -48,10 +49,15 @@ export function schemaOf(db: TestDb): GraphQLSchema {
  *
  * @param db - The test database.
  * @param box - The secret box mutations seal with.
+ * @param [tasks] - The task runtime, for a test that follows its bus or channels; a fresh one otherwise.
  * @returns The client.
  */
-export function createClient(db: TestDb, box: SecretBox): TestClient {
-  const contextValue: GraphQLContext = { db, box };
+export function createClient(db: TestDb, box: SecretBox, tasks?: TaskRuntime): TestClient {
+  const contextValue: GraphQLContext = {
+    db,
+    box,
+    tasks: tasks ?? createTaskRuntime({ db, publicUrl: 'http://localhost:3000' }),
+  };
   const run: TestClient['run'] = (query, variables) =>
     graphql({ schema: schemaOf(db), source: query, contextValue, variableValues: variables });
   return {

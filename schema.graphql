@@ -97,18 +97,6 @@ input CreateSpaceWorkerInput {
   workerId: UUID!
 }
 
-input CreateTaskInput {
-  createdAt: DateTime
-  harnessSession: String
-  id: UUID
-  retries: Int
-  runnerId: UUID
-  spaceId: UUID!
-  status: TasksStatusEnum
-  title: String!
-  updatedAt: DateTime
-}
-
 """
 A date-time string at UTC, such as 2007-12-03T10:15:30Z, compliant with the `date-time` format outlined in section 5.6 of the RFC 3339 profile of the ISO 8601 standard for representation of dates and times using the Gregorian calendar.
 """
@@ -497,6 +485,10 @@ input MachineOrderBy {
 }
 
 type Mutation {
+  """
+  Closes a task: it is done. A running run is stopped first. A new message reopens it.
+  """
+  closeTask(taskId: ID!): Task!
   createProvider(values: CreateProviderInput!): Provider!
   createProviders(values: [CreateProviderInput!]!): [Provider!]!
   createServer(values: CreateServerInput!): Server!
@@ -511,8 +503,6 @@ type Mutation {
   createSpaceWorker(values: CreateSpaceWorkerInput!): SpaceWorker!
   createSpaceWorkers(values: [CreateSpaceWorkerInput!]!): [SpaceWorker!]!
   createSpaces(values: [CreateSpaceInput!]!): [Space!]!
-  createTask(values: CreateTaskInput!): Task!
-  createTasks(values: [CreateTaskInput!]!): [Task!]!
   deleteMachine(where: MachineFilters!): Machine
   deleteMachines(where: MachineFilters): [Machine!]!
   deleteProvider(where: ProviderFilters!): Provider
@@ -540,6 +530,14 @@ type Mutation {
   deleteWorker(where: WorkerFilters!): Worker
   deleteWorkers(where: WorkerFilters): [Worker!]!
 
+  """Queues a failed or cancelled task again."""
+  retryTask(taskId: ID!): Task!
+
+  """
+  Sends a message to a task. A running task is steered; an idle, waiting or ended one keeps it and is queued for its next run.
+  """
+  sendToTask(taskId: ID!, text: String!): Task!
+
   """
   Sets a provider's API key, sealed at rest; null removes it. The key is never served: read `hasApiKey`.
   """
@@ -550,6 +548,16 @@ type Mutation {
 
   """Replaces the headers sent to a server, each value sealed at rest."""
   setServerHeaders(headers: [SecretEntryInput!]!, id: UUID!): Server!
+
+  """
+  Starts a task in a space: queued, with its first message. Left out, the title is made from the message and the space's default runner runs it.
+  """
+  startTask(message: String!, runnerId: ID, space: String!, title: String): Task!
+
+  """
+  Stops a queued or running task: it is cancelled, and its worker stops the run.
+  """
+  stopTask(taskId: ID!): Task!
   updateProvider(set: UpdateProviderInput!, where: ProviderFilters!): Provider
   updateProviders(set: UpdateProviderInput!, where: ProviderFilters): [Provider!]!
 
@@ -599,13 +607,6 @@ type Mutation {
   Each entry's updated rows, in entry order. An entry whose `where` matched no rows contributes `null` in its slot; an entry that matched several contributes each of its rows.
   """
   updateSpacesMany(updates: [UpdateSpaceManyInput!]!): [Space]!
-  updateTask(set: UpdateTaskInput!, where: TaskFilters!): Task
-  updateTasks(set: UpdateTaskInput!, where: TaskFilters): [Task!]!
-
-  """
-  Each entry's updated rows, in entry order. An entry whose `where` matched no rows contributes `null` in its slot; an entry that matched several contributes each of its rows.
-  """
-  updateTasksMany(updates: [UpdateTaskManyInput!]!): [Task]!
 }
 
 """Order by direction"""
@@ -2655,6 +2656,16 @@ input StringFilter {
   startsWith: String
 }
 
+type Subscription {
+  """
+  Each event of the task's runs once it is stored, in order. It follows from the moment it starts: read the stored ones first.
+  """
+  runEventAdded(taskId: ID!): RunEvent!
+
+  """Fires when any task in the space changes, with the task as it is now."""
+  taskChanged(space: String!): Task!
+}
+
 type Task {
   createdAt: DateTime!
 
@@ -3338,28 +3349,6 @@ input UpdateSpaceWorkerManyInput {
   where: SpaceWorkerFilters
 }
 
-input UpdateTaskInput {
-  createdAt: DateTime
-  harnessSession: String
-  id: UUID
-  retries: Int
-  runnerId: UUID
-  spaceId: UUID
-  status: TasksStatusEnum
-  title: String
-  updatedAt: DateTime
-}
-
-"""
-One entry of a batch update of Task: the rows `where` matches get this entry's `set` applied.
-"""
-input UpdateTaskManyInput {
-  set: UpdateTaskInput!
-
-  """Rows this entry updates. An omitted filter updates every row."""
-  where: TaskFilters
-}
-
 type Worker {
   createdAt: DateTime!
 
@@ -3386,6 +3375,9 @@ type Worker {
   machineId: UUID!
   maxConcurrentRuns: Int!
   name: String!
+
+  """Whether its channel is open now: it can be woken and steer its runs."""
+  online: Boolean!
   runs(
     """
     Keyset pagination: only return related rows strictly after this cursor (a row's `cursor` field from a previous page of this relation, under the same orderBy).

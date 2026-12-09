@@ -2,10 +2,12 @@ import { checkHealth, createStaticHandler, HTTP_DEFAULTS, HttpStatus } from '@cu
 import express, { type Express } from 'express';
 import { version } from './config.ts';
 import type { DB } from './db/client.ts';
+import { LISTEN_DEFAULTS } from './defaults.ts';
 import { createGraphQLHandler, GRAPHQL_PATH } from './graphql/handler.ts';
 import { createRunDoors, RUNS_PATH } from './runs/doors.ts';
 import type { SecretBox } from './secrets/secret-box.ts';
 import { createSpaceDoors, SPACE_DOORS_PATH } from './spaces/doors.ts';
+import { createTaskRuntime, type TaskRuntime } from './tasks/runtime.ts';
 import { createWorkerDoors, WORKERS_PATH } from './workers/doors.ts';
 
 /** Where health is answered. */
@@ -18,6 +20,11 @@ export interface AppDeps {
   isProduction: boolean;
   /** The built web app's directory. Left out in tests and in development, where Vite serves it. */
   staticDir?: string;
+  /**
+   * Tasks, runs and workers: the live bus and the open channels. `index.ts` makes it, to recover runs at boot and end
+   * the streams at shutdown. Left out, the app makes one whose workers reach it at `http://localhost:<default port>`.
+   */
+  tasks?: TaskRuntime;
 }
 
 /**
@@ -26,10 +33,11 @@ export interface AppDeps {
  * @param deps - What the app talks to.
  * @returns The app, not listening.
  */
-export function createApp({ db, box, isProduction, staticDir }: AppDeps): Express {
+export function createApp({ db, box, isProduction, staticDir, tasks }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
-  const graphql = createGraphQLHandler({ db, box, isProduction });
+  const runtime = tasks ?? createTaskRuntime({ db, publicUrl: `http://localhost:${LISTEN_DEFAULTS.port}` });
+  const graphql = createGraphQLHandler({ db, box, isProduction, tasks: runtime });
 
   // Yoga reads a body Express already parsed, so the size cap goes here. Over it: 413.
   app.use(GRAPHQL_PATH, express.json({ limit: HTTP_DEFAULTS.bodyLimit }));
@@ -41,7 +49,7 @@ export function createApp({ db, box, isProduction, staticDir }: AppDeps): Expres
     response.status(health.ok ? HttpStatus.Ok : HttpStatus.ServiceUnavailable).json(health);
   });
   app.use(SPACE_DOORS_PATH, createSpaceDoors());
-  app.use(WORKERS_PATH, createWorkerDoors());
+  app.use(WORKERS_PATH, createWorkerDoors(runtime));
   app.use(RUNS_PATH, createRunDoors());
   if (staticDir !== undefined) {
     app.use(createStaticHandler(staticDir));

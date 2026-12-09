@@ -1,0 +1,323 @@
+import { asc, eq } from 'drizzle-orm';
+import { ChannelMessageType, Harness, RunError, RunOutcome } from '../../protocol/worker.ts';
+import { machines } from '../../server/db/tables/machines.ts';
+import { runEvents } from '../../server/db/tables/run-events.ts';
+import { runs } from '../../server/db/tables/runs.ts';
+import { spaceWorkers } from '../../server/db/tables/space-workers.ts';
+import { spaces } from '../../server/db/tables/spaces.ts';
+import { taskMessages } from '../../server/db/tables/task-messages.ts';
+import { tasks } from '../../server/db/tables/tasks.ts';
+import { workers } from '../../server/db/tables/workers.ts';
+import { recoverOpenRuns } from '../../server/runs/report.ts';
+import { RunStatus } from '../../server/runs/vocabulary.ts';
+import { createTaskRuntime } from '../../server/tasks/runtime.ts';
+import { closeTask, retryTask, sendToTask, startTask, stopTask } from '../../server/tasks/service.ts';
+import { TaskStatus } from '../../server/tasks/vocabulary.ts';
+import { closeTestDb, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
+import { helloWorker, seedRunner, seedSpace, startTestApp, type TestApp } from './fixtures.ts';
+
+let db: TestDb;
+let app: TestApp;
+
+beforeAll(async () => {
+  db = await createTestDb();
+});
+afterAll(async () => {
+  await closeTestDb(db);
+});
+beforeEach(async () => {
+  await resetTestDb(db);
+  app = await startTestApp(db, { worker: { reconnectGraceMs: 100, heartbeatMs: 50 } });
+});
+afterEach(async () => {
+  await app.close();
+});
+
+/**
+ * Reads a task's row.
+ *
+ * @param taskId - The task.
+ * @returns It.
+ */
+async function taskRow(taskId: string) {
+  const [row] = await db.select().from(tasks).where(eq(tasks.id, taskId));
+  return row;
+}
+
+describe('a task, start to finish', () => {
+  it('is claimed, reports events, finishes idle, and a reply queues a run with the whole conversation', async () => {
+    await seedSpace(db, 'work');
+    const worker = await helloWorker(app);
+    await worker.connect();
+    const task = await startTask(app.tasks, { space: 'work', message: 'Say hello.\nAnd more.' });
+    expect(task).toMatchObject({ status: TaskStatus.Queued, title: 'Say hello.' });
+    await vi.waitFor(() => expect(worker.messages).toContainEqual({ type: ChannelMessageType.Wake }));
+
+    const first = await worker.claim();
+    expect(first).toMatchObject({
+      taskId: task.id,
+      space: 'work',
+      harness: Harness.AgentCore,
+      model: 'prov-work/model-1',
+      systemPrompt: 'Be brief.',
+      messages: [{ role: 'user', content: 'Say hello.\nAnd more.' }],
+      modelsUrl: `${app.base}/s/work/v1`,
+      mcpUrl: `${app.base}/s/work/mcp`,
+      harnessSession: null,
+    });
+    if (first === undefined) {
+      throw new Error('no assignment');
+    }
+    expect((await taskRow(task.id))?.status).toBe(TaskStatus.Running);
+    // At its limit of one run, it gets nothing more.
+    expect(await worker.claim()).toBeUndefined();
+
+    expect(
+      await worker.events(first.runId, {
+        events: [
+          { kind: 'output', text: 'Hel' },
+          { kind: 'output', text: 'lo' },
+        ] as never,
+      }),
+    ).toBe(204);
+    expect(await worker.events(first.runId, { events: [{ kind: 'output', text: '!' }] as never })).toBe(204);
+    const stored = await db
+      .select()
+      .from(runEvents)
+      .where(eq(runEvents.runId, first.runId))
+      .orderBy(asc(runEvents.seq));
+    expect(stored.map((event) => [event.seq, event.kind])).toEqual([
+      [1, 'output'],
+      [2, 'output'],
+      [3, 'output'],
+    ]);
+
+    expect(
+      await worker.finish(first.runId, {
+        outcome: RunOutcome.Idle,
+        messages: [{ role: 'assistant', content: 'Hello!' }],
+        usage: { promptTokens: 3, completionTokens: 1, totalTokens: 4 },
+        harnessSession: 'session-1',
+      }),
+    ).toBe(204);
+    expect(await taskRow(task.id)).toMatchObject({ status: TaskStatus.Idle, harnessSession: 'session-1' });
+    const [run] = await db.select().from(runs).where(eq(runs.id, first.runId));
+    expect(run).toMatchObject({ status: RunStatus.Completed, usage: { totalTokens: 4 } });
+    expect(run?.endedAt).not.toBeNull();
+    // A finished run takes nothing more.
+    expect(await worker.events(first.runId, { events: [{ kind: 'output', text: '?' }] as never })).toBe(404);
+    expect(await worker.finish(first.runId, { outcome: RunOutcome.Idle, messages: [] })).toBe(404);
+
+    const replied = await sendToTask(app.tasks, task.id, 'Now in French.');
+    expect(replied.status).toBe(TaskStatus.Queued);
+    const second = await worker.claim();
+    expect(second?.messages).toEqual([
+      { role: 'user', content: 'Say hello.\nAnd more.' },
+      { role: 'assistant', content: 'Hello!' },
+      { role: 'user', content: 'Now in French.' },
+    ]);
+    expect(second?.harnessSession).toBe('session-1');
+    const seqs = await db
+      .select({ seq: taskMessages.seq })
+      .from(taskMessages)
+      .where(eq(taskMessages.taskId, task.id))
+      .orderBy(asc(taskMessages.seq));
+    expect(seqs.map((row) => row.seq)).toEqual([1, 2, 3]);
+  });
+
+  it('gives each of two racing workers a different task, and the third claim nothing', async () => {
+    await seedSpace(db, 'work');
+    const a = await helloWorker(app, { name: 'a' });
+    const b = await helloWorker(app, { name: 'b' });
+    const c = await helloWorker(app, { name: 'c' });
+    await startTask(app.tasks, { space: 'work', message: 'one' });
+    await startTask(app.tasks, { space: 'work', message: 'two' });
+    const claims = await Promise.all([a.claim(), b.claim(), c.claim()]);
+    const taken = claims.filter((claim) => claim !== undefined);
+    expect(taken).toHaveLength(2);
+    expect(new Set(taken.map((claim) => claim?.taskId)).size).toBe(2);
+  });
+
+  it('keeps the same worker id for the same name, and one machine per name', async () => {
+    const first = await helloWorker(app, { name: 'same', machine: 'box' });
+    const again = await helloWorker(app, { name: 'same', machine: 'box', maxConcurrentRuns: 3 });
+    await helloWorker(app, { name: 'other', machine: 'box' });
+    expect(again.workerId).toBe(first.workerId);
+    expect(await db.select().from(machines)).toHaveLength(1);
+    const [row] = await db.select().from(workers).where(eq(workers.id, first.workerId));
+    expect(row?.maxConcurrentRuns).toBe(3);
+  });
+});
+
+describe('which worker may claim a task', () => {
+  it("follows the worker's spaces and the space's listed workers", async () => {
+    const { spaceId } = await seedSpace(db, 'work');
+    const elsewhere = await helloWorker(app, { name: 'elsewhere', spaces: ['other'] });
+    const named = await helloWorker(app, { name: 'named', spaces: ['work'] });
+    const listed = await helloWorker(app, { name: 'listed' });
+    await db.insert(spaceWorkers).values({ spaceId, workerId: listed.workerId });
+    await startTask(app.tasks, { space: 'work', message: 'go' });
+    expect(await elsewhere.claim()).toBeUndefined();
+    // Serves the space, but the space lists only `listed`.
+    expect(await named.claim()).toBeUndefined();
+    expect(await listed.claim()).toBeDefined();
+  });
+
+  it("follows the runner's harness, model, worker and machine", async () => {
+    const { spaceId } = await seedSpace(db, 'work');
+    const claude = await seedRunner(db, spaceId, { name: 'claude', harness: Harness.Claude, model: 'opus' });
+    const picky = await helloWorker(app, { name: 'picky', harnesses: [{ name: Harness.AgentCore, models: ['m'] }] });
+    const coder = await helloWorker(app, {
+      name: 'coder',
+      harnesses: [{ name: Harness.Claude, models: ['sonnet'] }],
+    });
+    const anyClaude = await helloWorker(app, { name: 'any-claude', harnesses: [{ name: Harness.Claude, models: [] }] });
+    const task = await startTask(app.tasks, { space: 'work', message: 'go', runnerId: claude });
+    expect(await picky.claim()).toBeUndefined();
+    expect(await coder.claim()).toBeUndefined();
+    expect(await anyClaude.claim()).toMatchObject({ taskId: task.id, harness: Harness.Claude, model: 'opus' });
+
+    const [machine] = await db.insert(machines).values({ name: 'elsewhere' }).returning();
+    const tied = await seedRunner(db, spaceId, { name: 'tied', model: 'm', machineId: machine?.id });
+    await startTask(app.tasks, { space: 'work', message: 'tied', runnerId: tied });
+    expect(await picky.claim()).toBeUndefined();
+    await db.update(workers).set({ machineId: machine?.id }).where(eq(workers.id, picky.workerId));
+    expect(await picky.claim()).toMatchObject({ model: 'm' });
+  });
+
+  it("uses the space's default runner, and with no runner and no model nothing can take the task", async () => {
+    const { spaceId } = await seedSpace(db, 'work');
+    await seedRunner(db, spaceId, { name: 'plain', model: 'plain-model' });
+    await seedRunner(db, spaceId, { name: 'main', model: 'main-model', isDefault: true });
+    const worker = await helloWorker(app, { maxConcurrentRuns: 5 });
+    await startTask(app.tasks, { space: 'work', message: 'go' });
+    expect(await worker.claim()).toMatchObject({ model: 'main-model' });
+
+    await db.insert(spaces).values({ slug: 'bare', name: 'bare' });
+    await startTask(app.tasks, { space: 'bare', message: 'go' });
+    expect(await worker.claim()).toBeUndefined();
+  });
+});
+
+describe('steering, stopping and closing', () => {
+  it('steers a running task over the channel, and its finish brings the steering back', async () => {
+    await seedSpace(db, 'work');
+    const worker = await helloWorker(app);
+    await worker.connect();
+    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    const assignment = await worker.claim();
+    if (assignment === undefined) {
+      throw new Error('no assignment');
+    }
+    await sendToTask(app.tasks, task.id, 'faster');
+    await vi.waitFor(() =>
+      expect(worker.messages).toContainEqual({
+        type: ChannelMessageType.Input,
+        runId: assignment.runId,
+        text: 'faster',
+      }),
+    );
+    await worker.finish(assignment.runId, {
+      outcome: RunOutcome.NeedsYou,
+      messages: [
+        { role: 'user', content: 'faster' },
+        { role: 'assistant', content: 'Which file?' },
+      ],
+    });
+    expect((await taskRow(task.id))?.status).toBe(TaskStatus.NeedsYou);
+    const messages = await db.select().from(taskMessages).where(eq(taskMessages.taskId, task.id));
+    expect(messages).toHaveLength(3);
+  });
+
+  it('refuses to steer a running task whose worker is offline', async () => {
+    await seedSpace(db, 'work');
+    const worker = await helloWorker(app);
+    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    await worker.claim();
+    await expect(sendToTask(app.tasks, task.id, 'hello?')).rejects.toThrow(/offline/);
+  });
+
+  it('stops a running task: cancel on the channel, and its finish keeps it cancelled', async () => {
+    await seedSpace(db, 'work');
+    const worker = await helloWorker(app);
+    await worker.connect();
+    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    const assignment = await worker.claim();
+    if (assignment === undefined) {
+      throw new Error('no assignment');
+    }
+    expect((await stopTask(app.tasks, task.id)).status).toBe(TaskStatus.Cancelled);
+    await vi.waitFor(() =>
+      expect(worker.messages).toContainEqual({ type: ChannelMessageType.Cancel, runId: assignment.runId }),
+    );
+    expect(
+      await worker.finish(assignment.runId, { outcome: RunOutcome.Failed, error: RunError.Cancelled, messages: [] }),
+    ).toBe(204);
+    expect((await taskRow(task.id))?.status).toBe(TaskStatus.Cancelled);
+    const [run] = await db.select().from(runs).where(eq(runs.id, assignment.runId));
+    expect(run?.status).toBe(RunStatus.Cancelled);
+    expect(run?.endedAt).not.toBeNull();
+
+    expect((await retryTask(app.tasks, task.id)).status).toBe(TaskStatus.Queued);
+    expect((await closeTask(app.tasks, task.id)).status).toBe(TaskStatus.Done);
+    await expect(retryTask(app.tasks, task.id)).rejects.toThrow(/failed or cancelled/);
+    await expect(stopTask(app.tasks, task.id)).rejects.toThrow(/queued or running/);
+  });
+});
+
+describe('when a worker goes away', () => {
+  it('requeues its task once after the grace, then fails it the second time', async () => {
+    await seedSpace(db, 'work');
+    const worker = await helloWorker(app);
+    await worker.connect();
+    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    const first = await worker.claim();
+    worker.disconnect();
+    await vi.waitFor(async () => expect((await taskRow(task.id))?.status).toBe(TaskStatus.Queued));
+    expect((await taskRow(task.id))?.retries).toBe(1);
+    const [lost] = await db
+      .select()
+      .from(runs)
+      .where(eq(runs.id, first?.runId ?? ''));
+    expect(lost).toMatchObject({ status: RunStatus.Failed, error: 'its worker went away' });
+
+    await worker.connect();
+    await worker.claim();
+    worker.disconnect();
+    await vi.waitFor(async () => expect((await taskRow(task.id))?.status).toBe(TaskStatus.Failed));
+  });
+
+  it('keeps the runs of a worker that comes back within the grace', async () => {
+    await seedSpace(db, 'work');
+    const worker = await helloWorker(app);
+    await worker.connect();
+    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    await worker.claim();
+    worker.disconnect();
+    await worker.connect();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect((await taskRow(task.id))?.status).toBe(TaskStatus.Running);
+  });
+
+  it('ends the runs a hello no longer names', async () => {
+    await seedSpace(db, 'work');
+    const worker = await helloWorker(app);
+    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    const assignment = await worker.claim();
+    await helloWorker(app, { runs: [] });
+    expect((await taskRow(task.id))?.status).toBe(TaskStatus.Queued);
+    expect(await worker.finish(assignment?.runId ?? '', { outcome: RunOutcome.Idle, messages: [] })).toBe(404);
+  });
+
+  it('gives the workers of runs left open at boot their grace, then requeues', async () => {
+    await seedSpace(db, 'work');
+    const worker = await helloWorker(app);
+    const task = await startTask(app.tasks, { space: 'work', message: 'go' });
+    await worker.claim();
+    // A new process over the same database.
+    const rebooted = createTaskRuntime({ db, publicUrl: app.base, workerSettings: { reconnectGraceMs: 50 } });
+    expect(await recoverOpenRuns(rebooted)).toBe(1);
+    await vi.waitFor(async () => expect((await taskRow(task.id))?.status).toBe(TaskStatus.Queued));
+    rebooted.stop();
+  });
+});
