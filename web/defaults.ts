@@ -10,3 +10,14 @@ export interface QueryCacheSettings {
 export const QUERY_CACHE_DEFAULTS: Readonly<QueryCacheSettings> = Object.freeze({
   unusedMinutes: 30,
 });
+
+/** How the Machines page keeps up: workers have no subscription, so it asks again. */
+export interface MachinesPageSettings {
+  /** How often it asks for the machines and their workers again, in seconds. */
+  pollSeconds: number;
+}
+
+/** The Machines page's defaults. */
+export const MACHINES_PAGE_DEFAULTS: Readonly<MachinesPageSettings> = Object.freeze({
+  pollSeconds: 5,
+});

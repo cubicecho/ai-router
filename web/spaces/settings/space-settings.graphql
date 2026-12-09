@@ -1,0 +1,126 @@
+query SpaceSettings($slug: String!) {
+  space(where: { slug: { eq: $slug } }) {
+    id
+    slug
+    name
+    systemPrompt
+    models(orderBy: { model: { direction: asc, priority: 1 } }) {
+      id
+      providerId
+      model
+    }
+    servers {
+      id
+    }
+    workers {
+      id
+    }
+    runners(orderBy: { name: { direction: asc, priority: 1 } }) {
+      id
+      name
+      harness
+      model
+      workerId
+      machineId
+      isDefault
+    }
+  }
+  providers(orderBy: { name: { direction: asc, priority: 1 } }) {
+    id
+    name
+  }
+  servers(orderBy: { name: { direction: asc, priority: 1 } }) {
+    id
+    name
+    kind
+  }
+  machines(orderBy: { name: { direction: asc, priority: 1 } }) {
+    id
+    name
+    workers(orderBy: { name: { direction: asc, priority: 1 } }) {
+      id
+      name
+      online
+    }
+  }
+}
+
+mutation CreateSpace($values: CreateSpaceInput!) {
+  createSpace(values: $values) {
+    id
+    slug
+    name
+  }
+}
+
+mutation UpdateSpace($id: UUID!, $set: UpdateSpaceInput!) {
+  updateSpace(where: { id: { eq: $id } }, set: $set) {
+    id
+  }
+}
+
+mutation DeleteSpace($id: UUID!) {
+  deleteSpace(where: { id: { eq: $id } }) {
+    id
+  }
+}
+
+mutation CreateSpaceModel($values: CreateSpaceModelInput!) {
+  createSpaceModel(values: $values) {
+    id
+  }
+}
+
+mutation DeleteSpaceModel($id: UUID!) {
+  deleteSpaceModel(where: { id: { eq: $id } }) {
+    id
+  }
+}
+
+mutation AddSpaceServer($spaceId: UUID!, $serverId: UUID!) {
+  createSpaceServer(values: { spaceId: $spaceId, serverId: $serverId }) {
+    serverId
+  }
+}
+
+mutation RemoveSpaceServer($spaceId: UUID!, $serverId: UUID!) {
+  deleteSpaceServers(where: { spaceId: { eq: $spaceId }, serverId: { eq: $serverId } }) {
+    serverId
+  }
+}
+
+mutation AddSpaceWorker($spaceId: UUID!, $workerId: UUID!) {
+  createSpaceWorker(values: { spaceId: $spaceId, workerId: $workerId }) {
+    workerId
+  }
+}
+
+mutation RemoveSpaceWorker($spaceId: UUID!, $workerId: UUID!) {
+  deleteSpaceWorkers(where: { spaceId: { eq: $spaceId }, workerId: { eq: $workerId } }) {
+    workerId
+  }
+}
+
+mutation CreateSpaceRunner($values: CreateSpaceRunnerInput!) {
+  createSpaceRunner(values: $values) {
+    id
+  }
+}
+
+mutation UpdateSpaceRunner($id: UUID!, $set: UpdateSpaceRunnerInput!) {
+  updateSpaceRunner(where: { id: { eq: $id } }, set: $set) {
+    id
+  }
+}
+
+mutation ClearDefaultRunner($spaceId: UUID!) {
+  updateSpaceRunners(where: { spaceId: { eq: $spaceId }, isDefault: { eq: true } }, set: { isDefault: false }) {
+    id
+  }
+}
+
+mutation DeleteSpaceRunner($id: UUID!) {
+  deleteSpaceRunner(where: { id: { eq: $id } }) {
+    id
+  }
+}

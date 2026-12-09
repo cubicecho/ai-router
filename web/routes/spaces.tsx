@@ -8,6 +8,7 @@ import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { request } from '@/lib/gql';
 import { SPACES_QUERY_KEYS } from '@/spaces/query-keys';
+import { NewSpaceButton } from '@/spaces/settings/new-space-button';
 
 /** Every space, each opening onto its tasks. */
 export function SpacesRoute() {
@@ -18,6 +19,7 @@ export function SpacesRoute() {
       width="page"
       title="Spaces"
       description="Where tasks get done. Open one to see its tasks."
+      actionSlot={<NewSpaceButton />}
       contentSlot={
         <>
           <LoadState query={spaces} what="the spaces" count={rows.length} />

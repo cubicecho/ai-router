@@ -26,6 +26,12 @@ const spaceRoute = createRoute({
   component: lazyRouteComponent(() => import('@/routes/space'), 'SpaceRoute'),
 });
 
+const spaceSettingsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/spaces/$slug/settings',
+  component: lazyRouteComponent(() => import('@/routes/space-settings'), 'SpaceSettingsRoute'),
+});
+
 const machinesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/machines',
@@ -46,7 +52,15 @@ const serversRoute = createRoute({
 
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
-    appRoute.addChildren([indexRoute, spacesRoute, spaceRoute, machinesRoute, providersRoute, serversRoute]),
+    appRoute.addChildren([
+      indexRoute,
+      spacesRoute,
+      spaceRoute,
+      spaceSettingsRoute,
+      machinesRoute,
+      providersRoute,
+      serversRoute,
+    ]),
   ]),
   defaultPreload: 'intent',
 });

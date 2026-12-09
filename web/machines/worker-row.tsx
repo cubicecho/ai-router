@@ -1,0 +1,75 @@
+import type { MachinesQuery } from '@/__generated__/graphql';
+import { ListItem } from '@/components/list-item';
+import { StatusBadge, type StatusLook } from '@/components/ui/status-badge';
+import { formatAgo, formatCount, joinStats } from '@/lib/format';
+import { harnessesOf, harnessText, spacesOf } from '@/machines/worker-facts';
+
+/** One worker, as the Machines query answers it. */
+export type MachineWorker = MachinesQuery['machines'][number]['workers'][number];
+
+/** One running run, as the Machines query answers it. */
+export type RunningRun = MachinesQuery['runs'][number];
+
+/** How a worker's presence is drawn. */
+const PRESENCE = {
+  online: { label: 'Online', variant: 'positive-soft' },
+  offline: { label: 'Offline', variant: 'outline' },
+} as const satisfies Record<string, StatusLook>;
+
+/** What a worker's row is given. */
+export interface WorkerRowProps {
+  worker: MachineWorker;
+  /** The runs it is running now. */
+  runs: readonly RunningRun[];
+  /** The time ages are counted from, in epoch milliseconds. */
+  now: number;
+}
+
+/**
+ * The facts about a worker in one line: its version, the spaces it serves, its limit, and when it was last seen.
+ *
+ * @param worker - The worker.
+ * @param running - How many runs it is running.
+ * @param now - The time ages are counted from.
+ * @returns The line.
+ */
+function factsOf(worker: MachineWorker, running: number, now: number): string {
+  const spaces = spacesOf(worker.spaces);
+  return joinStats(
+    `v${worker.version}`,
+    spaces === null ? 'Any space' : `Spaces: ${spaces.join(', ') || 'none'}`,
+    `${running} of ${formatCount(worker.maxConcurrentRuns, 'run')}`,
+    !worker.online && worker.lastSeenAt !== null ? `Seen ${formatAgo(worker.lastSeenAt, now)}` : null,
+  );
+}
+
+/**
+ * One worker: online or not, its facts, its harnesses and their models, and the tasks it is running.
+ *
+ * @param props - The worker, its runs and the time.
+ * @returns The row.
+ */
+export function WorkerRow({ worker, runs, now }: WorkerRowProps) {
+  const harnesses = harnessesOf(worker.harnesses);
+  return (
+    <ListItem
+      title={worker.name}
+      titleClassName="font-mono"
+      meta={<StatusBadge status={worker.online ? 'online' : 'offline'} statuses={PRESENCE} />}
+      description={
+        <span className="grid gap-0.5">
+          <span>{factsOf(worker, runs.length, now)}</span>
+          <span>
+            {harnesses.length === 0 ? 'No harnesses' : harnesses.map((harness) => harnessText(harness)).join(' · ')}
+          </span>
+          {runs.map((run) => (
+            <span key={run.id} className="text-foreground">
+              Running “{run.task?.title ?? 'a task'}”{run.task?.space ? ` in ${run.task.space.name}` : ''} on{' '}
+              {run.harness} ({run.model})
+            </span>
+          ))}
+        </span>
+      }
+    />
+  );
+}

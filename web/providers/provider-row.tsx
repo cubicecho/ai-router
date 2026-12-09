@@ -1,0 +1,89 @@
+import { useMutation } from '@tanstack/react-query';
+import { useState } from 'react';
+import { DeleteProviderDocument, type ProviderFieldsFragment } from '@/__generated__/graphql';
+import { ConfirmButton } from '@/components/confirm-button';
+import { DialogLayout } from '@/components/dialog-layout';
+import { ListItem } from '@/components/list-item';
+import { LoadError } from '@/components/load-state';
+import { Button } from '@/components/ui/button';
+import { formatCount, joinStats } from '@/lib/format';
+import { request } from '@/lib/gql';
+import { useInvalidate } from '@/lib/invalidate';
+import { ProviderTestResult } from '@/providers/provider-test';
+import { PROVIDERS_QUERY_KEYS } from '@/providers/query-keys';
+import { useProviderTest } from '@/providers/use-provider-test';
+
+/** What a provider's row is given. */
+export interface ProviderRowProps {
+  provider: ProviderFieldsFragment;
+  /** Opens the edit dialog on it. */
+  onEdit: () => void;
+}
+
+/**
+ * One provider: its address, whether it has a key, its models once tested, and Test, Edit and Delete.
+ *
+ * @param props - The provider and its edit.
+ * @returns The row, and the test's dialog.
+ */
+export function ProviderRow({ provider, onEdit }: ProviderRowProps) {
+  const invalidate = useInvalidate();
+  const [isShowingTest, setIsShowingTest] = useState(false);
+  const test = useProviderTest(provider.id);
+  const remove = useMutation({
+    mutationFn: () => request(DeleteProviderDocument, { id: provider.id }),
+    onSuccess: () => void invalidate(PROVIDERS_QUERY_KEYS.all),
+  });
+  const runTest = () => {
+    setIsShowingTest(true);
+    void test.refetch();
+  };
+  const tested =
+    test.data === undefined ? null : test.data.ok ? formatCount(test.data.models.length, 'model') : 'Test failed';
+
+  return (
+    <>
+      <ListItem
+        title={provider.name}
+        titleClassName="font-mono"
+        description={joinStats(provider.baseUrl, provider.hasApiKey ? 'Key set' : 'No key', tested)}
+        actionSlot={
+          <>
+            <Button variant="outline" size="sm" loading={test.isFetching} onClick={runTest} content="Test" />
+            <Button variant="outline" size="sm" onClick={onEdit} content="Edit" />
+            <ConfirmButton
+              size="sm"
+              title={`Delete ${provider.name}?`}
+              description="Every space loses its models, and apps calling them get model_not_found. Runners that name them stop working."
+              loading={remove.isPending}
+              onConfirm={() => remove.mutate()}
+              content="Delete"
+            />
+          </>
+        }
+      />
+      <DialogLayout
+        open={isShowingTest}
+        onOpenChange={setIsShowingTest}
+        title={`${provider.name}'s models`}
+        description={`What ${provider.baseUrl}/models answered just now.`}
+        loading={test.isFetching}
+        contentSlot={
+          test.error === null ? (
+            test.data === undefined ? null : (
+              <ProviderTestResult result={test.data} />
+            )
+          ) : (
+            <LoadError error={test.error} what="the test" onRetry={runTest} />
+          )
+        }
+        footerActionsSlot={(close) => (
+          <>
+            <Button variant="outline" onClick={runTest} loading={test.isFetching} content="Test again" />
+            <Button onClick={close} content="Done" />
+          </>
+        )}
+      />
+    </>
+  );
+}
