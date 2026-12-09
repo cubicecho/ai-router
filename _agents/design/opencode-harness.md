@@ -33,7 +33,7 @@ The worker writes two files.
   // opencode ships a free `opencode` provider (opencode.ai, a public key): only ours may be used.
   "policies": [
     { "action": "provider.use", "resource": "*", "effect": "deny" },
-    { "action": "provider.use", "resource": "ai-router-app", "effect": "allow" }
+    { "action": "provider.use", "resource": "cubic-router", "effect": "allow" }
   ],
   // The title agent spends a model call per new session naming it.
   "agents": { "title": { "disabled": true } },
@@ -54,7 +54,7 @@ own workspace.
 ```jsonc
 {
   "providers": {
-    "ai-router-app": {
+    "cubic-router": {
       "name": "ai-router",
       "package": "@ai-sdk/openai-compatible",   // opencode maps it to its own openai-compatible package
       "settings": { "baseURL": "<assignment.modelsUrl>" },
@@ -65,10 +65,11 @@ own workspace.
 }
 ```
 
-- The provider id is `ai-router-app`, not `ai-router`: `ai-router` is a provider in opencode's built-in catalogue
-  (`api.ai-router.dev`), and in a task's location the catalogue's entry won over ours.
+- The provider id is `cubic-router` (`PROVIDER_ID` in `opencode-server.ts`), not `ai-router`: `ai-router` is a
+  provider in opencode's built-in catalogue (`api.ai-router.dev`), and in a task's location the catalogue's entry won
+  over ours. `cubic-router` is not in the catalogue (`models.json` of opencode's cache).
 - The model's key is the runner's model, `<provider>/<model>`; opencode accepts slashes in a model id. The session
-  names it as `{ providerID: "ai-router-app", id: "<provider>/<model>" }`. No key is sent: the router's `/v1` takes
+  names it as `{ providerID: "cubic-router", id: "<provider>/<model>" }`. No key is sent: the router's `/v1` takes
   none.
 - When the file changed, the worker calls `POST /api/location/reload?location[directory]=<dir>`.
 - An MCP server's tools are named `<server>_<tool>`: the workspace's `fixture__echo` is `workspace_fixture__echo`,
@@ -153,7 +154,7 @@ claim's session affinity (`SESSION_HARNESSES` in `server/tasks/claim.ts`) covers
 | --- | --- |
 | `opencode serve --standalone` | `serve` has no `--standalone`; that is a flag of the TUI. `opencode serve` is already a private server. |
 | OpenAPI at `/docs/openapi.json` | `/openapi.json` |
-| Provider `ai-router` | Collides with a built-in catalogue provider: `ai-router-app` |
+| Provider `ai-router` | Collides with a built-in catalogue provider: `cubic-router` |
 | The MCP server added through the plugin's `ctx.mcp` | A per-task `opencode.jsonc` in the session's folder does it |
 | Per-run system prompt through a plugin's session hook | `instructions/entries` over HTTP |
 | `needs_you` through a plugin | `form.created` (the question tool, MCP elicitation) and `permission.asked` on `/api/event` |

@@ -84,10 +84,10 @@ describe("opencode's events as run events", () => {
 });
 
 describe("a task's opencode.jsonc", () => {
-  it('names the router as the provider with the runner model, and the workspace door as the only MCP server', () => {
+  it('names the router as the cubic-router provider with the runner model, and the workspace door as the only MCP server', () => {
     expect(taskConfig({ model: 'lan/qwen3', modelsUrl: 'http://app/v1', mcpUrl: 'http://app/mcp/w/work' })).toEqual({
       providers: {
-        'ai-router-app': {
+        'cubic-router': {
           name: 'ai-router',
           package: '@ai-sdk/openai-compatible',
           settings: { baseURL: 'http://app/v1' },

@@ -21,7 +21,7 @@ const LISTENING = /server listening on (https?:\/\/\S+)/;
 /** The folder under the worker's root that holds the server's own config, data, state, cache and home. */
 export const OPENCODE_HOME = '.opencode';
 /** The id the router's `/v1` has as an opencode provider. `ai-router` is taken by opencode's own catalogue. */
-export const PROVIDER_ID = 'ai-router-app';
+export const PROVIDER_ID = 'cubic-router';
 /** The name the workspace's MCP server has in opencode; its tools are `<name>_<tool>`. */
 export const WORKSPACE_SERVER = 'workspace';
 /** The event a stream opens with. */
