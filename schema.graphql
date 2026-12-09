@@ -10,6 +10,14 @@ input AggregateNumberFilter {
   ne: Float
 }
 
+"""The app itself."""
+type App {
+  features: Features!
+
+  """The running version."""
+  version: String!
+}
+
 input BooleanFilter {
   """Every branch matches"""
   AND: [BooleanFilter!]
@@ -120,6 +128,20 @@ input DateTimeFilter {
 
   """Matches none of these values (SQL `NOT IN`)"""
   notInArray: [DateTime!]
+}
+
+"""
+Which parts of the app are on. A part that is off answers 404 on its doors; the schema stays the same.
+"""
+type Features {
+  """/agents, root /mcp, /workers and /runs. Needs models and tools."""
+  agents: Boolean!
+
+  """/v1: every provider's models."""
+  models: Boolean!
+
+  """/mcp/w/<workspace>: a workspace's servers' tools."""
+  tools: Boolean!
 }
 
 input IdFilter {
@@ -500,6 +522,11 @@ type Mutation {
   deleteWorkspaces(where: WorkspaceFilters): [Workspace!]!
 
   """
+  Switches the parts on and off. Agents need models and tools, one part stays on, and agents stay on while runs are open.
+  """
+  setFeatures(agents: Boolean!, models: Boolean!, tools: Boolean!): Features!
+
+  """
   Sets a provider's API key, sealed at rest; null removes it. The key is never served: read `hasApiKey`.
   """
   setProviderApiKey(apiKey: String, id: UUID!): Provider!
@@ -732,6 +759,7 @@ type ProviderTest {
 }
 
 type Query {
+  app: App!
   machine(offset: Int, orderBy: MachineOrderBy, where: MachineFilters): Machine
   machines(
     """

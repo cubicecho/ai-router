@@ -1,3 +1,4 @@
+import type { FeatureSwitches } from '../app/features.ts';
 import type { DB } from '../db/client.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import type { TaskRuntime } from '../tasks/runtime.ts';
@@ -9,4 +10,6 @@ export interface GraphQLContext {
   box: SecretBox;
   /** Tasks, runs and workers: what `Run.terminalOpen` and `Worker.online` read. */
   tasks: TaskRuntime;
+  /** Which parts of the app are on: what `app.features` reads and `setFeatures` writes through. */
+  features: FeatureSwitches;
 }

@@ -1,0 +1,18 @@
+query App {
+  app {
+    version
+    features {
+      models
+      tools
+      agents
+    }
+  }
+}
+
+mutation SetFeatures($models: Boolean!, $tools: Boolean!, $agents: Boolean!) {
+  setFeatures(models: $models, tools: $tools, agents: $agents) {
+    models
+    tools
+    agents
+  }
+}

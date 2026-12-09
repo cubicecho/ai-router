@@ -1,12 +1,19 @@
+import { ALL_FEATURES_ON } from '../../web/app/features.ts';
 import {
   FIRST_SETTINGS_TAB,
   MOVED_TO_SETTINGS,
   SETTINGS_TABS,
   settingsTabAt,
+  settingsTabsFor,
   workspaceSlugAt,
 } from '../../web/shell/nav.ts';
 import { orderWorkspaces } from '../../web/workspaces/order.ts';
-import { FIRST_WORKSPACE_TAB, WORKSPACE_TABS, workspaceTabAt } from '../../web/workspaces/settings/tabs.ts';
+import {
+  FIRST_WORKSPACE_TAB,
+  WORKSPACE_TABS,
+  workspaceTabAt,
+  workspaceTabsFor,
+} from '../../web/workspaces/settings/tabs.ts';
 
 describe('settingsTabAt', () => {
   it.each(SETTINGS_TABS.map((tab) => [tab.to, tab.value]))('finds %s as the %s tab', (path, value) => {
@@ -21,8 +28,24 @@ describe('settingsTabAt', () => {
     expect(settingsTabAt(path)).toBeUndefined();
   });
 
-  it('opens Settings on Providers', () => {
-    expect(FIRST_SETTINGS_TAB.value).toBe('providers');
+  it('opens Settings on General', () => {
+    expect(FIRST_SETTINGS_TAB.value).toBe('general');
+  });
+});
+
+describe('settingsTabsFor', () => {
+  it('shows every tab while every part is on', () => {
+    expect(settingsTabsFor(ALL_FEATURES_ON)).toEqual([...SETTINGS_TABS]);
+  });
+
+  it('shows General and Providers alone while only models is on', () => {
+    const tabs = settingsTabsFor({ models: true, tools: false, agents: false });
+    expect(tabs.map((tab) => tab.value)).toEqual(['general', 'providers']);
+  });
+
+  it('keeps the workspaces while tools is on without agents', () => {
+    const tabs = settingsTabsFor({ models: false, tools: true, agents: false });
+    expect(tabs.map((tab) => tab.value)).toEqual(['general', 'servers', 'workspaces']);
   });
 });
 
@@ -82,6 +105,11 @@ describe('workspaceTabAt', () => {
 
   it('falls back to the first tab for a path no tab has', () => {
     expect(workspaceTabAt('/workspaces/home/nowhere')).toBe(FIRST_WORKSPACE_TAB);
+  });
+
+  it('keeps Connect and General and hides the agents’ tabs while agents is off', () => {
+    const tabs = workspaceTabsFor({ models: true, tools: true, agents: false });
+    expect(tabs.map((tab) => tab.value)).toEqual(['connect', 'mcp-servers', 'general']);
   });
 
   it('gives every tab its own path', () => {

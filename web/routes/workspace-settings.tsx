@@ -1,9 +1,10 @@
 import { Link, Outlet, useParams, useRouterState } from '@tanstack/react-router';
+import { useFeatures } from '@/app/features-context';
 import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { WORKSPACE_TABS, workspaceTabAt } from '@/workspaces/settings/tabs';
+import { workspaceTabAt, workspaceTabsFor } from '@/workspaces/settings/tabs';
 import { useWorkspaceSettings } from '@/workspaces/settings/use-workspace-settings';
 
 /** One workspace, opened from the sidebar: a tab per part of it, each at its own URL. */
@@ -11,6 +12,7 @@ export function WorkspaceSettingsRoute() {
   const { slug } = useParams({ from: '/app/workspaces/$slug' });
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const current = workspaceTabAt(pathname);
+  const tabs = workspaceTabsFor(useFeatures());
   const settings = useWorkspaceSettings();
   const workspace = settings.data?.workspace;
   const isLoaded = workspace !== undefined && workspace !== null;
@@ -24,7 +26,7 @@ export function WorkspaceSettingsRoute() {
         headerContentSlot={
           isLoaded ? (
             <TabsList aria-label={`${workspace.name} workspace`}>
-              {WORKSPACE_TABS.map((tab) => (
+              {tabs.map((tab) => (
                 <TabsTrigger key={tab.value} value={tab.value} linkSlot={<Link to={tab.to} params={{ slug }} />}>
                   {tab.label}
                 </TabsTrigger>

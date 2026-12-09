@@ -1,3 +1,4 @@
+import { appGraphQL } from '../app/graphql.ts';
 import { providersGraphQL } from '../providers/graphql.ts';
 import { runsGraphQL } from '../runs/graphql.ts';
 import { serversGraphQL } from '../servers/graphql.ts';
@@ -14,4 +15,5 @@ export const SCHEMA_EXTENSIONS: readonly SchemaExtension[] = [
   tasksGraphQL,
   runsGraphQL,
   workersGraphQL,
+  appGraphQL,
 ];

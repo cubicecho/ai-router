@@ -35,6 +35,7 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 | **Harness** | What a run runs on: `agent-core` (our loop) or `claude` (Claude Code in its terminal). | `Harness` in `server/runs/vocabulary.ts` |
 | **Provider** | An OpenAI-compatible model server: a name, a base URL and a sealed API key. `testProvider` asks it for its models. | `providers`; `server/providers/` |
 | **Server** | An MCP server: a URL, or a command the app runs with its arguments, with a sealed environment and sealed headers. | `servers`; `server/servers/` |
+| **Part** | One of the three things an install switches on and off: `models` (`/v1`), `tools` (`/mcp/w/<workspace>`) and `agents` (`/agents`, root `/mcp`, `/workers`, `/runs`). Agents need both of the others; at least one stays on. A part that is off keeps its doors mounted and answers 404 on them; the schema doesn't change, and the web app hides the part's tabs and lines. Kept in the `settings` row, read at boot into an in-memory holder, and written through `setFeatures`. | `Feature` in `server/app/vocabulary.ts`; `server/app/` |
 | **Sealing key** | What secrets are sealed with: `AI_ROUTER_SECRET_KEY`, or one the first start made and keeps in the `settings` row. | `server/secrets/` |
 
 ## Actors
@@ -49,6 +50,7 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   worker.
 - **A worker**, through `/workers/*`. It reaches models and tools only through `/v1` and its workspace's
   `/mcp/w/<workspace>`, under `AI_ROUTER_PUBLIC_URL`, never with a provider's key or a server's config.
+- **A person switching parts**, through Settings → General and `setFeatures`: the doors follow at once.
 - **The server at boot**: migrates, makes the sealing key and the `default` workspace, and gives the worker of each run
   left open its grace.
 
@@ -75,6 +77,9 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 
 ## Invariants
 
+- Agents are on only while models and tools are, at least one part is on, and agents aren't turned off while a run
+  is open (`setFeatures` refuses; it never stops runs itself).
+- The `settings` row is never served: `app.features` reads only its switches.
 - A sealed value is never served, logged or sent to a worker. A provider's key is opened only to call that provider.
 - A workspace's slug is unique and made of lower-case letters, digits and dashes.
 - A task runs only on its own runner. Once that runner is taken off its workspace, the task takes no message and no

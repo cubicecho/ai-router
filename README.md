@@ -42,6 +42,21 @@ set the app's `AI_ROUTER_PUBLIC_URL` to an address they reach it at. See
 | `PORT` | `3000` | The port the app listens on. |
 | `AI_ROUTER_PUBLIC_URL` | `http://localhost:<PORT>` | The app as workers reach it. Each run calls `/v1` and its workspace's `/mcp/w/<workspace>` under it. |
 
+## Parts
+
+The app has three parts, each switched on and off in Settings → General, with no restart. All are on in a new
+install.
+
+| Part | Doors | Needs |
+| --- | --- | --- |
+| **Models** | `/v1` | — |
+| **Tools** | `/mcp/w/<workspace>` | — |
+| **Agents** | `/agents`, root `/mcp`, `/workers/*`, `/runs/*` | models and tools: each run reaches both through them |
+
+A part that is off answers 404 on its doors, and the web app hides its settings; at least one part stays on, and
+agents can't be turned off while runs are open. Workspaces are shown while tools or agents is on. To run only the
+model router and the MCP router, turn agents off.
+
 ## Doors
 
 | Path | What |

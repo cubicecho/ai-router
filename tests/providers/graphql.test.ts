@@ -2,6 +2,7 @@ import { ErrorCode } from '@cubicecho/server-kit/graphql';
 import { eq } from 'drizzle-orm';
 import { printSchema } from 'graphql';
 import { providers } from '../../server/db/tables/providers.ts';
+import { objectType } from '../../server/graphql/object-type.ts';
 import { createClient, schemaOf, type TestClient } from '../graphql-client.ts';
 import { closeTestDb, createTestBox, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
 
@@ -56,6 +57,13 @@ describe('providers over GraphQL', () => {
   it('serves no field that could carry a sealed value', () => {
     const printed = printSchema(schemaOf(db));
     expect(printed).not.toMatch(/apiKeySealed|envSealed|headersSealed|sealingKey/);
+  });
+
+  it('serves the app’s switches without the settings row they are kept in', () => {
+    const schema = schemaOf(db);
+    expect(schema.getType('Setting')).toBeUndefined();
+    expect(Object.keys(objectType(schema, 'App').getFields())).toEqual(['version', 'features']);
+    expect(Object.keys(objectType(schema, 'Features').getFields())).toEqual(['models', 'tools', 'agents']);
   });
 
   it('refuses a second provider with the same name as BAD_USER_INPUT', async () => {

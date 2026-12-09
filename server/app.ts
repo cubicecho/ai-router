@@ -2,6 +2,8 @@ import { checkHealth, createStaticHandler, HTTP_DEFAULTS, HttpStatus } from '@cu
 import express, { type Express } from 'express';
 import { AGENT_TOOLS_PATH, createAgentToolsDoor } from './agent-tools/door.ts';
 import { AGENTS_PATH, createAgentDoors } from './agents/doors.ts';
+import { createFeatureSwitches, type FeatureSwitches, featureGate } from './app/features.ts';
+import { Feature } from './app/vocabulary.ts';
 import { version } from './config.ts';
 import type { DB } from './db/client.ts';
 import { AGENT_TOOLS_DEFAULTS, LISTEN_DEFAULTS } from './defaults.ts';
@@ -28,6 +30,11 @@ export interface AppDeps {
    * the streams at shutdown. Left out, the app makes one whose workers reach it at `http://localhost:<default port>`.
    */
   tasks?: TaskRuntime;
+  /**
+   * Which parts of the app are on. `index.ts` reads them from the settings row; left out, every part is on. A part
+   * that is off keeps its doors mounted and answers 404 on them.
+   */
+  features?: FeatureSwitches;
 }
 
 /** The Express app, and how to close what its doors keep open (MCP servers' children and connections). */
@@ -42,11 +49,13 @@ export type App = Express & {
  * @param deps - What the app talks to.
  * @returns The app, not listening, with {@link App.closeDoors} for shutdown.
  */
-export function createApp({ db, box, isProduction, staticDir, tasks }: AppDeps): App {
+export function createApp({ db, box, isProduction, staticDir, tasks, features }: AppDeps): App {
   const app = express();
   app.disable('x-powered-by');
   const runtime = tasks ?? createTaskRuntime({ db, publicUrl: `http://localhost:${LISTEN_DEFAULTS.port}` });
-  const graphql = createGraphQLHandler({ db, box, isProduction, tasks: runtime });
+  const switches = features ?? createFeatureSwitches();
+  const graphql = createGraphQLHandler({ db, box, isProduction, tasks: runtime, features: switches });
+  const agentsGate = featureGate(switches, Feature.Agents);
 
   // Yoga reads a body Express already parsed, so the size cap goes here. Over it: 413.
   app.use(GRAPHQL_PATH, express.json({ limit: HTTP_DEFAULTS.bodyLimit }));
@@ -57,17 +66,20 @@ export function createApp({ db, box, isProduction, staticDir, tasks }: AppDeps):
     const health = await checkHealth(db, version());
     response.status(health.ok ? HttpStatus.Ok : HttpStatus.ServiceUnavailable).json(health);
   });
-  app.use(MODELS_PATH, createModelsDoor({ db, box }));
+  app.use(MODELS_PATH, featureGate(switches, Feature.Models), createModelsDoor({ db, box }));
   const tools = createToolsDoor({ db, box });
-  app.use(TOOLS_PATH, tools);
+  app.use(TOOLS_PATH, featureGate(switches, Feature.Tools), tools);
   const agentTools = createAgentToolsDoor(runtime);
   // `all` on the exact path: a workspace's tools under `/mcp/w/` are another door.
-  app.all(AGENT_TOOLS_PATH, express.json({ limit: AGENT_TOOLS_DEFAULTS.maxRequestBodyBytes }), (request, response) =>
-    agentTools(request, response),
+  app.all(
+    AGENT_TOOLS_PATH,
+    agentsGate,
+    express.json({ limit: AGENT_TOOLS_DEFAULTS.maxRequestBodyBytes }),
+    (request, response) => agentTools(request, response),
   );
-  app.use(AGENTS_PATH, createAgentDoors(runtime));
-  app.use(WORKERS_PATH, createWorkerDoors(runtime));
-  app.use(RUNS_PATH, createRunDoors(runtime));
+  app.use(AGENTS_PATH, agentsGate, createAgentDoors(runtime));
+  app.use(WORKERS_PATH, agentsGate, createWorkerDoors(runtime));
+  app.use(RUNS_PATH, agentsGate, createRunDoors(runtime));
   if (staticDir !== undefined) {
     app.use(createStaticHandler(staticDir));
   }

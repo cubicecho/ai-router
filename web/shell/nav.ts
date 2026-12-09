@@ -1,13 +1,26 @@
-/** The settings tabs, in the order the Settings page shows them. */
+import { Feature, type Features, isShownWith } from '@/app/features';
+
+/** The settings tabs, in the order the Settings page shows them, each with the parts it belongs to. */
 export const SETTINGS_TABS = [
-  { value: 'providers', to: '/settings/providers', label: 'Providers' },
-  { value: 'servers', to: '/settings/servers', label: 'MCP servers' },
-  { value: 'machines', to: '/settings/machines', label: 'Machines' },
-  { value: 'workspaces', to: '/settings/workspaces', label: 'Workspaces' },
+  { value: 'general', to: '/settings/general', label: 'General', shownWith: [] },
+  { value: 'providers', to: '/settings/providers', label: 'Providers', shownWith: [Feature.Models] },
+  { value: 'servers', to: '/settings/servers', label: 'MCP servers', shownWith: [Feature.Tools] },
+  { value: 'machines', to: '/settings/machines', label: 'Machines', shownWith: [Feature.Agents] },
+  { value: 'workspaces', to: '/settings/workspaces', label: 'Workspaces', shownWith: [Feature.Tools, Feature.Agents] },
 ] as const;
 
 /** One settings tab. */
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
+
+/**
+ * The settings tabs of the parts that are on.
+ *
+ * @param features - What is on.
+ * @returns The tabs, in order.
+ */
+export function settingsTabsFor(features: Features): SettingsTab[] {
+  return SETTINGS_TABS.filter((tab) => isShownWith(features, tab.shownWith));
+}
 
 /** Where Settings opens when no tab is named. */
 export const FIRST_SETTINGS_TAB: SettingsTab = SETTINGS_TABS[0];

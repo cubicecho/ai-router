@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { DatabaseBootError } from '@cubicecho/server-kit/db';
 import { stopOnSignals } from '@cubicecho/server-kit/http';
+import { createFeatureSwitches, loadFeatures } from './app/features.ts';
 import { createApp } from './app.ts';
 import { ConfigError, ROOT, readConfig } from './config.ts';
 import { openDatabase } from './db/client.ts';
@@ -44,6 +45,8 @@ if (config.secretKey === null) {
   console.log('[secrets] sealing with the key kept in the database; set AI_ROUTER_SECRET_KEY to keep it elsewhere');
 }
 
+const features = createFeatureSwitches(await loadFeatures(database.db));
+
 const tasks = createTaskRuntime({ db: database.db, publicUrl: config.publicUrl });
 // Runs the last process left open: each one's worker gets its grace to dial in again and say it still holds them.
 const recovered = await recoverOpenRuns(tasks);
@@ -55,6 +58,7 @@ const app = createApp({
   db: database.db,
   box,
   tasks,
+  features,
   isProduction: config.isProduction,
   ...(config.isProduction ? { staticDir: path.join(ROOT, 'dist') } : {}),
 });

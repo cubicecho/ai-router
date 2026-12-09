@@ -8,6 +8,7 @@ import { closeTestDb, createTestBox, createTestDb, portOf, resetTestDb, type Tes
 // The settings pages' own operations, sent as the UI sends them: over HTTP, under the server's operation limits.
 
 const FILES = [
+  'web/app/app.graphql',
   'web/providers/providers.graphql',
   'web/servers/servers.graphql',
   'web/machines/machines.graphql',

@@ -1,4 +1,5 @@
 import { type ExecutionResult, type GraphQLSchema, graphql } from 'graphql';
+import { createFeatureSwitches, type FeatureSwitches } from '../server/app/features.ts';
 import { createSchema } from '../server/graphql/build-schema.ts';
 import type { GraphQLContext } from '../server/graphql/context.ts';
 import type { SecretBox } from '../server/secrets/secret-box.ts';
@@ -50,13 +51,20 @@ export function schemaOf(db: TestDb): GraphQLSchema {
  * @param db - The test database.
  * @param box - The secret box mutations seal with.
  * @param [tasks] - The task runtime, for a test that follows its bus or channels; a fresh one otherwise.
+ * @param [features] - The switches, for a test that reads them back; every part on otherwise.
  * @returns The client.
  */
-export function createClient(db: TestDb, box: SecretBox, tasks?: TaskRuntime): TestClient {
+export function createClient(
+  db: TestDb,
+  box: SecretBox,
+  tasks?: TaskRuntime,
+  features: FeatureSwitches = createFeatureSwitches(),
+): TestClient {
   const contextValue: GraphQLContext = {
     db,
     box,
     tasks: tasks ?? createTaskRuntime({ db, publicUrl: 'http://localhost:3000' }),
+    features,
   };
   const run: TestClient['run'] = (query, variables) =>
     graphql({ schema: schemaOf(db), source: query, contextValue, variableValues: variables });

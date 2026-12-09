@@ -1,5 +1,4 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from '@tanstack/react-router';
-import { DEFAULT_WORKSPACE } from '@/consts';
 import { AppShell } from '@/shell/app-shell';
 import { FIRST_SETTINGS_TAB, MOVED_TO_SETTINGS, SETTINGS_PATH } from '@/shell/nav';
 
@@ -11,10 +10,8 @@ const appRoute = createRoute({ getParentRoute: () => rootRoute, id: 'app', compo
 const indexRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/',
-  beforeLoad: () => {
-    // The workspace every install has, where most work is done.
-    throw redirect({ to: '/workspaces/$slug', params: { slug: DEFAULT_WORKSPACE } });
-  },
+  // A component, not a redirect in `beforeLoad`: where it goes hangs on the parts the shell read.
+  component: lazyRouteComponent(() => import('@/routes/home'), 'HomeRoute'),
 });
 
 /** A workspace: its tabs, each a child route at its own URL. */
@@ -78,6 +75,12 @@ const settingsIndexRoute = createRoute({
   },
 });
 
+const generalRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'general',
+  component: lazyRouteComponent(() => import('@/routes/general'), 'GeneralRoute'),
+});
+
 const providersRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: 'providers',
@@ -125,7 +128,14 @@ export const router = createRouter({
         workspaceGeneralRoute,
         oldWorkspaceSettingsRoute,
       ]),
-      settingsRoute.addChildren([settingsIndexRoute, providersRoute, serversRoute, machinesRoute, workspacesRoute]),
+      settingsRoute.addChildren([
+        settingsIndexRoute,
+        generalRoute,
+        providersRoute,
+        serversRoute,
+        machinesRoute,
+        workspacesRoute,
+      ]),
       ...movedRoutes,
     ]),
   ]),

@@ -1,5 +1,8 @@
 import { createLink, Outlet, useRouterState } from '@tanstack/react-router';
 import { useState } from 'react';
+import { hasWorkspaces } from '@/app/features';
+import { FeaturesProvider, useAppInfo } from '@/app/features-context';
+import { LoadState } from '@/components/load-state';
 import { AppBarItem, Sidebar, SidebarItem } from '@/components/sidebar';
 import { SidebarLayout } from '@/components/split-layout';
 import { Route, Settings } from '@/components/ui/icons';
@@ -25,7 +28,8 @@ function Brand() {
 
 /**
  * The frame every page renders inside: on a wide screen a sidebar of the workspaces with Settings at its foot, on a
- * narrow one a bar with a workspaces menu and a Settings icon.
+ * narrow one a bar with a workspaces menu and a Settings icon. It reads which parts are on once, for every page; with
+ * tools and agents both off there are no workspaces to list.
  *
  * @returns The shell, with the page in it.
  */
@@ -35,6 +39,9 @@ export function AppShell() {
   const currentSlug = workspaceSlugAt(pathname);
   const isInSettings = settingsTabAt(pathname) !== undefined;
   const openNewWorkspace = () => setIsCreatingWorkspace(true);
+  const appInfo = useAppInfo();
+  const features = appInfo.data?.app.features;
+  const showsWorkspaces = features !== undefined && hasWorkspaces(features);
   return (
     <>
       <SidebarLayout
@@ -47,7 +54,9 @@ export function AppShell() {
           <Sidebar
             label="Main"
             headerSlot={<Brand />}
-            contentSlot={<WorkspacesSection currentSlug={currentSlug} onCreate={openNewWorkspace} />}
+            contentSlot={
+              showsWorkspaces ? <WorkspacesSection currentSlug={currentSlug} onCreate={openNewWorkspace} /> : null
+            }
             footerSlot={
               <SidebarLink to={SETTINGS_PATH} label="Settings" iconSlot={<Settings />} active={isInSettings} />
             }
@@ -56,12 +65,20 @@ export function AppShell() {
         brandSlot={<Route className="size-4" aria-label={APP_NAME} />}
         navSlot={
           <>
-            <WorkspacesMenu currentSlug={currentSlug} onCreate={openNewWorkspace} />
+            {showsWorkspaces ? <WorkspacesMenu currentSlug={currentSlug} onCreate={openNewWorkspace} /> : null}
             <BarLink to={SETTINGS_PATH} label="Settings" iconSlot={<Settings />} active={isInSettings} />
           </>
         }
         navLabel="Main"
-        contentSlot={<Outlet />}
+        contentSlot={
+          features === undefined ? (
+            <LoadState query={appInfo} what="the app" record={appInfo.data?.app} notFoundLabel="App not found" />
+          ) : (
+            <FeaturesProvider value={features}>
+              <Outlet />
+            </FeaturesProvider>
+          )
+        }
       />
       {isCreatingWorkspace ? <NewWorkspaceDialog onOpenChange={setIsCreatingWorkspace} /> : null}
     </>
