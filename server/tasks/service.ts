@@ -146,7 +146,7 @@ export async function startTask(runtime: TaskRuntime, input: StartTaskInput): Pr
     if (made === undefined) {
       throw new Error('Starting a task wrote nothing.');
     }
-    await appendMessages(tx, made.id, [{ role: 'user', content: input.message }]);
+    await appendMessages(tx, made.id, [{ role: 'user', content: input.message }], null);
     return made;
   });
   return changed(runtime, task);
@@ -179,7 +179,7 @@ export async function sendToTask(runtime: TaskRuntime, taskId: string, text: str
         .limit(1);
       return { task, steer: run };
     }
-    await appendMessages(tx, taskId, [{ role: 'user', content: text }]);
+    await appendMessages(tx, taskId, [{ role: 'user', content: text }], null);
     return { task: task.status === TaskStatus.Queued ? task : await setStatus(tx, taskId, TaskStatus.Queued) };
   });
   if (result.steer === undefined) {

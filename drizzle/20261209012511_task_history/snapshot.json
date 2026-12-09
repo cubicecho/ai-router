@@ -1,0 +1,253 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "f16be997-d7c7-457e-b23e-759372351342",
+  "prevIds": [
+    "41f99005-c030-4b06-bfad-05b438c22590"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "runs",
+        "idx_runs_task_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_runs_task_id",
+        "n|idx|public.idx_runs_task_id",
+        "e|idx|public.idx_runs_task_id",
+        "n|rel|public.idx_runs_task_id"
+      ],
+      "reads": [
+        "e|tbl|public.runs",
+        "n|sch|public",
+        "e|col|public.runs.task_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "runs",
+        "handed_seq"
+      ],
+      "writes": [
+        "s|col|public.runs.handed_seq",
+        "n|col|public.runs.handed_seq",
+        "e|col|public.runs.handed_seq"
+      ],
+      "reads": [
+        "n|tbl|public.runs",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "task_messages",
+        "run_id"
+      ],
+      "writes": [
+        "s|col|public.task_messages.run_id",
+        "n|col|public.task_messages.run_id",
+        "e|col|public.task_messages.run_id"
+      ],
+      "reads": [
+        "n|tbl|public.task_messages",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "runs",
+        "idx_runs_task_id_started_at_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_runs_task_id_started_at_id",
+        "n|idx|public.idx_runs_task_id_started_at_id",
+        "e|idx|public.idx_runs_task_id_started_at_id",
+        "n|rel|public.idx_runs_task_id_started_at_id"
+      ],
+      "reads": [
+        "n|tbl|public.runs",
+        "n|sch|public",
+        "n|col|public.runs.task_id",
+        "n|col|public.runs.started_at",
+        "n|col|public.runs.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "task_messages",
+        "idx_task_messages_run_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_task_messages_run_id",
+        "n|idx|public.idx_task_messages_run_id",
+        "e|idx|public.idx_task_messages_run_id",
+        "n|rel|public.idx_task_messages_run_id"
+      ],
+      "reads": [
+        "n|tbl|public.task_messages",
+        "n|sch|public",
+        "n|col|public.task_messages.run_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "task_messages"
+      ],
+      "writes": [
+        "s|fk|public.task_messages.task_messages_run_id_runs_id_fkey",
+        "n|fk|public.task_messages.task_messages_run_id_runs_id_fkey",
+        "e|fk|public.task_messages.task_messages_run_id_runs_id_fkey",
+        "n|con|public.task_messages.task_messages_run_id_runs_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.task_messages",
+        "n|sch|public",
+        "n|tbl|public.runs",
+        "n|sch|public",
+        "n|col|public.task_messages.run_id",
+        "n|col|public.runs.id",
+        "e|uniqueness|public.runs.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "runs",
+        "name": "handed_seq",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "task_messages",
+        "name": "run_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "runs",
+        "name": "idx_runs_task_id_started_at_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "task_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "started_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "task_messages",
+        "name": "idx_task_messages_run_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "run_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "task_messages",
+        "name": "task_messages_run_id_runs_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "run_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "runs",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"idx_runs_task_id\"]"
+    }
+  ]
+}

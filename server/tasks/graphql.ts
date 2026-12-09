@@ -3,10 +3,13 @@ import { eq } from 'drizzle-orm';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
 import { spaces } from '../db/tables/spaces.ts';
 import type { Task } from '../db/tables/tasks.ts';
+import { TASK_HISTORY_DEFAULTS } from '../defaults.ts';
 import type { GraphQLContext } from '../graphql/context.ts';
 import { objectType } from '../graphql/object-type.ts';
 import type { SchemaExtension } from '../graphql/schema-extension.ts';
+import { selectedId } from '../graphql/selected-id.ts';
 import { isUuid } from '../workers/uuid.ts';
+import { readHistory, type TaskHistory } from './history.ts';
 import { type RunEventRow, topics } from './live.ts';
 import { closeTask, retryTask, sendToTask, startTask, stopTask } from './service.ts';
 
@@ -22,6 +25,23 @@ const TASKS_SDL = parse(`
     closeTask(taskId: ID!): Task!
     "Queues a failed or cancelled task again."
     retryTask(taskId: ID!): Task!
+  }
+
+  "One page of a task's history: some of its runs and the messages that go with them."
+  type TaskHistory {
+    "The page's runs, oldest first."
+    runs: [Run!]!
+    "The messages the page's runs stored, and the prompts that came before them, by seq."
+    messages: [TaskMessage!]!
+    "Pass it as \`before\` for the next, older page. Null when there is none."
+    before: String
+    "Whether there are older runs."
+    hasMore: Boolean!
+  }
+
+  extend type Task {
+    "The task's runs a page at a time, newest page first, with their messages. Each run brings its whole timeline, so a page is \`limit\` runs (10 unless asked, at most 50). The first page also has the prompts no run has taken yet."
+    history(before: String, limit: Int): TaskHistory!
   }
 
   extend type Subscription {
@@ -43,6 +63,25 @@ interface StartTaskArgs {
   message: string;
   title?: string | null;
   runnerId?: string | null;
+}
+
+/** `Task.history`'s arguments. */
+interface HistoryArgs {
+  before?: string | null;
+  limit?: number | null;
+}
+
+/**
+ * Prices a page of history as the generated lists are priced: what one run costs, times the runs it may hold.
+ *
+ * @param options - The field's arguments and what its selection costs.
+ * @param options.args - Its arguments.
+ * @param options.childComplexity - What its selection costs.
+ * @returns The price.
+ */
+function historyCost({ args, childComplexity }: { args: HistoryArgs; childComplexity: number }): number {
+  const runs = Math.min(args.limit ?? TASK_HISTORY_DEFAULTS.runsPerPage, TASK_HISTORY_DEFAULTS.maxRunsPerPage);
+  return Math.max(runs, 1) * Math.max(childComplexity, 1);
 }
 
 /**
@@ -85,6 +124,11 @@ function extendTasks(schema: GraphQLSchema): GraphQLSchema {
     closeTask(tasks, taskIdOf(taskId));
   mutations.retryTask.resolve = (_parent: unknown, { taskId }: TaskArgs, { tasks }: GraphQLContext): Promise<Task> =>
     retryTask(tasks, taskIdOf(taskId));
+
+  const history = objectType(extended, 'Task').getFields().history;
+  history.resolve = (parent: Partial<Task>, args: HistoryArgs, { db }: GraphQLContext): Promise<TaskHistory> =>
+    readHistory(db, selectedId(parent, 'task', 'history'), args);
+  history.extensions = { ...history.extensions, complexity: historyCost };
 
   const subscriptions = objectType(extended, 'Subscription').getFields();
   subscriptions.taskChanged.subscribe = async (

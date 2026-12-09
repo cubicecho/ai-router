@@ -21,8 +21,8 @@ machines pick them up; you watch each task's runs live and steer them.
 | **Space worker** | A worker listed as serving a space. | `space_workers` |
 | **Task** | A session of work in a space: a title, its conversation, a runner and a status. It lives on after it is done, and a new message reopens it. Started, sent to, stopped, closed and retried through `server/tasks/service.ts`. | `tasks`, `task_messages`; `server/tasks/` |
 | **Task status** | `queued` → `running` → `needs_you` / `idle` → `done` / `failed` / `cancelled`. | `TaskStatus` in `server/tasks/vocabulary.ts` |
-| **Message** | One entry of a task's conversation, numbered from 1, in OpenAI chat's shape, with a role (`system`, `user`, `assistant`, `tool`). | `task_messages` |
-| **Run** | One pickup of a task by a worker, from its claim to the end of that turn, with its events, usage, worker and harness. Status `running` → `completed` / `needs_you` / `failed` / `cancelled`. It is **open** while `ended_at` is null. | `runs`, `run_events`; `server/runs/` |
+| **Message** | One entry of a task's conversation, numbered from 1, in OpenAI chat's shape, with a role (`system`, `user`, `assistant`, `tool`). One a run's finish stored (its answer, tool calls, the steering it took) is linked to that run; any other is a **prompt**, sent by a person or an app while no run held the task. | `task_messages` (`run_id`) |
+| **Run** | One pickup of a task by a worker, from its claim to the end of that turn, with its events, usage, worker and harness. It knows the last message it was handed at its claim (`handed_seq`), so each prompt is told before the first run handed it. Status `running` → `completed` / `needs_you` / `failed` / `cancelled`. It is **open** while `ended_at` is null. | `runs`, `run_events`; `server/runs/` |
 | **Run event** | One event of a run, as agent-core shapes it (its `kind`, such as `output`, `thinking`, `tool-call`, `tool-result`, kept as text), numbered by the app. | `run_events` |
 | **Worker** | A program on a machine that dials in, says which spaces, harnesses and models it serves, and claims queued tasks. The package is `@cubicecho/ai-router-worker` in `ai-router-worker/`. Online while its channel is open. | `workers`; `server/workers/` |
 | **Channel** | A worker's open SSE stream from the app: `wake`, `input`, `cancel` (and step 4's `keys`, `resize`). Kept in memory. | `server/workers/registry.ts` |
@@ -71,6 +71,8 @@ machines pick them up; you watch each task's runs live and steer them.
 - A space has at most one default runner (`uq_space_runners_space_id_default`).
 - A `url` server has a URL; a `command` server has a command (`ck_servers_reach`).
 - A task's messages are numbered 1, 2, … without repeats (`uq_task_messages_task_id_seq`); only the app writes them.
+- A message a run's finish stores carries the run's id; a prompt carries none. A run's `handed_seq` is the
+  conversation's last seq at its claim, so it never falls as later runs start.
 - Runs, run events, workers and machines are written only by the app's doors, never by generated mutations. Tasks
   are made and moved only by the task mutations and doors; generated GraphQL reads and deletes them.
 - **One claim per task:** a task is claimed in one transaction (`FOR UPDATE SKIP LOCKED`) that makes its run and sets

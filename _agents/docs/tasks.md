@@ -31,11 +31,13 @@ Every time a task becomes `queued`, each online worker that may serve its space 
 - it offers the runner's harness, with the runner's model (an empty model list is any model);
 - the runner's worker and machine, when set, are it and its machine.
 
+The run keeps the seq of the last message it was handed as `handedSeq`.
+
 The task's runner is its own, else the space's default, else the space's first. **A space with no runners** runs its
 tasks on `agent-core` with its first model, named `<provider>/<model>`. **With no model either, nothing can claim its
 tasks: they stay queued.**
 
-**A run's finish** appends the messages it added and sets the task from its outcome: `idle`, `needs_you` or `failed`.
+**A run's finish** appends the messages it added, each with the run's id in `runId`, and sets the task from its outcome: `idle`, `needs_you` or `failed`.
 A finish with the error `cancelled` (the worker stopped it for the app) leaves the task `cancelled`. A stopped run
 stays open until its finish arrives or its worker goes away.
 
@@ -49,13 +51,35 @@ Subscriptions over SSE on `/graphql` (send `accept: text/event-stream`):
 
 - `taskChanged(space: String!): Task!` — any task of the space, each time it changes.
 - `runEventAdded(taskId: ID!): RunEvent!` — each event of the task's runs once stored, in order. It follows from the
-  moment it starts: read `runs { id timeline { … } }` first.
+  moment it starts: read `history { runs { id timeline { … } } }` first.
 
 `Run.timeline` is a run's events in order with each stretch of `thinking` or `output` (one exchange, not nested)
 joined into one event carrying the `seq` of its last, so a run of thousands of tokens reads as a few blocks. It is
 unpaged, and needs `id` selected beside it. Live events whose `seq` is at or below the last one read are already in it.
 
 `Worker.online` says whether a worker's channel is open. All of this is in one process's memory: one replica only.
+
+## History
+
+`Task.history(before: String, limit: Int): TaskHistory!` reads a task's runs a page at a time, newest page first:
+
+```graphql
+history(limit: 10) {
+  runs { id status startedAt endedAt handedSeq timeline { seq kind data } }  # the page's runs, oldest first
+  messages { id seq runId role content }                                    # by seq
+  before    # the next, older page's cursor; null when there is none
+  hasMore
+}
+```
+
+- A page is the newest `limit` runs (10 unless asked, at most 50; below 1 is refused) older than `before`, by
+  `startedAt` then `id`. Each brings its whole `timeline`, which is why it is paged by runs.
+- Its `messages` are those its runs' finishes stored (`runId` is one of them), and the **prompts** (`runId` null) that
+  came before them: a prompt is on the page of the first run handed it (its seq is at most that run's `handedSeq`).
+  The newest page also has the prompts no run has been handed yet, such as a reply still queued; the oldest has the
+  first message.
+- `before` is opaque: pass the one a page gave. Anything else is refused with `BAD_USER_INPUT`.
+- A page costs its runs times what one run's selection costs, as the generated lists do.
 
 ## `/s/<space>/v1`: runners as models
 
