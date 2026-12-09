@@ -1,5 +1,5 @@
 import { and, count, eq, isNull, sql } from 'drizzle-orm';
-import { type Assignment, Harness } from '../../protocol/worker.ts';
+import { type Assignment, type Harness, SESSION_HARNESSES } from '../../protocol/worker.ts';
 import { runs } from '../db/tables/runs.ts';
 import { tasks } from '../db/tables/tasks.ts';
 import { workers } from '../db/tables/workers.ts';
@@ -7,6 +7,9 @@ import { RunStatus } from '../runs/vocabulary.ts';
 import { lastSeq, readConversation } from './conversation.ts';
 import { publishTask, type TaskRuntime } from './runtime.ts';
 import { TaskStatus } from './vocabulary.ts';
+
+/** `SESSION_HARNESSES` as the JSON array the claim's query tests a runner's harness against. */
+const SESSIONS = JSON.stringify(SESSION_HARNESSES);
 
 /** The task a claim picked, and what its assignment is built from. */
 interface Candidate {
@@ -29,9 +32,10 @@ interface Candidate {
  * workers or lists it), it offers the runner's harness with the runner's model (an empty model list is any model),
  * and the runner's worker and machine, when set, are it and its machine.
  *
- * A `claude` task with a session goes only to the worker that ran its latest `claude` run while that worker is
- * online: its Claude Code may still be open there, and its `~/.claude` holds the session. Any other worker that takes
- * it gets no session, so the conversation is replayed into a new one.
+ * A task with a session on a harness that keeps it on its worker (`SESSION_HARNESSES`: `claude`, `opencode`) goes only
+ * to the worker that ran its latest run on that harness while that worker is online: the session is on that worker's
+ * disk (and a Claude Code may still be open there). Any other worker that takes it gets no session, so the
+ * conversation is replayed into a new one.
  *
  * @param workerId - The worker claiming.
  * @param online - The workers online now.
@@ -39,18 +43,18 @@ interface Candidate {
  */
 const pickTask = (workerId: string, online: readonly string[]) => sql`
   select t.id as "taskId", s.slug, t.system_prompt as "systemPrompt", ru.harness, ru.model,
-         case when ru.harness = ${Harness.Claude} and held.worker_id is distinct from w.id then null
+         case when ${SESSIONS}::jsonb @> jsonb_build_array(ru.harness) and held.worker_id is distinct from w.id then null
               else t.harness_session end as "harnessSession"
   from tasks t
   join workspaces s on s.id = t.workspace_id
   join workers w on w.id = ${workerId}
+  join workspace_runners ru on ru.id = t.runner_id
   left join lateral (
     select r.worker_id from runs r
-    where r.task_id = t.id and r.harness = ${Harness.Claude}
+    where r.task_id = t.id and r.harness = ru.harness
     order by r.started_at desc, r.id desc
     limit 1
   ) held on true
-  join workspace_runners ru on ru.id = t.runner_id
   where t.status = ${TaskStatus.Queued}
     and (w.workspaces is null or w.workspaces @> jsonb_build_array(s.slug))
     and (not exists (select 1 from workspace_workers sw where sw.workspace_id = s.id)
@@ -62,8 +66,8 @@ const pickTask = (workerId: string, online: readonly string[]) => sql`
     )
     and (ru.worker_id is null or ru.worker_id = w.id)
     and (ru.machine_id is null or ru.machine_id = w.machine_id)
-    and not (ru.harness = ${Harness.Claude} and t.harness_session is not null and held.worker_id <> w.id
-             and ${JSON.stringify(online)}::jsonb @> jsonb_build_array(held.worker_id::text))
+    and not (${SESSIONS}::jsonb @> jsonb_build_array(ru.harness) and t.harness_session is not null
+             and held.worker_id <> w.id and ${JSON.stringify(online)}::jsonb @> jsonb_build_array(held.worker_id::text))
   order by t.updated_at, t.id
   limit 1
   for update of t skip locked

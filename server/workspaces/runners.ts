@@ -1,6 +1,6 @@
 import { badInput, notFound } from '@cubicecho/server-kit/graphql';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { Harness } from '../../protocol/worker.ts';
+import { Harness, ROUTER_MODEL_HARNESSES } from '../../protocol/worker.ts';
 import type { DB, Transaction } from '../db/client.ts';
 import { providers } from '../db/tables/providers.ts';
 import { type WorkspaceRunner, workspaceRunners } from '../db/tables/workspace-runners.ts';
@@ -107,8 +107,8 @@ export function runnerNames(picks: readonly RunnerPick[]): string[] {
 }
 
 /**
- * Checks that each agent-core pick names a provider that exists. Its model is `<provider name>/<model>`, split at the
- * first slash as `/v1` splits it.
+ * Checks that each pick on a harness that calls `/v1` (agent-core, opencode) names a provider that exists. Its model
+ * is `<provider name>/<model>`, split at the first slash as `/v1` splits it.
  *
  * @param tx - The transaction.
  * @param picks - The picks.
@@ -116,11 +116,11 @@ export function runnerNames(picks: readonly RunnerPick[]): string[] {
  */
 async function checkProviders(tx: Transaction, picks: readonly CheckedPick[]): Promise<void> {
   const named = picks
-    .filter(({ harness }) => harness === Harness.AgentCore)
-    .map(({ model }) => {
+    .filter(({ harness }) => ROUTER_MODEL_HARNESSES.includes(harness))
+    .map(({ harness, model }) => {
       const slash = model.indexOf('/');
       if (slash <= 0 || slash === model.length - 1) {
-        throw badInput(`An agent-core runner's model is <provider>/<model>, not "${model}".`);
+        throw badInput(`A runner on ${harness} names its model <provider>/<model>, not "${model}".`);
       }
       return model.slice(0, slash);
     });

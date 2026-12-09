@@ -10,7 +10,7 @@ import type { TaskRuntime } from './runtime.ts';
  *
  * @param runtime - The runtime.
  * @param workspaceId - The workspace a task was queued in.
- * @param [first] - The worker to wake before the others: the one holding the task's Claude Code session.
+ * @param [first] - The worker to wake before the others: the one holding the task's session (`claude`, `opencode`).
  * @returns The workers woken, in the order they were.
  *
  * @remarks

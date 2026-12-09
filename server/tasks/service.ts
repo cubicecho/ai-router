@@ -95,8 +95,8 @@ async function setStatus(tx: Transaction, taskId: string, status: TaskStatus): P
 }
 
 /**
- * Publishes a task that changed, and wakes the workers when it is queued: the one holding its Claude Code session
- * first.
+ * Publishes a task that changed, and wakes the workers when it is queued: the one holding its session (`claude`,
+ * `opencode`) first.
  *
  * @param runtime - The runtime.
  * @param task - The task as it is now.

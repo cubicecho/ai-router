@@ -18,7 +18,7 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 | --- | --- | --- |
 | **Workspace** | Where tasks get done, named by a slug in the URL (`/mcp/w/<slug>`, `/agents` names). It has its tasks, the servers its tasks may use, its runners, and the workers that serve it. | `workspaces`; `server/workspaces/` |
 | **Workspace server** | A server whose tools a workspace may use. | `workspace_servers` |
-| **Runner** | A way a workspace's tasks run: a harness and a model (an agent-core one names its provider: `<provider>/<model>`), ticked on the workspace's settings from what its workers offer. It is named from the model (`sonnet`, `qwen3:32b`), with the harness added only to tell two apart. The set is replaced as a whole, and a runner ticked again keeps its id. Its `worker_id` and `machine_id` are left null: the claim still honours them, but nothing sets them. | `workspace_runners`; `server/workspaces/runners.ts` |
+| **Runner** | A way a workspace's tasks run: a harness and a model (an agent-core or opencode one names its provider: `<provider>/<model>`), ticked on the workspace's settings from what its workers offer. It is named from the model (`sonnet`, `qwen3:32b`), with the harness added only to tell two apart. The set is replaced as a whole, and a runner ticked again keeps its id. Its `worker_id` and `machine_id` are left null: the claim still honours them, but nothing sets them. | `workspace_runners`; `server/workspaces/runners.ts` |
 | **Agent** | A workspace's tools with one of its runners, named `<workspace>/<runner>`; every task runs on the runner it was started on. Derived from its runners, never stored; a workspace with no runners has none. Calling one makes or continues a task. | `server/agents/catalogue.ts` |
 | **Workspace worker** | A worker picked to serve a workspace. With none picked, any worker that serves it does. | `workspace_workers` |
 | **Task** | A session of work in a workspace: a title, its conversation, an optional system prompt (the caller's: an `/agents` call's system messages or `run_agent`'s `system`, handed to each run before the conversation), a runner and a status. It lives on after it is done, and a new message reopens it. Started, sent to and stopped through `/agents` and root `/mcp`; closed and retried only in `server/tasks/service.ts`. `/graphql` only reads and deletes it. | `tasks`, `task_messages`; `server/tasks/` |
@@ -32,7 +32,7 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 | **Live bus** | What changed, in this process: tasks by workspace, run events by task, presence. The `/agents` streams and `run_agent`'s waits hear it. | `server/tasks/live.ts` |
 | **Terminal** | A `claude` run's terminal on its worker, as Attach shows it: the newest 256 KiB of its output, kept in memory for whoever attaches, and the people attached now. It outlives its run (the worker keeps Claude Code open for the task's next run), and a later run of the task takes it over. Open from its first output until its worker says Claude Code exited. | `server/runs/terminals.ts`, the `/runs` doors |
 | **Machine** | A computer. It groups its workers. | `machines` |
-| **Harness** | What a run runs on: `agent-core` (our loop) or `claude` (Claude Code in its terminal). | `Harness` in `server/runs/vocabulary.ts` |
+| **Harness** | What a run runs on: `agent-core` (our loop), `claude` (Claude Code in its terminal) or `opencode` (opencode, driven over the HTTP API of an `opencode serve` the worker runs; a spike, see [`design/opencode-harness.md`](design/opencode-harness.md)). `agent-core` and `opencode` call models through the app's `/v1`; `claude` and `opencode` keep their session on the worker. | `Harness` in `server/runs/vocabulary.ts` |
 | **Provider** | An OpenAI-compatible model server: a name, a base URL and a sealed API key. `testProvider` asks it for its models. | `providers`; `server/providers/` |
 | **Server** | An MCP server: a URL, or a command the app runs with its arguments, with a sealed environment and sealed headers. | `servers`; `server/servers/` |
 | **Sealing key** | What secrets are sealed with: `AI_ROUTER_SECRET_KEY`, or one the first start made and keeps in the `settings` row. | `server/secrets/` |
@@ -68,8 +68,9 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   Code exited (its task was closed or stopped, it waited past the worker's idle close, the worker's cap of kept
   sessions pushed it out, or the worker stopped), after 2 hours with no output, or when the app stops. Its followers
   are ended then, and the task is published when it opens or closes.
-- **A `claude` task's session:** lives on the worker that ran its latest `claude` run. While that worker is online
-  the task's runs go only to it; once it is offline another worker may take the task, with no session.
+- **A `claude` or `opencode` task's session:** lives on the worker that ran the task's latest run on that harness.
+  While that worker is online the task's runs go only to it; once it is offline another worker may take the task, with
+  no session.
 - **A provider's key / a server's env and headers:** written only through `setProviderApiKey`, `setServerEnv`,
   `setServerHeaders`, sealed before they are stored; read back only as `hasApiKey`, `envNames`, `headerNames`.
 
@@ -95,8 +96,8 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 - A worker name is one worker id, and a machine name one machine id, for as long as their rows live.
 - The channel registry, the live bus and the terminals are in memory: the app runs as one process.
 - Keys and resizes for a run go only to the worker in its `worker_id`, whatever the run's status; never to another.
-- A `claude` run gets the task's `harnessSession` only on the worker that ran the task's latest `claude` run; on any
-  other worker it gets none, since the session lives in that worker's `~/.claude`.
+- A `claude` or `opencode` run gets the task's `harnessSession` only on the worker that ran the task's latest run on
+  that harness (`SESSION_HARNESSES`); on any other worker it gets none, since the session lives on that worker's disk.
 - Deleting a workspace deletes its tasks, runners and links; deleting a task deletes its messages and runs.
 
 ## Glossary

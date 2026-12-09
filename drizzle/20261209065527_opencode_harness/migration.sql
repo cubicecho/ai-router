@@ -1,0 +1,2 @@
+ALTER TABLE "runs" DROP CONSTRAINT "ck_runs_harness", ADD CONSTRAINT "ck_runs_harness" CHECK ("harness" in ('agent-core', 'claude', 'opencode'));--> statement-breakpoint
+ALTER TABLE "workspace_runners" DROP CONSTRAINT "ck_workspace_runners_harness", ADD CONSTRAINT "ck_workspace_runners_harness" CHECK ("harness" in ('agent-core', 'claude', 'opencode'));
