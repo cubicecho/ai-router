@@ -12,6 +12,7 @@ const FILES = [
   'web/providers/providers.graphql',
   'web/servers/servers.graphql',
   'web/machines/machines.graphql',
+  'web/shell/status.graphql',
   'web/workspaces/settings/workspace-settings.graphql',
 ];
 const SOURCE = FILES.map((file) => readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8')).join('\n');

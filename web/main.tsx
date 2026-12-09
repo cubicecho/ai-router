@@ -2,7 +2,9 @@ import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react
 import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { startTheme } from '@/app/use-theme';
 import { ToastProvider, useToast } from '@/components/ui/toast';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { MS_PER_MINUTE } from '@/consts';
 import { QUERY_CACHE_DEFAULTS } from '@/defaults';
 import { router } from '@/router';
@@ -63,10 +65,13 @@ if (root === null) {
   throw new Error('#root is missing from index.html');
 }
 
+startTheme();
 createRoot(root).render(
   <StrictMode>
-    <ToastProvider>
-      <App />
-    </ToastProvider>
+    <TooltipProvider>
+      <ToastProvider>
+        <App />
+      </ToastProvider>
+    </TooltipProvider>
   </StrictMode>,
 );

@@ -1,5 +1,9 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { ErrorCode } from '@cubicecho/server-kit/graphql';
+import { eq } from 'drizzle-orm';
 import { providers } from '../../server/db/tables/providers.ts';
+import { testProvider } from '../../server/providers/test-provider.ts';
 import { createClient, type TestClient } from '../graphql-client.ts';
 import { closeTestDb, createTestBox, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
 import {
@@ -14,6 +18,9 @@ const TEST_PROVIDER = `
     testProvider(id: $id) { ok models error }
   }
 `;
+
+/** How long the test of a silent provider waits, in seconds. */
+const SHORT_TIMEOUT_SECONDS = 0.2;
 
 describe('testProvider', () => {
   const box = createTestBox();
@@ -67,6 +74,24 @@ describe('testProvider', () => {
     const { testProvider } = await client.expectOk(TEST_PROVIDER, { id });
     expect(testProvider.ok).toBe(false);
     expect(testProvider.error).toEqual(expect.any(String));
+  });
+
+  it('gives up on a provider that never answers, and says how long it waited', async () => {
+    const silent = createServer(() => undefined);
+    await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+    const { port } = silent.address() as AddressInfo;
+    try {
+      const id = await addProvider(`http://127.0.0.1:${port}/v1`, FAKE_PROVIDER_KEY);
+      const [row] = await db.select().from(providers).where(eq(providers.id, id));
+      if (row === undefined) {
+        throw new Error('The provider was not written.');
+      }
+      const answer = await testProvider(row, box, { testTimeoutSeconds: SHORT_TIMEOUT_SECONDS });
+      expect(answer).toEqual({ ok: false, models: [], error: `Unreachable after ${SHORT_TIMEOUT_SECONDS}s` });
+    } finally {
+      silent.closeAllConnections();
+      await new Promise((resolve) => silent.close(resolve));
+    }
   });
 
   it('refuses a provider that does not exist as NOT_FOUND', async () => {

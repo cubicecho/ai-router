@@ -21,3 +21,14 @@ export interface MachinesPageSettings {
 export const MACHINES_PAGE_DEFAULTS: Readonly<MachinesPageSettings> = Object.freeze({
   pollSeconds: 5,
 });
+
+/** How the sidebar's status line keeps up. */
+export interface StatusLineSettings {
+  /** How often it asks again how many workers are online, in seconds. */
+  workersPollSeconds: number;
+}
+
+/** The status line's defaults. */
+export const STATUS_LINE_DEFAULTS: Readonly<StatusLineSettings> = Object.freeze({
+  workersPollSeconds: 15,
+});

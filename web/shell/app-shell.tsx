@@ -8,6 +8,7 @@ import { SidebarLayout } from '@/components/split-layout';
 import { Route, Settings } from '@/components/ui/icons';
 import { APP_NAME } from '@/consts';
 import { SETTINGS_PATH, settingsTabAt, workspaceSlugAt } from '@/shell/nav';
+import { StatusFooter } from '@/shell/status-footer';
 import { WorkspacesMenu } from '@/shell/workspaces-menu';
 import { WorkspacesSection } from '@/shell/workspaces-section';
 import { NewWorkspaceDialog } from '@/workspaces/new-workspace';
@@ -58,7 +59,10 @@ export function AppShell() {
               showsWorkspaces ? <WorkspacesSection currentSlug={currentSlug} onCreate={openNewWorkspace} /> : null
             }
             footerSlot={
-              <SidebarLink to={SETTINGS_PATH} label="Settings" iconSlot={<Settings />} active={isInSettings} />
+              <>
+                {features === undefined ? null : <StatusFooter features={features} />}
+                <SidebarLink to={SETTINGS_PATH} label="Settings" iconSlot={<Settings />} active={isInSettings} />
+              </>
             }
           />
         }

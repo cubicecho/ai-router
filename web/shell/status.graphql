@@ -1,0 +1,21 @@
+# The sidebar's status line. Each count is its own query, so a change that invalidates its concept reads it again.
+
+query ProvidersCount {
+  providersAggregate {
+    count
+  }
+}
+
+query ServersCount {
+  serversAggregate {
+    count
+  }
+}
+
+# `online` is not a column, so the workers are read and counted here; an install has a handful.
+query WorkersOnline {
+  workers(limit: 100) {
+    id
+    online
+  }
+}

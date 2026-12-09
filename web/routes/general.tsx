@@ -3,10 +3,13 @@ import { SetFeaturesDocument } from '@/__generated__/graphql';
 import { FEATURE_PARTS, type Feature, switchBlocked } from '@/app/features';
 import { useAppInfo, useFeatures } from '@/app/features-context';
 import { APP_QUERY_KEYS } from '@/app/query-keys';
+import { THEME_OPTIONS, themeOf } from '@/app/theme';
+import { useTheme } from '@/app/use-theme';
 import { CardLayout } from '@/components/card-layout';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { PropertyList, PropertyRow } from '@/components/property-list';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
@@ -18,11 +21,12 @@ interface FeatureToggle {
   isOn: boolean;
 }
 
-/** General: which parts of the app are on, and its version. */
+/** General: which parts of the app are on, the theme, and the version. */
 export function GeneralRoute() {
   const features = useFeatures();
   const appInfo = useAppInfo();
   const invalidate = useInvalidate();
+  const [theme, setTheme] = useTheme();
   const toggle = useMutation({
     mutationFn: ({ feature, isOn }: FeatureToggle) => request(SetFeaturesDocument, { ...features, [feature]: isOn }),
     onSuccess: () => invalidate(APP_QUERY_KEYS.app),
@@ -62,6 +66,35 @@ export function GeneralRoute() {
                     />
                   );
                 })}
+              />
+            }
+          />
+          <CardLayout
+            level={2}
+            title="Appearance"
+            contentSlot={
+              <List
+                label="Appearance"
+                contentSlot={
+                  <ListItem
+                    title="Theme"
+                    description="Kept in this browser."
+                    actionSlot={
+                      <Select value={theme} onValueChange={(value) => setTheme(themeOf(value))}>
+                        <SelectTrigger aria-label="Theme" className="w-48">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {THEME_OPTIONS.map(({ value, label }) => (
+                            <SelectItem key={value} value={value}>
+                              {label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    }
+                  />
+                }
               />
             }
           />

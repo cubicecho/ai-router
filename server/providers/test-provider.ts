@@ -48,7 +48,7 @@ export async function testProvider(
     return { ok: true, models: parsed.data.data.map((model) => model.id), error: null };
   } catch (error) {
     const isTimeout = error instanceof DOMException && error.name === 'TimeoutError';
-    return failed(isTimeout ? `No answer within ${testTimeoutSeconds} s.` : errorMessage(error));
+    return failed(isTimeout ? `Unreachable after ${testTimeoutSeconds}s` : errorMessage(error));
   }
 }
 
