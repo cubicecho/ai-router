@@ -4,9 +4,9 @@ import { spaces } from './spaces.ts';
 
 /** A server whose tools a space's tasks and apps may use. */
 export const spaceServers = pgTable(
-  'space_servers',
+  'workspace_servers',
   {
-    spaceId: uuid('space_id')
+    spaceId: uuid('workspace_id')
       .notNull()
       .references(() => spaces.id, { onDelete: 'cascade' }),
     serverId: uuid('server_id')
@@ -15,6 +15,6 @@ export const spaceServers = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.spaceId, table.serverId] }),
-    index('idx_space_servers_server_id').on(table.serverId),
+    index('idx_workspace_servers_server_id').on(table.serverId),
   ],
 );

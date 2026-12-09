@@ -11,10 +11,12 @@ export const tasks = pgTable(
   'tasks',
   {
     id: id(),
-    spaceId: uuid('space_id')
+    spaceId: uuid('workspace_id')
       .notNull()
       .references(() => spaces.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
+    /** The caller's prompt, put before the conversation. Null for none. */
+    systemPrompt: text('system_prompt'),
     status: text('status', { enum: wordsOf(TaskStatus) })
       .notNull()
       .default(TaskStatus.Queued),
@@ -27,7 +29,7 @@ export const tasks = pgTable(
     ...timestamps(),
   },
   (table) => [
-    index('idx_tasks_space_id_status').on(table.spaceId, table.status),
+    index('idx_tasks_workspace_id_status').on(table.spaceId, table.status),
     index('idx_tasks_runner_id').on(table.runnerId),
     check('ck_tasks_status', isWordOf(table.status, TaskStatus)),
     check('ck_tasks_retries', sql`${table.retries} >= 0`),

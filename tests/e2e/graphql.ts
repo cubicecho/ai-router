@@ -32,7 +32,7 @@ export async function gql(base: string, query: string, variables: Record<string,
  */
 export async function createSpace(base: string, slug: string): Promise<string> {
   const data = await gql(base, 'mutation($v: CreateSpaceInput!) { createSpace(values: $v) { id } }', {
-    v: { slug, name: slug, systemPrompt: 'Be brief.' },
+    v: { slug, name: slug },
   });
   return data.createSpace.id;
 }

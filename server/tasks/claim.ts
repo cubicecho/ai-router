@@ -22,9 +22,8 @@ interface Candidate {
  * The oldest queued task the worker may take, locked, skipping any another claim holds.
  *
  * @remarks
- * The task's runner is its own, else the space's default, else the space's first. A space with no runners at all
- * runs its tasks on `agent-core` with the space's first model (`<provider>/<model>`); with no model either, nothing
- * can run them, and they stay queued.
+ * The task's runner is its own, else the space's default, else the space's first. With no runner at all, nothing
+ * can run it, and it stays queued.
  *
  * The worker may take the task when it serves the space (its `spaces` is null or names it, and the space lists no
  * workers or lists it), it offers the runner's harness with the runner's model (an empty model list is any model),
@@ -39,11 +38,11 @@ interface Candidate {
  * @returns The query.
  */
 const pickTask = (workerId: string, online: readonly string[]) => sql`
-  select t.id as "taskId", s.slug, s.system_prompt as "systemPrompt", ru.harness, ru.model,
+  select t.id as "taskId", s.slug, t.system_prompt as "systemPrompt", ru.harness, ru.model,
          case when ru.harness = ${Harness.Claude} and held.worker_id is distinct from w.id then null
               else t.harness_session end as "harnessSession"
   from tasks t
-  join spaces s on s.id = t.space_id
+  join workspaces s on s.id = t.workspace_id
   join workers w on w.id = ${workerId}
   left join lateral (
     select r.worker_id from runs r
@@ -54,26 +53,20 @@ const pickTask = (workerId: string, online: readonly string[]) => sql`
   cross join lateral (
     select c.harness, c.model, c.worker_id, c.machine_id from (
       select r.harness, r.model, r.worker_id, r.machine_id, 0 as rank
-        from space_runners r where r.id = t.runner_id
+        from workspace_runners r where r.id = t.runner_id
       union all
       select r.harness, r.model, r.worker_id, r.machine_id, 1
-        from space_runners r where t.runner_id is null and r.space_id = t.space_id and r.is_default
+        from workspace_runners r where t.runner_id is null and r.workspace_id = t.workspace_id and r.is_default
       union all
       (select r.harness, r.model, r.worker_id, r.machine_id, 2
-        from space_runners r where t.runner_id is null and r.space_id = t.space_id
+        from workspace_runners r where t.runner_id is null and r.workspace_id = t.workspace_id
         order by r.created_at, r.id limit 1)
-      union all
-      (select 'agent-core', p.name || '/' || m.model, null::uuid, null::uuid, 3
-        from space_models m join providers p on p.id = m.provider_id
-        where t.runner_id is null and m.space_id = t.space_id
-          and not exists (select 1 from space_runners r where r.space_id = t.space_id)
-        order by m.id limit 1)
     ) c order by c.rank limit 1
   ) ru
   where t.status = ${TaskStatus.Queued}
-    and (w.spaces is null or w.spaces @> jsonb_build_array(s.slug))
-    and (not exists (select 1 from space_workers sw where sw.space_id = s.id)
-         or exists (select 1 from space_workers sw where sw.space_id = s.id and sw.worker_id = w.id))
+    and (w.workspaces is null or w.workspaces @> jsonb_build_array(s.slug))
+    and (not exists (select 1 from workspace_workers sw where sw.workspace_id = s.id)
+         or exists (select 1 from workspace_workers sw where sw.workspace_id = s.id and sw.worker_id = w.id))
     and exists (
       select 1 from jsonb_array_elements(w.harnesses) h
       where h->>'name' = ru.harness

@@ -7,7 +7,7 @@
  *
  * - `--session-id` (a new session) or `--resume` (the session the task's last run returned);
  * - the space's tools as its only MCP server (`--mcp-config`, `--strict-mcp-config`), all of them allowed;
- * - the space's system prompt after Claude Code's own (`--append-system-prompt`);
+ * - the task's system prompt after Claude Code's own (`--append-system-prompt`);
  * - `--settings` with command hooks that post each hook's input to a server the worker opens for the session, on
  *   127.0.0.1 at a random path (see `claude-hook.ts`).
  *

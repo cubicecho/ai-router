@@ -5,7 +5,6 @@ export * from './tables/run-events.ts';
 export * from './tables/runs.ts';
 export * from './tables/servers.ts';
 export * from './tables/settings.ts';
-export * from './tables/space-models.ts';
 export * from './tables/space-runners.ts';
 export * from './tables/space-servers.ts';
 export * from './tables/space-workers.ts';

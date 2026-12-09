@@ -11,7 +11,6 @@ import {
 } from '../../protocol/worker.ts';
 import { createApp } from '../../server/app.ts';
 import { providers } from '../../server/db/tables/providers.ts';
-import { spaceModels } from '../../server/db/tables/space-models.ts';
 import { spaceRunners } from '../../server/db/tables/space-runners.ts';
 import { spaces } from '../../server/db/tables/spaces.ts';
 import type { TaskSettings, WorkerSettings } from '../../server/defaults.ts';
@@ -165,14 +164,15 @@ export interface Seeded {
 }
 
 /**
- * Makes a space with one provider model, so a task in it runs on `agent-core` with `prov/model-1` by default.
+ * Makes a space with one provider and one runner on it, `model-1`, so a task in it runs on `agent-core` with
+ * `prov-<slug>/model-1` unless the space gets a default runner.
  *
  * @param db - The test database.
  * @param [slug] - The space's slug.
  * @returns The ids.
  */
 export async function seedSpace(db: TestDb, slug = 'work'): Promise<Seeded> {
-  const [space] = await db.insert(spaces).values({ slug, name: slug, systemPrompt: 'Be brief.' }).returning();
+  const [space] = await db.insert(spaces).values({ slug, name: slug }).returning();
   const [provider] = await db
     .insert(providers)
     .values({ name: `prov-${slug}`, baseUrl: 'http://127.0.0.1:1/v1' })
@@ -180,7 +180,9 @@ export async function seedSpace(db: TestDb, slug = 'work'): Promise<Seeded> {
   if (space === undefined || provider === undefined) {
     throw new Error('Seeding wrote nothing.');
   }
-  await db.insert(spaceModels).values({ spaceId: space.id, providerId: provider.id, model: 'model-1' });
+  await db
+    .insert(spaceRunners)
+    .values({ spaceId: space.id, name: 'model-1', harness: Harness.AgentCore, model: `${provider.name}/model-1` });
   return { spaceId: space.id, providerId: provider.id };
 }
 

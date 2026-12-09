@@ -3,12 +3,11 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { Harness } from '../../protocol/worker.ts';
 import type { DB, Transaction } from '../db/client.ts';
 import { providers } from '../db/tables/providers.ts';
-import { spaceModels } from '../db/tables/space-models.ts';
 import { type SpaceRunner, spaceRunners } from '../db/tables/space-runners.ts';
 import { type Space, spaces } from '../db/tables/spaces.ts';
 
 // A space's runners are the set of harness and model pairs picked for it. Setting them replaces the set, names each
-// runner, marks the default, and makes the space's /v1 models the agent-core ones.
+// runner and marks the default.
 
 /** One harness and model picked for a space: a runner. */
 export interface RunnerPick {
@@ -28,12 +27,6 @@ export interface SetSpaceRunnersInput {
 /** A pick checked: a known harness and a trimmed model. */
 interface CheckedPick {
   harness: Harness;
-  model: string;
-}
-
-/** A provider model an agent-core pick runs on, as `space_models` holds it. */
-interface ProviderModel {
-  providerId: string;
   model: string;
 }
 
@@ -116,15 +109,14 @@ export function runnerNames(picks: readonly RunnerPick[]): string[] {
 }
 
 /**
- * Finds the provider model each agent-core pick runs on. Its model is `<provider name>/<model>`, split at the first
- * slash as `/v1` splits it.
+ * Checks that each agent-core pick names a provider that exists. Its model is `<provider name>/<model>`, split at the
+ * first slash as `/v1` splits it.
  *
  * @param tx - The transaction.
  * @param picks - The picks.
- * @returns The provider models, each once.
  * @throws BAD_USER_INPUT for a model that names no provider, or a provider that doesn't exist.
  */
-async function providerModelsOf(tx: Transaction, picks: readonly CheckedPick[]): Promise<ProviderModel[]> {
+async function checkProviders(tx: Transaction, picks: readonly CheckedPick[]): Promise<void> {
   const named = picks
     .filter(({ harness }) => harness === Harness.AgentCore)
     .map(({ model }) => {
@@ -132,24 +124,18 @@ async function providerModelsOf(tx: Transaction, picks: readonly CheckedPick[]):
       if (slash <= 0 || slash === model.length - 1) {
         throw badInput(`An agent-core runner's model is <provider>/<model>, not "${model}".`);
       }
-      return { providerName: model.slice(0, slash), model: model.slice(slash + 1) };
+      return model.slice(0, slash);
     });
   if (named.length === 0) {
-    return [];
+    return;
   }
-  const names = [...new Set(named.map(({ providerName }) => providerName))];
-  const rows = await tx
-    .select({ id: providers.id, name: providers.name })
-    .from(providers)
-    .where(inArray(providers.name, names));
-  const idByName = new Map(rows.map((row) => [row.name, row.id]));
-  return named.map(({ providerName, model }) => {
-    const providerId = idByName.get(providerName);
-    if (providerId === undefined) {
-      throw badInput(`There is no provider named "${providerName}".`);
-    }
-    return { providerId, model };
-  });
+  const names = [...new Set(named)];
+  const rows = await tx.select({ name: providers.name }).from(providers).where(inArray(providers.name, names));
+  const known = new Set(rows.map((row) => row.name));
+  const unknown = names.find((name) => !known.has(name));
+  if (unknown !== undefined) {
+    throw badInput(`There is no provider named "${unknown}".`);
+  }
 }
 
 /**
@@ -183,37 +169,9 @@ function defaultKeyOf(
 }
 
 /**
- * Makes the space's models exactly the provider models its agent-core runners run on.
- *
- * @param tx - The transaction.
- * @param spaceId - The space.
- * @param wanted - The provider models.
- */
-async function syncSpaceModels(tx: Transaction, spaceId: string, wanted: readonly ProviderModel[]): Promise<void> {
-  const wantedKeys = new Set(wanted.map(({ providerId, model }) => `${providerId}\n${model}`));
-  const existing = await tx.select().from(spaceModels).where(eq(spaceModels.spaceId, spaceId));
-  const unwanted = existing.filter(({ providerId, model }) => !wantedKeys.has(`${providerId}\n${model}`));
-  if (unwanted.length > 0) {
-    await tx.delete(spaceModels).where(
-      inArray(
-        spaceModels.id,
-        unwanted.map((row) => row.id),
-      ),
-    );
-  }
-  if (wanted.length > 0) {
-    await tx
-      .insert(spaceModels)
-      .values(wanted.map((row) => ({ ...row, spaceId })))
-      .onConflictDoNothing();
-  }
-}
-
-/**
  * Replaces a space's runners with the picked set, in one transaction. A runner whose harness and model are picked
  * again keeps its id, so the tasks that name it keep it; the others are deleted, and their tasks name none. Each
- * runner is named from its model, exactly one is the default (none when the set is empty), and the space's models
- * become the provider models of its agent-core runners.
+ * runner is named from its model, and exactly one is the default (none when the set is empty).
  *
  * @param db - The database.
  * @param input - The space, the picks, and the default.
@@ -228,7 +186,7 @@ export async function setSpaceRunners(db: DB, input: SetSpaceRunnersInput): Prom
     if (space === undefined) {
       throw notFound(`There is no space "${input.space}".`);
     }
-    const wantedModels = await providerModelsOf(tx, picks);
+    await checkProviders(tx, picks);
     const existing = await tx
       .select()
       .from(spaceRunners)
@@ -270,7 +228,6 @@ export async function setSpaceRunners(db: DB, input: SetSpaceRunnersInput): Prom
           .where(eq(spaceRunners.id, row.id));
       }
     }
-    await syncSpaceModels(tx, space.id, wantedModels);
     return space;
   });
 }

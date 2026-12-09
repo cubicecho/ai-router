@@ -65,7 +65,7 @@ describe('runners on /v1', () => {
     const { spaceId } = await seedSpace(db, 'work');
     await seedRunner(db, spaceId, { name: 'coder' });
     const runnerChat = createRunnerChat(app.tasks);
-    expect(await runnerChat.listRunnerModels('work')).toEqual([{ id: 'agent' }, { id: 'coder' }]);
+    expect(await runnerChat.listRunnerModels('work')).toEqual([{ id: 'agent' }, { id: 'coder' }, { id: 'model-1' }]);
     expect(await runnerChat.listRunnerModels('nowhere')).toEqual([]);
   });
 

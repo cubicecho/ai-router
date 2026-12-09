@@ -13,7 +13,6 @@ const SET_RUNNERS = `
     setSpaceRunners(space: $space, runners: $runners, default: $default) {
       slug
       runners(orderBy: { name: { direction: asc, priority: 1 } }) { id name harness model isDefault workerId machineId }
-      models(orderBy: { model: { direction: asc, priority: 1 } }) { providerId model }
     }
   }
 `;
@@ -27,7 +26,6 @@ describe('setSpaceRunners', () => {
   let db: TestDb;
   let client: TestClient;
   let spaceId: string;
-  let ollamaId: string;
 
   /**
    * Sets the `work` space's runners.
@@ -50,9 +48,8 @@ describe('setSpaceRunners', () => {
   beforeEach(async () => {
     await resetTestDb(db);
     const [space] = await db.insert(spaces).values({ slug: 'work', name: 'Work' }).returning();
-    const [ollama] = await db.insert(providers).values({ name: 'ollama', baseUrl: 'http://o/v1' }).returning();
+    await db.insert(providers).values({ name: 'ollama', baseUrl: 'http://o/v1' });
     spaceId = space?.id ?? '';
-    ollamaId = ollama?.id ?? '';
   });
 
   it('makes the picks the runners, named from their models, the first the default', async () => {
@@ -61,13 +58,6 @@ describe('setSpaceRunners', () => {
       expect.objectContaining({ name: 'qwen3:32b', ...QWEN, isDefault: false, workerId: null, machineId: null }),
       expect.objectContaining({ name: 'sonnet', ...SONNET, isDefault: true }),
     ]);
-  });
-
-  it('makes the space models the agent-core picks’ provider models', async () => {
-    let space = await set([SONNET, QWEN]);
-    expect(space.models).toEqual([{ providerId: ollamaId, model: 'qwen3:32b' }]);
-    space = await set([SONNET]);
-    expect(space.models).toEqual([]);
   });
 
   it('replaces the set, keeping the ids of the runners picked again, so their tasks keep them', async () => {

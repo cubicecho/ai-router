@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RunEventKind } from '@cubicecho/agent-core';
 import { HttpStatus } from '@cubicecho/server-kit/http';
+import { eq } from 'drizzle-orm';
+import { tasks } from '../../server/db/tables/tasks.ts';
 import { closeTestDb, createTestDb, type TestDb } from '../helpers.ts';
 import { startTestApp, type TestApp } from '../tasks/fixtures.ts';
 import { createSpace, gql, readTask, sendToTask, setRunners, startTask, taskReaches, transcriptOf } from './graphql.ts';
@@ -123,6 +125,8 @@ describe('end to end, on agent-core', () => {
         ['assistant', 'Answer 2'],
       ]);
 
+      // Nothing sets a task's prompt yet but tests; /agents will set it from the caller's system messages.
+      await db.update(tasks).set({ systemPrompt: 'Be brief.' }).where(eq(tasks.id, taskId));
       await sendToTask(app.base, taskId, 'And again.');
       const continued = await taskReaches(app.base, taskId, 'idle', TASK_TIMEOUT_MS);
       expect(continued.runs).toHaveLength(2);
@@ -130,7 +134,7 @@ describe('end to end, on agent-core', () => {
         ['user', 'And again.'],
         ['assistant', 'Answer 3'],
       ]);
-      // The second run sent the whole conversation, after the space's system prompt.
+      // The second run sent the whole conversation, after the task's system prompt.
       expect(provider.calls[2]?.messages).toMatchObject([{ role: 'system', content: 'Be brief.' }, {}, {}, {}, {}, {}]);
     },
     TEST_TIMEOUT_MS,

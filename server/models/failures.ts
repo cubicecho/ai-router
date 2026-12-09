@@ -10,8 +10,6 @@ import type { Response } from 'express';
 /** What the models door answers itself, in OpenAI's words: the kit's failures and the door's own. */
 export const DoorFailure = {
   ...ModelFailure,
-  /** A provider's model the space does not list in its models. */
-  NotOffered: { status: HttpStatus.Forbidden, type: OpenAiErrorType.Permission, code: 'model_not_offered' },
   /** The door itself failed. */
   Internal: { status: HttpStatus.InternalServerError, type: OpenAiErrorType.Api, code: 'internal_error' },
 } as const satisfies Record<string, OpenAiFailure>;

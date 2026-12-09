@@ -13,7 +13,7 @@ import { MODELS_DOOR_DEFAULTS } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import { DoorFailure, refuse } from './failures.ts';
 import { forwardToProvider } from './forward.ts';
-import { findProviderModel, listOfferedModels, modelName } from './offered-models.ts';
+import { findProviderModel } from './provider-models.ts';
 import { relayAnswer, TASK_ID_HEADER } from './relay.ts';
 
 // A space's /v1: OpenAI's chat completions and model list, for apps. A provider model (`<provider>/<model>`) goes
@@ -132,12 +132,8 @@ export function createModelsDoor({ db, box, runnerChat }: ModelsDoorDeps): Route
   router.get(
     '/models',
     inSpace(async (space, _request, response) => {
-      const offered = await listOfferedModels(db, space.id);
       const runners = (await runnerChat?.listRunnerModels(space.slug)) ?? [];
-      const data = [
-        ...offered.map((model) => modelObject(modelName(model), model.provider)),
-        ...runners.map((runner) => modelObject(runner.id, RUNNER_OWNER)),
-      ];
+      const data = runners.map((runner) => modelObject(runner.id, RUNNER_OWNER));
       response.json({ object: 'list', data });
     }),
   );
@@ -153,13 +149,8 @@ export function createModelsDoor({ db, box, runnerChat }: ModelsDoorDeps): Route
         return;
       }
       const callerGone = callerGoneSignal(response);
-      const providerModel = await findProviderModel(db, space.id, body.model);
+      const providerModel = await findProviderModel(db, body.model);
       if (providerModel !== undefined) {
-        if (!providerModel.isOffered) {
-          const said = `Space "${space.slug}" does not offer "${body.model}". Its models are on GET /models.`;
-          refuse(response, DoorFailure.NotOffered, said, 'model');
-          return;
-        }
         await forwardToProvider({ ...providerModel, body, accept: request.get('accept'), box, callerGone }, response);
         return;
       }

@@ -50,7 +50,7 @@ export function SpaceSettingsRoute() {
           {space === undefined || space === null || settings.data === undefined ? null : (
             <>
               {/* Keyed by what it edits, so a save that changed them starts the form from the new values. */}
-              <GeneralCard key={`${space.name}\n${space.systemPrompt ?? ''}`} space={space} />
+              <GeneralCard key={space.name} space={space} />
               <DoorsCard slug={space.slug} />
               <WorkersCard space={space} machines={settings.data.machines} />
               {/* Keyed by the saved set, so a save starts the form from what was saved. */}

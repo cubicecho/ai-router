@@ -9,10 +9,10 @@ import { workers } from './workers.ts';
 
 /** A way a space's tasks run: a harness and a model, optionally tied to a worker or a machine. */
 export const spaceRunners = pgTable(
-  'space_runners',
+  'workspace_runners',
   {
     id: id(),
-    spaceId: uuid('space_id')
+    spaceId: uuid('workspace_id')
       .notNull()
       .references(() => spaces.id, { onDelete: 'cascade' }),
     /** What the runner picker and `/v1`'s `model` call it, such as `claude-opus`. */
@@ -30,11 +30,11 @@ export const spaceRunners = pgTable(
     ...timestamps(),
   },
   (table) => [
-    uniqueIndex('uq_space_runners_space_id_name').on(table.spaceId, table.name),
-    uniqueIndex('uq_space_runners_space_id_default').on(table.spaceId).where(sql`${table.isDefault}`),
-    index('idx_space_runners_worker_id').on(table.workerId),
-    index('idx_space_runners_machine_id').on(table.machineId),
-    check('ck_space_runners_harness', isWordOf(table.harness, Harness)),
+    uniqueIndex('uq_workspace_runners_workspace_id_name').on(table.spaceId, table.name),
+    uniqueIndex('uq_workspace_runners_workspace_id_default').on(table.spaceId).where(sql`${table.isDefault}`),
+    index('idx_workspace_runners_worker_id').on(table.workerId),
+    index('idx_workspace_runners_machine_id').on(table.machineId),
+    check('ck_workspace_runners_harness', isWordOf(table.harness, Harness)),
   ],
 );
 

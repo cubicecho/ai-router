@@ -2,7 +2,6 @@ import type { Server } from 'node:http';
 import { HttpStatus } from '@cubicecho/server-kit/http';
 import express from 'express';
 import { providers } from '../../server/db/tables/providers.ts';
-import { spaceModels } from '../../server/db/tables/space-models.ts';
 import { spaces } from '../../server/db/tables/spaces.ts';
 import { createModelsDoor, type RunnerChat } from '../../server/models/door.ts';
 import { closeTestDb, createTestBox, createTestDb, portOf, resetTestDb, type TestDb } from '../helpers.ts';
@@ -82,18 +81,14 @@ describe('the models door, /s/<space>/v1', () => {
     if (space === undefined || ollama === undefined) {
       throw new Error('The seed rows were not written.');
     }
-    await db.insert(spaceModels).values({ spaceId: space.id, providerId: ollama.id, model: 'qwen3:32b' });
   });
 
-  it("lists the space's provider models and its runners", async () => {
+  it("lists the space's runners", async () => {
     const response = await fetch(`${base}/s/lab/v1/models`);
     expect(response.status).toBe(HttpStatus.Ok);
     expect(await response.json()).toEqual({
       object: 'list',
-      data: [
-        { id: 'ollama/qwen3:32b', object: 'model', created: 0, owned_by: 'ollama' },
-        { id: 'agent', object: 'model', created: 0, owned_by: 'ai-router' },
-      ],
+      data: [{ id: 'agent', object: 'model', created: 0, owned_by: 'ai-router' }],
     });
   });
 
@@ -121,13 +116,10 @@ describe('the models door, /s/<space>/v1', () => {
     expect(provider.calls[0]?.body).toEqual({ model: 'qwen3:32b', stream: true, messages: [] });
   });
 
-  it('refuses a provider model the space does not offer', async () => {
+  it('forwards any model of a provider: a runner names its provider and model itself', async () => {
     const response = await chat({ model: 'ollama/llama3:8b', messages: [] });
-    expect(response.status).toBe(HttpStatus.Forbidden);
-    expect(await response.json()).toMatchObject({
-      error: { type: 'permission_error', code: 'model_not_offered', param: 'model' },
-    });
-    expect(provider.calls).toEqual([]);
+    expect(response.status).toBe(HttpStatus.Ok);
+    expect(provider.calls[0]?.body).toEqual({ model: 'llama3:8b', messages: [] });
   });
 
   it('answers 404 in OpenAI words for a space that does not exist', async () => {

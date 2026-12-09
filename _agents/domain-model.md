@@ -14,12 +14,11 @@ machines pick them up; you watch each task's runs live and steer them.
 
 | Concept | What it is | Owner |
 | --- | --- | --- |
-| **Space** | Where tasks get done, named by a slug in the URL (`/s/<slug>/…`). It has its tasks, the models and servers its tasks may use, its runners, the workers that serve it, and an optional system prompt. | `spaces`; `server/spaces/` |
-| **Space model** | A provider's model a space may use, named `<provider>/<model>` on its `/v1`. Always the models of the space's agent-core runners. | `space_models`; `server/models/`, written by `server/spaces/runners.ts` |
+| **Space** | Where tasks get done, named by a slug in the URL (`/s/<slug>/…`). It has its tasks, the servers its tasks may use, its runners, and the workers that serve it. | `spaces`; `server/spaces/` |
 | **Space server** | A server whose tools a space may use. | `space_servers` |
-| **Runner** | A way a space's tasks run: a harness and a model, ticked on the space's settings from what its workers offer. It is named from the model (`sonnet`, `qwen3:32b`), with the harness added only to tell two apart. The set is replaced as a whole, and a runner ticked again keeps its id. One per space is the default while it has any. Its `worker_id` and `machine_id` are left null: the claim still honours them, but nothing sets them. | `space_runners`; `server/spaces/runners.ts` |
+| **Runner** | A way a space's tasks run: a harness and a model (an agent-core one names its provider: `<provider>/<model>`), ticked on the space's settings from what its workers offer. It is named from the model (`sonnet`, `qwen3:32b`), with the harness added only to tell two apart. The set is replaced as a whole, and a runner ticked again keeps its id. One per space is the default while it has any. Its `worker_id` and `machine_id` are left null: the claim still honours them, but nothing sets them. | `space_runners`; `server/spaces/runners.ts` |
 | **Space worker** | A worker picked to serve a space. With none picked, any worker that serves it does. | `space_workers` |
-| **Task** | A session of work in a space: a title, its conversation, a runner and a status. It lives on after it is done, and a new message reopens it. Started, sent to, stopped, closed and retried through `server/tasks/service.ts`. | `tasks`, `task_messages`; `server/tasks/` |
+| **Task** | A session of work in a space: a title, its conversation, an optional system prompt (the caller's, handed to each run before the conversation), a runner and a status. It lives on after it is done, and a new message reopens it. Started, sent to, stopped, closed and retried through `server/tasks/service.ts`. | `tasks`, `task_messages`; `server/tasks/` |
 | **Task status** | `queued` → `running` → `needs_you` / `idle` → `done` / `failed` / `cancelled`. | `TaskStatus` in `server/tasks/vocabulary.ts` |
 | **Message** | One entry of a task's conversation, numbered from 1, in OpenAI chat's shape, with a role (`system`, `user`, `assistant`, `tool`). One a run's finish stored (its answer, tool calls, the steering it took) is linked to that run; any other is a **prompt**, sent by a person or an app while no run held the task. | `task_messages` (`run_id`) |
 | **Run** | One pickup of a task by a worker, from its claim to the end of that turn, with its events, usage, worker and harness. It knows the last message it was handed at its claim (`handed_seq`), so each prompt is told before the first run handed it. Status `running` → `completed` / `needs_you` / `failed` / `cancelled`. It is **open** while `ended_at` is null. | `runs`, `run_events`; `server/runs/` |
@@ -37,7 +36,7 @@ machines pick them up; you watch each task's runs live and steer them.
 ## Actors
 
 - **A person**, through the web app and `/graphql`. There is no auth: whoever reaches the port is this actor.
-- **An app**, through a space's `/s/<space>/v1` and `/s/<space>/mcp`: its provider models and runners as models on `/v1`; its servers' tools and the task tools on `/mcp`.
+- **An app**, through a space's `/s/<space>/v1` and `/s/<space>/mcp`: any provider's models and the space's runners as models on `/v1`; its servers' tools and the task tools on `/mcp`.
 - **A person attached to a terminal**, through `/runs/:runId/*`: reads it, and sends keys and its size to the run's
   worker.
 - **A worker**, through `/workers/*`. It reaches models and tools only through its space's doors, under
@@ -69,12 +68,10 @@ machines pick them up; you watch each task's runs live and steer them.
 ## Invariants
 
 - A sealed value is never served, logged or sent to a worker. A provider's key is opened only to call that provider.
-- A space's `/v1` forwards only the provider models its `space_models` list; another provider model is refused
-  (`model_not_offered`).
 - A space's slug is unique and made of lower-case letters, digits and dashes.
 - A space has at most one default runner (`uq_space_runners_space_id_default`), and exactly one while it has any.
-- A space's models are the provider models of its agent-core runners: `setSpaceRunners` writes both in one
-  transaction, and the generated API creates and updates neither (it can still delete them).
+- A space's runners are written only by `setSpaceRunners`; the generated API creates and updates none (it can still
+  delete them).
 - A `url` server has a URL; a `command` server has a command (`ck_servers_reach`).
 - A task's messages are numbered 1, 2, … without repeats (`uq_task_messages_task_id_seq`); only the app writes them.
 - A message a run's finish stores carries the run's id; a prompt carries none. A run's `handed_seq` is the

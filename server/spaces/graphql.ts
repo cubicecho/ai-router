@@ -15,7 +15,7 @@ const SPACES_SDL = parse(`
   }
 
   extend type Mutation {
-    "Replaces a space's runners with the picked set. A runner picked again keeps its id; each is named from its model; one is the default (left out: the old one while it is picked, else the first). The space's models become those of its agent-core runners."
+    "Replaces a space's runners with the picked set. A runner picked again keeps its id; each is named from its model; one is the default (left out: the old one while it is picked, else the first)."
     setSpaceRunners(space: String!, runners: [RunnerPick!]!, default: RunnerPick): Space!
   }
 `);
@@ -38,21 +38,20 @@ function extendSpaces(schema: GraphQLSchema): GraphQLSchema {
 }
 
 /**
- * Spaces, their servers and workers in the schema: generated CRUD. Their runners and models are written only by
- * `setSpaceRunners`, which keeps the two in step; deletes stay generated.
+ * Spaces, their servers and workers in the schema: generated CRUD. Their runners are written only by
+ * `setSpaceRunners`; deletes stay generated.
  */
 export const spacesGraphQL: SchemaExtension = {
   concept: 'spaces',
   hiddenColumns: {},
-  handWrittenTables: ['spaceRunners', 'spaceModels'],
+  handWrittenTables: ['spaceRunners'],
   writeHooks: {},
   constraintMessages: {
-    uq_spaces_slug: 'A space with that slug already exists.',
-    ck_spaces_slug: 'A slug is lower-case letters, digits and dashes, starting with a letter or digit.',
-    uq_space_models_space_id_provider_id_model: 'The space already has that model.',
-    uq_space_runners_space_id_name: 'The space already has a runner with that name.',
-    uq_space_runners_space_id_default: 'The space already has a default runner.',
-    ck_space_runners_harness: 'A runner runs on agent-core or claude.',
+    uq_workspaces_slug: 'A space with that slug already exists.',
+    ck_workspaces_slug: 'A slug is lower-case letters, digits and dashes, starting with a letter or digit.',
+    uq_workspace_runners_workspace_id_name: 'The space already has a runner with that name.',
+    uq_workspace_runners_workspace_id_default: 'The space already has a default runner.',
+    ck_workspace_runners_harness: 'A runner runs on agent-core or claude.',
   },
   extend: extendSpaces,
 };

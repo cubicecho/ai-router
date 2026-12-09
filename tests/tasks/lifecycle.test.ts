@@ -76,6 +76,8 @@ describe('a task, start to finish', () => {
     await worker.connect();
     const task = await startTask(app.tasks, { space: 'work', message: 'Say hello.\nAnd more.' });
     expect(task).toMatchObject({ status: TaskStatus.Queued, title: 'Say hello.' });
+    // Nothing sets a task's prompt yet but its caller's system messages, which /agents will hand over.
+    await db.update(tasks).set({ systemPrompt: 'Be brief.' }).where(eq(tasks.id, task.id));
     await vi.waitFor(() => expect(worker.messages).toContainEqual({ type: ChannelMessageType.Wake }));
 
     const first = await worker.claim();
@@ -210,7 +212,7 @@ describe('which worker may claim a task', () => {
     expect(await picky.claim()).toMatchObject({ model: 'm' });
   });
 
-  it("uses the space's default runner, and with no runner and no model nothing can take the task", async () => {
+  it("uses the space's default runner, and with no runner nothing can take the task", async () => {
     const { spaceId } = await seedSpace(db, 'work');
     await seedRunner(db, spaceId, { name: 'plain', model: 'plain-model' });
     await seedRunner(db, spaceId, { name: 'main', model: 'main-model', isDefault: true });

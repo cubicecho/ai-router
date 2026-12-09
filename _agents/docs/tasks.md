@@ -45,9 +45,9 @@ When that worker is offline or deleted, any worker that may run the task takes i
 
 The run keeps the seq of the last message it was handed as `handedSeq`.
 
-The task's runner is its own, else the space's default, else the space's first. **A space with no runners** runs its
-tasks on `agent-core` with its first model, named `<provider>/<model>`. **With no model either, nothing can claim its
-tasks: they stay queued.**
+The task's runner is its own, else the space's default, else the space's first. **With no runner, nothing can claim
+its tasks: they stay queued.** The assignment carries the task's `systemPrompt` (null for none), which the harness
+puts before the conversation.
 
 **A run's finish** appends the messages it added, each with the run's id in `runId`, and sets the task from its outcome: `idle`, `needs_you` or `failed`.
 A finish with the error `cancelled` (the worker stopped it for the app) leaves the task `cancelled`. A stopped run
@@ -75,12 +75,11 @@ In one transaction it:
 - names each from its model's last part (`sonnet`, `qwen3:32b`), adding the harness only where two share a name, and
   the whole model where that is still not enough;
 - makes one the default: `default` when sent, else the old default while it is picked, else the first; none for an
-  empty set;
-- makes the space's models (what its `/v1` forwards) the provider models of its `agent-core` runners.
+  empty set.
 
 It refuses (BAD_USER_INPUT) a harness that is neither `agent-core` nor `claude`, an empty model, an `agent-core`
 model that names no provider or one that doesn't exist, and a `default` that isn't picked; nothing changes then.
-Runners and space models have no generated create or update.
+Runners have no generated create or update.
 
 
 Subscriptions over SSE on `/graphql` (send `accept: text/event-stream`):

@@ -149,6 +149,7 @@ export const assignmentSchema = z.object({
   space: z.string().min(1),
   harness: z.enum(Harness),
   model: z.string().min(1),
+  /** The task's system prompt, the caller's: put before the conversation. Null for none. */
   systemPrompt: z.string().nullable(),
   /** The task's conversation so far, ending with the newest user message. */
   messages: z.array(chatMessageSchema),

@@ -63,7 +63,6 @@ input CreateSpaceInput {
   id: UUID
   name: String!
   slug: String!
-  systemPrompt: String
   updatedAt: DateTime
 }
 
@@ -490,8 +489,6 @@ type Mutation {
   deleteServer(where: ServerFilters!): Server
   deleteServers(where: ServerFilters): [Server!]!
   deleteSpace(where: SpaceFilters!): Space
-  deleteSpaceModel(where: SpaceModelFilters!): SpaceModel
-  deleteSpaceModels(where: SpaceModelFilters): [SpaceModel!]!
   deleteSpaceRunner(where: SpaceRunnerFilters!): SpaceRunner
   deleteSpaceRunners(where: SpaceRunnerFilters): [SpaceRunner!]!
   deleteSpaceServer(where: SpaceServerFilters!): SpaceServer
@@ -526,7 +523,7 @@ type Mutation {
   setServerHeaders(headers: [SecretEntryInput!]!, id: UUID!): Server!
 
   """
-  Replaces a space's runners with the picked set. A runner picked again keeps its id; each is named from its model; one is the default (left out: the old one while it is picked, else the first). The space's models become those of its agent-core runners.
+  Replaces a space's runners with the picked set. A runner picked again keeps its id; each is named from its model; one is the default (left out: the old one while it is picked, else the first).
   """
   setSpaceRunners(default: RunnerPick, runners: [RunnerPick!]!, space: String!): Space!
 
@@ -608,18 +605,6 @@ type Provider {
   hasApiKey: Boolean!
   id: UUID!
   name: String!
-  spaceModels(
-    """
-    Keyset pagination: only return related rows strictly after this cursor (a row's `cursor` field from a previous page of this relation, under the same orderBy).
-    """
-    after: String
-    distinct: [SpaceModelDistinctColumn!]
-    limit: Int
-    offset: Int
-    orderBy: SpaceModelOrderBy
-    where: SpaceModelFilters
-  ): [SpaceModel!]!
-  spaceModelsAggregate(where: SpaceModelFilters): SpaceModelAggregate!
   updatedAt: DateTime!
 }
 
@@ -689,7 +674,6 @@ input ProviderFilters {
   hasApiKey: BooleanFilter
   id: IdFilter
   name: StringFilter
-  spaceModels: SpaceModelListRelationFilter
   updatedAt: DateTimeFilter
 }
 
@@ -896,31 +880,6 @@ type Query {
     where: ServerFilters
   ): [ServerGroupBy!]!
   space(offset: Int, orderBy: SpaceOrderBy, where: SpaceFilters): Space
-  spaceModel(offset: Int, orderBy: SpaceModelOrderBy, where: SpaceModelFilters): SpaceModel
-  spaceModels(
-    """
-    Keyset pagination: only return rows strictly after this cursor (a row's `cursor` field from a previous page, under the same orderBy).
-    """
-    after: String
-    distinct: [SpaceModelDistinctColumn!]
-    limit: Int
-    offset: Int
-    orderBy: SpaceModelOrderBy
-    where: SpaceModelFilters
-  ): [SpaceModel!]!
-  spaceModelsAggregate(where: SpaceModelFilters): SpaceModelAggregate!
-  spaceModelsGroupBy(
-    """
-    Columns to group by. One result row per distinct combination of their values.
-    """
-    groupBy: [SpaceModelGroupByColumn!]!
-
-    """Filters the groups after they are aggregated."""
-    having: SpaceModelHaving
-
-    """Filters the rows before they are grouped."""
-    where: SpaceModelFilters
-  ): [SpaceModelGroupBy!]!
   spaceRunner(offset: Int, orderBy: SpaceRunnerOrderBy, where: SpaceRunnerFilters): SpaceRunner
   spaceRunners(
     """
@@ -1900,18 +1859,6 @@ type Space {
   """
   cursor: String
   id: UUID!
-  models(
-    """
-    Keyset pagination: only return related rows strictly after this cursor (a row's `cursor` field from a previous page of this relation, under the same orderBy).
-    """
-    after: String
-    distinct: [SpaceModelDistinctColumn!]
-    limit: Int
-    offset: Int
-    orderBy: SpaceModelOrderBy
-    where: SpaceModelFilters
-  ): [SpaceModel!]!
-  modelsAggregate(where: SpaceModelFilters): SpaceModelAggregate!
   name: String!
   runners(
     """
@@ -1938,7 +1885,6 @@ type Space {
   ): [Server!]!
   serversAggregate(where: ServerFilters): ServerAggregate!
   slug: String!
-  systemPrompt: String
   tasks(
     """
     Keyset pagination: only return related rows strictly after this cursor (a row's `cursor` field from a previous page of this relation, under the same orderBy).
@@ -1979,7 +1925,6 @@ type SpaceCountDistinctAggregate {
   id: Int!
   name: Int!
   slug: Int!
-  systemPrompt: Int!
   updatedAt: Int!
 }
 
@@ -1988,7 +1933,6 @@ input SpaceCountDistinctHaving {
   id: AggregateNumberFilter
   name: AggregateNumberFilter
   slug: AggregateNumberFilter
-  systemPrompt: AggregateNumberFilter
   updatedAt: AggregateNumberFilter
 }
 
@@ -1997,7 +1941,6 @@ type SpaceCountNonNullAggregate {
   id: Int!
   name: Int!
   slug: Int!
-  systemPrompt: Int!
   updatedAt: Int!
 }
 
@@ -2006,7 +1949,6 @@ input SpaceCountNonNullHaving {
   id: AggregateNumberFilter
   name: AggregateNumberFilter
   slug: AggregateNumberFilter
-  systemPrompt: AggregateNumberFilter
   updatedAt: AggregateNumberFilter
 }
 
@@ -2016,7 +1958,6 @@ enum SpaceDistinctColumn {
   id
   name
   slug
-  systemPrompt
   updatedAt
 }
 
@@ -2031,12 +1972,10 @@ input SpaceFilters {
   OR: [SpaceFilters!]
   createdAt: DateTimeFilter
   id: IdFilter
-  models: SpaceModelListRelationFilter
   name: StringFilter
   runners: SpaceRunnerListRelationFilter
   servers: ServerListRelationFilter
   slug: StringFilter
-  systemPrompt: StringFilter
   tasks: TaskListRelationFilter
   updatedAt: DateTimeFilter
   workers: WorkerListRelationFilter
@@ -2057,7 +1996,6 @@ enum SpaceGroupByColumn {
   id
   name
   slug
-  systemPrompt
   updatedAt
 }
 
@@ -2069,7 +2007,6 @@ type SpaceGroupKeys {
   id: UUID
   name: String
   slug: String
-  systemPrompt: String
   updatedAt: DateTime
 }
 
@@ -2096,7 +2033,6 @@ type SpaceMaxAggregate {
   createdAt: DateTime
   name: String
   slug: String
-  systemPrompt: String
   updatedAt: DateTime
 }
 
@@ -2104,153 +2040,7 @@ type SpaceMinAggregate {
   createdAt: DateTime
   name: String
   slug: String
-  systemPrompt: String
   updatedAt: DateTime
-}
-
-type SpaceModel {
-  """
-  Opaque cursor of this row's position in the query's ordering. Pass it as `after` to resume from here. Only set on rows returned by a list query.
-  """
-  cursor: String
-  id: UUID!
-  model: String!
-  provider(where: ProviderFilters): Provider
-  providerId: UUID!
-  space(where: SpaceFilters): Space
-  spaceId: UUID!
-}
-
-type SpaceModelAggregate {
-  count: Int!
-  countDistinct: SpaceModelCountDistinctAggregate
-  countNonNull: SpaceModelCountNonNullAggregate
-  max: SpaceModelMaxAggregate
-  min: SpaceModelMinAggregate
-}
-
-type SpaceModelCountDistinctAggregate {
-  id: Int!
-  model: Int!
-  providerId: Int!
-  spaceId: Int!
-}
-
-input SpaceModelCountDistinctHaving {
-  id: AggregateNumberFilter
-  model: AggregateNumberFilter
-  providerId: AggregateNumberFilter
-  spaceId: AggregateNumberFilter
-}
-
-type SpaceModelCountNonNullAggregate {
-  id: Int!
-  model: Int!
-  providerId: Int!
-  spaceId: Int!
-}
-
-input SpaceModelCountNonNullHaving {
-  id: AggregateNumberFilter
-  model: AggregateNumberFilter
-  providerId: AggregateNumberFilter
-  spaceId: AggregateNumberFilter
-}
-
-"""Columns of SpaceModel that a query can be made distinct on"""
-enum SpaceModelDistinctColumn {
-  id
-  model
-  providerId
-  spaceId
-}
-
-input SpaceModelFilters {
-  """Every branch matches"""
-  AND: [SpaceModelFilters!]
-
-  """Negates the nested filters"""
-  NOT: SpaceModelFilters
-
-  """At least one branch matches; ANDed with any sibling fields"""
-  OR: [SpaceModelFilters!]
-  id: IdFilter
-  model: StringFilter
-
-  """Matches rows whose provider matches these filters"""
-  provider: ProviderFilters
-  providerId: IdFilter
-
-  """Matches rows whose space matches these filters"""
-  space: SpaceFilters
-  spaceId: IdFilter
-}
-
-type SpaceModelGroupBy {
-  count: Int!
-  countDistinct: SpaceModelCountDistinctAggregate
-  countNonNull: SpaceModelCountNonNullAggregate
-  group: SpaceModelGroupKeys!
-  max: SpaceModelMaxAggregate
-  min: SpaceModelMinAggregate
-}
-
-"""Columns of SpaceModel that a query can group by"""
-enum SpaceModelGroupByColumn {
-  id
-  model
-  providerId
-  spaceId
-}
-
-"""
-The grouped column values of one SpaceModel group. A column the query did not group by is null.
-"""
-type SpaceModelGroupKeys {
-  id: UUID
-  model: String
-  providerId: UUID
-  spaceId: UUID
-}
-
-"""Filters SpaceModel groups by their aggregated values"""
-input SpaceModelHaving {
-  """Filters groups by how many rows they contain"""
-  count: AggregateNumberFilter
-  countDistinct: SpaceModelCountDistinctHaving
-  countNonNull: SpaceModelCountNonNullHaving
-}
-
-input SpaceModelListRelationFilter {
-  """Every related row matches"""
-  every: SpaceModelFilters
-
-  """No related row matches"""
-  none: SpaceModelFilters
-
-  """At least one related row matches"""
-  some: SpaceModelFilters
-}
-
-type SpaceModelMaxAggregate {
-  model: String
-}
-
-type SpaceModelMinAggregate {
-  model: String
-}
-
-input SpaceModelOrderBy {
-  id: InnerOrder
-  model: InnerOrder
-
-  """Order by columns of the related provider row"""
-  provider: ProviderOrderBy
-  providerId: InnerOrder
-
-  """Order by columns of the related space row"""
-  space: SpaceOrderBy
-  spaceId: InnerOrder
 }
 
 input SpaceOrderBy {
@@ -2258,7 +2048,6 @@ input SpaceOrderBy {
   id: InnerOrder
   name: InnerOrder
   slug: InnerOrder
-  systemPrompt: InnerOrder
   updatedAt: InnerOrder
 }
 
@@ -2785,6 +2574,7 @@ type Task {
   space(where: SpaceFilters): Space
   spaceId: UUID!
   status: TasksStatusEnum!
+  systemPrompt: String
   title: String!
   updatedAt: DateTime!
 }
@@ -2815,6 +2605,7 @@ type TaskCountDistinctAggregate {
   runnerId: Int!
   spaceId: Int!
   status: Int!
+  systemPrompt: Int!
   title: Int!
   updatedAt: Int!
 }
@@ -2827,6 +2618,7 @@ input TaskCountDistinctHaving {
   runnerId: AggregateNumberFilter
   spaceId: AggregateNumberFilter
   status: AggregateNumberFilter
+  systemPrompt: AggregateNumberFilter
   title: AggregateNumberFilter
   updatedAt: AggregateNumberFilter
 }
@@ -2839,6 +2631,7 @@ type TaskCountNonNullAggregate {
   runnerId: Int!
   spaceId: Int!
   status: Int!
+  systemPrompt: Int!
   title: Int!
   updatedAt: Int!
 }
@@ -2851,6 +2644,7 @@ input TaskCountNonNullHaving {
   runnerId: AggregateNumberFilter
   spaceId: AggregateNumberFilter
   status: AggregateNumberFilter
+  systemPrompt: AggregateNumberFilter
   title: AggregateNumberFilter
   updatedAt: AggregateNumberFilter
 }
@@ -2864,6 +2658,7 @@ enum TaskDistinctColumn {
   runnerId
   spaceId
   status
+  systemPrompt
   title
   updatedAt
 }
@@ -2892,6 +2687,7 @@ input TaskFilters {
   space: SpaceFilters
   spaceId: IdFilter
   status: TasksStatusEnumFilter
+  systemPrompt: StringFilter
   title: StringFilter
   updatedAt: DateTimeFilter
 }
@@ -2916,6 +2712,7 @@ enum TaskGroupByColumn {
   runnerId
   spaceId
   status
+  systemPrompt
   title
   updatedAt
 }
@@ -2931,6 +2728,7 @@ type TaskGroupKeys {
   runnerId: UUID
   spaceId: UUID
   status: TasksStatusEnum
+  systemPrompt: String
   title: String
   updatedAt: DateTime
 }
@@ -2983,6 +2781,7 @@ type TaskMaxAggregate {
   harnessSession: String
   retries: Int
   status: TasksStatusEnum
+  systemPrompt: String
   title: String
   updatedAt: DateTime
 }
@@ -3239,6 +3038,7 @@ type TaskMinAggregate {
   harnessSession: String
   retries: Int
   status: TasksStatusEnum
+  systemPrompt: String
   title: String
   updatedAt: DateTime
 }
@@ -3261,6 +3061,7 @@ input TaskOrderBy {
   space: SpaceOrderBy
   spaceId: InnerOrder
   status: InnerOrder
+  systemPrompt: InnerOrder
   title: InnerOrder
   updatedAt: InnerOrder
 }
@@ -3374,7 +3175,6 @@ input UpdateSpaceInput {
   id: UUID
   name: String
   slug: String
-  systemPrompt: String
   updatedAt: DateTime
 }
 

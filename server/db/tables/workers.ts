@@ -24,7 +24,7 @@ export const workers = pgTable(
     version: text('version').notNull(),
     harnesses: jsonb('harnesses').$type<OfferedHarness[]>().notNull().default(sql`'[]'::jsonb`),
     /** The slugs of the spaces it serves. Null for any space. */
-    spaces: jsonb('spaces').$type<string[]>(),
+    spaces: jsonb('workspaces').$type<string[]>(),
     /** The most runs it holds at once. */
     maxConcurrentRuns: integer('max_concurrent_runs').notNull(),
     /** When its channel last answered. Null before it ever dialled in. */

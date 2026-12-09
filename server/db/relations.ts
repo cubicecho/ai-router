@@ -3,9 +3,6 @@ import * as schema from './schema.ts';
 
 /** Drizzle v2 relations. drizzle-graphql generates nested read fields from these; nested writes stay off. */
 export const relations = defineRelations(schema, (relate) => ({
-  providers: {
-    spaceModels: relate.many.spaceModels(),
-  },
   servers: {
     spaces: relate.many.spaces({
       from: relate.servers.id.through(relate.spaceServers.serverId),
@@ -13,7 +10,6 @@ export const relations = defineRelations(schema, (relate) => ({
     }),
   },
   spaces: {
-    models: relate.many.spaceModels(),
     servers: relate.many.servers({
       from: relate.spaces.id.through(relate.spaceServers.spaceId),
       to: relate.servers.id.through(relate.spaceServers.serverId),
@@ -24,10 +20,6 @@ export const relations = defineRelations(schema, (relate) => ({
       to: relate.workers.id.through(relate.spaceWorkers.workerId),
     }),
     tasks: relate.many.tasks(),
-  },
-  spaceModels: {
-    space: relate.one.spaces({ from: relate.spaceModels.spaceId, to: relate.spaces.id }),
-    provider: relate.one.providers({ from: relate.spaceModels.providerId, to: relate.providers.id }),
   },
   spaceRunners: {
     space: relate.one.spaces({ from: relate.spaceRunners.spaceId, to: relate.spaces.id }),

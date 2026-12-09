@@ -11,6 +11,5 @@ query SpaceBySlug($slug: String!) {
     id
     slug
     name
-    systemPrompt
   }
 }

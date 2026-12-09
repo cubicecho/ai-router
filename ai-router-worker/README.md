@@ -63,7 +63,7 @@ seen; the worker answers yes for these folders, since it made them. Nothing clea
 
 1. The worker starts `claude` in the task's folder, in a 120×40 terminal, with `--session-id <new uuid>` (or
    `--resume <session>` when the task's last run returned one), `--model`, the space's tools as its only MCP server
-   (`--mcp-config` with the space's `/mcp` over HTTP, and `--strict-mcp-config`), the space's system prompt
+   (`--mcp-config` with the space's `/mcp` over HTTP, and `--strict-mcp-config`), the task's system prompt
    (`--append-system-prompt`), and `--settings` with hooks for SessionStart, UserPromptSubmit, PreToolUse,
    PostToolUse, Notification and Stop.
 2. Each hook runs `harness/claude-hook.ts`, which posts the hook's input to a server the worker opens for that

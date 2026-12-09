@@ -1,0 +1,659 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "73bfae6a-0ced-4edc-a6ee-91b070b684e1",
+  "prevIds": [
+    "f16be997-d7c7-457e-b23e-759372351342"
+  ],
+  "footprints": [
+    {
+      "statementType": "rename_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "space_runners"
+      ],
+      "writes": [
+        "s|tbl|public.space_runners",
+        "n|tbl|public.space_runners",
+        "n|rel|public.space_runners",
+        "n|type|public.space_runners",
+        "s|tbl|public.workspace_runners",
+        "n|tbl|public.workspace_runners",
+        "n|rel|public.workspace_runners",
+        "n|type|public.workspace_runners"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "rename_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "space_servers"
+      ],
+      "writes": [
+        "s|tbl|public.space_servers",
+        "n|tbl|public.space_servers",
+        "n|rel|public.space_servers",
+        "n|type|public.space_servers",
+        "s|tbl|public.workspace_servers",
+        "n|tbl|public.workspace_servers",
+        "n|rel|public.workspace_servers",
+        "n|type|public.workspace_servers"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "rename_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "space_workers"
+      ],
+      "writes": [
+        "s|tbl|public.space_workers",
+        "n|tbl|public.space_workers",
+        "n|rel|public.space_workers",
+        "n|type|public.space_workers",
+        "s|tbl|public.workspace_workers",
+        "n|tbl|public.workspace_workers",
+        "n|rel|public.workspace_workers",
+        "n|type|public.workspace_workers"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "rename_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "spaces"
+      ],
+      "writes": [
+        "s|tbl|public.spaces",
+        "n|tbl|public.spaces",
+        "n|rel|public.spaces",
+        "n|type|public.spaces",
+        "s|tbl|public.workspaces",
+        "n|tbl|public.workspaces",
+        "n|rel|public.workspaces",
+        "n|type|public.workspaces"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "space_models"
+      ],
+      "writes": [
+        "s|tbl|public.space_models",
+        "n|tbl|public.space_models",
+        "e|tbl|public.space_models",
+        "n|rel|public.space_models",
+        "n|type|public.space_models"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "workspace_runners",
+        "space_id"
+      ],
+      "writes": [
+        "s|col|public.workspace_runners.space_id",
+        "n|col|public.workspace_runners.space_id",
+        "s|col|public.workspace_runners.workspace_id",
+        "n|col|public.workspace_runners.workspace_id"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_runners",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "workspace_servers",
+        "space_id"
+      ],
+      "writes": [
+        "s|col|public.workspace_servers.space_id",
+        "n|col|public.workspace_servers.space_id",
+        "s|col|public.workspace_servers.workspace_id",
+        "n|col|public.workspace_servers.workspace_id"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_servers",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "workspace_workers",
+        "space_id"
+      ],
+      "writes": [
+        "s|col|public.workspace_workers.space_id",
+        "n|col|public.workspace_workers.space_id",
+        "s|col|public.workspace_workers.workspace_id",
+        "n|col|public.workspace_workers.workspace_id"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_workers",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "tasks",
+        "space_id"
+      ],
+      "writes": [
+        "s|col|public.tasks.space_id",
+        "n|col|public.tasks.space_id",
+        "s|col|public.tasks.workspace_id",
+        "n|col|public.tasks.workspace_id"
+      ],
+      "reads": [
+        "n|tbl|public.tasks",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "workers",
+        "spaces"
+      ],
+      "writes": [
+        "s|col|public.workers.spaces",
+        "n|col|public.workers.spaces",
+        "s|col|public.workers.workspaces",
+        "n|col|public.workers.workspaces"
+      ],
+      "reads": [
+        "n|tbl|public.workers",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": [
+        "table",
+        "public",
+        "workspace_runners"
+      ],
+      "writes": [
+        "s|ck|public.workspace_runners.ck_space_runners_harness",
+        "n|ck|public.workspace_runners.ck_space_runners_harness",
+        "n|con|public.workspace_runners.ck_space_runners_harness",
+        "s|ck|public.workspace_runners.ck_workspace_runners_harness",
+        "n|ck|public.workspace_runners.ck_workspace_runners_harness",
+        "n|con|public.workspace_runners.ck_workspace_runners_harness"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_runners",
+        "n|sch|public",
+        "e|col|public.workspace_runners.harness"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": [
+        "table",
+        "public",
+        "workspaces"
+      ],
+      "writes": [
+        "s|ck|public.workspaces.ck_spaces_slug",
+        "n|ck|public.workspaces.ck_spaces_slug",
+        "n|con|public.workspaces.ck_spaces_slug",
+        "s|ck|public.workspaces.ck_workspaces_slug",
+        "n|ck|public.workspaces.ck_workspaces_slug",
+        "n|con|public.workspaces.ck_workspaces_slug"
+      ],
+      "reads": [
+        "n|tbl|public.workspaces",
+        "n|sch|public",
+        "e|col|public.workspaces.slug"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "workspace_runners",
+        "uq_space_runners_space_id_name"
+      ],
+      "writes": [
+        "s|idx|public.uq_space_runners_space_id_name",
+        "n|idx|public.uq_space_runners_space_id_name",
+        "n|rel|public.uq_space_runners_space_id_name",
+        "s|idx|public.uq_workspace_runners_workspace_id_name",
+        "n|idx|public.uq_workspace_runners_workspace_id_name",
+        "n|rel|public.uq_workspace_runners_workspace_id_name"
+      ],
+      "reads": [
+        "e|tbl|public.workspace_runners",
+        "n|sch|public",
+        "e|col|public.workspace_runners.workspace_id",
+        "e|col|public.workspace_runners.name"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "workspace_runners",
+        "uq_space_runners_space_id_default"
+      ],
+      "writes": [
+        "s|idx|public.uq_space_runners_space_id_default",
+        "n|idx|public.uq_space_runners_space_id_default",
+        "n|rel|public.uq_space_runners_space_id_default",
+        "s|idx|public.uq_workspace_runners_workspace_id_default",
+        "n|idx|public.uq_workspace_runners_workspace_id_default",
+        "n|rel|public.uq_workspace_runners_workspace_id_default"
+      ],
+      "reads": [
+        "e|tbl|public.workspace_runners",
+        "n|sch|public",
+        "e|col|public.workspace_runners.workspace_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "workspace_runners",
+        "idx_space_runners_worker_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_space_runners_worker_id",
+        "n|idx|public.idx_space_runners_worker_id",
+        "n|rel|public.idx_space_runners_worker_id",
+        "s|idx|public.idx_workspace_runners_worker_id",
+        "n|idx|public.idx_workspace_runners_worker_id",
+        "n|rel|public.idx_workspace_runners_worker_id"
+      ],
+      "reads": [
+        "e|tbl|public.workspace_runners",
+        "n|sch|public",
+        "e|col|public.workspace_runners.worker_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "workspace_runners",
+        "idx_space_runners_machine_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_space_runners_machine_id",
+        "n|idx|public.idx_space_runners_machine_id",
+        "n|rel|public.idx_space_runners_machine_id",
+        "s|idx|public.idx_workspace_runners_machine_id",
+        "n|idx|public.idx_workspace_runners_machine_id",
+        "n|rel|public.idx_workspace_runners_machine_id"
+      ],
+      "reads": [
+        "e|tbl|public.workspace_runners",
+        "n|sch|public",
+        "e|col|public.workspace_runners.machine_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "workspace_servers",
+        "idx_space_servers_server_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_space_servers_server_id",
+        "n|idx|public.idx_space_servers_server_id",
+        "n|rel|public.idx_space_servers_server_id",
+        "s|idx|public.idx_workspace_servers_server_id",
+        "n|idx|public.idx_workspace_servers_server_id",
+        "n|rel|public.idx_workspace_servers_server_id"
+      ],
+      "reads": [
+        "e|tbl|public.workspace_servers",
+        "n|sch|public",
+        "e|col|public.workspace_servers.server_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "workspace_workers",
+        "idx_space_workers_worker_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_space_workers_worker_id",
+        "n|idx|public.idx_space_workers_worker_id",
+        "n|rel|public.idx_space_workers_worker_id",
+        "s|idx|public.idx_workspace_workers_worker_id",
+        "n|idx|public.idx_workspace_workers_worker_id",
+        "n|rel|public.idx_workspace_workers_worker_id"
+      ],
+      "reads": [
+        "e|tbl|public.workspace_workers",
+        "n|sch|public",
+        "e|col|public.workspace_workers.worker_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "workspaces",
+        "uq_spaces_slug"
+      ],
+      "writes": [
+        "s|idx|public.uq_spaces_slug",
+        "n|idx|public.uq_spaces_slug",
+        "n|rel|public.uq_spaces_slug",
+        "s|idx|public.uq_workspaces_slug",
+        "n|idx|public.uq_workspaces_slug",
+        "n|rel|public.uq_workspaces_slug"
+      ],
+      "reads": [
+        "e|tbl|public.workspaces",
+        "n|sch|public",
+        "e|col|public.workspaces.slug"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "tasks",
+        "idx_tasks_space_id_status"
+      ],
+      "writes": [
+        "s|idx|public.idx_tasks_space_id_status",
+        "n|idx|public.idx_tasks_space_id_status",
+        "n|rel|public.idx_tasks_space_id_status",
+        "s|idx|public.idx_tasks_workspace_id_status",
+        "n|idx|public.idx_tasks_workspace_id_status",
+        "n|rel|public.idx_tasks_workspace_id_status"
+      ],
+      "reads": [
+        "e|tbl|public.tasks",
+        "n|sch|public",
+        "e|col|public.tasks.workspace_id",
+        "e|col|public.tasks.status"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "tasks",
+        "system_prompt"
+      ],
+      "writes": [
+        "s|col|public.tasks.system_prompt",
+        "n|col|public.tasks.system_prompt",
+        "e|col|public.tasks.system_prompt"
+      ],
+      "reads": [
+        "n|tbl|public.tasks",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "workspaces",
+        "system_prompt"
+      ],
+      "writes": [
+        "s|col|public.workspaces.system_prompt",
+        "n|col|public.workspaces.system_prompt",
+        "e|col|public.workspaces.system_prompt"
+      ],
+      "reads": [
+        "n|tbl|public.workspaces",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"space_runners\"]",
+      "set": {
+        "name": "workspace_runners"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"space_servers\"]",
+      "set": {
+        "name": "workspace_servers"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"space_workers\"]",
+      "set": {
+        "name": "workspace_workers"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"spaces\"]",
+      "set": {
+        "name": "workspaces"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"workspace_runners\",\"space_id\"]",
+      "set": {
+        "name": "workspace_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"workspace_servers\",\"space_id\"]",
+      "set": {
+        "name": "workspace_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"workspace_workers\",\"space_id\"]",
+      "set": {
+        "name": "workspace_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"tasks\",\"space_id\"]",
+      "set": {
+        "name": "workspace_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"workers\",\"spaces\"]",
+      "set": {
+        "name": "workspaces"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "checks\u0000[\"public\",\"workspace_runners\",\"ck_space_runners_harness\"]",
+      "set": {
+        "name": "ck_workspace_runners_harness"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "checks\u0000[\"public\",\"workspaces\",\"ck_spaces_slug\"]",
+      "set": {
+        "name": "ck_workspaces_slug"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"uq_space_runners_space_id_name\"]",
+      "set": {
+        "name": "uq_workspace_runners_workspace_id_name"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"uq_space_runners_space_id_default\"]",
+      "set": {
+        "name": "uq_workspace_runners_workspace_id_default"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"idx_space_runners_worker_id\"]",
+      "set": {
+        "name": "idx_workspace_runners_worker_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"idx_space_runners_machine_id\"]",
+      "set": {
+        "name": "idx_workspace_runners_machine_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"idx_space_servers_server_id\"]",
+      "set": {
+        "name": "idx_workspace_servers_server_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"idx_space_workers_worker_id\"]",
+      "set": {
+        "name": "idx_workspace_workers_worker_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"uq_spaces_slug\"]",
+      "set": {
+        "name": "uq_workspaces_slug"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"idx_tasks_space_id_status\"]",
+      "set": {
+        "name": "idx_tasks_workspace_id_status"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tasks",
+        "name": "system_prompt",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"space_models\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"space_models\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"space_models\",\"space_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"space_models\",\"provider_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"space_models\",\"model\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"workspaces\",\"system_prompt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"uq_space_models_space_id_provider_id_model\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"idx_space_models_provider_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"space_models\",\"space_models_space_id_spaces_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"space_models\",\"space_models_provider_id_providers_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"space_models\",\"space_models_pkey\"]"
+    }
+  ]
+}
