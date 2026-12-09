@@ -5,7 +5,8 @@ import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { Badge } from '@/components/ui/badge';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
+import { useToast } from '@/components/ui/toast';
 import { joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
@@ -34,13 +35,17 @@ interface WorkerToggle {
  */
 export function WorkersCard({ workspace, machines }: WorkersCardProps) {
   const invalidate = useInvalidate();
+  const toast = useToast();
   const listed = new Set(workspace.workers.map((worker) => worker.id));
   const toggle = useMutation({
     mutationFn: async ({ workerId, isOn }: WorkerToggle) => {
       const variables = { workspaceId: workspace.id, workerId };
       await (isOn ? request(AddWorkspaceWorkerDocument, variables) : request(RemoveWorkspaceWorkerDocument, variables));
     },
-    onSuccess: () => void invalidate(WORKSPACES_QUERY_KEYS.all),
+    onSuccess: async () => {
+      await invalidate(WORKSPACES_QUERY_KEYS.all);
+      toast('Saved', 'positive');
+    },
   });
   const workers = machines.flatMap((machine) =>
     machine.workers.map((worker) => ({ ...worker, machine: machine.name })),
@@ -52,7 +57,7 @@ export function WorkersCard({ workspace, machines }: WorkersCardProps) {
       description={
         listed.size === 0
           ? 'Any worker: none is picked, so any worker that serves this workspace runs its tasks. Pick some to keep them to those, and to the models they run.'
-          : 'Only the picked workers run its tasks, and the models below are what they run. Untick them all for any worker.'
+          : 'Only the picked workers run its tasks, and the Models tab offers what they run. Switch them all off for any worker.'
       }
       emptySlot={
         <EmptyState compact title="No workers have dialled in yet. The Machines page says how to start one." />
@@ -77,18 +82,18 @@ export function WorkersCard({ workspace, machines }: WorkersCardProps) {
                       .map((harness) => harness.name)
                       .join(', '),
                   )}
-                  leadingSlot={
-                    <Checkbox
-                      checked={isOn}
-                      disabled={toggle.isPending}
-                      aria-label={`Pick ${worker.name}`}
-                      onCheckedChange={(checked) => toggle.mutate({ workerId: worker.id, isOn: checked === true })}
-                    />
-                  }
                   actionSlot={
-                    <Badge variant={worker.online ? 'positive-soft' : 'outline'}>
-                      {worker.online ? 'Online' : 'Offline'}
-                    </Badge>
+                    <>
+                      <Badge variant={worker.online ? 'positive-soft' : 'outline'}>
+                        {worker.online ? 'Online' : 'Offline'}
+                      </Badge>
+                      <Switch
+                        checked={isOn}
+                        disabled={toggle.isPending}
+                        aria-label={`Pick ${worker.name}`}
+                        onCheckedChange={(checked) => toggle.mutate({ workerId: worker.id, isOn: checked })}
+                      />
+                    </>
                   }
                 />
               );

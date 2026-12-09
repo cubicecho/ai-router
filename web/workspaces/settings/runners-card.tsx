@@ -1,16 +1,14 @@
 import { useMutation, useQueries } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { SetWorkspaceRunnersDocument, TestProviderDocument } from '@/__generated__/graphql';
-import { useAppForm } from '@/components/app-form';
 import { CardLayout } from '@/components/card-layout';
 import { EmptyState } from '@/components/empty-state';
-import { formWrapperSlot } from '@/components/form-wrapper';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { Section } from '@/components/section';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Spinner } from '@/components/ui/spinner';
+import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast';
 import { joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
@@ -39,12 +37,7 @@ export interface RunnersCardProps {
   machines: SettingsChoices['machines'];
 }
 
-/** The card's form: the keys of the picks, sorted. */
-interface RunnerSet {
-  picked: string[];
-}
-
-/** One model a box can be ticked for. */
+/** One model a switch can be turned on for. */
 interface Option {
   pick: RunnerPick;
   /** Why it can't run now, for a pick kept from before; null when it can. */
@@ -54,9 +47,12 @@ interface Option {
 /** What a group of options needs from the card. */
 interface OptionRowsProps {
   options: readonly Option[];
-  value: RunnerSet;
+  /** The picks' keys, as saved or as being saved. */
+  picked: readonly string[];
   /** The saved runners' names, by key. */
   namesByKey: ReadonlyMap<string, string>;
+  /** Whether a save is on its way, which holds every switch until it lands. */
+  isSaving: boolean;
   onToggle: (key: string, isPicked: boolean) => void;
 }
 
@@ -76,11 +72,11 @@ const NOT_OFFERED = 'No picked worker offers this.';
 const ANYTHING: HarnessScope = { isOffered: true, models: null };
 
 /**
- * Ticks or unticks a pick.
+ * Turns a pick on or off.
  *
  * @param picked - The picks' keys before, sorted.
  * @param key - The pick's key.
- * @param isPicked - Whether it is now ticked.
+ * @param isPicked - Whether it is now on.
  * @returns The picks' keys after, sorted.
  */
 function toggled(picked: readonly string[], key: string, isPicked: boolean): string[] {
@@ -88,7 +84,7 @@ function toggled(picked: readonly string[], key: string, isPicked: boolean): str
 }
 
 /**
- * The options of one group, then its picks they leave out, so a pick that can't run now can still be unticked.
+ * The options of one group, then its picks they leave out, so a pick that can't run now can still be turned off.
  *
  * @param models - The models offered.
  * @param harness - Their harness.
@@ -104,12 +100,12 @@ function optionsOf(models: readonly string[], harness: HarnessValue, picks: read
 }
 
 /**
- * One group's rows: a box per model.
+ * One group's rows: a switch per model, which saves at once.
  *
- * @param props - The options, the form's value, and what a row changes.
+ * @param props - The options, what is picked, and what a row changes.
  * @returns The list, or nothing for no options.
  */
-function OptionRows({ options, value, namesByKey, onToggle }: OptionRowsProps) {
+function OptionRows({ options, picked, namesByKey, isSaving, onToggle }: OptionRowsProps) {
   if (options.length === 0) {
     return null;
   }
@@ -118,7 +114,7 @@ function OptionRows({ options, value, namesByKey, onToggle }: OptionRowsProps) {
       label="Models"
       contentSlot={options.map(({ pick, warning }) => {
         const key = pickKey(pick);
-        const isPicked = value.picked.includes(key);
+        const isPicked = picked.includes(key);
         const name = namesByKey.get(key);
         const what = `${pick.harness} · ${pick.model}`;
         return (
@@ -130,11 +126,12 @@ function OptionRows({ options, value, namesByKey, onToggle }: OptionRowsProps) {
               warning,
               isPicked && name !== undefined && name !== pick.model ? `Runner ${name}` : null,
             )}
-            leadingSlot={
-              <Checkbox
+            actionSlot={
+              <Switch
                 checked={isPicked}
+                disabled={isSaving}
                 aria-label={`Run tasks on ${what}`}
-                onCheckedChange={(checked) => onToggle(key, checked === true)}
+                onCheckedChange={(checked) => onToggle(key, checked)}
               />
             }
           />
@@ -178,9 +175,9 @@ function providerModels(providerName: string, answer: ProviderModels, scope: Har
 }
 
 /**
- * The workspace's runners as one set of ticked models, grouped by harness: `claude` with the models its workers name, and
- * `agent-core` with every provider's, each provider asked on its own. Saving replaces the set; the agent-core ones
- * are models on the app's `/v1`.
+ * The workspace's runners as one set of switched-on models, grouped by harness: `claude` with the models its workers
+ * name, and `agent-core` with every provider's, each provider asked on its own with its own Try again. A switch saves
+ * at once, replacing the set; the agent-core ones are models on the app's `/v1`.
  *
  * @param props - The workspace, the providers, and every machine with its workers.
  * @returns The card.
@@ -213,7 +210,7 @@ export function RunnersCard({ workspace, providers, machines }: RunnersCardProps
   };
 
   const save = useMutation({
-    mutationFn: ({ picked }: RunnerSet) =>
+    mutationFn: (picked: readonly string[]) =>
       request(SetWorkspaceRunnersDocument, {
         workspace: workspace.slug,
         runners: picked.map(pickOf).filter((pick) => pick !== null),
@@ -227,136 +224,111 @@ export function RunnersCard({ workspace, providers, machines }: RunnersCardProps
     isHarness(harness) ? [{ key: pickKey({ harness, model }), name }] : [],
   );
   const namesByKey = new Map(saved.map(({ key, name }) => [key, name]));
-  const defaultValues: RunnerSet = {
-    picked: saved.map(({ key }) => key).sort(),
-  };
-  const form = useAppForm({ defaultValues, onSubmit: ({ value }) => save.mutateAsync(value) });
+  const savedKeys = saved.map(({ key }) => key).sort();
+  // While a save is on its way, its set is drawn, so the switch pressed shows where it is going.
+  const picked = save.isPending ? save.variables : savedKeys;
 
   /**
-   * One group's rows, wired to the form.
+   * One group's rows, each switch saving the set with its model added or taken off.
    *
-   * @param value - The form's value.
    * @param options - The group's options.
    * @returns The rows.
    */
-  const rowsOf = (value: RunnerSet, options: readonly Option[]) => (
+  const rowsOf = (options: readonly Option[]) => (
     <OptionRows
       options={options}
-      value={value}
+      picked={picked}
       namesByKey={namesByKey}
-      onToggle={(key, isPicked) => form.setFieldValue('picked', toggled(value.picked, key, isPicked))}
+      isSaving={save.isPending}
+      onToggle={(key, isPicked) => save.mutate(toggled(savedKeys, key, isPicked))}
     />
   );
 
+  const picks = picked.map(pickOf).filter((pick) => pick !== null);
+  const claudePicks = picks.filter((pick) => pick.harness === 'claude');
+  const agentPicks = picks.filter((pick) => pick.harness === 'agent-core');
+  const claudeOptions = optionsOf(
+    claudeScope.isOffered ? claudeModelsOf(claudeScope) : [],
+    'claude',
+    claudePicks,
+    NOT_OFFERED,
+  );
+  const providerNames = new Set(providers.map((provider) => provider.name));
+  const orphans = agentPicks.filter((pick) => !providerNames.has(providerNameOf(pick.model) ?? ''));
   return (
     <CardLayout
       level={2}
       title="Models"
-      description={`What its tasks run on. Each one ticked is a runner, an agent apps ask /agents for as ${workspace.slug}/<runner>.`}
-      wrapperSlot={formWrapperSlot(form)}
+      description={`What its tasks run on. Each one switched on is a runner, an agent apps ask /agents for as ${workspace.slug}/<runner>.`}
       contentSlot={
-        <form.Subscribe selector={(state) => state.values}>
-          {(value) => {
-            const picks = value.picked.map(pickOf).filter((pick) => pick !== null);
-            const claudePicks = picks.filter((pick) => pick.harness === 'claude');
-            const agentPicks = picks.filter((pick) => pick.harness === 'agent-core');
-            const claudeOptions = optionsOf(
-              claudeScope.isOffered ? claudeModelsOf(claudeScope) : [],
-              'claude',
-              claudePicks,
-              NOT_OFFERED,
-            );
-            const providerNames = new Set(providers.map((provider) => provider.name));
-            const orphans = agentPicks.filter((pick) => !providerNames.has(providerNameOf(pick.model) ?? ''));
-            return (
-              <>
-                <Section
-                  level={3}
-                  title="claude"
-                  description="Claude Code in its terminal, on the plan its machine is signed in to."
-                  contentSlot={
-                    claudeOptions.length === 0 ? (
-                      <EmptyState compact title="No picked worker offers Claude Code." />
-                    ) : (
-                      rowsOf(value, claudeOptions)
-                    )
-                  }
-                />
-                <Section
-                  level={3}
-                  title="agent-core"
-                  description={
-                    agentScope.isOffered
-                      ? 'Our loop, calling the model through the app’s /v1. Each provider is asked for its models.'
-                      : `Our loop, calling the model through the app’s /v1. ${NOT_OFFERED}`
-                  }
-                  contentSlot={
-                    <>
-                      {providers.length === 0 ? (
-                        <EmptyState
-                          compact
-                          title="No providers yet."
-                          actionSlot={
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              linkSlot={<Link to="/settings/providers" />}
-                              content="Add a provider"
-                            />
-                          }
-                        />
-                      ) : null}
-                      {providers.map((provider, index) => {
-                        const answer = modelsOf(index);
-                        const options = optionsOf(
-                          providerModels(provider.name, answer, agentScope),
-                          'agent-core',
-                          agentPicks.filter((pick) => providerNameOf(pick.model) === provider.name),
-                          agentScope.isOffered ? 'The provider does not list it now.' : NOT_OFFERED,
-                        );
-                        const isEmpty = options.length === 0 && !answer.isFetching && answer.error === null;
-                        return (
-                          <Section
-                            key={provider.id}
-                            level={4}
-                            title={provider.name}
-                            description={
-                              answer.error === null ? undefined : `Could not ask for its models: ${answer.error}`
-                            }
-                            actionSlot={providerStatus(answer)}
-                            contentSlot={
-                              isEmpty ? <EmptyState compact title="It lists no models." /> : rowsOf(value, options)
-                            }
-                          />
-                        );
-                      })}
-                      {orphans.length === 0 ? null : (
-                        <Section
-                          level={4}
-                          title="Gone providers"
-                          description="Their provider was deleted or renamed. Untick them to save."
-                          contentSlot={rowsOf(
-                            value,
-                            orphans.map((pick) => ({ pick, warning: null })),
-                          )}
-                        />
-                      )}
-                    </>
-                  }
-                />
-              </>
-            );
-          }}
-        </form.Subscribe>
-      }
-      footerActionsSlot={
         <>
-          <form.Subscribe selector={(state) => state.isDefaultValue}>
-            {(isDefaultValue) => (
-              <Button variant="outline" disabled={isDefaultValue} onClick={() => form.reset()} content="Undo changes" />
-            )}
-          </form.Subscribe>
-          <form.SubmitButton isEdit requireChanges />
+          <Section
+            level={3}
+            title="claude"
+            description="Claude Code in its terminal, on the plan its machine is signed in to."
+            contentSlot={
+              claudeOptions.length === 0 ? (
+                <EmptyState compact title="No picked worker offers Claude Code." />
+              ) : (
+                rowsOf(claudeOptions)
+              )
+            }
+          />
+          <Section
+            level={3}
+            title="agent-core"
+            description={
+              agentScope.isOffered
+                ? 'Our loop, calling the model through the app’s /v1. Each provider is asked for its models.'
+                : `Our loop, calling the model through the app’s /v1. ${NOT_OFFERED}`
+            }
+            contentSlot={
+              <>
+                {providers.length === 0 ? (
+                  <EmptyState
+                    compact
+                    title="No providers yet."
+                    actionSlot={
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        linkSlot={<Link to="/settings/providers" />}
+                        content="Add a provider"
+                      />
+                    }
+                  />
+                ) : null}
+                {providers.map((provider, index) => {
+                  const answer = modelsOf(index);
+                  const options = optionsOf(
+                    providerModels(provider.name, answer, agentScope),
+                    'agent-core',
+                    agentPicks.filter((pick) => providerNameOf(pick.model) === provider.name),
+                    agentScope.isOffered ? 'The provider does not list it now.' : NOT_OFFERED,
+                  );
+                  const isEmpty = options.length === 0 && !answer.isFetching && answer.error === null;
+                  return (
+                    <Section
+                      key={provider.id}
+                      level={4}
+                      title={provider.name}
+                      description={answer.error === null ? undefined : `Could not ask for its models: ${answer.error}`}
+                      actionSlot={providerStatus(answer)}
+                      contentSlot={isEmpty ? <EmptyState compact title="It lists no models." /> : rowsOf(options)}
+                    />
+                  );
+                })}
+                {orphans.length === 0 ? null : (
+                  <Section
+                    level={4}
+                    title="Gone providers"
+                    description="Their provider was deleted or renamed. Switch them off."
+                    contentSlot={rowsOf(orphans.map((pick) => ({ pick, warning: null })))}
+                  />
+                )}
+              </>
+            }
+          />
         </>
       }
     />

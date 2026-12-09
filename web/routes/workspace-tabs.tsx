@@ -17,15 +17,7 @@ export function WorkspaceConnectTab() {
 /** Models: the harness and model pairs its tasks run on, its runners. */
 export function WorkspaceModelsTab() {
   const { workspace, providers, machines } = useLoadedWorkspace();
-  return (
-    // Keyed by the saved set, so a save starts the form from what was saved.
-    <RunnersCard
-      key={workspace.runners.map((runner) => runner.id).join(',')}
-      workspace={workspace}
-      providers={providers}
-      machines={machines}
-    />
-  );
+  return <RunnersCard workspace={workspace} providers={providers} machines={machines} />;
 }
 
 /** MCP servers: whose tools it offers. */
