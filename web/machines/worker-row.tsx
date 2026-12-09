@@ -27,7 +27,7 @@ export interface WorkerRowProps {
   /** The time ages are counted from, in epoch milliseconds. */
   now: number;
   /** Opens Attach on one of its runs: a `claude` run with its Claude Code open. */
-  onAttach: (runId: string) => void;
+  onAttach: (run: RunningRun) => void;
 }
 
 /**
@@ -82,7 +82,7 @@ export function WorkerRow({ worker, runs, now, onAttach }: WorkerRowProps) {
                     content="Attach"
                     aria-label={`Attach to “${title}”`}
                     hint="Open its Claude Code terminal, live, to watch and type into."
-                    onClick={() => onAttach(run.id)}
+                    onClick={() => onAttach(run)}
                   />
                 ) : null}
               </span>

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { MachinesDocument } from '@/__generated__/graphql';
 import { CardLayout } from '@/components/card-layout';
 import { List } from '@/components/list';
@@ -11,6 +11,7 @@ import { MACHINES_PAGE_DEFAULTS } from '@/defaults';
 import { formatCount, joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useNow } from '@/lib/use-now';
+import { type AttachedRun, takeoverOf } from '@/machines/attached-run';
 import { MACHINES_QUERY_KEYS } from '@/machines/query-keys';
 import { workerCommandsFor } from '@/machines/worker-facts';
 import { WorkerRow } from '@/machines/worker-row';
@@ -65,8 +66,14 @@ export function MachinesRoute() {
   const rows = machines.data?.machines ?? [];
   const runs = machines.data?.runs ?? [];
   const now = useNow(rows.length > 0);
-  // Held by id, not read from the poll: the dialog stays open after its run ends.
-  const [attachedRunId, setAttachedRunId] = useState<string | null>(null);
+  // Held, not read from the poll: the dialog stays open after its run ends.
+  const [attached, setAttached] = useState<AttachedRun | null>(null);
+  const takenOverBy = attached === null ? undefined : takeoverOf(attached, runs);
+  useEffect(() => {
+    if (takenOverBy !== undefined) {
+      setAttached((held) => (held === null ? null : { ...held, runId: takenOverBy }));
+    }
+  }, [takenOverBy]);
   return (
     <SettingsTabLayout
       description="The computers your workers run on, each with its workers: online or not, what they serve, and what they are running."
@@ -91,7 +98,7 @@ export function MachinesRoute() {
                         worker={worker}
                         runs={runs.filter((run) => run.workerId === worker.id)}
                         now={now}
-                        onAttach={setAttachedRunId}
+                        onAttach={(run) => setAttached({ runId: run.id, taskId: run.task?.id ?? null })}
                       />
                     ))}
                   />
@@ -99,14 +106,14 @@ export function MachinesRoute() {
               />
             );
           })}
-          {attachedRunId === null ? null : (
+          {attached === null ? null : (
             <Suspense fallback={null}>
               <TerminalDialog
-                runId={attachedRunId}
+                runId={attached.runId}
                 open
                 onOpenChange={(isOpen) => {
                   if (!isOpen) {
-                    setAttachedRunId(null);
+                    setAttached(null);
                   }
                 }}
               />
