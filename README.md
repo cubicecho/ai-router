@@ -1,10 +1,11 @@
 # ai-router
 
-One app where tasks get done. You open a **workspace**, give it tasks, and **workers** on your machines pick them up
-and run them with the models and MCP servers the workspace allows. You watch each task's runs live and steer them.
+One router and remote agent provider. It serves every provider's models on `/v1` and a **workspace**'s MCP tools on
+`/mcp/w/<workspace>`, and offers each workspace's **agents** (its tools with one of its runners) to apps on `/agents`
+and root `/mcp`. An agent's loop runs on a **worker** on one of your machines; the app streams back each run event.
 
-**Status: rebuilding.** A greenfield rewrite: the app, its GraphQL API, models and tools (`/s/<workspace>/v1`,
-`/s/<workspace>/mcp`), tasks, the worker (`@cubicecho/ai-router-worker`) and Attach are in; the UI is being built. The
+**Status: rebuilding.** A greenfield rewrite: the app, its GraphQL API, `/v1`, `/mcp/w/<workspace>`, `/agents`, root
+`/mcp`, the worker (`@cubicecho/ai-router-worker`) and Attach are in. The
 design is in
 [`_agents/design/one-app.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/design/one-app.md).
 
@@ -39,16 +40,19 @@ set the app's `AI_ROUTER_PUBLIC_URL` to an address they reach it at. See
 | `DATABASE_URL` | required (compose sets it) | A `postgres://` URL. Postgres 18 or later. |
 | `AI_ROUTER_SECRET_KEY` | unset | Seals providers' API keys and servers' env and headers at rest; at least 16 characters, such as `openssl rand -hex 32`. Unset, the first start makes one and keeps it in the database, so anyone with the database can open the secrets. Changing it leaves the secrets sealed before unreadable. |
 | `PORT` | `3000` | The port the app listens on. |
-| `AI_ROUTER_PUBLIC_URL` | `http://localhost:<PORT>` | The app as workers reach it. Each run calls its workspace's `/v1` and `/mcp` under it. |
+| `AI_ROUTER_PUBLIC_URL` | `http://localhost:<PORT>` | The app as workers reach it. Each run calls `/v1` and its workspace's `/mcp/w/<workspace>` under it. |
 
 ## Doors
 
 | Path | What |
 | --- | --- |
 | `/` | The web app. |
-| `/graphql` | The GraphQL API the web app uses: workspaces, providers, servers, tasks, runs, machines and workers. |
+| `/graphql` | The GraphQL API the web app uses: workspaces, providers, servers, runners, machines and workers; tasks and runs read-only. |
 | `/healthz` | `{ ok, version }`; 503 when Postgres doesn't answer. |
-| `/s/<workspace>/v1`, `/s/<workspace>/mcp` | A workspace's OpenAI-compatible and MCP doors. Step 2. |
+| `/v1` | OpenAI-compatible: every provider's models as `<provider>/<model>`. See [`_agents/docs/models.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/models.md). |
+| `/mcp/w/<workspace>` | MCP: a workspace's servers' tools. See [`_agents/docs/tools.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/tools.md). |
+| `/agents` | OpenAI-compatible agents (`<workspace>`, `<workspace>/<runner>`): each call is a task run on a worker, streamed with its run events. See [`_agents/docs/agents.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/agents.md). |
+| `/mcp` | MCP: `list_agents` and `run_agent`, with MCP's Tasks extension for clients that declare it. See [`_agents/docs/mcp.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/mcp.md). |
 | `/workers/*` | Where workers dial in. |
 | `/runs/:runId/*` | Attach: a `claude` run's terminal, live, and the keys typed into it. |
 
