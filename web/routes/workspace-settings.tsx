@@ -4,7 +4,6 @@ import { WorkspaceSettingsDocument } from '@/__generated__/graphql';
 import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft } from '@/components/ui/icons';
 import { request } from '@/lib/gql';
 import { WORKSPACES_QUERY_KEYS } from '@/workspaces/query-keys';
 import { DeleteWorkspaceCard } from '@/workspaces/settings/delete-workspace-card';
@@ -14,9 +13,12 @@ import { RunnersCard } from '@/workspaces/settings/runners-card';
 import { ServersCard } from '@/workspaces/settings/servers-card';
 import { WorkersCard } from '@/workspaces/settings/workers-card';
 
-/** One workspace's settings: its name and prompt, its URLs, its workers, the models they run (its runners), and its servers. */
+/**
+ * One workspace, opened from the sidebar: its name, its doors and agents, its workers, the models they run (its
+ * runners), and its servers.
+ */
 export function WorkspaceSettingsRoute() {
-  const { slug } = useParams({ from: '/app/workspaces/$slug/settings' });
+  const { slug } = useParams({ from: '/app/workspaces/$slug' });
   const settings = useQuery({
     queryKey: [...WORKSPACES_QUERY_KEYS.bySlug(slug), 'settings'],
     queryFn: () => request(WorkspaceSettingsDocument, { slug }),
@@ -25,17 +27,8 @@ export function WorkspaceSettingsRoute() {
   return (
     <PageLayout
       width="page"
-      title={workspace === undefined || workspace === null ? 'Settings' : `${workspace.name} settings`}
-      description="What its tasks may use, how they run, and where apps reach it."
-      backSlot={
-        <Button
-          variant="ghost"
-          size="sm"
-          iconSlot={<ArrowLeft />}
-          linkSlot={<Link to="/workspaces/$slug" params={{ slug }} />}
-          content="Tasks"
-        />
-      }
+      title={workspace?.name ?? slug}
+      description="Where apps reach it, what its agents may use, and where they run."
       contentSlot={
         <>
           <LoadState
@@ -51,7 +44,7 @@ export function WorkspaceSettingsRoute() {
             <>
               {/* Keyed by what it edits, so a save that changed them starts the form from the new values. */}
               <GeneralCard key={workspace.name} workspace={workspace} />
-              <DoorsCard slug={workspace.slug} />
+              <DoorsCard slug={workspace.slug} runners={workspace.runners} />
               <WorkersCard workspace={workspace} machines={settings.data.machines} />
               {/* Keyed by the saved set, so a save starts the form from what was saved. */}
               <RunnersCard

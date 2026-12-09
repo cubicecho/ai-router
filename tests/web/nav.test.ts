@@ -37,7 +37,6 @@ describe('workspaceSlugAt', () => {
   it.each([
     ['/workspaces/default', 'default'],
     ['/workspaces/work/settings', 'work'],
-    ['/workspaces/work/tasks/123', 'work'],
   ])('finds the workspace of %s', (path, slug) => {
     expect(workspaceSlugAt(path)).toBe(slug);
   });

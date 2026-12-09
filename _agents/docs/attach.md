@@ -32,11 +32,20 @@ end. Attach to the task's latest `claude` run.
   for a worker that never said;
 - the app stops.
 
-`Run.terminalOpen` says whether a run's terminal is open: true from its first output until one of those. The Task
-page offers Attach while the task's latest `claude` run has it, and each change publishes `taskChanged`.
+`Run.terminalOpen` says whether a run's terminal is open: true from its first output until one of those.
 
 The buffers and `terminalOpen` are in the app's memory: a restart empties them, so no terminal is open until its
 worker posts output again, and the app runs as one process.
+
+## Where the app offers it
+
+The Machines page (Settings, Machines) lists each worker's running runs with their `terminalOpen`, read again every
+5 s. A running `claude` run whose terminal is open gets an **Attach** button, which opens the terminal in a dialog.
+The dialog stays on that run after it ends, and moves to a later run of the task that takes the terminal over once
+the page reads it.
+
+A terminal kept open after its run, waiting for the task's next one, has no running run, so the page doesn't show it:
+reach it through the doors above with the run's id.
 
 ## The worker's side
 

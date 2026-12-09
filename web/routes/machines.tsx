@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { MachinesDocument } from '@/__generated__/graphql';
 import { CardLayout } from '@/components/card-layout';
 import { List } from '@/components/list';
@@ -10,10 +11,16 @@ import { MACHINES_PAGE_DEFAULTS } from '@/defaults';
 import { formatCount, joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useNow } from '@/lib/use-now';
+import { type AttachedRun, takeoverOf } from '@/machines/attached-run';
 import { MACHINES_QUERY_KEYS } from '@/machines/query-keys';
 import { workerCommandsFor } from '@/machines/worker-facts';
 import { WorkerRow } from '@/machines/worker-row';
 import { SettingsTabLayout } from '@/shell/settings-tab-layout';
+
+// xterm is only needed once someone attaches.
+const TerminalDialog = lazy(() =>
+  import('@/terminal/terminal-dialog').then((module) => ({ default: module.TerminalDialog })),
+);
 
 /** How to start a worker, for the page with none. */
 function StartAWorker() {
@@ -41,7 +48,7 @@ function StartAWorker() {
           <p className="text-foreground/70 text-sm">
             AI_ROUTER_URL is this app's address as the worker's machine reaches it. Set WORKER_WORKSPACES to serve some
             workspaces only, and WORKER_MAX_RUNS for more than one run at a time. On the app, set AI_ROUTER_PUBLIC_URL
-            to the same address, since runs call the workspace's /v1 and /mcp there.
+            to the same address, since runs call its /v1 and /mcp/w/&lt;workspace&gt; there.
           </p>
         </>
       }
@@ -49,7 +56,7 @@ function StartAWorker() {
   );
 }
 
-/** The machines and their workers, asked for again every few seconds. */
+/** The machines and their workers, asked for again every few seconds, with Attach on their open Claude Codes. */
 export function MachinesRoute() {
   const machines = useQuery({
     queryKey: MACHINES_QUERY_KEYS.all,
@@ -59,6 +66,14 @@ export function MachinesRoute() {
   const rows = machines.data?.machines ?? [];
   const runs = machines.data?.runs ?? [];
   const now = useNow(rows.length > 0);
+  // Held, not read from the poll: the dialog stays open after its run ends.
+  const [attached, setAttached] = useState<AttachedRun | null>(null);
+  const takenOverBy = attached === null ? undefined : takeoverOf(attached, runs);
+  useEffect(() => {
+    if (takenOverBy !== undefined) {
+      setAttached((held) => (held === null ? null : { ...held, runId: takenOverBy }));
+    }
+  }, [takenOverBy]);
   return (
     <SettingsTabLayout
       description="The computers your workers run on, each with its workers: online or not, what they serve, and what they are running."
@@ -83,6 +98,7 @@ export function MachinesRoute() {
                         worker={worker}
                         runs={runs.filter((run) => run.workerId === worker.id)}
                         now={now}
+                        onAttach={(run) => setAttached({ runId: run.id, taskId: run.task?.id ?? null })}
                       />
                     ))}
                   />
@@ -90,6 +106,19 @@ export function MachinesRoute() {
               />
             );
           })}
+          {attached === null ? null : (
+            <Suspense fallback={null}>
+              <TerminalDialog
+                runId={attached.runId}
+                open
+                onOpenChange={(isOpen) => {
+                  if (!isOpen) {
+                    setAttached(null);
+                  }
+                }}
+              />
+            </Suspense>
+          )}
         </>
       }
     />

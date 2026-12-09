@@ -23,22 +23,6 @@ function withMutationRoot(schema: GraphQLSchema): GraphQLSchema {
 }
 
 /**
- * Adds an empty Subscription root, which the generated schema never has, so `extend type Subscription` has a target.
- *
- * @param schema - The schema with its Mutation root.
- * @returns The schema, with a Subscription root.
- */
-function withSubscriptionRoot(schema: GraphQLSchema): GraphQLSchema {
-  if (schema.getSubscriptionType() != null) {
-    return schema;
-  }
-  return new GraphQLSchema({
-    ...schema.toConfig(),
-    subscription: new GraphQLObjectType({ name: 'Subscription', fields: {} }),
-  });
-}
-
-/**
  * Turns a database error a person can fix into BAD_USER_INPUT, and leaves the rest to drizzle-graphql's masking.
  *
  * @param messages - What each constraint's breach is told as, by name.
@@ -84,8 +68,5 @@ export function createSchema(db: DB, extensions: readonly SchemaExtension[] = SC
     onWrite: Object.assign({}, ...extensions.map((extension) => extension.writeHooks)),
     onError: mapDatabaseError(Object.assign({}, ...extensions.map((extension) => extension.constraintMessages))),
   });
-  return extensions.reduce(
-    (schema, extension) => extension.extend(schema),
-    withSubscriptionRoot(withMutationRoot(generated)),
-  );
+  return extensions.reduce((schema, extension) => extension.extend(schema), withMutationRoot(generated));
 }

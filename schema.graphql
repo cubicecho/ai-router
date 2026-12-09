@@ -464,10 +464,6 @@ input MachineOrderBy {
 }
 
 type Mutation {
-  """
-  Closes a task: it is done. A running run is stopped first, and a Claude Code kept open after its last run is stopped. A new message reopens it.
-  """
-  closeTask(taskId: ID!): Task!
   createProvider(values: CreateProviderInput!): Provider!
   createProviders(values: [CreateProviderInput!]!): [Provider!]!
   createServer(values: CreateServerInput!): Server!
@@ -503,14 +499,6 @@ type Mutation {
   deleteWorkspaceWorkers(where: WorkspaceWorkerFilters): [WorkspaceWorker!]!
   deleteWorkspaces(where: WorkspaceFilters): [Workspace!]!
 
-  """Queues a failed or cancelled task again."""
-  retryTask(taskId: ID!): Task!
-
-  """
-  Sends a message to a task. A running task is steered; an idle, waiting or ended one keeps it and is queued for its next run.
-  """
-  sendToTask(taskId: ID!, text: String!): Task!
-
   """
   Sets a provider's API key, sealed at rest; null removes it. The key is never served: read `hasApiKey`.
   """
@@ -526,16 +514,6 @@ type Mutation {
   Replaces a workspace's runners with the picked set. A runner picked again keeps its id; each is named from its model; one is the default (left out: the old one while it is picked, else the first).
   """
   setWorkspaceRunners(default: RunnerPick, runners: [RunnerPick!]!, workspace: String!): Workspace!
-
-  """
-  Starts a task in a workspace: queued, with its first message. Left out, the title is made from the message and the workspace's default runner runs it.
-  """
-  startTask(message: String!, runnerId: ID, title: String, workspace: String!): Task!
-
-  """
-  Stops a queued or running task: it is cancelled, its worker stops the run, and a Claude Code kept open after its last run is stopped.
-  """
-  stopTask(taskId: ID!): Task!
 
   """Connects to a server as it is saved, lists its tools, and hangs up."""
   testServer(id: ID!): ServerTest!
@@ -1093,11 +1071,6 @@ type Run {
   Whether the run's terminal is open on its worker, so Attach can reach it: true from its first output until its worker says Claude Code exited, a later run of the task takes the terminal over, or it is quiet for two hours. Held in the app's memory: false after a restart until the worker posts output again.
   """
   terminalOpen: Boolean!
-
-  """
-  Every event of the run in order, with each stretch of thinking or output joined into one event carrying the seq of its last. Unpaged: a run's tokens are thousands of rows, and this reads them as a few.
-  """
-  timeline: [RunEvent!]!
   usage: JSON
   worker(where: WorkerFilters): Worker
   workerId: UUID
@@ -1925,18 +1898,6 @@ input StringFilter {
   startsWith: String
 }
 
-type Subscription {
-  """
-  Each event of the task's runs once it is stored, in order. It follows from the moment it starts: read the stored ones first.
-  """
-  runEventAdded(taskId: ID!): RunEvent!
-
-  """
-  Fires when any task in the workspace changes, with the task as it is now.
-  """
-  taskChanged(workspace: String!): Task!
-}
-
 type Task {
   createdAt: DateTime!
 
@@ -1945,11 +1906,6 @@ type Task {
   """
   cursor: String
   harnessSession: String
-
-  """
-  The task's runs a page at a time, newest page first, with their messages. Each run brings its whole timeline, so a page is `limit` runs (10 unless asked, at most 50). The first page also has the prompts no run has taken yet.
-  """
-  history(before: String, limit: Int): TaskHistory!
   id: UUID!
   messages(
     """
@@ -2151,25 +2107,6 @@ input TaskHaving {
   max: TaskMaxHaving
   min: TaskMinHaving
   sum: TaskSumHaving
-}
-
-"""
-One page of a task's history: some of its runs and the messages that go with them.
-"""
-type TaskHistory {
-  """Pass it as `before` for the next, older page. Null when there is none."""
-  before: String
-
-  """Whether there are older runs."""
-  hasMore: Boolean!
-
-  """
-  The messages the page's runs stored, and the prompts that came before them, by seq.
-  """
-  messages: [TaskMessage!]!
-
-  """The page's runs, oldest first."""
-  runs: [Run!]!
 }
 
 input TaskListRelationFilter {

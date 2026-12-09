@@ -15,7 +15,7 @@ export interface GraphQLHandlerDeps {
   box: SecretBox;
   /** Turns GraphiQL off. Introspection stays on: there is no auth, so there is nobody to keep it from. */
   isProduction: boolean;
-  /** What the task mutations and subscriptions act on. */
+  /** What `Run.terminalOpen` and `Worker.online` read. */
   tasks: TaskRuntime;
 }
 

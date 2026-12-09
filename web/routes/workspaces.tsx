@@ -23,7 +23,7 @@ interface WorkspaceRowProps {
 }
 
 /**
- * A workspace, opening onto its tasks, with a Delete that wants its slug typed. The default workspace has none: the app
+ * A workspace, opening onto its page, with a Delete that wants its slug typed. The default workspace has none: the app
  * opens on it.
  *
  * @param props - The workspace.
@@ -39,7 +39,7 @@ function WorkspaceRow({ workspace }: WorkspaceRowProps) {
   return (
     <ListItem
       title={workspace.name}
-      description={`/s/${workspace.slug}`}
+      description={`/mcp/w/${workspace.slug}`}
       linkSlot={<Link to="/workspaces/$slug" params={{ slug: workspace.slug }} />}
       actionSlot={
         isDefault ? undefined : (

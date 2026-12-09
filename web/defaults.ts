@@ -21,28 +21,3 @@ export interface MachinesPageSettings {
 export const MACHINES_PAGE_DEFAULTS: Readonly<MachinesPageSettings> = Object.freeze({
   pollSeconds: 5,
 });
-
-/** How the UI follows the app's live subscriptions. */
-export interface SubscriptionSettings {
-  /** How long after a stream breaks or ends it is opened again. */
-  reconnectMs: number;
-}
-
-/** The subscriptions' defaults. */
-export const SUBSCRIPTION_DEFAULTS: Readonly<SubscriptionSettings> = Object.freeze({
-  reconnectMs: 2000,
-});
-
-/** How the task pages read and show tasks. */
-export interface TaskPageSettings {
-  /** The most tasks the workspace page reads. */
-  listLimit: number;
-  /** How many runs the task page reads at a time, newest first. Each brings its whole timeline. */
-  runsPerPage: number;
-}
-
-/** The task pages' defaults. */
-export const TASK_PAGE_DEFAULTS: Readonly<TaskPageSettings> = Object.freeze({
-  listLimit: 200,
-  runsPerPage: 10,
-});

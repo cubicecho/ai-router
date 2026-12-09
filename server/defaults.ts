@@ -157,17 +157,3 @@ export const TERMINAL_DEFAULTS: Readonly<TerminalSettings> = Object.freeze({
   heartbeatMs: 15_000,
   bodyLimit: '64kb',
 });
-
-/** How `Task.history` pages a task's runs. */
-export interface TaskHistorySettings {
-  /** How many runs a page has when the caller doesn't say. */
-  runsPerPage: number;
-  /** The most runs a page has, whatever the caller asks: each brings its whole timeline. */
-  maxRunsPerPage: number;
-}
-
-/** The task history's defaults. */
-export const TASK_HISTORY_DEFAULTS: Readonly<TaskHistorySettings> = Object.freeze({
-  runsPerPage: 10,
-  maxRunsPerPage: 50,
-});

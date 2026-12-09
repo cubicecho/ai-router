@@ -44,7 +44,7 @@ export function ServersCard({ workspace, servers }: ServersCardProps) {
     <CardLayout
       level={2}
       title="Servers"
-      description="The MCP servers whose tools its tasks and apps may use, named <server>__<tool> on its /mcp."
+      description="The MCP servers whose tools its tasks and apps may use, named <server>__<tool> at its tools URL."
       actionSlot={<Button variant="outline" size="sm" linkSlot={<Link to="/servers" />} content="Manage servers" />}
       emptySlot={<EmptyState compact title="No servers yet. Add one on the Servers page." />}
       contentSlot={

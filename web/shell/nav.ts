@@ -23,7 +23,7 @@ export const MOVED_TO_SETTINGS = [
 /** The path the Settings page is at. */
 export const SETTINGS_PATH = '/settings';
 
-/** A workspace's pages: `/workspaces/<slug>` and everything under it. */
+/** A workspace's page: `/workspaces/<slug>`, and the old `/workspaces/<slug>/settings` that redirects to it. */
 const WORKSPACE_PATH = /^\/workspaces\/([^/]+)/;
 
 /**
