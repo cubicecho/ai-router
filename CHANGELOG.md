@@ -1,3 +1,10 @@
+# [0.55.0](https://github.com/cubicecho/ai-router/compare/v0.54.1...v0.55.0) (2026-12-11)
+
+
+### Features
+
+* **tools:** loader mode for a workspace's tools door ([a9ccdb7](https://github.com/cubicecho/ai-router/commit/a9ccdb7c10e84d497106f70b0ea22feebc68b3e4))
+
 ## [0.54.1](https://github.com/cubicecho/ai-router/compare/v0.54.0...v0.54.1) (2026-12-11)
 
 
