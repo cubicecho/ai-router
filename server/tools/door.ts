@@ -17,7 +17,7 @@ import { askOnSession, asksForms, createQuestionRelay } from './questions.ts';
 import { CLIENT_NAME } from './server-rows.ts';
 import type { ServerRuntimes } from './server-runtime.ts';
 import type { ServerTrials } from './server-trials.ts';
-import { createWorkspaceTools, type WorkspaceOffer } from './workspace-tools.ts';
+import { createWorkspaceTools, type InProcessServer, type WorkspaceOffer } from './workspace-tools.ts';
 
 /** Where the tools door is mounted; `:workspace` is the workspace's slug. */
 export const TOOLS_PATH = '/mcp/w/:workspace';
@@ -31,6 +31,8 @@ const SESSION_HEADER = 'mcp-session-id';
 export interface ToolsDoorDeps {
   db: DB;
   box: SecretBox;
+  /** The built-in `agents` server, served in-process. Left out (in tests), a workspace that has it on gets none of it. */
+  builtin?: InProcessServer;
 }
 
 /** The `/mcp/w/<workspace>` router, its servers' runtimes and trials, and how to close what it keeps open. */
@@ -48,7 +50,8 @@ export type ToolsDoor = Router & {
  * resources are the workspace's servers', each as `<server>__<tool>`, `<server>__<prompt>` and `<server>__<uri>`. A
  * call, get, read or completion goes to the server whose name is in front. Prompts, resources and completions are
  * declared only when one of the workspace's servers declared them. Its instructions are the connected servers' own, a `## <server>` section
- * each. A server isolated by handle gives each client an instance of its own through `<server>__open_session`
+ * each. The built-in `agents` server, when the workspace has it on, is served in-process: its tools are called
+ * directly, never dialled. A server isolated by handle gives each client an instance of its own through `<server>__open_session`
  * (`session-handles.ts`).
  *
  * A 2025-era client is served in a session, bound to the workspace it opened it through. A question a server asks in
@@ -60,9 +63,12 @@ export type ToolsDoor = Router & {
  * @param overrides - Tools settings to use instead of the defaults, such as a short question wait in a test.
  * @returns The router, mounted at {@link TOOLS_PATH}, with its servers' runtimes and `close` for shutdown.
  */
-export function createToolsDoor({ db, box }: ToolsDoorDeps, overrides: Partial<ToolsSettings> = {}): ToolsDoor {
+export function createToolsDoor(
+  { db, box, builtin }: ToolsDoorDeps,
+  overrides: Partial<ToolsSettings> = {},
+): ToolsDoor {
   const { questionWaitMs } = { ...TOOLS_DEFAULTS, ...overrides };
-  const workspaceTools = createWorkspaceTools({ db, box }, overrides);
+  const workspaceTools = createWorkspaceTools(builtin === undefined ? { db, box } : { db, box, builtin }, overrides);
   const questions = createQuestionRelay(questionWaitMs);
   /** What the route readied for a request, read back by the server built for it. */
   const offerOf = new WeakMap<object, WorkspaceOffer>();

@@ -2,6 +2,7 @@ import { type McpServerConfig, probe } from '@cubicecho/agent-mcp-pool';
 import { notFound } from '@cubicecho/server-kit/graphql';
 import { eq } from 'drizzle-orm';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
+import { AGENT_TOOL_LIST } from '../agent-tools/tools.ts';
 import { version } from '../config.ts';
 import { type Server, servers } from '../db/tables/servers.ts';
 import { TOOLS_DEFAULTS } from '../defaults.ts';
@@ -13,7 +14,9 @@ import { selectedId } from '../graphql/selected-id.ts';
 import type { SealedEntries } from '../secrets/secret-box.ts';
 import { CHILD_ENV, CLIENT_NAME, poolRowOf, UnreachableServerError } from '../tools/server-rows.ts';
 import type { ServerRuntime } from '../tools/server-runtime.ts';
+import { BUILTIN_REFUSED, BUILTIN_WRITE_HOOKS, refuseBuiltin } from './builtin.ts';
 import { extendTryIt } from './try-it.ts';
+import { ServerKind } from './vocabulary.ts';
 
 const SERVERS_SDL = parse(`
   extend type Server {
@@ -40,9 +43,9 @@ const SERVERS_SDL = parse(`
   "A server's runtime in the app's pool. Counts are since the app started."
   type ServerRuntime {
     state: ServerState!
-    "A command's child's pid while it runs. Null for a url server, and while not running."
+    "A command's child's pid while it runs. Null for a url or built-in server, and while not running."
     pid: Int
-    "When the running connection became ready. Null while not running."
+    "When the running connection became ready. Null while not running, and for the built-in server."
     startedAt: DateTime
     "The end of the last error: the child's stderr, or why connecting failed. Null when none since a restart."
     lastError: String
@@ -61,9 +64,9 @@ const SERVERS_SDL = parse(`
     setServerEnv(id: UUID!, env: [SecretEntryInput!]!): Server!
     "Replaces the headers sent to a server, each value sealed at rest: a kept name stays as it was, a name left out goes."
     setServerHeaders(id: UUID!, headers: [SecretEntryInput!]!): Server!
-    "Connects to a server as it is saved, lists its tools, and hangs up."
+    "Connects to a server as it is saved, lists its tools, and hangs up. The built-in server lists its own."
     testServer(id: ID!): ServerTest!
-    "Closes the server's connection and child in the app's pool, so the next request that needs it starts it afresh."
+    "Closes the server's connection and child in the app's pool, so the next request that needs it starts it afresh. Refused for the built-in server."
     restartServer(id: UUID!): ServerRuntime!
   }
 
@@ -133,13 +136,14 @@ async function replaceSealed(
   return db.transaction(async (tx) => {
     // Locked, so two writes that keep values never lose one another's.
     const [current] = await tx
-      .select({ entries: servers[column] })
+      .select({ entries: servers[column], kind: servers.kind })
       .from(servers)
       .where(eq(servers.id, id))
       .for('update');
     if (current === undefined) {
       throw notFound('Server not found.');
     }
+    refuseBuiltin(current.kind, column === 'envSealed' ? 'given an environment' : 'given headers');
     const [row] = await tx
       .update(servers)
       .set({ [column]: sealedAfter(box, current.entries, entries), updatedAt: new Date() })
@@ -163,6 +167,13 @@ async function testServer({ db, box }: GraphQLContext, id: string): Promise<Serv
   const [row] = await db.select().from(servers).where(eq(servers.id, id));
   if (row === undefined) {
     throw notFound('Server not found.');
+  }
+  if (row.kind === ServerKind.Builtin) {
+    return {
+      ok: true,
+      tools: AGENT_TOOL_LIST.map(({ name, description }) => ({ name, description: description ?? '' })),
+      error: null,
+    };
   }
   let config: McpServerConfig;
   try {
@@ -197,11 +208,31 @@ async function testServer({ db, box }: GraphQLContext, id: string): Promise<Serv
  * @returns Its runtime after the restart.
  */
 async function restartServer({ db, serverRuntimes }: GraphQLContext, id: string): Promise<ServerRuntime> {
-  const [row] = await db.select({ id: servers.id }).from(servers).where(eq(servers.id, id));
+  const [row] = await db.select({ id: servers.id, kind: servers.kind }).from(servers).where(eq(servers.id, id));
   if (row === undefined) {
     throw notFound('Server not found.');
   }
+  refuseBuiltin(row.kind, 'restarted');
   return serverRuntimes.restart(row.id);
+}
+
+/**
+ * Reads a server's runtime: from the tools door's pool, or, for the built-in server, always running.
+ *
+ * @param parent - The server as resolved.
+ * @param context - The request's context.
+ * @returns Its runtime.
+ */
+async function runtimeOf(parent: SelectedServer, { db, serverRuntimes }: GraphQLContext): Promise<ServerRuntime> {
+  const id = selectedId(parent, 'server', 'runtime');
+  let kind = parent.kind;
+  if (kind === undefined) {
+    const [row] = await db.select({ kind: servers.kind }).from(servers).where(eq(servers.id, id));
+    kind = row?.kind;
+  }
+  return kind === ServerKind.Builtin
+    ? serverRuntimes.builtinOf(id, AGENT_TOOL_LIST.length)
+    : serverRuntimes.runtimeOf(id);
 }
 
 /**
@@ -217,8 +248,8 @@ function extendServers(schema: GraphQLSchema): GraphQLSchema {
     sealedNames(parent, 'envSealed', context);
   serverFields.headerNames.resolve = (parent: SelectedServer, _args: unknown, context: GraphQLContext) =>
     sealedNames(parent, 'headersSealed', context);
-  serverFields.runtime.resolve = (parent: SelectedServer, _args: unknown, { serverRuntimes }: GraphQLContext) =>
-    serverRuntimes.runtimeOf(selectedId(parent, 'server', 'runtime'));
+  serverFields.runtime.resolve = (parent: SelectedServer, _args: unknown, context: GraphQLContext) =>
+    runtimeOf(parent, context);
   const mutations = objectType(extended, 'Mutation').getFields();
   mutations.setServerEnv.resolve = (
     _parent: unknown,
@@ -237,16 +268,20 @@ function extendServers(schema: GraphQLSchema): GraphQLSchema {
   return extendTryIt(extended);
 }
 
-/** Servers in the schema: generated CRUD without the sealed env and headers, and the mutations that set them. */
+/**
+ * Servers in the schema: generated CRUD without the sealed env and headers, and the mutations that set them. The
+ * built-in server is read like any, and refused on every write.
+ */
 export const serversGraphQL: SchemaExtension = {
   concept: 'servers',
   hiddenColumns: { servers: ['envSealed', 'headersSealed'] },
   handWrittenTables: [],
-  writeHooks: {},
+  // Every write that reaches the built-in server is refused.
+  writeHooks: { servers: BUILTIN_WRITE_HOOKS },
   constraintMessages: {
     uq_servers_name: 'A server with that name already exists.',
     ck_servers_reach: 'A url server needs its url, a command server its command, and the built-in server has neither.',
-    uq_servers_builtin: 'There is only one built-in server.',
+    uq_servers_builtin: BUILTIN_REFUSED,
   },
   extend: extendServers,
 };

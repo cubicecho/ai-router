@@ -1,8 +1,11 @@
 import { count, eq } from 'drizzle-orm';
+import { AGENTS_SERVER_NAME } from '../server/consts.ts';
+import { servers } from '../server/db/tables/servers.ts';
 import { settings } from '../server/db/tables/settings.ts';
 import { workspaces } from '../server/db/tables/workspaces.ts';
 import { FIRST_START_DEFAULTS } from '../server/defaults.ts';
 import { firstStart } from '../server/first-start.ts';
+import { ServerKind } from '../server/servers/vocabulary.ts';
 import { closeTestDb, createTestDb, resetTestDb, TEST_SECRET_KEY, type TestDb } from './helpers.ts';
 
 describe('firstStart', () => {
@@ -50,5 +53,33 @@ describe('firstStart', () => {
     const sealed = first.box.seal('sk-provider');
     const second = await firstStart(db, null);
     expect(second.box.open(sealed)).toBe('sk-provider');
+  });
+
+  it('makes the built-in agents server once, with no url, command, env or headers', async () => {
+    const first = await firstStart(db, TEST_SECRET_KEY);
+    const second = await firstStart(db, TEST_SECRET_KEY);
+    const rows = await db.select().from(servers);
+    expect(first.madeAgentsServer).toBe(true);
+    expect(second.madeAgentsServer).toBe(false);
+    expect(rows).toEqual([
+      expect.objectContaining({
+        name: AGENTS_SERVER_NAME,
+        kind: ServerKind.Builtin,
+        url: null,
+        command: null,
+        envSealed: {},
+        headersSealed: {},
+      }),
+    ]);
+  });
+
+  it('leaves a server already called agents alone, and makes no built-in one', async () => {
+    await db.insert(servers).values({ name: AGENTS_SERVER_NAME, kind: ServerKind.Url, url: 'http://127.0.0.1:1/mcp' });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { madeAgentsServer } = await firstStart(db, TEST_SECRET_KEY);
+    errors.mockRestore();
+    const rows = await db.select({ kind: servers.kind }).from(servers);
+    expect(madeAgentsServer).toBe(false);
+    expect(rows).toEqual([{ kind: ServerKind.Url }]);
   });
 });

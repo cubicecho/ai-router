@@ -645,7 +645,7 @@ type Mutation {
   resetUsage(providerId: UUID, workspaceId: UUID): Int!
 
   """
-  Closes the server's connection and child in the app's pool, so the next request that needs it starts it afresh.
+  Closes the server's connection and child in the app's pool, so the next request that needs it starts it afresh. Refused for the built-in server.
   """
   restartServer(id: UUID!): ServerRuntime!
 
@@ -680,7 +680,9 @@ type Mutation {
   """
   setWorkspaceRunners(runners: [RunnerPick!]!, workspace: String!): Workspace!
 
-  """Connects to a server as it is saved, lists its tools, and hangs up."""
+  """
+  Connects to a server as it is saved, lists its tools, and hangs up. The built-in server lists its own.
+  """
   testServer(id: ID!): ServerTest!
   updateProvider(set: UpdateProviderInput!, where: ProviderFilters!): Provider
   updateProviders(set: UpdateProviderInput!, where: ProviderFilters): [Provider!]!
@@ -2103,11 +2105,13 @@ type ServerRuntime {
   lastError: String
 
   """
-  A command's child's pid while it runs. Null for a url server, and while not running.
+  A command's child's pid while it runs. Null for a url or built-in server, and while not running.
   """
   pid: Int
 
-  """When the running connection became ready. Null while not running."""
+  """
+  When the running connection became ready. Null while not running, and for the built-in server.
+  """
   startedAt: DateTime
   state: ServerState!
 

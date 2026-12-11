@@ -1,6 +1,7 @@
 import { checkHealth, createStaticHandler, HTTP_DEFAULTS, HttpStatus } from '@cubicecho/server-kit/http';
 import express, { type Express } from 'express';
 import { AGENT_TOOLS_PATH, createAgentToolsDoor } from './agent-tools/door.ts';
+import { createAgentsServer } from './agent-tools/tools.ts';
 import { AGENTS_PATH, createAgentDoors } from './agents/doors.ts';
 import { createFeatureSwitches, type FeatureSwitches, featureGate } from './app/features.ts';
 import { Feature } from './app/vocabulary.ts';
@@ -63,7 +64,9 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features, u
   const switches = features ?? createFeatureSwitches();
   const modelLists = createModelLists(box);
   const usageLog = usage ?? createUsageLog(db);
-  const tools = createToolsDoor({ db, box });
+  // The built-in `agents` server: root `/mcp`'s two tools, served in-process by a workspace's `/mcp/w/<workspace>`.
+  const builtin = createAgentsServer(runtime, AGENT_TOOLS_DEFAULTS);
+  const tools = createToolsDoor({ db, box, builtin });
   const graphql = createGraphQLHandler({
     db,
     box,

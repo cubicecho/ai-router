@@ -4,8 +4,12 @@ import { eq } from 'drizzle-orm';
 import { ChannelMessageType, Harness, RunOutcome } from '../../protocol/worker.ts';
 import { createAgentToolsDoor } from '../../server/agent-tools/door.ts';
 import { AgentTool } from '../../server/agent-tools/vocabulary.ts';
+import { servers } from '../../server/db/tables/servers.ts';
 import { tasks } from '../../server/db/tables/tasks.ts';
+import { workspaceServers } from '../../server/db/tables/workspace-servers.ts';
 import { workspaces } from '../../server/db/tables/workspaces.ts';
+import { ensureAgentsServer } from '../../server/servers/builtin.ts';
+import { ServerKind } from '../../server/servers/vocabulary.ts';
 import { TaskStatus } from '../../server/tasks/vocabulary.ts';
 import { closeTestDb, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
 import {
@@ -39,6 +43,17 @@ afterEach(async () => {
   await door.close();
   await app.close();
 });
+
+/**
+ * Switches the built-in `agents` server on for a workspace, making the server first.
+ *
+ * @param workspaceId - The workspace, which then starts agents.
+ */
+async function switchAgentsOn(workspaceId: string): Promise<void> {
+  await ensureAgentsServer(db);
+  const [builtin] = await db.select({ id: servers.id }).from(servers).where(eq(servers.kind, ServerKind.Builtin));
+  await db.insert(workspaceServers).values({ workspaceId, serverId: builtin?.id ?? '' });
+}
 
 /**
  * Claims the next run, waiting until there is one.
@@ -317,6 +332,31 @@ describe.each(BOTH_ERAS)('root /mcp tools, %s era', (_era, connect) => {
     const bare = await client.callTool({ name: AgentTool.Run, arguments: { agent: 'home/model-1' } });
     expect(bare.isError).toBe(true);
     expect(textOf(bare)).toContain('Give `agent` and `message`');
+  });
+
+  it('refuses an agent whose workspace has the agents server on, and lists only the others', async () => {
+    await seedWorkspace(db, 'home');
+    const boss = await seedWorkspace(db, 'boss');
+    const before = await started();
+    await switchAgentsOn(boss.workspaceId);
+    const listed = await client.callTool({ name: AgentTool.List, arguments: {} });
+    const names = (listed.structuredContent as { agents: { name: string }[] }).agents.map(({ name }) => name);
+    expect(names).toEqual(['home/model-1']);
+
+    const refused = await client.callTool({ name: AgentTool.Run, arguments: { agent: 'boss/model-1', message: 'Go' } });
+    expect(refused.isError).toBe(true);
+    expect(textOf(refused)).toContain('The agent "boss/model-1" takes no work');
+    expect(await db.select().from(tasks).where(eq(tasks.workspaceId, boss.workspaceId))).toEqual([]);
+    // A task of a workspace that starts agents takes no more messages either.
+    const [inBoss] = await db
+      .insert(tasks)
+      .values({ workspaceId: boss.workspaceId, runnerId: boss.runnerId, title: 'Old', status: TaskStatus.Idle })
+      .returning({ id: tasks.id });
+    const continued = await onTask(inBoss?.id ?? '', { message: 'More' });
+    expect(continued.isError).toBe(true);
+    expect(textOf(continued)).toContain('takes no work');
+    // An agent elsewhere still takes work.
+    expect(await statusOf(before)).toBe(TaskStatus.Queued);
   });
 
   it('leaves the task going when the client gives up on a check', async () => {
