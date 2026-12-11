@@ -1,0 +1,76 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "cf02b2f0-0217-4fef-a2c3-2938356e11ef",
+  "prevIds": [
+    "922b1742-2f72-4686-ac27-f8e2af6a4a11"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "servers",
+        "isolation"
+      ],
+      "writes": [
+        "s|col|public.servers.isolation",
+        "n|col|public.servers.isolation",
+        "e|col|public.servers.isolation"
+      ],
+      "reads": [
+        "n|tbl|public.servers",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "servers"
+      ],
+      "writes": [
+        "s|ck|public.servers.ck_servers_isolation",
+        "n|ck|public.servers.ck_servers_isolation",
+        "e|ck|public.servers.ck_servers_isolation",
+        "n|con|public.servers.ck_servers_isolation"
+      ],
+      "reads": [
+        "n|tbl|public.servers",
+        "n|sch|public",
+        "n|col|public.servers.isolation"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "servers",
+        "name": "isolation",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'none'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "servers",
+        "name": "ck_servers_isolation",
+        "value": "\"isolation\" in ('none', 'handle')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

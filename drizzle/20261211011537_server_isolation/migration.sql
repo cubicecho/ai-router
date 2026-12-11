@@ -1,0 +1,2 @@
+ALTER TABLE "servers" ADD COLUMN "isolation" text DEFAULT 'none' NOT NULL;--> statement-breakpoint
+ALTER TABLE "servers" ADD CONSTRAINT "ck_servers_isolation" CHECK ("isolation" in ('none', 'handle'));
