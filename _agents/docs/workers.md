@@ -23,9 +23,10 @@ AI_ROUTER_URL=http://ai-router.lan:3000 npm run ai-router-worker
 | `WORKER_CLAUDE_IDLE_CLOSE_MS` | `3600000` (1 hour) | How long Claude Code is kept open after a run, for the task's next one. |
 | `WORKER_CLAUDE_MAX_KEPT_SESSIONS` | `4` | The most Claude Codes kept open between runs; one more stops the one kept longest. |
 
-**On the app,** set `AI_ROUTER_PUBLIC_URL` to the address workers reach it at (default `http://localhost:<PORT>`).
-Each run gets `<AI_ROUTER_PUBLIC_URL>/v1/w/<workspace>` (`/v1`, its calls counted to the workspace) and `<AI_ROUTER_PUBLIC_URL>/mcp/w/<workspace>`, and calls models and tools
-there; it never gets a provider key or a server's config.
+**Runs reach the app the way their worker does.** A claim answers two paths, `/v1/w/<workspace>` (`/v1`, its calls
+counted to the workspace) and `/mcp/w/<workspace>`, and the worker puts them under its own `AI_ROUTER_URL`. So there is
+nothing to set on the app: an address that works for the worker works for its runs. A run never gets a provider key or
+a server's config.
 
 **A worker's own servers.** `WORKER_SERVERS` names a JSON file of MCP servers that belong to the worker's machine (git,
 its files), in the familiar `mcpServers` shape, with `${WORKER_ROOT}` filled in
@@ -41,6 +42,9 @@ dependencies with `node-pty` built in a build stage, as user `node`. `--build-ar
 (`@anthropic-ai/claude-code`, `CLAUDE_CODE_VERSION` to pin it) for the `claude` harness. `WORKER_ROOT` is `/work` and
 `CLAUDE_CONFIG_DIR` is `/claude`: mount a volume on each.
 
+Each release publishes the image without Claude Code as `ghcr.io/cubicecho/ai-router-worker:<version>` (and `:latest`);
+use the app's version. The image with Claude Code is still built locally.
+
 ```sh
 docker build -f Dockerfile.worker -t ai-router-worker .
 docker run -d --init --name ai-router-worker-1 --memory 2g --cpus 2 \
@@ -50,7 +54,7 @@ docker run -d --init --name ai-router-worker-1 --memory 2g --cpus 2 \
 ```
 
 - **One app and a worker on one machine:** `docker compose --profile worker up` starts a worker beside the app. It
-  shares the app's network, so the default `AI_ROUTER_PUBLIC_URL` (`http://localhost:3000`) reaches the app.
+  shares the app's network, so it reaches the app at `http://localhost:3000`.
 - **Several workers on a machine:** `docker-compose.workers.example.yml` runs two, each with its own CPU and memory
   limits, name and `/work` volume, and the host's machine id so the app groups them. The second is built with Claude
   Code and mounts a signed-in Claude config folder.

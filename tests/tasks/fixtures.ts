@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import {
-  type Assignment,
   type ChannelMessage,
+  type ClaimAnswer,
   channelMessageSchema,
   Harness,
   type Hello,
@@ -26,24 +26,21 @@ export interface TestApp {
 }
 
 /**
- * Starts the app on a free port, with its public URL set to where it listens.
+ * Starts the app on a free port.
  *
  * @param db - The test database.
  * @param [settings] - Worker and task settings to change, such as a short grace.
- * @param [publicUrl] - Where runs reach models and tools, when not the app itself.
  * @returns The app.
  */
 export async function startTestApp(
   db: TestDb,
   settings: { worker?: Partial<WorkerSettings>; task?: Partial<TaskSettings> } = {},
-  publicUrl?: string,
 ): Promise<TestApp> {
   const server = createServer();
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${portOf(server)}`;
   const tasks = createTaskRuntime({
     db,
-    publicUrl: publicUrl ?? base,
     workerSettings: settings.worker ?? {},
     taskSettings: settings.task ?? {},
   });
@@ -69,7 +66,7 @@ export interface FakeWorker {
   connect(): Promise<void>;
   /** Drops its channel. */
   disconnect(): void;
-  claim(): Promise<Assignment | undefined>;
+  claim(): Promise<ClaimAnswer | undefined>;
   events(runId: string, batch: RunEventsBatch): Promise<number>;
   finish(runId: string, finish: RunFinish): Promise<number>;
 }
@@ -151,7 +148,7 @@ export async function helloWorker(app: TestApp, fields: Partial<Hello> = {}): Pr
     disconnect: () => connection?.abort(),
     claim: async () => {
       const response = await post(`${app.base}${WORKER_DOORS.claim(workerId)}`, {});
-      return response.status === 204 ? undefined : ((await response.json()) as Assignment);
+      return response.status === 204 ? undefined : ((await response.json()) as ClaimAnswer);
     },
     events: async (runId, batch) => (await post(`${app.base}${WORKER_DOORS.events(runId)}`, batch)).status,
     finish: async (runId, finish) => (await post(`${app.base}${WORKER_DOORS.finish(runId)}`, finish)).status,

@@ -24,13 +24,6 @@ const envSchema = z.object({
       `AI_ROUTER_SECRET_KEY must be at least ${SEALING_DEFAULTS.minSecretLength} characters, such as one from \`openssl rand -hex 32\`.`,
     )
     .optional(),
-  AI_ROUTER_PUBLIC_URL: z
-    .url({
-      protocol: /^https?$/,
-      error:
-        'AI_ROUTER_PUBLIC_URL must be the app\'s http(s) address as workers reach it, such as "http://ai-router.lan:3000".',
-    })
-    .optional(),
   NODE_ENV: z.string().optional(),
 });
 
@@ -42,11 +35,6 @@ export interface Config {
   secretKey: string | null;
   /** Whether GraphiQL is off and the built web app is served. */
   isProduction: boolean;
-  /**
-   * The app as workers reach it, with no trailing slash: each run's `modelsUrl` and `mcpUrl` are under it.
-   * `AI_ROUTER_PUBLIC_URL`, or `http://localhost:<port>`.
-   */
-  publicUrl: string;
 }
 
 /** The environment is wrong: the message says which variable, and how to fix it. */
@@ -80,7 +68,6 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     port: values.PORT,
     secretKey: values.AI_ROUTER_SECRET_KEY ?? null,
     isProduction: values.NODE_ENV === 'production',
-    publicUrl: (values.AI_ROUTER_PUBLIC_URL ?? `http://localhost:${values.PORT}`).replace(/\/+$/, ''),
   };
 }
 

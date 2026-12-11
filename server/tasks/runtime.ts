@@ -24,8 +24,6 @@ export interface TaskRuntime {
   workers: WorkerRegistry;
   /** Each run's terminal output, for Attach. */
   terminals: TerminalBuffers;
-  /** The app as workers reach it, with no trailing slash. */
-  publicUrl: string;
   workerSettings: Readonly<WorkerSettings>;
   taskSettings: Readonly<TaskSettings>;
   terminalSettings: Readonly<TerminalSettings>;
@@ -36,8 +34,6 @@ export interface TaskRuntime {
 /** What a runtime is built from. */
 export interface TaskRuntimeOptions {
   db: DB;
-  /** The app as workers reach it: `AI_ROUTER_PUBLIC_URL`. */
-  publicUrl: string;
   /** Settings that replace `WORKER_DEFAULTS`, such as a short grace in tests. */
   workerSettings?: Partial<WorkerSettings>;
   /** Settings that replace `TASK_DEFAULTS`. */
@@ -49,7 +45,7 @@ export interface TaskRuntimeOptions {
 /**
  * Builds the runtime, with no worker online.
  *
- * @param options - The database, the public URL and any settings to change.
+ * @param options - The database and any settings to change.
  * @returns The runtime.
  */
 export function createTaskRuntime(options: TaskRuntimeOptions): TaskRuntime {
@@ -59,7 +55,6 @@ export function createTaskRuntime(options: TaskRuntimeOptions): TaskRuntime {
   const runtime: TaskRuntime = {
     db: options.db,
     live,
-    publicUrl: options.publicUrl.replace(/\/+$/, ''),
     workerSettings,
     taskSettings: { ...TASK_DEFAULTS, ...options.taskSettings },
     terminalSettings,

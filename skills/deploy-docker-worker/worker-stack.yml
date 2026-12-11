@@ -1,0 +1,30 @@
+# One ai-router worker (the agent-core harness) as a compose stack: the template the deploy-docker-worker skill sends
+# to each host, through Portainer, Dockhand or plain `docker compose`. Every ${...} comes from the stack's env.
+#
+# AI_ROUTER_VERSION is the app's own version (/healthz), so the worker speaks the app's protocol.
+# No auth: run workers only on a network you trust.
+name: ai-router-worker
+
+services:
+  worker:
+    image: ghcr.io/cubicecho/ai-router-worker:${AI_ROUTER_VERSION:?set AI_ROUTER_VERSION to the app's version, such as 0.45.0}
+    restart: unless-stopped
+    # tini as PID 1 reaps the runs' children; node still gets SIGTERM and finishes its runs within the stop grace.
+    init: true
+    stop_grace_period: 15s
+    environment:
+      AI_ROUTER_URL: ${AI_ROUTER_URL:?set AI_ROUTER_URL to the app as this host reaches it}
+      WORKER_NAME: ${WORKER_NAME:?set WORKER_NAME, such as system1-1}
+      # The workspace slugs it serves, comma-separated. Empty: any workspace.
+      WORKER_WORKSPACES: ${WORKER_WORKSPACES:-}
+      WORKER_MAX_RUNS: ${WORKER_MAX_RUNS:-1}
+    volumes:
+      # The host's machine id, so the app groups this host's workers under one machine.
+      - /etc/machine-id:/etc/machine-id:ro
+      - work:/work
+    cpus: ${WORKER_CPUS:-2}
+    mem_limit: ${WORKER_MEM_LIMIT:-2g}
+    pids_limit: 512
+
+volumes:
+  work:

@@ -91,7 +91,7 @@ describe('the built-in agents server on a workspace’s /mcp/w/<workspace>', () 
         }
         return claimed;
       });
-      expect(run).toMatchObject({ taskId, mcpUrl: `${app.base}/mcp/w/code` });
+      expect(run).toMatchObject({ taskId, mcpPath: '/mcp/w/code' });
       await worker.finish(run.runId, {
         outcome: RunOutcome.Idle,
         messages: [{ role: 'assistant', content: 'Fixed.' }],
