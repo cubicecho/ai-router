@@ -1,3 +1,10 @@
+## [0.56.1](https://github.com/cubicecho/ai-router/compare/v0.56.0...v0.56.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **tools:** full tool names in the loader's server overview, and bare names when unique ([95de7b7](https://github.com/cubicecho/ai-router/commit/95de7b7e48b6d17281ce2f8d50332977ea16dad0))
+
 # [0.56.0](https://github.com/cubicecho/ai-router/compare/v0.55.0...v0.56.0) (2026-12-11)
 
 
