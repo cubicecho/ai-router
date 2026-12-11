@@ -36,8 +36,8 @@ export type ToolsDoor = Router & {
 /**
  * Builds a workspace's MCP door: one Streamable HTTP endpoint serving both protocol eras, whose tools, prompts and
  * resources are the workspace's servers', each as `<server>__<tool>`, `<server>__<prompt>` and `<server>__<uri>`. A
- * call, get or read goes to the server whose name is in front. Prompts and resources are declared only when one of
- * the workspace's servers declared them. Its instructions are the connected servers' own, a `## <server>` section
+ * call, get, read or completion goes to the server whose name is in front. Prompts, resources and completions are
+ * declared only when one of the workspace's servers declared them. Its instructions are the connected servers' own, a `## <server>` section
  * each.
  *
  * @param deps - The database and the secret box.
@@ -79,6 +79,11 @@ export function createToolsDoor({ db, box }: ToolsDoorDeps): ToolsDoor {
         resourceTemplates: await offer.listResourceTemplates(),
       }));
       server.setRequestHandler('resources/read', (read, ctx) => offer.readResource(read.params.uri, ctx.mcpReq.signal));
+    }
+    if (offer.capabilities.completions !== undefined) {
+      server.setRequestHandler('completion/complete', (complete, ctx) =>
+        offer.complete(complete.params, ctx.mcpReq.signal),
+      );
     }
   };
 

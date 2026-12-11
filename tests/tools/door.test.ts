@@ -149,13 +149,14 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
       expect(tools.map(({ name }) => name).sort()).toEqual(['other__echo', 'other__link', 'other__secret']);
     });
 
-    it('declares prompts and resources when the workspace’s servers do, and not otherwise', async () => {
-      expect(client.getServerCapabilities()).toMatchObject({ tools: {}, prompts: {}, resources: {} });
+    it('declares prompts, resources and completions when the workspace’s servers do, and not otherwise', async () => {
+      expect(client.getServerCapabilities()).toMatchObject({ tools: {}, prompts: {}, resources: {}, completions: {} });
       const empty = await connect({ fetch: (request) => fetch(request) }, { url: `${base}/mcp/w/empty` });
       const capabilities = empty.getServerCapabilities();
       await empty.close();
       expect(capabilities?.prompts).toBeUndefined();
       expect(capabilities?.resources).toBeUndefined();
+      expect(capabilities?.completions).toBeUndefined();
     });
 
     it('merges the workspace’s servers’ instructions, a section each by name, verbatim', async () => {
@@ -211,6 +212,39 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
       const [link] = content;
       const read = await client.readResource({ uri: link?.type === 'resource_link' ? link.uri : '' });
       expect(read.contents).toMatchObject([{ text: 'http notes' }]);
+    });
+
+    it('completes a prompt’s argument on the server that owns the prompt, asked by its own name', async () => {
+      const local = await client.complete({
+        ref: { type: 'ref/prompt', name: 'local__greet' },
+        argument: { name: 'name', value: 'A' },
+      });
+      const remote = await client.complete({
+        ref: { type: 'ref/prompt', name: 'remote__greet' },
+        argument: { name: 'name', value: 'G' },
+      });
+      expect(local.completion).toEqual({ values: ['stdio:Ada', 'stdio:Alan'], total: 2, hasMore: false });
+      expect(remote.completion.values).toEqual(['http:Grace']);
+    });
+
+    it('completes a template’s variable on the server that owns the template, asked by its own URI', async () => {
+      const result = await client.complete({
+        ref: { type: 'ref/resource', uri: `remote__${NOTES_URI}/{id}` },
+        argument: { name: 'id', value: '7' },
+      });
+      expect(result.completion.values).toEqual(['http:7', 'http:71']);
+    });
+
+    it('refuses to complete for a server the workspace does not have', async () => {
+      await expect(
+        client.complete({ ref: { type: 'ref/prompt', name: 'other__greet' }, argument: { name: 'name', value: 'A' } }),
+      ).rejects.toThrow(/no prompt other__greet/);
+      await expect(
+        client.complete({
+          ref: { type: 'ref/resource', uri: `other__${NOTES_URI}/{id}` },
+          argument: { name: 'id', value: '' },
+        }),
+      ).rejects.toThrow(/no resource/);
     });
 
     it('restarts a command once its row changes', async () => {
