@@ -24,7 +24,7 @@ AI_ROUTER_URL=http://ai-router.lan:3000 npm run ai-router-worker
 | `WORKER_CLAUDE_MAX_KEPT_SESSIONS` | `4` | The most Claude Codes kept open between runs; one more stops the one kept longest. |
 
 **On the app,** set `AI_ROUTER_PUBLIC_URL` to the address workers reach it at (default `http://localhost:<PORT>`).
-Each run gets `<AI_ROUTER_PUBLIC_URL>/v1` and `<AI_ROUTER_PUBLIC_URL>/mcp/w/<workspace>`, and calls models and tools
+Each run gets `<AI_ROUTER_PUBLIC_URL>/v1/w/<workspace>` (`/v1`, its calls counted to the workspace) and `<AI_ROUTER_PUBLIC_URL>/mcp/w/<workspace>`, and calls models and tools
 there; it never gets a provider key or a server's config.
 
 **A worker's own servers.** `WORKER_SERVERS` names a JSON file of MCP servers that belong to the worker's machine (git,
