@@ -44,6 +44,17 @@ export const POOLS_PAGE_DEFAULTS: Readonly<PoolsPageSettings> = Object.freeze({
   loadPollSeconds: 2,
 });
 
+/** How a server's Activity tab keeps up: its calls have no subscription, so it asks again. */
+export interface ServerActivitySettings {
+  /** How often it asks for the server's activity again, in seconds. */
+  pollSeconds: number;
+}
+
+/** The Activity tab's defaults. */
+export const SERVER_ACTIVITY_DEFAULTS: Readonly<ServerActivitySettings> = Object.freeze({
+  pollSeconds: 3,
+});
+
 /** How the sidebar's status line keeps up. */
 export interface StatusLineSettings {
   /** How often it asks again how many workers are online, in seconds. */
