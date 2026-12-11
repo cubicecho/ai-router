@@ -3,6 +3,8 @@ fragment ProviderFields on Provider {
   name
   baseUrl
   hasApiKey
+  headerNames
+  enabled
 }
 
 query Providers {
@@ -33,6 +35,12 @@ mutation UpdateProvider($id: UUID!, $set: UpdateProviderInput!) {
 
 mutation SetProviderApiKey($id: UUID!, $apiKey: String) {
   setProviderApiKey(id: $id, apiKey: $apiKey) {
+    ...ProviderFields
+  }
+}
+
+mutation SetProviderHeaders($id: UUID!, $headers: [SecretEntryInput!]!) {
+  setProviderHeaders(id: $id, headers: $headers) {
     ...ProviderFields
   }
 }
