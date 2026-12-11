@@ -141,7 +141,11 @@ describe('the built-in agents server over GraphQL', () => {
       'mutation ($v: CreateWorkspaceServerInput!) { createWorkspaceServer(values: $v) { serverId } }',
       { v: { workspaceId, serverId: builtinId } },
     );
-    expect(await db.select().from(workspaceServers)).toEqual([{ workspaceId, serverId: builtinId }]);
+    expect(
+      await db
+        .select({ workspaceId: workspaceServers.workspaceId, serverId: workspaceServers.serverId })
+        .from(workspaceServers),
+    ).toEqual([{ workspaceId, serverId: builtinId }]);
     await client.expectOk(
       'mutation ($id: UUID!) { deleteWorkspaceServers(where: { serverId: { eq: $id } }) { serverId } }',
       { id: builtinId },

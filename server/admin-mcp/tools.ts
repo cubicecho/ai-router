@@ -33,6 +33,9 @@ export const ADMIN_TOOLS: readonly string[] = Object.freeze([
   'Mutation.deleteWorkspace',
   'Mutation.createWorkspaceServer',
   'Mutation.deleteWorkspaceServer',
+  'Mutation.setWorkspaceServerEnv',
+  'Mutation.setWorkspaceServerHeaders',
+  'Mutation.setWorkspaceServerOverrides',
   'Mutation.setWorkspaceRunners',
   'Mutation.createProvider',
   'Mutation.updateProvider',
@@ -126,6 +129,12 @@ export const ADMIN_HINTS: Readonly<Record<string, string>> = Object.freeze({
   set_server_env: 'Replaces a server’s env. Values are sealed at rest and never served back: reads give `envNames`.',
   set_server_headers:
     'Replaces a server’s headers. Values are sealed at rest and never served back: reads give `headerNames`.',
+  set_workspace_server_env:
+    'Replaces the env one workspace sets over a server’s, name by name. Values are sealed at rest and never served back: reads give `envNames`. Any override runs the server on an instance of the workspace’s own.',
+  set_workspace_server_headers:
+    'Replaces the headers one workspace sets over a server’s, name by name. Values are sealed at rest and never served back: reads give `headerNames`.',
+  set_workspace_server_overrides:
+    'Sets the args and url one workspace runs a server with in place of the server’s; null keeps the server’s.',
   set_provider_api_key: 'Sets or removes a provider’s key. It is sealed at rest; reads give only `hasApiKey`.',
   set_provider_headers:
     'Replaces a provider’s headers. Values are sealed at rest and never served back: reads give `headerNames`.',

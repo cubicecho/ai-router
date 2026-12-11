@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { CallToolResult, Tool } from '@cubicecho/mcp-host';
 import { MS_PER_MINUTE } from '../consts.ts';
 import type { ToolsSettings } from '../defaults.ts';
+import { serverOfLinkKey } from './link-overrides.ts';
 
 // Session handles: how a server whose isolation is `handle` gives each client an instance of its own on
 // /mcp/w/<workspace>. `<server>__open_session` starts one and answers its handle; every other tool of the server takes
@@ -37,7 +38,7 @@ export class HandleError extends Error {
 export interface OpenHandle {
   /** The handle the client holds. */
   handle: string;
-  /** The server it reaches. */
+  /** The instance it is opened on: the server's id, or the pool key of a link's own instance (`link-overrides.ts`). */
   serverId: string;
   /** The pool key its own instance runs under. */
   key: string;
@@ -68,12 +69,12 @@ export interface HandleLedger {
    */
   close(workspaceId: string, serverId: string, handle: string): void;
   /**
-   * Forgets every handle on a server, as a restart does.
+   * Forgets every handle on a server, its links' own instances' too, as a restart does.
    *
    * @returns How many were forgotten.
    */
   closeServer(serverId: string): number;
-  /** How many handles are open on a server. */
+  /** How many handles are open on a server, on its links' own instances too. */
   countOn(serverId: string): number;
   /** Forgets a handle whose instance could not start. A handle already gone is no error. */
   discard(handle: string): void;
@@ -112,12 +113,12 @@ export function handleKey(serverId: string, handle: string): string {
 /**
  * Finds the server a pool key belongs to.
  *
- * @param key - A pool key: a server's id, or a handle's instance's.
- * @returns The server's id: the key itself, or the part before the handle.
+ * @param key - A pool key: a server's id, a link's own instance's, or a handle's instance's on either.
+ * @returns The server's id: the key itself, or the part before the workspace and the handle.
  */
 export function serverOfKey(key: string): string {
-  const [serverId = key] = key.split(HANDLE_KEY_SEPARATOR);
-  return serverId;
+  const [instance = key] = key.split(HANDLE_KEY_SEPARATOR);
+  return serverOfLinkKey(instance);
 }
 
 /**
@@ -167,8 +168,10 @@ export function createHandleLedger(settings: HandleSettings, onExpire: () => voi
     return entry;
   };
 
+  // A handle on a link's own instance counts as its server's.
+  const isOnServer = (entry: Entry, serverId: string): boolean => serverOfKey(entry.serverId) === serverOfKey(serverId);
   const countOn = (serverId: string): number =>
-    [...entries.values()].filter((entry) => entry.serverId === serverId).length;
+    [...entries.values()].filter((entry) => isOnServer(entry, serverId)).length;
 
   const listed = ({ handle, serverId, key }: Entry): OpenHandle => ({ handle, serverId, key });
 
@@ -230,7 +233,7 @@ export function createHandleLedger(settings: HandleSettings, onExpire: () => voi
       entries.delete(handle);
     },
 
-    closeServer: (serverId) => forgetWhere((entry) => entry.serverId === serverId),
+    closeServer: (serverId) => forgetWhere((entry) => isOnServer(entry, serverId)),
 
     countOn: (serverId) => countOn(serverId),
 

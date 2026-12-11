@@ -12,22 +12,19 @@ import { formWrapperSlot } from '@/components/form-wrapper';
 import { KeyValueRowsField } from '@/components/key-value-rows-field';
 import { Button } from '@/components/ui/button';
 import { request } from '@/lib/gql';
-import { headersError } from '@/lib/http-headers';
 import { httpUrlError } from '@/lib/http-url';
 import { useInvalidate } from '@/lib/invalidate';
-import { duplicateKeys, type KeyValueRow } from '@/lib/key-value';
+import type { KeyValueRow } from '@/lib/key-value';
 import { NAME_HINT, nameError } from '@/providers/names';
 import { PasteServerConfig } from '@/servers/paste-server-config';
 import type { PastedServer } from '@/servers/pasted-config';
 import { SERVERS_QUERY_KEYS } from '@/servers/query-keys';
+import { SECRETS_WORDS, secretsError } from '@/servers/secret-rows';
 import {
-  addedTwiceError,
-  missingValueError,
   type SecretEntry,
   type ServerIsolationValue,
   type ServerKindValue,
   type ServerValues,
-  type StoredSecret,
   secretEntriesFrom,
   serverValuesOf,
   storedSecretsError,
@@ -61,19 +58,6 @@ const ISOLATION_OPTIONS = [
   { value: 'none', label: 'Shared: every client uses one instance' },
   { value: 'handle', label: 'Per session: each client opens its own with open_session' },
 ];
-
-/** What a server's secrets are called, by kind. */
-const SECRETS_WORDS = {
-  url: { many: 'headers', one: 'header', key: 'Name', add: 'Add header', field: 'Headers', more: 'More headers' },
-  command: {
-    many: 'environment',
-    one: 'variable',
-    key: 'Variable',
-    add: 'Add variable',
-    field: 'Environment',
-    more: 'More variables',
-  },
-} as const satisfies Record<ServerKindValue, Record<string, string>>;
 
 /**
  * Saves a server's row, then writes its secrets when any changed.
@@ -115,35 +99,6 @@ function namesOf(server: ServerFieldsFragment | null, kind: ServerKindValue): st
     return [];
   }
   return kind === 'url' ? server.headerNames : server.envNames;
-}
-
-/**
- * Checks the rows added.
- *
- * @param rows - The rows typed.
- * @param stored - The names stored already.
- * @param kind - The server's kind.
- * @returns What is wrong with the first bad row, or undefined.
- */
-function secretsError(
-  rows: readonly KeyValueRow[],
-  stored: readonly StoredSecret[],
-  kind: ServerKindValue,
-): string | undefined {
-  const words = SECRETS_WORDS[kind];
-  const twice = addedTwiceError(rows, stored, words.one);
-  if (twice !== undefined) {
-    return twice;
-  }
-  if (kind === 'url') {
-    const error = headersError(rows);
-    if (error !== undefined) {
-      return error;
-    }
-  } else if (duplicateKeys(rows).length > 0) {
-    return 'Each variable may be set once.';
-  }
-  return missingValueError(rows, words.one);
 }
 
 /** Adds or edits an MCP server: a URL with headers, or a command with arguments and an environment. */

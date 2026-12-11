@@ -4,14 +4,16 @@ import {
   type ElicitHandler,
   McpPool,
   type McpServerConfig,
+  qualify,
   type ServerCapabilities,
   serversWith,
+  type ToolInfo,
 } from '@cubicecho/agent-mcp-pool';
 import type { CallToolResult, Tool } from '@cubicecho/mcp-host';
 import { and, eq } from 'drizzle-orm';
 import { version } from '../config.ts';
 import type { DB } from '../db/client.ts';
-import { servers } from '../db/tables/servers.ts';
+import { type Server, servers } from '../db/tables/servers.ts';
 import { workspaceServers } from '../db/tables/workspace-servers.ts';
 import { workspaces } from '../db/tables/workspaces.ts';
 import { TOOLS_DEFAULTS, type ToolsSettings } from '../defaults.ts';
@@ -19,6 +21,7 @@ import type { SecretBox } from '../secrets/secret-box.ts';
 import { ServerIsolation, ServerKind } from '../servers/vocabulary.ts';
 import { type ActivityLog, createActivityLog } from './activity-log.ts';
 import { mergeInstructions } from './instructions.ts';
+import { hasOverrides, linkKey, withOverrides } from './link-overrides.ts';
 import { type NamedServer, namespaced, namespaceResultLinks, routeName } from './namespace.ts';
 import { type WorkspacePrompts, workspacePrompts } from './prompts-resources.ts';
 import { recordOffer, recordTrials } from './recorded-calls.ts';
@@ -33,6 +36,7 @@ import {
   handleKey,
   OPEN_SESSION_TOOL,
   SESSION_HANDLE_ARG,
+  serverOfKey,
   sessionInstructions,
   sessionResult,
   takeHandle,
@@ -65,6 +69,7 @@ export interface WorkspaceToolsDeps {
  * Every workspace's MCP offer, over one pool of connections to the servers, shared between requests. A command's child
  * is stopped once it has gone unused for a while, and started again by the next request that needs it. A server
  * isolated by handle also gets an instance per session handle, opened and closed by the client (`session-handles.ts`).
+ * A workspace whose link to a server overrides its config gets an instance of its own (`link-overrides.ts`).
  */
 export interface WorkspaceTools {
   /**
@@ -181,29 +186,55 @@ export function createWorkspaceTools(
   });
 
   /**
-   * Reads every server as a row to dial, and a row for each open session handle: its server's, under the handle's
-   * key. A row that can't be opened is left out, so the rest still work. A handle whose server changed, went or is no
-   * longer isolated is closed.
+   * Turns a server row into the row to dial, leaving out one that can't be opened, so the rest still work.
+   *
+   * @param server - The server, its link's overrides applied where it has some.
+   * @returns The row, or none.
+   */
+  const dialled = (server: Server): McpServerConfig[] => {
+    try {
+      return [poolRowOf(server, box)];
+    } catch (error) {
+      if (error instanceof UnreachableServerError) {
+        console.error(`[tools] left out ${error.message}`);
+        return [];
+      }
+      throw error;
+    }
+  };
+
+  /**
+   * Reads every server as a row to dial, a row for each workspace link that overrides its server (the server's row
+   * with the overrides applied, under the link's key), and a row for each open session handle: its instance's, under
+   * the handle's key. A row that can't be opened is left out. A handle whose row changed, went or is no longer
+   * isolated is closed.
    *
    * @returns The rows.
    */
   const load = async (): Promise<McpServerConfig[]> => {
     // The built-in server is served in-process, never dialled.
     const rows = (await db.select().from(servers)).filter(({ kind }) => kind !== ServerKind.Builtin);
-    const isolatedIds = new Set(
-      rows.filter(({ isolation }) => isolation === ServerIsolation.Handle).map(({ id }) => id),
-    );
-    const configs = rows.flatMap((server) => {
-      try {
-        return [poolRowOf(server, box)];
-      } catch (error) {
-        if (error instanceof UnreachableServerError) {
-          console.error(`[tools] left out ${error.message}`);
-          return [];
-        }
-        throw error;
+    const links = await db.select().from(workspaceServers);
+    const serverOf = new Map(rows.map((server) => [server.id, server]));
+    const linked = links.filter(hasOverrides).flatMap(({ workspaceId, serverId, ...overrides }) => {
+      const server = serverOf.get(serverId);
+      if (server === undefined) {
+        return [];
       }
+      // A slug of its own, since the pool gives a namespace to one row: the door names its tools by the server's name.
+      return dialled(withOverrides(server, overrides)).map((config) => ({
+        ...config,
+        id: linkKey(serverId, workspaceId),
+        slug: `${server.name}-w-${workspaceId}`,
+        label: `${config.label} (workspace)`,
+      }));
     });
+    const configs = [...rows.flatMap(dialled), ...linked];
+    const isolatedIds = new Set(
+      configs
+        .filter(({ id }) => serverOf.get(serverOfKey(id))?.isolation === ServerIsolation.Handle)
+        .map(({ id }) => id),
+    );
     isolatedRows = new Map(configs.filter(({ id }) => isolatedIds.has(id)).map((config) => [config.id, config]));
     handles.keepCurrent((serverId) => fingerprintOf(isolatedRows.get(serverId)));
     const sessions = handles.list().flatMap(({ serverId, handle, key }): McpServerConfig[] => {
@@ -247,10 +278,13 @@ export function createWorkspaceTools(
 
   const runtimes = createServerRuntimes(pool, runtimeErrorChars, {
     countOn: (serverId) => handles.countOn(serverId),
-    // The handles' instances are closed by the reconcile, which no longer loads them.
+    // The handles' instances are closed by the reconcile, which no longer loads them; the links' own instances stay
+    // loaded, so they are stopped.
     closeServer: async (serverId) => {
       handles.closeServer(serverId);
       await pool.sync();
+      const linkInstances = pool.state().filter(({ id }) => id !== serverId && serverOfKey(id) === serverId);
+      await Promise.all(linkInstances.map(({ id }) => pool.stop(id)));
     },
   });
 
@@ -281,8 +315,9 @@ export function createWorkspaceTools(
    * until it connects.
    *
    * @param workspaceId - The workspace.
-   * @returns The workspace's dialled servers, by id and name, the ids of those isolated by handle, and the built-in
-   * server when the workspace has it on.
+   * @returns The workspace's dialled servers, each by the pool key of the instance it uses (the server's id, or its
+   * link's own key when the link overrides it) and the server's name, the keys of those isolated by handle, and the
+   * built-in server when the workspace has it on.
    */
   const readyServers = async (
     workspaceId: string,
@@ -294,27 +329,60 @@ export function createWorkspaceTools(
         name: servers.name,
         kind: servers.kind,
         isolation: servers.isolation,
+        envSealed: workspaceServers.envSealed,
+        headersSealed: workspaceServers.headersSealed,
+        args: workspaceServers.args,
+        url: workspaceServers.url,
       })
       .from(workspaceServers)
       .innerJoin(servers, eq(servers.id, workspaceServers.serverId))
-      // A server turned off is left out of every workspace, as if it were not linked.
+      // A server turned off is left out of every workspace, as if it were not linked, overrides or not.
       .where(and(eq(workspaceServers.workspaceId, workspaceId), eq(servers.enabled, true)));
     const builtinRow = linked.find(({ kind }) => kind === ServerKind.Builtin);
     const agents =
       builtinRow === undefined || builtin === undefined
         ? undefined
         : { id: builtinRow.serverId, name: builtinRow.name };
-    const rows = linked.filter(({ kind }) => kind !== ServerKind.Builtin);
-    const ids = new Set(rows.map(({ serverId }) => serverId));
-    await Promise.all([...ids].map((id) => pool.use(id, async () => undefined).catch(() => undefined)));
-    const ready = pool
-      .state()
-      .filter(({ id }) => ids.has(id))
-      .map(({ id, slug }) => ({ id, name: slug }));
-    const isolated = new Set(
-      rows.filter(({ isolation }) => isolation === ServerIsolation.Handle).map(({ serverId }) => serverId),
-    );
+    const used = linked
+      .filter(({ kind }) => kind !== ServerKind.Builtin)
+      .map((row) => ({
+        key: hasOverrides(row) ? linkKey(row.serverId, workspaceId) : row.serverId,
+        name: row.name,
+        isIsolated: row.isolation === ServerIsolation.Handle,
+      }));
+    const nameOf = new Map(used.map(({ key, name }) => [key, name]));
+    await Promise.all(used.map(({ key }) => pool.use(key, async () => undefined).catch(() => undefined)));
+    const ready = pool.state().flatMap(({ id }) => {
+      const name = nameOf.get(id);
+      return name === undefined ? [] : [{ id, name }];
+    });
+    const isolated = new Set(used.filter(({ isIsolated }) => isIsolated).map(({ key }) => key));
     return { servers: ready, isolated, agents };
+  };
+
+  /**
+   * Finds one of the workspace's tools by the name the door offers it under: `<server>__<tool>`, qualified as the
+   * pool qualifies a server's own. A link's own instance has a slug of its own, so its tools are found by their names.
+   *
+   * @param name - The name the client sent.
+   * @param servers - The workspace's servers.
+   * @returns The tool as the pool describes it, or undefined when none of the servers offers it.
+   */
+  const describeOffered = (name: string, servers: readonly NamedServer[]): ToolInfo | undefined => {
+    const shared = pool.describe(name, { servers: servers.map(({ id }) => id) });
+    if (shared !== undefined) {
+      return shared;
+    }
+    for (const server of servers) {
+      const own = pool
+        .state()
+        .find(({ id }) => id === server.id)
+        ?.tools.find((tool) => qualify(server.name, tool.name) === name);
+      if (own !== undefined) {
+        return pool.describe(own.qualified, { servers: [server.id] });
+      }
+    }
+    return undefined;
   };
 
   /**
@@ -387,7 +455,7 @@ export function createWorkspaceTools(
           return [];
         }
         const tool: Tool = {
-          name: info.qualified,
+          name: qualify(name, info.name),
           description: info.description,
           inputSchema: { ...info.inputSchema, type: 'object' },
           ...(info.title === undefined ? {} : { title: info.title }),
@@ -532,13 +600,13 @@ export function createWorkspaceTools(
             if (session !== undefined && isSessionTool) {
               return await sessionCall(workspaceId, session.server, session.name, args);
             }
-            const info = pool.describe(name, { servers: scope });
+            const info = describeOffered(name, servers);
             const isolatedOwner = isolatedServers.find(({ id }) => id === info?.serverId);
             if (info !== undefined && isolatedOwner !== undefined) {
               return await handleCall(workspaceId, isolatedOwner, info.name, args, asking);
             }
-            const result = await pool.call(name, args, { servers: scope, raw: true, ...asking });
-            const owner = servers.find(({ id }) => id === pool.describe(name, { servers: scope })?.serverId);
+            const result = await pool.call(info?.qualified ?? name, args, { servers: scope, raw: true, ...asking });
+            const owner = servers.find(({ id }) => id === info?.serverId);
             return owner === undefined ? result : namespaceResultLinks(owner.name, result);
           } catch (error) {
             return failedResult(error);

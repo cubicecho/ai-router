@@ -2,6 +2,7 @@ import { ActivityMethod, ActivityVia } from '../servers/vocabulary.ts';
 import { type ActivityCall, type ActivityLog, type ActivityOutcome, answerOutcome } from './activity-log.ts';
 import { routeName } from './namespace.ts';
 import type { ServerTrials, Trial } from './server-trials.ts';
+import { serverOfKey } from './session-handles.ts';
 import type { WorkspaceOffer } from './workspace-tools.ts';
 
 // Where a call passes to a server, recorded in its activity log: a workspace door's tool call, read, get and
@@ -46,7 +47,8 @@ export function recordOffer(offer: WorkspaceOffer, log: ActivityLog, workspace: 
       target: routed.name,
       params: paramsOf(routed.name),
     };
-    return log.track(routed.server.id, call, run);
+    // A link's own instance records on its server's log.
+    return log.track(serverOfKey(routed.server.id), call, run);
   };
 
   const callTool: WorkspaceOffer['callTool'] = (name, args, signal, onElicit) =>
