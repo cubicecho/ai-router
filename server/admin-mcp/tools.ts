@@ -1,0 +1,72 @@
+import type { SelectionDepth } from '@cubicecho/graphql-mcp';
+import { MCP_DEFAULTS } from '@cubicecho/server-kit/mcp';
+
+// What `/admin/mcp` offers: the management part of /graphql, curated. A listing, not a lock: the app has no auth, so
+// /graphql itself serves every field to anyone who reaches the port.
+
+/**
+ * The GraphQL fields served as tools. Reads of the setup (workspaces, servers, providers, machines and workers), tasks,
+ * runs and usage read-only, and the writes that set the app up. Never a field that answers with a sealed value: none
+ * of the schema does, and the printed-schema test holds that.
+ */
+export const ADMIN_TOOLS: readonly string[] = Object.freeze([
+  'Query.workspaces',
+  'Query.servers',
+  'Query.providers',
+  'Query.machines',
+  'Query.workers',
+  'Query.tasks',
+  'Query.runs',
+  'Query.usageReport',
+  'Query.testProvider',
+  'Mutation.createServer',
+  'Mutation.updateServer',
+  'Mutation.deleteServer',
+  'Mutation.setServerEnv',
+  'Mutation.setServerHeaders',
+  'Mutation.restartServer',
+  'Mutation.testServer',
+  'Mutation.createWorkspace',
+  'Mutation.updateWorkspace',
+  'Mutation.deleteWorkspace',
+  'Mutation.createWorkspaceServer',
+  'Mutation.deleteWorkspaceServer',
+  'Mutation.setWorkspaceRunners',
+  'Mutation.createProvider',
+  'Mutation.updateProvider',
+  'Mutation.setProviderApiKey',
+  'Mutation.setProviderHeaders',
+]);
+
+/**
+ * The fields answered one level deeper than the kit's depth: what each row is linked to (a workspace's servers, runners
+ * and workers, a server's runtime and workspaces, a machine's workers, a worker's machine), and a server test's tools.
+ */
+const NESTED_READS: ReadonlySet<string> = new Set(['workspaces', 'servers', 'machines', 'workers', 'testServer']);
+
+/** How deep a tool's answer goes: one level below its rows for {@link NESTED_READS}, the kit's depth otherwise. */
+export const ADMIN_SELECTION_DEPTH: SelectionDepth = (field) =>
+  NESTED_READS.has(field.name) ? MCP_DEFAULTS.selectionDepth + 1 : MCP_DEFAULTS.selectionDepth;
+
+/** Orientation for generated fields, which only describe themselves as "the `servers` query". Keyed by tool name. */
+export const ADMIN_HINTS: Readonly<Record<string, string>> = Object.freeze({
+  workspaces:
+    'Every workspace: the servers whose tools it serves at /mcp/w/<slug>, its runners (the agents on root /mcp), and the workers listed in it. Link a server with `create_workspace_server`; replace its runners with `set_workspace_runners`.',
+  servers:
+    'Every MCP server: how it is reached, the names of its env and headers (never their values), its runtime, and the workspaces it is in. Set env with `set_server_env` and headers with `set_server_headers`.',
+  providers:
+    'Every model provider: its base URL, whether a key is set (`hasApiKey`) and its header names, never the values. Set a key with `set_provider_api_key`; check one with `test_provider`.',
+  machines: 'Every machine workers run on, with its workers.',
+  workers: 'Every worker: its machine, harnesses, whether it is online, and the workspaces it is listed in.',
+  tasks: 'Tasks, read-only: started on root /mcp with `run_agent`, not here.',
+  runs: 'Runs, read-only: each time a worker took a task, with its outcome.',
+  usage_report: 'Requests and tokens through /v1, per day, provider, model and workspace.',
+  set_server_env: 'Replaces a server’s env. Values are sealed at rest and never served back: reads give `envNames`.',
+  set_server_headers:
+    'Replaces a server’s headers. Values are sealed at rest and never served back: reads give `headerNames`.',
+  set_provider_api_key: 'Sets or removes a provider’s key. It is sealed at rest; reads give only `hasApiKey`.',
+  set_provider_headers:
+    'Replaces a provider’s headers. Values are sealed at rest and never served back: reads give `headerNames`.',
+  restart_server: 'Closes a server’s connection and child, so the next call starts it afresh with what is saved.',
+  delete_workspace: 'Deletes a workspace with its links, runners and tasks. Its servers stay.',
+});
