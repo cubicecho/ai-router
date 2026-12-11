@@ -1,3 +1,10 @@
+# [0.54.0](https://github.com/cubicecho/ai-router/compare/v0.53.0...v0.54.0) (2026-12-11)
+
+
+### Features
+
+* **tools:** MCP's Tasks extension on a workspace's /mcp/w/<workspace> ([2b5860a](https://github.com/cubicecho/ai-router/commit/2b5860a53a9a68c3b624ae75c48b48f36cf2cbb4))
+
 # [0.53.0](https://github.com/cubicecho/ai-router/compare/v0.52.0...v0.53.0) (2026-12-11)
 
 
