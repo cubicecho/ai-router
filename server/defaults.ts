@@ -87,6 +87,11 @@ export interface ToolsSettings {
   connectTimeoutMs: number;
   /** How long one tool call may take on a server. */
   callTimeoutMs: number;
+  /**
+   * How long a command server's child may go without a call before it is stopped; the next call starts it again. A
+   * url server is never stopped.
+   */
+  commandIdleMs: number;
   /** How long `testServer` waits for a server to connect and list its tools. */
   testTimeoutMs: number;
   /** The largest JSON-RPC body `/mcp/w/<workspace>` reads. */
@@ -97,6 +102,8 @@ export interface ToolsSettings {
 export const TOOLS_DEFAULTS: Readonly<ToolsSettings> = Object.freeze({
   connectTimeoutMs: 15_000,
   callTimeoutMs: 300_000,
+  // 5 minutes.
+  commandIdleMs: 300_000,
   testTimeoutMs: 15_000,
   maxRequestBodyBytes: 4_194_304,
 });
