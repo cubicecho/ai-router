@@ -8,7 +8,7 @@ import { appendMessages } from '../tasks/conversation.ts';
 import { type RunEventRow, topics } from '../tasks/live.ts';
 import { publishTask, type TaskRuntime } from '../tasks/runtime.ts';
 import { TaskStatus } from '../tasks/vocabulary.ts';
-import { wakeWorkers } from '../tasks/wake.ts';
+import { wakeForTask } from '../tasks/wake.ts';
 import { RunStatus } from './vocabulary.ts';
 
 // What workers report about their runs, and how a run ends when its worker can't say.
@@ -238,7 +238,7 @@ async function endRun(runtime: TaskRuntime, runId: string, reason: RunEnd): Prom
   }
   publishTask(runtime, changed);
   if (changed.status === TaskStatus.Queued) {
-    await wakeWorkers(runtime, changed.workspaceId);
+    await wakeForTask(runtime, changed);
   }
 }
 

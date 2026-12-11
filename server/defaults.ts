@@ -124,12 +124,18 @@ export interface TaskSettings {
   titleLength: number;
   /** How long an `/agents` chat completion waits for its task to settle before it gives up. The task goes on. */
   chatTimeoutMs: number;
+  /**
+   * How long a task queued again waits for the worker that ran its latest run, while that worker is online, may take
+   * it and is under its limit, before any other worker may take it.
+   */
+  lastWorkerGraceMs: number;
 }
 
 /** The tasks' defaults. */
 export const TASK_DEFAULTS: Readonly<TaskSettings> = Object.freeze({
   titleLength: 80,
   chatTimeoutMs: 600_000,
+  lastWorkerGraceMs: 3000,
 });
 
 /** Root `/mcp`: the agents as tools, and MCP tasks over ai-router's tasks. */

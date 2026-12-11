@@ -70,6 +70,10 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   Code exited (its task was closed or stopped, it waited past the worker's idle close, the worker's cap of kept
   sessions pushed it out, or the worker stopped), after 2 hours with no output, or when the app stops. Its followers
   are ended then, and the task is published when it opens or closes.
+- **A task queued again:** its last worker (the one that ran its latest run on its runner's harness) is woken alone and
+  is the only one that may claim it for `TASK_DEFAULTS.lastWorkerGraceMs` (3 s), while it is online, may take the task
+  and is under its limit; then every worker of the workspace is woken. A task with no last worker to wait for wakes
+  every worker at once, the least busy first. See [`docs/tasks.md`](docs/tasks.md).
 - **A `claude` or `opencode` task's session:** lives on the worker that ran the task's latest run on that harness.
   While that worker is online the task's runs go only to it; once it is offline another worker may take the task, with
   no session.
@@ -98,6 +102,9 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 - **One claim per task:** a task is claimed in one transaction (`FOR UPDATE SKIP LOCKED`) that makes its run and sets
   it `running`, so two workers never take one task.
 - A worker holds at most `max_concurrent_runs` open runs.
+- Placement never delays a task with no last worker to wait for, and a last worker that is offline, full or can't take
+  the task holds it back from no one. The claim's filter (`server/tasks/placement.ts`) is what keeps a task for its last
+  worker; the wake only follows it.
 - A task goes back to the queue after its worker went away at most once (`retries`); the next time it fails.
 - A finish only moves its task when the run was still `running`; a stopped run's finish leaves the task as it is.
 - A worker name is one worker id, and a machine name one machine id, for as long as their rows live.

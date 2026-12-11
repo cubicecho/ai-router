@@ -21,8 +21,18 @@ Workers claim them through `/workers` ([workers.md](workers.md)).
 | Close | `closeTask` | `done`. A running run is cancelled first, and a Claude Code kept open after its last `claude` run is released. |
 | Retry | `retryTask` | Failed or cancelled only: `queued`. |
 
-Every time a task becomes `queued`, each online worker that may serve its workspace gets `wake` on its channel, the
-worker holding its Claude Code session first.
+Every time a task becomes `queued`, the workers get `wake` on their channel:
+
+- **A task queued again** (a new message, a retry) prefers its **last worker**: the one that ran its latest run on the
+  harness its runner has now. While that worker is online, may take the task (below) and is under its
+  `maxConcurrentRuns`, it is woken alone, and for `TASK_DEFAULTS.lastWorkerGraceMs` (3 s) after the task was queued
+  (its `updatedAt`) only it may claim the task. Then every other worker is woken. A last worker that is offline, full
+  or can't take the task is passed over at once.
+- **Otherwise** (a new task, or no last worker to wait for), each online worker that may serve the workspace is woken
+  at once, the least busy (fewest open runs) first.
+
+The wake and the claim read the same rows (`server/tasks/placement.ts`), so a worker is woken alone exactly while the
+claim keeps the task for it.
 
 **Released** means the worker that ran the task's latest `claude` run, once that run has finished, gets `release`
 for it and stops the Claude Code it kept open. An offline worker is sent nothing; it stops the session once it has
@@ -35,6 +45,8 @@ waited its idle close (an hour by default).
 - it is under its `maxConcurrentRuns` (a cancelled run still counts until its worker finishes it);
 - it offers the runner's harness, with the runner's model (an empty model list is any model);
 - the runner's worker and machine, when set, are it and its machine (`setWorkspaceRunners` leaves them null);
+- the task is not kept for its last worker: within the grace after it was queued, while that worker is online, may take
+  it and is under its limit, only that worker may claim it;
 - **for a `claude` task with a session** (`harnessSession`), it is the worker that ran the task's latest `claude` run,
   while that worker is online. Claude Code keeps its session in that worker's `~/.claude`, and may still be open
   there. While the worker is busy, the task waits for it.

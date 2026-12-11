@@ -13,7 +13,7 @@ import { RunStatus } from '../../server/runs/vocabulary.ts';
 import { createTaskRuntime } from '../../server/tasks/runtime.ts';
 import { closeTask, retryTask, sendToTask, startTask, stopTask } from '../../server/tasks/service.ts';
 import { TaskStatus } from '../../server/tasks/vocabulary.ts';
-import { wakeWorkers } from '../../server/tasks/wake.ts';
+import { wakeForTask } from '../../server/tasks/wake.ts';
 import { closeTestDb, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
 import { type FakeWorker, helloWorker, seedRunner, seedWorkspace, startTestApp, type TestApp } from './fixtures.ts';
 
@@ -326,13 +326,12 @@ describe.each([
     return { holder, other, taskId: task.id, runId: first.runId, workspaceId };
   }
 
-  it('goes back to the worker holding it while that worker is online, which is woken first', async () => {
+  it('goes back to the worker holding it while that worker is online, which is woken alone', async () => {
     const { holder, other, taskId, workspaceId } = await ranOnce();
     await sendToTask(app.tasks, taskId, 'next');
+    expect(await wakeForTask(app.tasks, { id: taskId, workspaceId })).toEqual([holder.workerId]);
     expect(await other.claim()).toBeUndefined();
     expect(await holder.claim()).toMatchObject({ taskId, harnessSession: SESSION });
-    expect(await wakeWorkers(app.tasks, workspaceId, holder.workerId)).toEqual([holder.workerId, other.workerId]);
-    expect(await wakeWorkers(app.tasks, workspaceId, other.workerId)).toEqual([other.workerId, holder.workerId]);
   });
 
   it('goes to another worker with no session once the holder is offline', async () => {

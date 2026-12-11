@@ -59,7 +59,7 @@ Under `/workers`, as [`worker-protocol.md`](../design/worker-protocol.md) descri
 | --- | --- |
 | `POST /workers/hello` | `{ workerId }`. Upserts the machine and the worker by name. Ends any open run of the worker not in `runs`. |
 | `GET /workers/:workerId/channel` | SSE: `data: <ChannelMessage JSON>` per message, `: ping` every 15 s. 404 before a hello. The worker is online while it is open. |
-| `POST /workers/:workerId/claim` | 200 with an `Assignment`, or 204. |
+| `POST /workers/:workerId/claim` | 200 with an `Assignment`, or 204. A task queued again is kept for the worker that last ran it for a short grace ([tasks.md](tasks.md)). |
 | `POST /workers/runs/:runId/events` | 204. Numbers and stores the events (`kind` is agent-core's), and publishes them. |
 | `POST /workers/runs/:runId/finish` | 204. Appends the run's messages and sets the task. |
 | `POST /workers/runs/:runId/terminal` | 204. Raw bytes, kept in the run's 256 KiB buffer and relayed to whoever is attached ([attach.md](attach.md)); not stored in Postgres. |

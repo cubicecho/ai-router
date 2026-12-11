@@ -5,6 +5,7 @@ import { tasks } from '../db/tables/tasks.ts';
 import { workers } from '../db/tables/workers.ts';
 import { RunStatus } from '../runs/vocabulary.ts';
 import { lastSeq, readConversation } from './conversation.ts';
+import { isKeptForAnother, mayTake, queuedTasks } from './placement.ts';
 import { publishTask, type TaskRuntime } from './runtime.ts';
 import { TaskStatus } from './vocabulary.ts';
 
@@ -28,46 +29,31 @@ interface Candidate {
  * The task's runner is its own, else the workspace's default, else the workspace's first. With no runner at all, nothing
  * can run it, and it stays queued.
  *
- * The worker may take the task when it serves the workspace (its `workspaces` is null or names it, and the workspace lists no
- * workers or lists it), it offers the runner's harness with the runner's model (an empty model list is any model),
- * and the runner's worker and machine, when set, are it and its machine.
+ * The worker may take the task when it may serve it (`mayTake`), and the task is not kept for another worker:
  *
- * A task with a session on a harness that keeps it on its worker (`SESSION_HARNESSES`: `claude`, `opencode`) goes only
- * to the worker that ran its latest run on that harness while that worker is online: the session is on that worker's
- * disk (and a Claude Code may still be open there). Any other worker that takes it gets no session, so the
- * conversation is replayed into a new one.
+ * - A task with a session on a harness that keeps it on its worker (`SESSION_HARNESSES`: `claude`, `opencode`) goes
+ *   only to the worker that ran its latest run on that harness while that worker is online: the session is on that
+ *   worker's disk (and a Claude Code may still be open there). Any other worker that takes it gets no session, so the
+ *   conversation is replayed into a new one.
+ * - A task queued again goes only to its preferred worker for the grace after it was queued (`isKeptForAnother`).
  *
  * @param workerId - The worker claiming.
  * @param online - The workers online now.
+ * @param graceMs - How long a task queued again waits for its last worker.
+ * @param now - The time now, in milliseconds.
  * @returns The query.
  */
-const pickTask = (workerId: string, online: readonly string[]) => sql`
+const pickTask = (workerId: string, online: readonly string[], graceMs: number, now: number) => sql`
   select t.id as "taskId", s.slug, t.system_prompt as "systemPrompt", ru.harness, ru.model,
          case when ${SESSIONS}::jsonb @> jsonb_build_array(ru.harness) and held.worker_id is distinct from w.id then null
               else t.harness_session end as "harnessSession"
-  from tasks t
-  join workspaces s on s.id = t.workspace_id
+  ${queuedTasks(online)}
   join workers w on w.id = ${workerId}
-  join workspace_runners ru on ru.id = t.runner_id
-  left join lateral (
-    select r.worker_id from runs r
-    where r.task_id = t.id and r.harness = ru.harness
-    order by r.started_at desc, r.id desc
-    limit 1
-  ) held on true
   where t.status = ${TaskStatus.Queued}
-    and (w.workspaces is null or w.workspaces @> jsonb_build_array(s.slug))
-    and (not exists (select 1 from workspace_workers sw where sw.workspace_id = s.id)
-         or exists (select 1 from workspace_workers sw where sw.workspace_id = s.id and sw.worker_id = w.id))
-    and exists (
-      select 1 from jsonb_array_elements(w.harnesses) h
-      where h->>'name' = ru.harness
-        and (jsonb_array_length(coalesce(h->'models', '[]'::jsonb)) = 0 or h->'models' @> jsonb_build_array(ru.model))
-    )
-    and (ru.worker_id is null or ru.worker_id = w.id)
-    and (ru.machine_id is null or ru.machine_id = w.machine_id)
+    and ${mayTake('w')}
     and not (${SESSIONS}::jsonb @> jsonb_build_array(ru.harness) and t.harness_session is not null
              and held.worker_id <> w.id and ${JSON.stringify(online)}::jsonb @> jsonb_build_array(held.worker_id::text))
+    and not ${isKeptForAnother(graceMs, now)}
   order by t.updated_at, t.id
   limit 1
   for update of t skip locked
@@ -95,7 +81,7 @@ export async function claimTask(runtime: TaskRuntime, workerId: string): Promise
       return undefined;
     }
     const [candidate] = await tx.execute<Candidate & Record<string, unknown>>(
-      pickTask(workerId, runtime.workers.online()),
+      pickTask(workerId, runtime.workers.online(), runtime.taskSettings.lastWorkerGraceMs, Date.now()),
       'objects',
     );
     if (candidate === undefined) {
