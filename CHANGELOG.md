@@ -1,3 +1,17 @@
+# [0.51.0](https://github.com/cubicecho/ai-router/compare/v0.50.0...v0.51.0) (2026-12-11)
+
+
+### Features
+
+* deploy-docker-worker skill ([6aa1c03](https://github.com/cubicecho/ai-router/commit/6aa1c03813b1c487e12b5d8e120cfaca9c924983))
+* runs reach the app at their worker's AI_ROUTER_URL ([652a520](https://github.com/cubicecho/ai-router/commit/652a520adabdf47db3ab607fa1a20df448702991))
+
+
+### BREAKING CHANGES
+
+* AI_ROUTER_PUBLIC_URL is removed. The claim's modelsUrl and mcpUrl are now modelsPath and
+mcpPath, so a worker must run the same release as the app.
+
 # [0.50.0](https://github.com/cubicecho/ai-router/compare/v0.49.0...v0.50.0) (2026-12-11)
 
 
