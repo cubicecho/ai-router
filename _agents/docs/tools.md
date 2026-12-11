@@ -17,10 +17,18 @@ claude mcp add --transport http ai-router-default http://<host>:3000/mcp/w/defau
   sessions). A 2025-era client can't be asked questions mid-call and its `notifications/cancelled` does not stop a
   running call; a 2026-07-28 client cancels by ending its request.
 - **Methods:** `tools/list` and `tools/call`; `prompts/list` and `prompts/get`; `resources/list`,
-  `resources/templates/list` and `resources/read`. Not yet: subscriptions, completions, list-changed notifications
-  and the servers' instructions.
-- **Capabilities:** `tools` always. `prompts` and `resources` only when one of the workspace's servers that is
-  connected declared them; without them the methods answer "method not found".
+  `resources/templates/list` and `resources/read`; `completion/complete`. Not yet: subscriptions and list-changed
+  notifications.
+- **Capabilities:** `tools` always. `prompts`, `resources` and `completions` only when one of the workspace's servers
+  that is connected declared them; without them the methods answer "method not found".
+
+## Instructions
+
+The endpoint's `instructions` (in the 2025-era `initialize` answer, and in `server/discover` on 2026-07-28) are the
+workspace's servers' own, merged into one document: a short preamble saying every name carries its server's
+`<server>__` prefix, then a `## <server>` section for each connected server that gave instructions, ordered by name,
+its text as the server sent it. A server that isn't connected, or gave none, has no section; a workspace whose
+servers gave none has no instructions.
 
 ## Tool names
 
@@ -46,6 +54,14 @@ What reads back is namespaced too: the `uri` of each of `resources/read`'s conte
 A tool's `structuredContent` is left as the server gave it.
 
 A server whose listing fails is left out of that listing; its error is in the app's log.
+
+## Completions
+
+`completion/complete` takes a ref as the door names it: `ref/prompt` with `<server>__<prompt>`, or `ref/resource`
+with a template's namespaced `uriTemplate` (`files__file:///{path}`). It goes to that server with the prompt's name or
+the template's URI as the server knows it, and the server's answer comes back as it gave it. A server that didn't
+declare `completions` suggests nothing; a ref no server of the workspace is in front of is refused with invalid
+params.
 
 ## What a server can be
 

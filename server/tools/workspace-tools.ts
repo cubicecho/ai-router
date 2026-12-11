@@ -8,6 +8,7 @@ import { workspaceServers } from '../db/tables/workspace-servers.ts';
 import { workspaces } from '../db/tables/workspaces.ts';
 import { TOOLS_DEFAULTS, type ToolsSettings } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
+import { mergeInstructions } from './instructions.ts';
 import { type NamedServer, namespaceResultLinks } from './namespace.ts';
 import { type WorkspacePrompts, workspacePrompts } from './prompts-resources.ts';
 import { CHILD_ENV, CLIENT_NAME, exactEnvTransport, poolRowOf, UnreachableServerError } from './server-rows.ts';
@@ -43,9 +44,15 @@ export interface WorkspaceTools {
 /** What a workspace offers one request: its own servers' tools, prompts and resources, and nothing else. */
 export interface WorkspaceOffer extends WorkspacePrompts {
   /**
-   * `tools` always; `prompts` and `resources` only when one of the workspace's connected servers declared them.
+   * `tools` always; `prompts`, `resources` and `completions` only when one of the workspace's connected servers
+   * declared them.
    */
   capabilities: ServerCapabilities;
+  /**
+   * The instructions of the workspace's connected servers, merged: a `## <server>` section for each that gave some.
+   * Undefined when none did.
+   */
+  instructions: string | undefined;
   /** The workspace's tools: its servers' as `<server>__<tool>`. */
   listTools(): Tool[];
   /**
@@ -140,6 +147,23 @@ export function createWorkspaceTools(
   };
 
   /**
+   * Merges the instructions of the servers that are connected.
+   *
+   * @param servers - The workspace's servers.
+   * @returns The merged instructions, or undefined when none of them gave any.
+   */
+  const instructionsOf = (servers: readonly NamedServer[]): string | undefined => {
+    const nameOf = new Map(servers.map(({ id, name }) => [id, name]));
+    return mergeInstructions(
+      pool.state().flatMap(({ id, status, instructions }) => {
+        const server = nameOf.get(id);
+        const isSaying = server !== undefined && status === 'ready' && instructions !== undefined;
+        return isSaying ? [{ server, instructions }] : [];
+      }),
+    );
+  };
+
+  /**
    * Lists the tools of some servers as the door offers them.
    *
    * @param scope - The servers' ids.
@@ -179,11 +203,12 @@ export function createWorkspaceTools(
     open: async (workspaceId) => {
       const servers = await readyServers(workspaceId);
       const scope = servers.map(({ id }) => id);
-      const declare = (capability: 'prompts' | 'resources') =>
+      const declare = (capability: 'prompts' | 'resources' | 'completions') =>
         serversWith(pool.state(), capability).some(({ id }) => scope.includes(id)) ? { [capability]: {} } : {};
       return {
         ...workspacePrompts(pool, servers),
-        capabilities: { tools: {}, ...declare('prompts'), ...declare('resources') },
+        capabilities: { tools: {}, ...declare('prompts'), ...declare('resources'), ...declare('completions') },
+        instructions: instructionsOf(servers),
         listTools: () => toolsOf(scope),
         callTool: async (name, args, signal) => {
           try {
