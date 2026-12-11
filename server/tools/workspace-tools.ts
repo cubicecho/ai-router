@@ -17,9 +17,11 @@ import { workspaces } from '../db/tables/workspaces.ts';
 import { TOOLS_DEFAULTS, type ToolsSettings } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import { ServerIsolation } from '../servers/vocabulary.ts';
+import { type ActivityLog, createActivityLog } from './activity-log.ts';
 import { mergeInstructions } from './instructions.ts';
 import { type NamedServer, namespaced, namespaceResultLinks, routeName } from './namespace.ts';
 import { type WorkspacePrompts, workspacePrompts } from './prompts-resources.ts';
+import { recordOffer, recordTrials } from './recorded-calls.ts';
 import { CHILD_ENV, CLIENT_NAME, exactEnvTransport, poolRowOf, UnreachableServerError } from './server-rows.ts';
 import { createServerRuntimes, type ServerRuntimes } from './server-runtime.ts';
 import { createServerTrials, type ServerTrials } from './server-trials.ts';
@@ -58,13 +60,15 @@ export interface WorkspaceTools {
    * Readies the workspace's servers for one request: reconciles the pool with the servers as stored, so a changed
    * row is redialled and a deleted one closed, then connects the workspace's servers that are not yet.
    *
-   * @returns What the workspace offers that request.
+   * @returns What the workspace offers that request, every call it sends a server recorded in that server's activity.
    */
   open(workspaceId: string): Promise<WorkspaceOffer>;
   /** Each server's runtime in the pool, its open session handles counted, and its restart. */
   runtimes: ServerRuntimes;
-  /** Lists and tries a server's tools, resources and prompts on the pool, as a server's page does. */
+  /** Lists and tries a server's tools, resources and prompts on the pool, as a server's page does. Tries are recorded. */
   trials: ServerTrials;
+  /** Each server's newest calls through the door and its tries, kept in memory. */
+  activity: ActivityLog;
   /** Closes every server's connection and child, and every session handle. Called once, on shutdown. */
   close(): Promise<void>;
 }
@@ -73,6 +77,8 @@ export interface WorkspaceTools {
 export interface WorkspaceOffer extends WorkspacePrompts {
   /** The workspace. */
   workspaceId: string;
+  /** The workspace's servers, connected or not, by the names that namespace what they offer. */
+  servers: NamedServer[];
   /**
    * `tools` always; `prompts`, `resources` and `completions` only when one of the workspace's connected servers
    * declared them.
@@ -226,7 +232,9 @@ export function createWorkspaceTools(
     },
   });
 
-  const trials = createServerTrials({
+  const activity = createActivityLog(settings);
+
+  const ownTrials = createServerTrials({
     pool,
     callTimeoutMs,
     withOwnInstance: async (serverId, run) => {
@@ -242,6 +250,7 @@ export function createWorkspaceTools(
       }
     },
   });
+  const trials = recordTrials(ownTrials, activity);
 
   /**
    * Readies the workspace's servers. One that fails to connect stays in the answer, and offers nothing until it
@@ -422,13 +431,17 @@ export function createWorkspaceTools(
     },
 
     open: async (workspaceId) => {
-      const { servers, isolated } = await readyServers(workspaceId);
+      const [{ servers, isolated }, [workspace]] = await Promise.all([
+        readyServers(workspaceId),
+        db.select({ slug: workspaces.slug }).from(workspaces).where(eq(workspaces.id, workspaceId)),
+      ]);
       const scope = servers.map(({ id }) => id);
       const isolatedServers = servers.filter(({ id }) => isolated.has(id));
       const declare = (capability: 'prompts' | 'resources' | 'completions') =>
         serversWith(pool.state(), capability).some(({ id }) => scope.includes(id)) ? { [capability]: {} } : {};
-      return {
+      const offer: WorkspaceOffer = {
         workspaceId,
+        servers,
         ...workspacePrompts(pool, servers),
         capabilities: { tools: {}, ...declare('prompts'), ...declare('resources'), ...declare('completions') },
         instructions: instructionsOf(servers, isolated),
@@ -454,11 +467,14 @@ export function createWorkspaceTools(
           }
         },
       };
+      return recordOffer(offer, activity, workspace?.slug ?? workspaceId);
     },
 
     runtimes,
 
     trials,
+
+    activity,
 
     close: () => {
       handles.clear();

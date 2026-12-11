@@ -3,6 +3,7 @@ import type { DB } from '../db/client.ts';
 import type { ModelLists } from '../providers/model-lists.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import type { TaskRuntime } from '../tasks/runtime.ts';
+import type { ActivityLog } from '../tools/activity-log.ts';
 import type { ServerRuntimes } from '../tools/server-runtime.ts';
 import type { ServerTrials } from '../tools/server-trials.ts';
 
@@ -21,4 +22,6 @@ export interface GraphQLContext {
   serverRuntimes: ServerRuntimes;
   /** Lists and tries the servers on the tools door's pool: what `serverCapabilities` and the try mutations use. */
   serverTrials: ServerTrials;
+  /** Each server's newest calls on the tools door: what `Server.activity` reads and `clearServerActivity` clears. */
+  serverActivity: ActivityLog;
 }
