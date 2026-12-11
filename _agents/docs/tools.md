@@ -28,7 +28,8 @@ The endpoint's `instructions` (in the 2025-era `initialize` answer, and in `serv
 workspace's servers' own, merged into one document: a short preamble saying every name carries its server's
 `<server>__` prefix, then a `## <server>` section for each connected server that gave instructions, ordered by name,
 its text as the server sent it. A server that isn't connected, or gave none, has no section; a workspace whose
-servers gave none has no instructions.
+servers gave none has no instructions. A server isolated by handle always has a section, ending with a paragraph on
+opening a session (below).
 
 ## Tool names
 
@@ -83,12 +84,40 @@ A server is set up once on the Servers page (or `createServer` over GraphQL) and
   the next request that needs it starts it again; its tools are still listed while it is stopped. The clock runs from
   the start of the last call and also waits out `callTimeoutMs`, so a call still running is never cut off: a quiet
   child stops between 5 and 10 minutes after its last use. A `url` server is never stopped.
+- A server's `isolation` says whether its clients share one instance (`none`, the default) or each opens its own by
+  session handle (`handle`, below). It is set on the Servers page (Instances) or with `createServer` and
+  `updateServer`.
 - `testServer(id)` over GraphQL connects to the server as saved, lists its tools and hangs up: `{ ok, tools, error }`.
 - `Server.runtime` over GraphQL says what the server is doing in the pool now, computed and never stored: `state`
   (`stopped`, `starting`, `running`, `error`), a command's `pid` and `startedAt` while it runs, `lastError` (the end
-  of the child's stderr or of why connecting failed, at most `TOOLS_DEFAULTS.runtimeErrorChars`), `toolCount`, and
-  `callCount` and `lastCallAt` since the app started. A `url` server has no pid; a command stopped for idleness, or
+  of the child's stderr or of why connecting failed, at most `TOOLS_DEFAULTS.runtimeErrorChars`), `toolCount`, `callCount` and
+  `lastCallAt` since the app started (calls on its session handles' instances included), and `handles`, the session
+  handles open on it. A `url` server has no pid; a command stopped for idleness, or
   never needed yet, reads `stopped`.
-- `restartServer(id)` closes the server's connection and child in the pool and clears its `lastError`; the next
+- `restartServer(id)` closes the server's connection and child in the pool, with its session handles and theirs, and clears its `lastError`; the next
   request that needs it starts it afresh. It answers the runtime after the close, `stopped`. The Servers page shows each server's state as a badge,
   its pid, start, counts and last error, asking again every few seconds, with Restart beside Test.
+
+## Session handles
+
+Some servers keep state per client: playwright-mcp keeps one browser page per connection. Shared, two clients would
+drive the same page. A server whose `isolation` is `handle` gives each client an instance of its own instead:
+
+- Its tools are listed with two more: `<server>__open_session` and `<server>__close_session`. Every other tool of it
+  takes a required `session_handle` argument. The list is the same whether sessions are open or not.
+- `open_session` starts a new instance of the server (a child, or a connection to a url server) for that handle
+  alone, and answers the handle in its text and as `structuredContent.session_handle`.
+- A call with a handle runs on the handle's instance, with `session_handle` taken off the arguments. Calls with the
+  same handle share state; calls with different handles never do. A call without one, or with a handle that is
+  unknown, expired, closed, or opened through another workspace, is a tool error telling the model to open a session;
+  the answer is the same for each, so a handle can't be probed.
+- A handle is random (24 bytes) and belongs to the workspace it was opened through. It is closed, with its instance,
+  by `close_session`, after `TOOLS_DEFAULTS.handleIdleMs` (30 minutes) without a call, when the server's row changes
+  or is deleted or its isolation goes back to `none`, by `restartServer`, and at shutdown. Handles live in memory, so a restart closes
+  them all.
+- At most `TOOLS_DEFAULTS.maxHandlesPerServer` (16) handles are open on one server across every workspace; another
+  `open_session` is refused until one closes.
+- The tool list, prompts, resources and completions still come from the server's shared instance; only tool calls go
+  to a handle's.
+- A tool of the server named `open_session` or `close_session`, or one that already takes `session_handle`, is left
+  out, with a line in the app's log.

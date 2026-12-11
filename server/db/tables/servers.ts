@@ -2,7 +2,7 @@ import { id, timestamps } from '@cubicecho/server-kit/columns';
 import { sql } from 'drizzle-orm';
 import { check, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import type { SealedEntries } from '../../secrets/secret-box.ts';
-import { ServerKind } from '../../servers/vocabulary.ts';
+import { ServerIsolation, ServerKind } from '../../servers/vocabulary.ts';
 import { isWordOf, wordsOf } from '../vocabulary-column.ts';
 
 /** An MCP server: a URL, or a command the app runs, with its secrets. */
@@ -23,11 +23,16 @@ export const servers = pgTable(
     envSealed: jsonb('env_sealed').$type<SealedEntries>().notNull().default(sql`'{}'::jsonb`),
     /** Headers sent to a `url` server: each value sealed. Never served; the names are, as `headerNames`. */
     headersSealed: jsonb('headers_sealed').$type<SealedEntries>().notNull().default(sql`'{}'::jsonb`),
+    /** Whether its clients share one instance (`none`) or each opens its own by session handle (`handle`). */
+    isolation: text('isolation', { enum: wordsOf(ServerIsolation) })
+      .notNull()
+      .default(ServerIsolation.None),
     ...timestamps(),
   },
   (table) => [
     uniqueIndex('uq_servers_name').on(table.name),
     check('ck_servers_kind', isWordOf(table.kind, ServerKind)),
+    check('ck_servers_isolation', isWordOf(table.isolation, ServerIsolation)),
     check(
       'ck_servers_reach',
       sql`(${table.kind} = ${sql.raw(`'${ServerKind.Url}'`)} and ${table.url} is not null) or (${table.kind} = ${sql.raw(`'${ServerKind.Command}'`)} and ${table.command} is not null)`,

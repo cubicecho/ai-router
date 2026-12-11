@@ -2,6 +2,7 @@ fragment ServerFields on Server {
   id
   name
   kind
+  isolation
   url
   command
   args
@@ -20,6 +21,7 @@ fragment ServerRuntimeFields on ServerRuntime {
   toolCount
   callCount
   lastCallAt
+  handles
 }
 
 query Servers {

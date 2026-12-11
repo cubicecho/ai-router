@@ -2,8 +2,11 @@ import { fromMcpServersJson, type McpServerConfig } from '@cubicecho/agent-mcp-p
 import type { KeyValueRow } from '../lib/key-value.ts';
 import type { ServerDraft } from './server-draft.ts';
 
-/** One server read from a pasted config, as the server dialog fills its fields from it. */
-export interface PastedServer extends ServerDraft {
+/**
+ * One server read from a pasted config, as the server dialog fills its fields from it. A paste says nothing of
+ * isolation, so the dialog keeps the one chosen.
+ */
+export interface PastedServer extends Omit<ServerDraft, 'isolation'> {
   /** Its headers for a URL, its environment for a command: the rows the secrets editor starts with. */
   secrets: KeyValueRow[];
 }

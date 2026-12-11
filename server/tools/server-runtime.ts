@@ -1,5 +1,6 @@
 import type { McpPool, McpStatus } from '@cubicecho/agent-mcp-pool';
 import { ServerState } from '../servers/vocabulary.ts';
+import { serverOfKey } from './session-handles.ts';
 
 /** What a server is doing in the app's pool, as `Server.runtime` serves it. Counts are since the app started. */
 export interface ServerRuntime {
@@ -16,6 +17,8 @@ export interface ServerRuntime {
   callCount: number;
   /** When the last of them was sent, ISO 8601. Null before the first. */
   lastCallAt: string | null;
+  /** How many session handles are open on it; 0 for a server not isolated by handle. */
+  handles: number;
 }
 
 /** Reads the servers' runtime and restarts one: what GraphQL is given of the tools door's pool. */
@@ -27,7 +30,8 @@ export interface ServerRuntimes {
    */
   runtimeOf(serverId: string): ServerRuntime;
   /**
-   * Closes the server's pooled connection and child, so the next request that needs it starts it fresh.
+   * Closes the server's pooled connection and child, and its session handles with theirs, so the next request that
+   * needs it starts it fresh.
    *
    * @returns Its runtime after the close.
    */
@@ -53,17 +57,31 @@ interface Counted {
 /** The part of the pool the runtimes read: its state, its events, and stopping one server. */
 export type RuntimePool = Pick<McpPool, 'state' | 'stop' | 'onEvent'>;
 
+/** A server's session handles, as its runtime counts and its restart closes them. */
+export interface RuntimeSessions {
+  /** How many handles are open on the server. */
+  countOn(serverId: string): number;
+  /** Closes every handle on the server, with its instance. */
+  closeServer(serverId: string): Promise<void>;
+}
+
+/** What a pool without session handles has of them. */
+const NO_SESSIONS: RuntimeSessions = { countOn: () => 0, closeServer: async () => undefined };
+
 /**
- * Counts each server's calls and keeps its last error, over the pool's events, and reads the rest from the pool.
+ * Counts each server's calls and keeps its last error, over the pool's events, and reads the rest from the pool. A
+ * call or error on a session handle's instance counts as its server's.
  *
  * @param pool - The tools door's pool.
  * @param errorChars - How much of an error to keep, from its end.
+ * @param sessions - The servers' session handles.
  * @param now - The clock a call's time is read from.
  * @returns The runtimes.
  */
 export function createServerRuntimes(
   pool: RuntimePool,
   errorChars: number,
+  sessions: RuntimeSessions = NO_SESSIONS,
   now: () => Date = () => new Date(),
 ): ServerRuntimes {
   const counted = new Map<string, Counted>();
@@ -86,13 +104,13 @@ export function createServerRuntimes(
 
   pool.onEvent((event) => {
     if (event.type === 'call' && event.serverId !== undefined && event.cached !== true) {
-      const counts = countsOf(event.serverId);
+      const counts = countsOf(serverOfKey(event.serverId));
       counts.callCount += 1;
       counts.lastCallAt = now().toISOString();
     } else if (event.type === 'connect-failed') {
-      countsOf(event.serverId).lastError = tailOf(event.error);
+      countsOf(serverOfKey(event.serverId)).lastError = tailOf(event.error);
     } else if (event.type === 'close' && event.error !== undefined) {
-      countsOf(event.serverId).lastError = tailOf(event.error);
+      countsOf(serverOfKey(event.serverId)).lastError = tailOf(event.error);
     }
   });
 
@@ -110,12 +128,14 @@ export function createServerRuntimes(
       toolCount: found?.tools.length ?? 0,
       callCount: counts?.callCount ?? 0,
       lastCallAt: counts?.lastCallAt ?? null,
+      handles: sessions.countOn(serverId),
     };
   };
 
   return {
     runtimeOf,
     restart: async (serverId) => {
+      await sessions.closeServer(serverId);
       await pool.stop(serverId);
       const counts = counted.get(serverId);
       if (counts !== undefined) {

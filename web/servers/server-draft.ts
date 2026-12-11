@@ -3,10 +3,14 @@ import type { KeyValueRow } from '../lib/key-value.ts';
 /** How the app reaches a server, as the dialog holds it. */
 export type ServerKindValue = 'url' | 'command';
 
+/** Whether a server's clients share one instance of it, or each opens its own by session handle. */
+export type ServerIsolationValue = 'none' | 'handle';
+
 /** The server dialog's fields that are not secrets. */
 export interface ServerDraft {
   name: string;
   kind: ServerKindValue;
+  isolation: ServerIsolationValue;
   url: string;
   command: string;
   /** The arguments, one per line. */
@@ -17,6 +21,7 @@ export interface ServerDraft {
 export interface ServerValues {
   name: string;
   kind: ServerKindValue;
+  isolation: ServerIsolationValue;
   url: string | null;
   command: string | null;
   args: string[];
@@ -85,10 +90,18 @@ export function textFromArgs(args: unknown): string {
  */
 export function serverValuesOf(draft: ServerDraft): ServerValues {
   const name = draft.name.trim();
+  const { isolation } = draft;
   if (draft.kind === 'url') {
-    return { name, kind: 'url', url: draft.url.trim(), command: null, args: [] };
+    return { name, kind: 'url', isolation, url: draft.url.trim(), command: null, args: [] };
   }
-  return { name, kind: 'command', url: null, command: draft.command.trim(), args: argsFromText(draft.argsText) };
+  return {
+    name,
+    kind: 'command',
+    isolation,
+    url: null,
+    command: draft.command.trim(),
+    args: argsFromText(draft.argsText),
+  };
 }
 
 /**

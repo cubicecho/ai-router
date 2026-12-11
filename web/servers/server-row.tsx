@@ -75,6 +75,7 @@ function runtimeOf(runtime: ServerRuntimeFieldsFragment): string {
     formatCount(runtime.toolCount, 'tool'),
     formatCount(runtime.callCount, 'call'),
     runtime.lastCallAt === null ? null : `Last call ${formatAgo(runtime.lastCallAt)}`,
+    runtime.handles === 0 ? null : formatCount(runtime.handles, 'open session'),
   );
 }
 
@@ -114,7 +115,7 @@ export function ServerRow({ server, onEdit }: ServerRowProps) {
     test.mutate();
   };
   const { runtime } = server;
-  const isIdle = runtime.state === 'stopped' && runtime.lastError === null;
+  const isIdle = runtime.state === 'stopped' && runtime.lastError === null && runtime.handles === 0;
   const tested =
     test.data === undefined ? null : test.data.ok ? formatCount(test.data.tools.length, 'tool') : 'Test failed';
 
@@ -127,7 +128,13 @@ export function ServerRow({ server, onEdit }: ServerRowProps) {
         description={
           <span className="grid gap-0.5">
             <span>
-              {joinStats(server.kind === 'url' ? 'URL' : 'Command', reachOf(server), secretsOf(server), tested)}
+              {joinStats(
+                server.kind === 'url' ? 'URL' : 'Command',
+                reachOf(server),
+                secretsOf(server),
+                server.isolation === 'handle' ? 'Per session' : null,
+                tested,
+              )}
             </span>
             <span>{runtimeOf(runtime)}</span>
             {runtime.lastError === null ? null : (

@@ -84,6 +84,7 @@ describe("a server's runtime", () => {
       toolCount: 0,
       callCount: 0,
       lastCallAt: null,
+      handles: 0,
     });
 
     const offer = await tools.open(workspaceId);

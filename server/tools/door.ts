@@ -41,7 +41,8 @@ export type ToolsDoor = Router & {
  * resources are the workspace's servers', each as `<server>__<tool>`, `<server>__<prompt>` and `<server>__<uri>`. A
  * call, get, read or completion goes to the server whose name is in front. Prompts, resources and completions are
  * declared only when one of the workspace's servers declared them. Its instructions are the connected servers' own, a `## <server>` section
- * each.
+ * each. A server isolated by handle gives each client an instance of its own through `<server>__open_session`
+ * (`session-handles.ts`).
  *
  * @param deps - The database and the secret box.
  * @returns The router, mounted at {@link TOOLS_PATH}, with its servers' runtimes and `close` for shutdown.

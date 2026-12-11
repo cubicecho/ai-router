@@ -61,6 +61,7 @@ input CreateServerInput {
   command: String
   createdAt: DateTime
   id: UUID
+  isolation: ServersIsolationEnum
   kind: ServersKindEnum!
   name: String!
   updatedAt: DateTime
@@ -1697,6 +1698,7 @@ type Server {
   """
   headerNames: [String!]!
   id: UUID!
+  isolation: ServersIsolationEnum!
   kind: ServersKindEnum!
   name: String!
 
@@ -1732,6 +1734,7 @@ type ServerCountDistinctAggregate {
   command: Int!
   createdAt: Int!
   id: Int!
+  isolation: Int!
   kind: Int!
   name: Int!
   updatedAt: Int!
@@ -1742,6 +1745,7 @@ input ServerCountDistinctHaving {
   command: AggregateNumberFilter
   createdAt: AggregateNumberFilter
   id: AggregateNumberFilter
+  isolation: AggregateNumberFilter
   kind: AggregateNumberFilter
   name: AggregateNumberFilter
   updatedAt: AggregateNumberFilter
@@ -1753,6 +1757,7 @@ type ServerCountNonNullAggregate {
   command: Int!
   createdAt: Int!
   id: Int!
+  isolation: Int!
   kind: Int!
   name: Int!
   updatedAt: Int!
@@ -1764,6 +1769,7 @@ input ServerCountNonNullHaving {
   command: AggregateNumberFilter
   createdAt: AggregateNumberFilter
   id: AggregateNumberFilter
+  isolation: AggregateNumberFilter
   kind: AggregateNumberFilter
   name: AggregateNumberFilter
   updatedAt: AggregateNumberFilter
@@ -1775,6 +1781,7 @@ enum ServerDistinctColumn {
   command
   createdAt
   id
+  isolation
   kind
   name
   updatedAt
@@ -1794,6 +1801,7 @@ input ServerFilters {
   command: StringFilter
   createdAt: DateTimeFilter
   id: IdFilter
+  isolation: ServersIsolationEnumFilter
   kind: ServersKindEnumFilter
   name: StringFilter
   updatedAt: DateTimeFilter
@@ -1815,6 +1823,7 @@ enum ServerGroupByColumn {
   command
   createdAt
   id
+  isolation
   kind
   name
   updatedAt
@@ -1828,6 +1837,7 @@ type ServerGroupKeys {
   command: String
   createdAt: DateTime
   id: UUID
+  isolation: ServersIsolationEnum
   kind: ServersKindEnum
   name: String
   updatedAt: DateTime
@@ -1856,6 +1866,7 @@ input ServerListRelationFilter {
 type ServerMaxAggregate {
   command: String
   createdAt: DateTime
+  isolation: ServersIsolationEnum
   kind: ServersKindEnum
   name: String
   updatedAt: DateTime
@@ -1865,6 +1876,7 @@ type ServerMaxAggregate {
 type ServerMinAggregate {
   command: String
   createdAt: DateTime
+  isolation: ServersIsolationEnum
   kind: ServersKindEnum
   name: String
   updatedAt: DateTime
@@ -1875,6 +1887,7 @@ input ServerOrderBy {
   command: InnerOrder
   createdAt: InnerOrder
   id: InnerOrder
+  isolation: InnerOrder
   kind: InnerOrder
   name: InnerOrder
   updatedAt: InnerOrder
@@ -1887,6 +1900,11 @@ A server's runtime in the app's pool. Counts are since the app started.
 type ServerRuntime {
   """How many tool calls the app sent it."""
   callCount: Int!
+
+  """
+  How many session handles are open on it. 0 for a server not isolated by handle.
+  """
+  handles: Int!
 
   """When the app sent it the last tool call. Null before the first."""
   lastCallAt: DateTime
@@ -1946,6 +1964,43 @@ type ServerTest {
 type ServerTool {
   description: String!
   name: String!
+}
+
+enum ServersIsolationEnum {
+  """Value: handle"""
+  handle
+
+  """Value: none"""
+  none
+}
+
+input ServersIsolationEnumFilter {
+  """Every branch matches"""
+  AND: [ServersIsolationEnumFilter!]
+
+  """Negates the nested operators"""
+  NOT: ServersIsolationEnumFilter
+
+  """At least one branch matches; ANDed with any sibling operators"""
+  OR: [ServersIsolationEnumFilter!]
+
+  """Equal to"""
+  eq: ServersIsolationEnum
+
+  """Matches any one of these values (SQL `IN`)"""
+  inArray: [ServersIsolationEnum!]
+
+  """When true, matches rows where the column is not NULL"""
+  isNotNull: Boolean
+
+  """When true, matches rows where the column is NULL"""
+  isNull: Boolean
+
+  """Not equal to"""
+  ne: ServersIsolationEnum
+
+  """Matches none of these values (SQL `NOT IN`)"""
+  notInArray: [ServersIsolationEnum!]
 }
 
 enum ServersKindEnum {
@@ -2660,6 +2715,7 @@ input UpdateServerInput {
   command: String
   createdAt: DateTime
   id: UUID
+  isolation: ServersIsolationEnum
   kind: ServersKindEnum
   name: String
   updatedAt: DateTime

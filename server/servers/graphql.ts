@@ -51,6 +51,8 @@ const SERVERS_SDL = parse(`
     callCount: Int!
     "When the app sent it the last tool call. Null before the first."
     lastCallAt: DateTime
+    "How many session handles are open on it. 0 for a server not isolated by handle."
+    handles: Int!
   }
 
   extend type Mutation {

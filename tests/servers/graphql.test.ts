@@ -35,6 +35,17 @@ describe('servers over GraphQL', () => {
     expect(box.open(row?.envSealed.GITHUB_TOKEN ?? '')).toBe('ghp_secret');
   });
 
+  it('isolates a server by nothing until told, and by handle once it is', async () => {
+    const { createServer } = await client.expectOk(CREATE_SERVER);
+    const { servers: before } = await client.expectOk('{ servers { isolation } }');
+    const { updateServer } = await client.expectOk(
+      `mutation ($id: UUID!) { updateServer(where: { id: { eq: $id } }, set: { isolation: handle }) { isolation } }`,
+      { id: createServer.id },
+    );
+    expect(before).toEqual([{ isolation: 'none' }]);
+    expect(updateServer).toEqual({ isolation: 'handle' });
+  });
+
   it('reads the env names on a list', async () => {
     const { createServer } = await client.expectOk(CREATE_SERVER);
     await client.expectOk(SET_ENV, {

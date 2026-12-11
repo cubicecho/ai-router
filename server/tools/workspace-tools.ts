@@ -8,11 +8,23 @@ import { workspaceServers } from '../db/tables/workspace-servers.ts';
 import { workspaces } from '../db/tables/workspaces.ts';
 import { TOOLS_DEFAULTS, type ToolsSettings } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
+import { ServerIsolation } from '../servers/vocabulary.ts';
 import { mergeInstructions } from './instructions.ts';
-import { type NamedServer, namespaceResultLinks } from './namespace.ts';
+import { type NamedServer, namespaced, namespaceResultLinks, routeName } from './namespace.ts';
 import { type WorkspacePrompts, workspacePrompts } from './prompts-resources.ts';
 import { CHILD_ENV, CLIENT_NAME, exactEnvTransport, poolRowOf, UnreachableServerError } from './server-rows.ts';
 import { createServerRuntimes, type ServerRuntimes } from './server-runtime.ts';
+import {
+  CLOSE_SESSION_TOOL,
+  clashesWithSessions,
+  createHandleLedger,
+  OPEN_SESSION_TOOL,
+  SESSION_HANDLE_ARG,
+  sessionInstructions,
+  sessionResult,
+  takeHandle,
+  withSessionTools,
+} from './session-handles.ts';
 
 /** What a workspace's tools are read from. */
 export interface WorkspaceToolsDeps {
@@ -22,7 +34,8 @@ export interface WorkspaceToolsDeps {
 
 /**
  * Every workspace's MCP offer, over one pool of connections to the servers, shared between requests. A command's child
- * is stopped once it has gone unused for a while, and started again by the next request that needs it.
+ * is stopped once it has gone unused for a while, and started again by the next request that needs it. A server
+ * isolated by handle also gets an instance per session handle, opened and closed by the client (`session-handles.ts`).
  */
 export interface WorkspaceTools {
   /**
@@ -38,9 +51,9 @@ export interface WorkspaceTools {
    * @returns What the workspace offers that request.
    */
   open(workspaceId: string): Promise<WorkspaceOffer>;
-  /** Each server's runtime in the pool, and its restart. */
+  /** Each server's runtime in the pool, its open session handles counted, and its restart. */
   runtimes: ServerRuntimes;
-  /** Closes every server's connection and child. Called once, on shutdown. */
+  /** Closes every server's connection and child, and every session handle. Called once, on shutdown. */
   close(): Promise<void>;
 }
 
@@ -56,11 +69,15 @@ export interface WorkspaceOffer extends WorkspacePrompts {
    * Undefined when none did.
    */
   instructions: string | undefined;
-  /** The workspace's tools: its servers' as `<server>__<tool>`. */
+  /**
+   * The workspace's tools: its servers' as `<server>__<tool>`. A server isolated by handle adds
+   * `<server>__open_session` and `<server>__close_session`, and each of its tools takes `session_handle`.
+   */
   listTools(): Tool[];
   /**
    * Calls one of the workspace's tools. A failure is answered as a result with `isError`, never thrown. The URIs the
-   * result links to or embeds come back as `<server>__<uri>`.
+   * result links to or embeds come back as `<server>__<uri>`. A tool of a server isolated by handle runs on the
+   * instance of the handle it names, which must have been opened through this workspace.
    */
   callTool(name: string, args: unknown, signal: AbortSignal): Promise<CallToolResult>;
 }
@@ -77,6 +94,16 @@ function failedResult(error: unknown): CallToolResult {
 }
 
 /**
+ * Tells one dialled row from another, so a handle opened on a server's row is closed once the row changes.
+ *
+ * @param config - The row, or undefined for a server that is gone or no longer isolated.
+ * @returns A string that changes whenever the row does, or undefined for no row.
+ */
+function fingerprintOf(config: McpServerConfig | undefined): string | undefined {
+  return config === undefined ? undefined : JSON.stringify(config);
+}
+
+/**
  * Builds the workspace's tools over a pool of the servers.
  *
  * @param deps - The database, and the box the servers' secrets are sealed with.
@@ -87,15 +114,28 @@ export function createWorkspaceTools(
   { db, box }: WorkspaceToolsDeps,
   overrides: Partial<ToolsSettings> = {},
 ): WorkspaceTools {
-  const { connectTimeoutMs, callTimeoutMs, commandIdleMs, runtimeErrorChars } = { ...TOOLS_DEFAULTS, ...overrides };
+  const settings = { ...TOOLS_DEFAULTS, ...overrides };
+  const { connectTimeoutMs, callTimeoutMs, commandIdleMs, handleIdleMs, runtimeErrorChars } = settings;
+  /** Each isolated server's row as last read, as its handles' instances are dialled from it. */
+  let isolatedRows = new Map<string, McpServerConfig>();
+  // An expired handle's instance is closed by the next reconcile, which no longer loads it.
+  const handles = createHandleLedger(settings, () => {
+    pool.sync().catch((error: unknown) => console.error('[tools] closing an expired session failed:', error));
+  });
+
   /**
-   * Reads every server as a row to dial. A row that can't be opened is left out, so the rest still work.
+   * Reads every server as a row to dial, and a row for each open session handle: its server's, under the handle's
+   * key. A row that can't be opened is left out, so the rest still work. A handle whose server changed, went or is no
+   * longer isolated is closed.
    *
    * @returns The rows.
    */
   const load = async (): Promise<McpServerConfig[]> => {
     const rows = await db.select().from(servers);
-    return rows.flatMap((server) => {
+    const isolatedIds = new Set(
+      rows.filter(({ isolation }) => isolation === ServerIsolation.Handle).map(({ id }) => id),
+    );
+    const configs = rows.flatMap((server) => {
       try {
         return [poolRowOf(server, box)];
       } catch (error) {
@@ -106,6 +146,16 @@ export function createWorkspaceTools(
         throw error;
       }
     });
+    isolatedRows = new Map(configs.filter(({ id }) => isolatedIds.has(id)).map((config) => [config.id, config]));
+    handles.keepCurrent((serverId) => fingerprintOf(isolatedRows.get(serverId)));
+    const sessions = handles.list().flatMap(({ serverId, handle, key }): McpServerConfig[] => {
+      const config = isolatedRows.get(serverId);
+      // A handle's instance lives as long as its handle, so the pool's idle clock never stops it (0 is "never").
+      return config === undefined
+        ? []
+        : [{ ...config, id: key, slug: `session-${handle}`, label: `${config.label} (session)`, idleTimeoutMs: 0 }];
+    });
+    return [...configs, ...sessions];
   };
 
   const pool = new McpPool({
@@ -128,42 +178,60 @@ export function createWorkspaceTools(
     },
   });
 
-  const runtimes = createServerRuntimes(pool, runtimeErrorChars);
+  const runtimes = createServerRuntimes(pool, runtimeErrorChars, {
+    countOn: (serverId) => handles.countOn(serverId),
+    // The handles' instances are closed by the reconcile, which no longer loads them.
+    closeServer: async (serverId) => {
+      handles.closeServer(serverId);
+      await pool.sync();
+    },
+  });
 
   /**
    * Readies the workspace's servers. One that fails to connect stays in the answer, and offers nothing until it
    * connects.
    *
    * @param workspaceId - The workspace.
-   * @returns The workspace's servers, by id and name.
+   * @returns The workspace's servers, by id and name, and the ids of those isolated by handle.
    */
-  const readyServers = async (workspaceId: string): Promise<NamedServer[]> => {
+  const readyServers = async (workspaceId: string): Promise<{ servers: NamedServer[]; isolated: Set<string> }> => {
     await pool.sync();
     const rows = await db
-      .select({ serverId: workspaceServers.serverId })
+      .select({ serverId: workspaceServers.serverId, isolation: servers.isolation })
       .from(workspaceServers)
+      .innerJoin(servers, eq(servers.id, workspaceServers.serverId))
       .where(eq(workspaceServers.workspaceId, workspaceId));
     const ids = new Set(rows.map(({ serverId }) => serverId));
     await Promise.all([...ids].map((id) => pool.use(id, async () => undefined).catch(() => undefined)));
-    return pool
+    const ready = pool
       .state()
       .filter(({ id }) => ids.has(id))
       .map(({ id, slug }) => ({ id, name: slug }));
+    const isolated = new Set(
+      rows.filter(({ isolation }) => isolation === ServerIsolation.Handle).map(({ serverId }) => serverId),
+    );
+    return { servers: ready, isolated };
   };
 
   /**
    * Merges the instructions of the servers that are connected.
    *
    * @param servers - The workspace's servers.
+   * @param isolated - The ids of those isolated by handle, whose section says how to open a session.
    * @returns The merged instructions, or undefined when none of them gave any.
    */
-  const instructionsOf = (servers: readonly NamedServer[]): string | undefined => {
+  const instructionsOf = (servers: readonly NamedServer[], isolated: ReadonlySet<string>): string | undefined => {
     const nameOf = new Map(servers.map(({ id, name }) => [id, name]));
     return mergeInstructions(
       pool.state().flatMap(({ id, status, instructions }) => {
         const server = nameOf.get(id);
-        const isSaying = server !== undefined && status === 'ready' && instructions !== undefined;
-        return isSaying ? [{ server, instructions }] : [];
+        if (server === undefined || status !== 'ready') {
+          return [];
+        }
+        const own = instructions === undefined ? [] : [instructions];
+        const session = isolated.has(id) ? [sessionInstructions(handleIdleMs)] : [];
+        const said = [...own, ...session];
+        return said.length === 0 ? [] : [{ server, instructions: said.join('\n\n') }];
       }),
     );
   };
@@ -171,18 +239,26 @@ export function createWorkspaceTools(
   /**
    * Lists the tools of some servers as the door offers them.
    *
-   * @param scope - The servers' ids.
+   * @param servers - The servers.
+   * @param isolated - The ids of those isolated by handle.
    * @returns Their tools.
    */
-  const toolsOf = (scope: string[]): Tool[] => {
-    const inScope = new Set(scope);
-    return pool
-      .state()
-      .filter(({ id }) => inScope.has(id))
-      .flatMap(({ tools }) => tools)
-      .flatMap(({ qualified }) => {
+  const toolsOf = (servers: readonly NamedServer[], isolated: ReadonlySet<string>): Tool[] => {
+    const scope = servers.map(({ id }) => id);
+    const nameOf = new Map(servers.map(({ id, name }) => [id, name]));
+    return pool.state().flatMap(({ id, tools }) => {
+      const name = nameOf.get(id);
+      if (name === undefined) {
+        return [];
+      }
+      const isIsolated = isolated.has(id);
+      const offered = tools.flatMap(({ qualified }) => {
         const info = pool.describe(qualified, { servers: scope });
         if (info === undefined) {
+          return [];
+        }
+        if (isIsolated && clashesWithSessions(info.name, info.inputSchema)) {
+          console.error(`[tools] ${name}: left out ${info.name}, which clashes with its session tools`);
           return [];
         }
         const tool: Tool = {
@@ -194,6 +270,90 @@ export function createWorkspaceTools(
         };
         return [tool];
       });
+      return isIsolated ? withSessionTools((tool) => namespaced(name, tool), offered, handleIdleMs) : offered;
+    });
+  };
+
+  /**
+   * Answers `open_session` or `close_session` on a server isolated by handle.
+   *
+   * @param workspaceId - The workspace the call came through, which the handle belongs to.
+   * @param server - The server.
+   * @param tool - Which of the two.
+   * @param args - The call's arguments.
+   * @returns The new handle, or that it closed. A refusal is a result with `isError`.
+   */
+  const sessionCall = async (
+    workspaceId: string,
+    server: NamedServer,
+    tool: string,
+    args: unknown,
+  ): Promise<CallToolResult> => {
+    if (tool === OPEN_SESSION_TOOL) {
+      const fingerprint = fingerprintOf(isolatedRows.get(server.id));
+      if (fingerprint === undefined) {
+        return sessionResult(`${server.name} can't be reached, so no session can be opened on it.`, true);
+      }
+      const opened = handles.open(workspaceId, server.id, fingerprint);
+      try {
+        await pool.sync();
+        await pool.use(opened.key, async () => undefined);
+      } catch (error) {
+        handles.discard(opened.handle);
+        await pool.sync();
+        throw error;
+      }
+      return {
+        ...sessionResult(`Opened session ${opened.handle}.`),
+        structuredContent: { [SESSION_HANDLE_ARG]: opened.handle },
+      };
+    }
+    const { handle } = takeHandle(args);
+    if (handle === undefined) {
+      return sessionResult(`Pass the ${SESSION_HANDLE_ARG} to close.`, true);
+    }
+    handles.close(workspaceId, server.id, handle);
+    await pool.sync();
+    return sessionResult(`Closed session ${handle}.`);
+  };
+
+  /**
+   * Runs a tool of a server isolated by handle on the instance of the handle the call names.
+   *
+   * @param workspaceId - The workspace the call came through.
+   * @param server - The server.
+   * @param tool - The tool's name as the server gave it.
+   * @param args - The call's arguments, the handle among them.
+   * @param signal - Aborts the call.
+   * @returns The server's result.
+   */
+  const handleCall = async (
+    workspaceId: string,
+    server: NamedServer,
+    tool: string,
+    args: unknown,
+    signal: AbortSignal,
+  ): Promise<CallToolResult> => {
+    const { handle, rest } = takeHandle(args);
+    if (handle === undefined) {
+      return sessionResult(
+        `Pass ${SESSION_HANDLE_ARG}: call ${namespaced(server.name, OPEN_SESSION_TOOL)} for one, then pass it on ` +
+          'every call.',
+        true,
+      );
+    }
+    const { key } = handles.resolve(workspaceId, server.id, handle);
+    // Through `call`, so the pool counts it as the server's runtime reads it, under the name the instance gives it.
+    await pool.use(key, async () => undefined);
+    const qualified = pool
+      .state()
+      .find(({ id }) => id === key)
+      ?.tools.find(({ name }) => name === tool)?.qualified;
+    if (qualified === undefined) {
+      return sessionResult(`${server.name} has no tool ${tool} in this session.`, true);
+    }
+    const result = await pool.call(qualified, rest, { servers: [key], raw: true, signal });
+    return namespaceResultLinks(server.name, result);
   };
 
   return {
@@ -206,17 +366,28 @@ export function createWorkspaceTools(
     },
 
     open: async (workspaceId) => {
-      const servers = await readyServers(workspaceId);
+      const { servers, isolated } = await readyServers(workspaceId);
       const scope = servers.map(({ id }) => id);
+      const isolatedServers = servers.filter(({ id }) => isolated.has(id));
       const declare = (capability: 'prompts' | 'resources' | 'completions') =>
         serversWith(pool.state(), capability).some(({ id }) => scope.includes(id)) ? { [capability]: {} } : {};
       return {
         ...workspacePrompts(pool, servers),
         capabilities: { tools: {}, ...declare('prompts'), ...declare('resources'), ...declare('completions') },
-        instructions: instructionsOf(servers),
-        listTools: () => toolsOf(scope),
+        instructions: instructionsOf(servers, isolated),
+        listTools: () => toolsOf(servers, isolated),
         callTool: async (name, args, signal) => {
           try {
+            const session = routeName(name, isolatedServers);
+            const isSessionTool = session?.name === OPEN_SESSION_TOOL || session?.name === CLOSE_SESSION_TOOL;
+            if (session !== undefined && isSessionTool) {
+              return await sessionCall(workspaceId, session.server, session.name, args);
+            }
+            const info = pool.describe(name, { servers: scope });
+            const isolatedOwner = isolatedServers.find(({ id }) => id === info?.serverId);
+            if (info !== undefined && isolatedOwner !== undefined) {
+              return await handleCall(workspaceId, isolatedOwner, info.name, args, signal);
+            }
             const result = await pool.call(name, args, { servers: scope, raw: true, signal });
             const owner = servers.find(({ id }) => id === pool.describe(name, { servers: scope })?.serverId);
             return owner === undefined ? result : namespaceResultLinks(owner.name, result);
@@ -229,6 +400,9 @@ export function createWorkspaceTools(
 
     runtimes,
 
-    close: () => pool.shutdown(),
+    close: () => {
+      handles.clear();
+      return pool.shutdown();
+    },
   };
 }
