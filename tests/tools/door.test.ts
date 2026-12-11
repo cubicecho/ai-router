@@ -8,6 +8,7 @@ import { workspaceServers } from '../../server/db/tables/workspace-servers.ts';
 import { workspaces } from '../../server/db/tables/workspaces.ts';
 import { sealEntries } from '../../server/secrets/secret-box.ts';
 import { createToolsDoor, TOOLS_PATH, type ToolsDoor } from '../../server/tools/door.ts';
+import { NOTES_URI } from '../fixtures/fixture-tools.ts';
 import { closeTestDb, createTestBox, createTestDb, portOf, type TestDb } from '../helpers.ts';
 import { FIXTURE_HEADER, type HttpFixture, startHttpFixture } from './fixture-http.ts';
 
@@ -38,6 +39,7 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
     fixture = await startHttpFixture();
     const [alpha] = await db.insert(workspaces).values({ slug: 'alpha', name: 'Alpha' }).returning();
     const [beta] = await db.insert(workspaces).values({ slug: 'beta', name: 'Beta' }).returning();
+    await db.insert(workspaces).values({ slug: 'empty', name: 'Empty' });
     const [local] = await db
       .insert(servers)
       .values({
@@ -112,8 +114,10 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
       const { tools } = await client.listTools();
       expect(tools.map(({ name }) => name).sort()).toEqual([
         'local__echo',
+        'local__link',
         'local__secret',
         'remote__echo',
+        'remote__link',
         'remote__secret',
       ]);
       expect(tools.find(({ name }) => name === 'local__echo')?.description).toBe('Echoes its text.');
@@ -142,7 +146,58 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
       const beta = await connect({ fetch: (request) => fetch(request) }, { url: `${base}/mcp/w/beta` });
       const { tools } = await beta.listTools();
       await beta.close();
-      expect(tools.map(({ name }) => name).sort()).toEqual(['other__echo', 'other__secret']);
+      expect(tools.map(({ name }) => name).sort()).toEqual(['other__echo', 'other__link', 'other__secret']);
+    });
+
+    it('declares prompts and resources when the workspace’s servers do, and not otherwise', async () => {
+      expect(client.getServerCapabilities()).toMatchObject({ tools: {}, prompts: {}, resources: {} });
+      const empty = await connect({ fetch: (request) => fetch(request) }, { url: `${base}/mcp/w/empty` });
+      const capabilities = empty.getServerCapabilities();
+      await empty.close();
+      expect(capabilities?.prompts).toBeUndefined();
+      expect(capabilities?.resources).toBeUndefined();
+    });
+
+    it('lists the workspace’s servers’ prompts by server, and gets each from its server', async () => {
+      const { prompts } = await client.listPrompts();
+      expect(prompts.map(({ name }) => name).sort()).toEqual(['local__greet', 'remote__greet']);
+      const local = await client.getPrompt({ name: 'local__greet', arguments: { name: 'Ada' } });
+      const remote = await client.getPrompt({ name: 'remote__greet', arguments: { name: 'Ada' } });
+      expect(local.messages[0]?.content).toEqual({ type: 'text', text: 'stdio greets Ada' });
+      expect(remote.messages[0]?.content).toEqual({ type: 'text', text: 'http greets Ada' });
+    });
+
+    it('refuses a prompt or resource of a server the workspace does not have', async () => {
+      await expect(client.getPrompt({ name: 'other__greet', arguments: { name: 'Ada' } })).rejects.toThrow(
+        /no prompt other__greet/,
+      );
+      await expect(client.readResource({ uri: `other__${NOTES_URI}` })).rejects.toThrow(/no resource/);
+    });
+
+    it('lists the resources and templates by server, and reads each back from its server', async () => {
+      const { resources } = await client.listResources();
+      const { resourceTemplates } = await client.listResourceTemplates();
+      expect(resources.map(({ uri }) => uri).sort()).toEqual([`local__${NOTES_URI}`, `remote__${NOTES_URI}`]);
+      expect(resourceTemplates.map(({ uriTemplate }) => uriTemplate).sort()).toEqual([
+        `local__${NOTES_URI}/{id}`,
+        `remote__${NOTES_URI}/{id}`,
+      ]);
+      const notes = await client.readResource({ uri: `local__${NOTES_URI}` });
+      const note = await client.readResource({ uri: `remote__${NOTES_URI}/7` });
+      expect(notes.contents).toEqual([{ uri: `local__${NOTES_URI}`, text: 'stdio notes' }]);
+      expect(note.contents).toEqual([{ uri: `remote__${NOTES_URI}/7`, text: 'http note 7' }]);
+    });
+
+    it('namespaces the resources a tool result links to or embeds, so they read back through the door', async () => {
+      const result = await client.callTool({ name: 'remote__link', arguments: {} });
+      const content = 'content' in result ? result.content : [];
+      expect(content).toMatchObject([
+        { type: 'resource_link', uri: `remote__${NOTES_URI}` },
+        { type: 'resource', resource: { uri: `remote__${NOTES_URI}`, text: 'http notes' } },
+      ]);
+      const [link] = content;
+      const read = await client.readResource({ uri: link?.type === 'resource_link' ? link.uri : '' });
+      expect(read.contents).toMatchObject([{ text: 'http notes' }]);
     });
 
     it('restarts a command once its row changes', async () => {
