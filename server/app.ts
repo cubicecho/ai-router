@@ -56,7 +56,16 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features }:
   const runtime = tasks ?? createTaskRuntime({ db, publicUrl: `http://localhost:${LISTEN_DEFAULTS.port}` });
   const switches = features ?? createFeatureSwitches();
   const modelLists = createModelLists(box);
-  const graphql = createGraphQLHandler({ db, box, isProduction, tasks: runtime, features: switches, modelLists });
+  const tools = createToolsDoor({ db, box });
+  const graphql = createGraphQLHandler({
+    db,
+    box,
+    isProduction,
+    tasks: runtime,
+    features: switches,
+    modelLists,
+    serverRuntimes: tools.runtimes,
+  });
   const agentsGate = featureGate(switches, Feature.Agents);
 
   // Yoga reads a body Express already parsed, so the size cap goes here. Over it: 413.
@@ -69,7 +78,6 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features }:
     response.status(health.ok ? HttpStatus.Ok : HttpStatus.ServiceUnavailable).json(health);
   });
   app.use(MODELS_PATH, featureGate(switches, Feature.Models), createModelsDoor({ db, box, modelLists }));
-  const tools = createToolsDoor({ db, box });
   app.use(TOOLS_PATH, featureGate(switches, Feature.Tools), tools);
   const agentTools = createAgentToolsDoor(runtime);
   // `all` on the exact path: a workspace's tools under `/mcp/w/` are another door.

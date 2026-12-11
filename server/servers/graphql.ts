@@ -12,6 +12,7 @@ import { type SecretEntry, sealedAfter } from '../graphql/secret-entries.ts';
 import { selectedId } from '../graphql/selected-id.ts';
 import type { SealedEntries } from '../secrets/secret-box.ts';
 import { CHILD_ENV, CLIENT_NAME, poolRowOf, UnreachableServerError } from '../tools/server-rows.ts';
+import type { ServerRuntime } from '../tools/server-runtime.ts';
 
 const SERVERS_SDL = parse(`
   extend type Server {
@@ -19,6 +20,37 @@ const SERVERS_SDL = parse(`
     envNames: [String!]!
     "The names of the headers sent to the server. Their values are sealed and never served."
     headerNames: [String!]!
+    "What the server is doing in the app's pool now. Computed, not stored; its counts are since the app started."
+    runtime: ServerRuntime!
+  }
+
+  "What a server is doing in the app's pool."
+  enum ServerState {
+    "Not connected: not needed yet, stopped for idleness, or restarted and not needed since."
+    stopped
+    "Connecting: a command's child starting, or a url's handshake."
+    starting
+    "Connected and offering its tools."
+    running
+    "Its last connect failed or its child crashed. A later request tries again."
+    error
+  }
+
+  "A server's runtime in the app's pool. Counts are since the app started."
+  type ServerRuntime {
+    state: ServerState!
+    "A command's child's pid while it runs. Null for a url server, and while not running."
+    pid: Int
+    "When the running connection became ready. Null while not running."
+    startedAt: DateTime
+    "The end of the last error: the child's stderr, or why connecting failed. Null when none since a restart."
+    lastError: String
+    "The tools it offers, or offered last while stopped."
+    toolCount: Int!
+    "How many tool calls the app sent it."
+    callCount: Int!
+    "When the app sent it the last tool call. Null before the first."
+    lastCallAt: DateTime
   }
 
   extend type Mutation {
@@ -28,6 +60,8 @@ const SERVERS_SDL = parse(`
     setServerHeaders(id: UUID!, headers: [SecretEntryInput!]!): Server!
     "Connects to a server as it is saved, lists its tools, and hangs up."
     testServer(id: ID!): ServerTest!
+    "Closes the server's connection and child in the app's pool, so the next request that needs it starts it afresh."
+    restartServer(id: UUID!): ServerRuntime!
   }
 
   "What testing a server found."
@@ -153,6 +187,21 @@ async function testServer({ db, box }: GraphQLContext, id: string): Promise<Serv
 }
 
 /**
+ * Restarts a server in the tools door's pool.
+ *
+ * @param context - The request's context.
+ * @param id - The server.
+ * @returns Its runtime after the restart.
+ */
+async function restartServer({ db, serverRuntimes }: GraphQLContext, id: string): Promise<ServerRuntime> {
+  const [row] = await db.select({ id: servers.id }).from(servers).where(eq(servers.id, id));
+  if (row === undefined) {
+    throw notFound('Server not found.');
+  }
+  return serverRuntimes.restart(row.id);
+}
+
+/**
  * Adds the servers' hand-written fields.
  *
  * @param schema - The schema so far.
@@ -165,6 +214,8 @@ function extendServers(schema: GraphQLSchema): GraphQLSchema {
     sealedNames(parent, 'envSealed', context);
   serverFields.headerNames.resolve = (parent: SelectedServer, _args: unknown, context: GraphQLContext) =>
     sealedNames(parent, 'headersSealed', context);
+  serverFields.runtime.resolve = (parent: SelectedServer, _args: unknown, { serverRuntimes }: GraphQLContext) =>
+    serverRuntimes.runtimeOf(selectedId(parent, 'server', 'runtime'));
   const mutations = objectType(extended, 'Mutation').getFields();
   mutations.setServerEnv.resolve = (
     _parent: unknown,
@@ -173,6 +224,8 @@ function extendServers(schema: GraphQLSchema): GraphQLSchema {
   ) => replaceSealed(context, args.id, 'envSealed', args.env);
   mutations.testServer.resolve = (_parent: unknown, args: { id: string }, context: GraphQLContext) =>
     testServer(context, args.id);
+  mutations.restartServer.resolve = (_parent: unknown, args: { id: string }, context: GraphQLContext) =>
+    restartServer(context, args.id);
   mutations.setServerHeaders.resolve = (
     _parent: unknown,
     args: { id: string; headers: SecretEntry[] },

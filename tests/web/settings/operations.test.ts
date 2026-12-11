@@ -19,7 +19,7 @@ const SOURCE = FILES.map((file) => readFileSync(new URL(`../../../${file}`, impo
 const DOCUMENT = parse(SOURCE);
 
 /**
- * One operation as the UI's typed document sends it: the operation and the fragments it spreads.
+ * One operation as the UI's typed document sends it: the operation and every fragment it spreads, nested ones too.
  *
  * @param name - The operation's name.
  * @returns Its source.
@@ -31,11 +31,19 @@ function sourceOf(name: string): string {
   if (operation === undefined) {
     throw new Error(`No operation ${name}.`);
   }
-  const text = print(operation);
-  const fragments = DOCUMENT.definitions.filter(
-    (definition) => definition.kind === Kind.FRAGMENT_DEFINITION && text.includes(`...${definition.name.value}`),
+  const parts = [print(operation)];
+  const fragments = DOCUMENT.definitions.flatMap((definition) =>
+    definition.kind === Kind.FRAGMENT_DEFINITION ? [{ name: definition.name.value, text: print(definition) }] : [],
   );
-  return [text, ...fragments.map((fragment) => print(fragment))].join('\n');
+  // A fragment may spread another, so the set grows until nothing more is spread.
+  let added = true;
+  while (added) {
+    const spread = parts.join('\n');
+    const missing = fragments.filter(({ name, text }) => spread.includes(`...${name}`) && !parts.includes(text));
+    parts.push(...missing.map(({ text }) => text));
+    added = missing.length > 0;
+  }
+  return parts.join('\n');
 }
 
 describe('the settings pages’ operations', () => {

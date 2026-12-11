@@ -3,6 +3,7 @@ import type { DB } from '../db/client.ts';
 import type { ModelLists } from '../providers/model-lists.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import type { TaskRuntime } from '../tasks/runtime.ts';
+import type { ServerRuntimes } from '../tools/server-runtime.ts';
 
 /** What every resolver reads. There is no caller: the MVP has no auth. */
 export interface GraphQLContext {
@@ -15,4 +16,6 @@ export interface GraphQLContext {
   features: FeatureSwitches;
   /** Each provider's model list, shared with `/v1/models`: what `providerModels` reads and a provider's write drops. */
   modelLists: ModelLists;
+  /** The servers' runtimes in the tools door's pool: what `Server.runtime` reads and `restartServer` restarts. */
+  serverRuntimes: ServerRuntimes;
 }

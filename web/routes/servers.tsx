@@ -7,6 +7,8 @@ import { List } from '@/components/list';
 import { LoadState } from '@/components/load-state';
 import { Button } from '@/components/ui/button';
 import { Plus, Server } from '@/components/ui/icons';
+import { MS_PER_SECOND } from '@/consts';
+import { SERVERS_PAGE_DEFAULTS } from '@/defaults';
 import { formatCount } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { matchesSearch } from '@/lib/search';
@@ -20,9 +22,13 @@ import { SettingsTabLayout } from '@/shell/settings-tab-layout';
 /** Which dialog is open: none, a new server, or one server by id. */
 type Editing = { kind: 'none' } | { kind: 'new' } | { kind: 'edit'; server: ServerFieldsFragment };
 
-/** The MCP servers: search, add, edit, test and delete. */
+/** The MCP servers, with what each is doing, asked for again every few seconds: search, add, edit, test, restart and delete. */
 export function ServersRoute() {
-  const servers = useQuery({ queryKey: SERVERS_QUERY_KEYS.all, queryFn: () => request(ServersDocument) });
+  const servers = useQuery({
+    queryKey: SERVERS_QUERY_KEYS.all,
+    queryFn: () => request(ServersDocument),
+    refetchInterval: SERVERS_PAGE_DEFAULTS.pollSeconds * MS_PER_SECOND,
+  });
   const [editing, setEditing] = useState<Editing>({ kind: 'none' });
   const rows = servers.data?.servers ?? [];
   const search = useListSearch();

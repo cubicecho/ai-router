@@ -115,6 +115,8 @@ export interface ToolsSettings {
   maxRequestBodyBytes: number;
   /** How many distinct merged instructions `/mcp/w/<workspace>` keeps a server built for; the oldest goes first. */
   maxInstructionVariants: number;
+  /** How much of a server's last error `Server.runtime` keeps, from its end, in characters. */
+  runtimeErrorChars: number;
 }
 
 /** The tools' defaults. */
@@ -126,6 +128,7 @@ export const TOOLS_DEFAULTS: Readonly<ToolsSettings> = Object.freeze({
   testTimeoutMs: 15_000,
   maxRequestBodyBytes: 4_194_304,
   maxInstructionVariants: 64,
+  runtimeErrorChars: 2000,
 });
 
 /** How the app keeps its workers. */

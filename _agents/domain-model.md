@@ -85,7 +85,10 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   workspace and request. A `command` server's child is stopped once nothing has used it for
   `TOOLS_DEFAULTS.commandIdleMs` (5 minutes) plus the longest a call may take, and started again by the next request
   that needs it; a `url` server stays connected. A child that crashes starts again on a later request; changing the
-  row restarts it, deleting it stops it, and the app's shutdown closes every one.
+  row restarts it, deleting it stops it, `restartServer` closes it until the next request needs it, and the app's
+  shutdown closes every one. `Server.runtime` reads its state (`ServerState`: `stopped`, `starting`, `running`,
+  `error`), pid, last error and call counts from the pool, never from a stored row; the counts start again with the
+  app.
 - **A provider's key and headers / a server's env and headers:** written only through `setProviderApiKey`,
   `setProviderHeaders`, `setServerEnv`, `setServerHeaders`, sealed before they are stored; read back only as
   `hasApiKey`, `headerNames`, `envNames`. A write of headers or env names every entry it leaves: each with a new
