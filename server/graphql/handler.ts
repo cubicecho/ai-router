@@ -2,6 +2,7 @@ import { graphqlLogger, REQUEST_ID, useOperationLimits } from '@cubicecho/server
 import { createYoga } from 'graphql-yoga';
 import type { FeatureSwitches } from '../app/features.ts';
 import type { DB } from '../db/client.ts';
+import type { ModelLists } from '../providers/model-lists.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import type { TaskRuntime } from '../tasks/runtime.ts';
 import { createSchema } from './build-schema.ts';
@@ -20,16 +21,19 @@ export interface GraphQLHandlerDeps {
   tasks: TaskRuntime;
   /** Which parts of the app are on. */
   features: FeatureSwitches;
+  /** Each provider's model list, the one `/v1/models` reads. */
+  modelLists: ModelLists;
 }
 
 /**
  * Builds the Yoga handler for /graphql.
  *
- * @param deps - The database, the secret box, whether this is production, the task runtime and the switches.
+ * @param deps - The database, the secret box, whether this is production, the task runtime, the switches and the
+ *   model lists.
  * @returns The Yoga instance, callable as Express middleware.
  */
-export function createGraphQLHandler({ db, box, isProduction, tasks, features }: GraphQLHandlerDeps) {
-  const context: GraphQLContext = { db, box, tasks, features };
+export function createGraphQLHandler({ db, box, isProduction, tasks, features, modelLists }: GraphQLHandlerDeps) {
+  const context: GraphQLContext = { db, box, tasks, features, modelLists };
   return createYoga<Record<string, unknown>, GraphQLContext>({
     schema: createSchema(db),
     graphqlEndpoint: GRAPHQL_PATH,

@@ -71,14 +71,31 @@ export const PROVIDER_CALL_DEFAULTS: Readonly<ProviderCallSettings> = Object.fre
 export interface ModelsDoorSettings {
   /** The largest chat body it takes, as `express.json` reads it. A call carries the whole conversation. */
   bodyLimit: string;
-  /** How long `/v1/models` waits for each provider's model list, in seconds. One that takes longer is left out. */
-  listTimeoutSeconds: number;
+  /** How long a provider may take to answer `/v1/props`, in seconds. */
+  propsTimeoutSeconds: number;
 }
 
 /** The models door's defaults. */
 export const MODELS_DOOR_DEFAULTS: Readonly<ModelsDoorSettings> = Object.freeze({
   bodyLimit: '32mb',
-  listTimeoutSeconds: 5,
+  propsTimeoutSeconds: 10,
+});
+
+/** Each provider's model list, as `/v1/models` and `providerModels` read it. */
+export interface ModelListSettings {
+  /**
+   * How long a provider may take to list its models, in seconds, and then each llama.cpp model's `/props`. One that
+   * takes longer is left out of `/v1/models`.
+   */
+  timeoutSeconds: number;
+  /** How long a provider's answer is kept in memory, a failure included, in seconds. */
+  cacheSeconds: number;
+}
+
+/** The model list defaults. */
+export const MODEL_LIST_DEFAULTS: Readonly<ModelListSettings> = Object.freeze({
+  timeoutSeconds: 5,
+  cacheSeconds: 60,
 });
 
 /** Reaching the MCP servers a workspace's `/mcp/w/<workspace>` offers tools from. */

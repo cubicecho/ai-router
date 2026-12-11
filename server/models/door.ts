@@ -2,13 +2,17 @@ import { errorMessage } from '@cubicecho/server-kit/graphql';
 import express, { type Response as ExpressResponse, type NextFunction, type Request, Router } from 'express';
 import type { DB } from '../db/client.ts';
 import { MODELS_DOOR_DEFAULTS, type ModelsDoorSettings } from '../defaults.ts';
+import { propsUrl } from '../providers/ask-models.ts';
+import type { ModelLists } from '../providers/model-lists.ts';
+import { providerHeaders } from '../providers/reach.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import { DoorFailure, refuse } from './failures.ts';
-import { forwardToProvider } from './forward.ts';
-import { findListedModel, findProviderModel, listProviderModels } from './provider-models.ts';
+import { forwardToProvider, relayFromProvider } from './forward.ts';
+import { findListedModel, findProviderModel, type ListedModel, listProviderModels } from './provider-models.ts';
 
 // The app's /v1: OpenAI's API, for apps. Every model is `<provider>/<model>`, and any JSON POST that names one (chat
-// completions, embeddings, responses) goes straight to its provider, at the same path under its base URL.
+// completions, embeddings, responses) goes straight to its provider, at the same path under its base URL. llama.cpp's
+// `/props` is answered too, by the provider the model names.
 
 /** Where the models door is mounted. */
 export const MODELS_PATH = '/v1';
@@ -18,6 +22,8 @@ export interface ModelsDoorDeps {
   db: DB;
   /** Opens providers' keys. */
   box: SecretBox;
+  /** Each provider's model list, kept for a while. */
+  modelLists: ModelLists;
 }
 
 /** body-parser's error types for a body over the limit, and one that is not JSON. */
@@ -46,12 +52,12 @@ function isModelBody(body: unknown): body is ModelBody {
 /**
  * OpenAI's model object.
  *
- * @param id - The name a caller sends as `model`.
- * @param ownedBy - The provider's name.
- * @returns The object.
+ * @param model - The model as listed.
+ * @returns The object, with `context_length` when the provider said the window it serves the model in.
  */
-function modelObject(id: string, ownedBy: string): Record<string, unknown> {
-  return { id, object: 'model', created: 0, owned_by: ownedBy };
+function modelObject({ id, ownedBy, contextLength }: ListedModel): Record<string, unknown> {
+  const object = { id, object: 'model', created: 0, owned_by: ownedBy };
+  return contextLength === null ? object : { ...object, context_length: contextLength };
 }
 
 /**
@@ -101,28 +107,54 @@ function providerPath(segments: readonly string[], originalUrl: string): string 
  *
  * @param deps - The database, and the box that opens providers' keys.
  * @param overrides - The door's settings, for a test.
- * @returns The router: `GET /models`, `GET /models/<id>` and every JSON `POST` that names a model, with OpenAI's
+ * @returns The router: `GET /models`, `GET /models/<id>`, `GET /props` and every JSON `POST` that names a model, with OpenAI's
  *   error envelope on every refusal.
  */
-export function createModelsDoor({ db, box }: ModelsDoorDeps, overrides: Partial<ModelsDoorSettings> = {}): Router {
-  const { bodyLimit, listTimeoutSeconds } = { ...MODELS_DOOR_DEFAULTS, ...overrides };
+export function createModelsDoor(
+  { db, box, modelLists }: ModelsDoorDeps,
+  overrides: Partial<ModelsDoorSettings> = {},
+): Router {
+  const { bodyLimit, propsTimeoutSeconds } = { ...MODELS_DOOR_DEFAULTS, ...overrides };
   const router = Router();
 
   router.get('/models', async (_request, response) => {
-    const models = await listProviderModels(db, box, listTimeoutSeconds);
-    const data = models.map(({ id, ownedBy }) => modelObject(id, ownedBy));
-    response.json({ object: 'list', data });
+    const models = await listProviderModels(db, modelLists);
+    response.json({ object: 'list', data: models.map(modelObject) });
   });
 
   router.get('/models/*id', async (request, response) => {
     const id = request.params.id.join('/');
-    const model = await findListedModel(db, box, id, listTimeoutSeconds);
+    const model = await findListedModel(db, modelLists, id);
     if (model === undefined) {
       const said = `The model "${id}" is not listed. The models are on GET /v1/models.`;
       refuse(response, DoorFailure.ModelNotFound, said);
       return;
     }
-    response.json(modelObject(model.id, model.ownedBy));
+    response.json(modelObject(model));
+  });
+
+  router.get('/props', async (request, response) => {
+    const { model } = request.query;
+    const namesModel = typeof model === 'string' && model !== '';
+    if (!namesModel) {
+      refuse(response, DoorFailure.BadRequest, 'GET /v1/props takes ?model=<provider>/<model>.', 'model');
+      return;
+    }
+    const providerModel = await findProviderModel(db, model);
+    if (providerModel === undefined) {
+      const said = `The model "${model}" is no <provider>/<model> of a known provider. The models are on GET /v1/models.`;
+      refuse(response, DoorFailure.ModelNotFound, said, 'model');
+      return;
+    }
+    const { provider } = providerModel;
+    const sent = {
+      provider,
+      url: propsUrl(provider, providerModel.model),
+      request: { method: 'GET', headers: providerHeaders(provider, box) },
+      timeoutSeconds: propsTimeoutSeconds,
+      callerGone: callerGoneSignal(response),
+    };
+    await relayFromProvider(sent, response);
   });
 
   router.post('/*path', express.json({ limit: bodyLimit }), async (request, response) => {
@@ -149,7 +181,7 @@ export function createModelsDoor({ db, box }: ModelsDoorDeps, overrides: Partial
   });
 
   router.use((request: Request, response: ExpressResponse) => {
-    const said = `${request.method} ${request.originalUrl} is not served. /v1 serves GET /models, GET /models/<id> and a JSON POST to any provider path.`;
+    const said = `${request.method} ${request.originalUrl} is not served. /v1 serves GET /models, GET /models/<id>, GET /props?model=<id> and a JSON POST to any provider path.`;
     refuse(response, DoorFailure.NotFound, said);
   });
 

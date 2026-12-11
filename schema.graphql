@@ -485,6 +485,23 @@ input MachineOrderBy {
   updatedAt: InnerOrder
 }
 
+"""Why a provider's models are left out of /v1/models."""
+enum ModelListSkipReason {
+  bad_answer
+  refused_key
+  timeout
+  unreachable
+}
+
+"""Why a provider's models are left out of /v1/models, and what it said."""
+type ModelListSkipped {
+  """
+  What happened, for a person, such as: The provider answered 401 Unauthorized.
+  """
+  message: String!
+  reason: ModelListSkipReason!
+}
+
 type Mutation {
   createProvider(values: CreateProviderInput!): Provider!
   createProviders(values: [CreateProviderInput!]!): [Provider!]!
@@ -739,6 +756,29 @@ type ProviderMinAggregate {
   updatedAt: DateTime
 }
 
+"""One model a provider lists."""
+type ProviderModel {
+  """
+  The window it is served in, in tokens, when the provider says (llama.cpp's /props); null otherwise.
+  """
+  contextLength: Int
+
+  """
+  The model as the provider names it, such as qwen3:32b. On /v1 it is <provider>/<id>.
+  """
+  id: String!
+}
+
+"""A provider's models as /v1/models sees them."""
+type ProviderModelList {
+  """Its models, in its order. Empty when it was skipped."""
+  models: [ProviderModel!]!
+  provider: Provider!
+
+  """Why /v1/models leaves it out; null when it answered."""
+  skipped: ModelListSkipped
+}
+
 input ProviderOrderBy {
   baseUrl: InnerOrder
   createdAt: InnerOrder
@@ -790,6 +830,11 @@ type Query {
     where: MachineFilters
   ): [MachineGroupBy!]!
   provider(offset: Int, orderBy: ProviderOrderBy, where: ProviderFilters): Provider
+
+  """
+  Every provider's models as /v1/models sees them, by name. Each list is kept for a minute; refresh asks every provider now.
+  """
+  providerModels(refresh: Boolean! = false): [ProviderModelList!]!
   providers(
     """
     Keyset pagination: only return rows strictly after this cursor (a row's `cursor` field from a previous page, under the same orderBy).
