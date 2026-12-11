@@ -45,6 +45,8 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 
 - **A person**, through the web app and `/graphql`: sets workspaces, providers, servers and runners up, and watches
   the machines (Attach is on the Machines page). There is no auth: whoever reaches the port is this actor.
+- **An agent setting the app up**, through `/admin/mcp`: the same management as a person, over the same schema, as a
+  curated list of MCP tools (`server/admin-mcp/tools.ts`). It writes sealed values and reads only their names.
 - **An app**, through `/v1` (every provider's models as `<provider>/<model>`), `/mcp/w/<workspace>` (a workspace's
   servers' tools, prompts and resources) and root `/mcp` (`list_agents`, and `run_agent` to start, check on, steer,
   continue or stop a task; MCP tasks for a client that declares the extension). Hanging up never stops a task;
@@ -165,6 +167,6 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 
 ## Glossary
 
-- **Door:** an HTTP entry point other than `/graphql`: `/v1`, `/mcp/w/<workspace>`, `/mcp`, `/workers/*`, `/runs/*`.
+- **Door:** an HTTP entry point other than `/graphql`: `/v1`, `/mcp/w/<workspace>`, `/mcp`, `/admin/mcp`, `/workers/*`, `/runs/*`.
 - **Sealed:** encrypted at rest with the sealing key (AES-256-GCM). Owner: `server/secrets/secret-box.ts`.
 - **Step:** one of the four build steps in the design. Step 1 is the app, its tables, its schema and the UI shell.
