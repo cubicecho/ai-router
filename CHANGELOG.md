@@ -1,3 +1,10 @@
+# [0.38.0](https://github.com/cubicecho/ai-router/compare/v0.37.0...v0.38.0) (2026-12-11)
+
+
+### Features
+
+* **runs:** stop runs past a running time limit, and prune old run events ([42c0573](https://github.com/cubicecho/ai-router/commit/42c0573645304ed11b858e58e613e80f53f5982b))
+
 # [0.37.0](https://github.com/cubicecho/ai-router/compare/v0.36.0...v0.37.0) (2026-12-11)
 
 
