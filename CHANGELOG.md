@@ -1,3 +1,10 @@
+## [0.54.1](https://github.com/cubicecho/ai-router/compare/v0.54.0...v0.54.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **tools:** list output schemas and answer 2025 clients in their shape ([09c80ac](https://github.com/cubicecho/ai-router/commit/09c80ac3fa5561c3eaae646ebc009fb64bc57743))
+
 # [0.54.0](https://github.com/cubicecho/ai-router/compare/v0.53.0...v0.54.0) (2026-12-11)
 
 
