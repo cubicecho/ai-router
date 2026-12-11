@@ -1,5 +1,5 @@
 // GraphQL over HTTP, as the web app sends it: setting a workspace up, and reading a task back. Tasks are driven
-// through /agents (agents.ts).
+// through root /mcp's `run_agent` (agents.ts).
 
 /**
  * Runs an operation on the app's `/graphql` and returns its data.

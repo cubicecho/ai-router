@@ -1,7 +1,7 @@
 import { EventEmitter, on } from 'node:events';
 import type { Task } from '../db/tables/tasks.ts';
 
-/** A run event as stored, and as `/agents` streams it. */
+/** A run event as stored. */
 export interface RunEventRow {
   runId: string;
   seq: number;

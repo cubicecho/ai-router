@@ -4,7 +4,7 @@ The app serves OpenAI's API at `/v1`, for apps, as llm-router's plain `/v1` does
 provider's models, by `<provider>/<model>`. Point an OpenAI client's base URL at it, such as
 `http://ai-router.lan:3000/v1`. There is no key: use it only on a network you trust.
 
-Agents (a workspace's tools and one of its runners) are not models here: they are on `/agents`.
+Agents (a workspace's tools and one of its runners) are not models here: they are tools on root `/mcp` ([mcp.md](mcp.md)).
 
 The same door is served again under a workspace, at `/v1/w/<workspace>` (`http://ai-router.lan:3000/v1/w/default`):
 everything below holds there too, and the calls made through it are counted to that workspace (see "Usage"). It is

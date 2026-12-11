@@ -199,7 +199,7 @@ export async function startTask(runtime: TaskRuntime, input: StartTaskInput): Pr
  * @param messages - The conversation.
  * @returns The text, or undefined when the conversation ends any other way.
  */
-export function lastUserText(messages: readonly ChatMessage[]): string | undefined {
+function lastUserText(messages: readonly ChatMessage[]): string | undefined {
   const last = messages.at(-1);
   if (last?.role !== MessageRole.User) {
     return undefined;

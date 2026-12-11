@@ -1,7 +1,6 @@
 import { checkHealth, createStaticHandler, HTTP_DEFAULTS, HttpStatus } from '@cubicecho/server-kit/http';
 import express, { type Express } from 'express';
 import { AGENT_TOOLS_PATH, createAgentToolsDoor } from './agent-tools/door.ts';
-import { AGENTS_PATH, createAgentDoors } from './agents/doors.ts';
 import { createFeatureSwitches, type FeatureSwitches, featureGate } from './app/features.ts';
 import { Feature } from './app/vocabulary.ts';
 import { version } from './config.ts';
@@ -99,7 +98,6 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features, u
     express.json({ limit: AGENT_TOOLS_DEFAULTS.maxRequestBodyBytes }),
     (request, response) => agentTools(request, response),
   );
-  app.use(AGENTS_PATH, agentsGate, createAgentDoors(runtime));
   app.use(WORKERS_PATH, agentsGate, createWorkerDoors(runtime));
   app.use(RUNS_PATH, agentsGate, createRunDoors(runtime));
   if (staticDir !== undefined) {

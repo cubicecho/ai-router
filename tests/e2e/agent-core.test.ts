@@ -4,16 +4,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RunEventKind } from '@cubicecho/agent-core';
-import { HttpStatus } from '@cubicecho/server-kit/http';
+import { McpTaskStatus } from '../../server/agent-tools/vocabulary.ts';
+import type { TasksClient } from '../agent-tools/tasks-client.ts';
 import { closeTestDb, createTestDb, type TestDb } from '../helpers.ts';
 import { startTestApp, type TestApp } from '../tasks/fixtures.ts';
-import { type Answered, askAgent } from './agents.ts';
+import { type Answered, askAgent, connectAgents } from './agents.ts';
 import { createWorkspace, gql, readTask, setRunners, transcriptOf } from './graphql.ts';
 import { SCRIPTED_PROVIDER_KEY, type ScriptedProvider, startScriptedProvider } from './scripted-provider.ts';
 
 // The whole path, as an install runs it: the app on a port with its own address as the public URL, set up over
-// /graphql; the worker program as a child process; a provider and an MCP server of its own. Nothing is a stand-in
-// but the model, which follows a script.
+// /graphql; the worker program as a child process; a provider and an MCP server of its own; an agent calling
+// `run_agent` on root /mcp. Nothing is a stand-in but the model, which follows a script.
 
 /** How long a task may take: the worker dials in, claims, and starts a child per run. */
 const TASK_TIMEOUT_MS = 30_000;
@@ -28,6 +29,7 @@ let db: TestDb;
 let app: TestApp;
 let provider: ScriptedProvider;
 let worker: ChildProcess;
+let client: TasksClient;
 let root: string;
 /** What the worker program printed, for a failure's message. */
 let workerOutput = '';
@@ -83,9 +85,11 @@ beforeAll(async () => {
   worker.stderr?.on('data', (chunk) => {
     workerOutput += String(chunk);
   });
+  client = await connectAgents(app.base);
 });
 
 afterAll(async () => {
+  await client.close();
   if (worker.exitCode === null) {
     const exited = new Promise((resolve) => worker.once('exit', resolve));
     worker.kill('SIGTERM');
@@ -101,30 +105,23 @@ afterAll(async () => {
  * Asks the workspace's agent, with what the worker said on a failure.
  *
  * @param ask - The call.
- * @returns Its answer, once it is 200.
+ * @returns Its answer, once it completed without an error.
  */
 async function answered(ask: Promise<Answered>): Promise<Answered> {
   const answer = await ask;
-  if (answer.status !== HttpStatus.Ok) {
-    throw new Error(`The agent answered ${answer.status}: ${answer.content}\nThe worker said:\n${workerOutput}`);
+  const isAnswer = answer.status === McpTaskStatus.Completed && !answer.isError;
+  if (!isAnswer) {
+    throw new Error(`The agent's task is ${answer.status}: ${answer.content}\nThe worker said:\n${workerOutput}`);
   }
   return answer;
 }
 
 describe('end to end, on agent-core', () => {
   it(
-    'runs a task from a conversation with a tool call, streams and stores its events and answer, and continues it',
+    'runs a task with a tool call, stores its events and answer, and continues it',
     async () => {
       const first = await answered(
-        askAgent(
-          app.base,
-          'work/model-1',
-          [
-            { role: 'system', content: 'Be brief.' },
-            { role: 'user', content: 'Echo hi, then answer.' },
-          ],
-          { stream: true },
-        ),
+        askAgent(client, 'work/model-1', 'Echo hi, then answer.', { system: 'Be brief.', timeoutMs: TASK_TIMEOUT_MS }),
       );
       expect(first.content).toBe('Answer 2');
       const done = await readTask(app.base, first.taskId);
@@ -132,7 +129,6 @@ describe('end to end, on agent-core', () => {
 
       const [run] = done.runs;
       expect(run).toMatchObject({
-        id: first.runId,
         status: 'completed',
         harness: 'agent-core',
         workerName: 'e2e-worker',
@@ -142,10 +138,6 @@ describe('end to end, on agent-core', () => {
       expect(kinds).toContain(RunEventKind.ToolResult);
       const result = run?.events.find((event) => event.kind === RunEventKind.ToolResult);
       expect(JSON.stringify(result?.data)).toContain('stdio: hi');
-      // The stream carried every stored event, in order, under the run's id and seq.
-      expect(first.events.map((event) => event.kind)).toEqual(kinds);
-      expect(first.events.map((event) => event.seq)).toEqual(kinds.map((_kind, index) => index + 1));
-      expect(first.events.every((event) => event.runId === first.runId)).toBe(true);
       // The model was offered the workspace's tools, by the names /mcp gives them, after the caller's prompt.
       const tools = (provider.calls[0]?.tools ?? []) as { function: { name: string } }[];
       const offered = tools.map((tool) => tool.function.name);
@@ -158,11 +150,12 @@ describe('end to end, on agent-core', () => {
         ['assistant', 'Answer 2'],
       ]);
 
-      const next = await answered(askAgent(app.base, 'work/model-1', 'And again.', { taskId: first.taskId }));
+      const next = await answered(
+        askAgent(client, 'work/model-1', 'And again.', { taskId: first.taskId, timeoutMs: TASK_TIMEOUT_MS }),
+      );
       expect(next).toMatchObject({ taskId: first.taskId, content: 'Answer 3' });
       const continued = await readTask(app.base, first.taskId);
       expect(continued.runs).toHaveLength(2);
-      expect(next.runId).toBe(continued.runs[1]?.id);
       expect(transcriptOf(continued).slice(-2)).toEqual([
         ['user', 'And again.'],
         ['assistant', 'Answer 3'],
@@ -174,9 +167,9 @@ describe('end to end, on agent-core', () => {
   );
 
   it(
-    'answers a plain chat completion on a runner through a task on the worker',
+    'answers a one-message call through a task on the worker',
     async () => {
-      const answer = await answered(askAgent(app.base, 'work/model-1', 'Quick one.'));
+      const answer = await answered(askAgent(client, 'work/model-1', 'Quick one.', { timeoutMs: TASK_TIMEOUT_MS }));
       const expected = `Answer ${provider.calls.length}`;
       expect(answer.content).toBe(expected);
       const task = await readTask(app.base, answer.taskId);

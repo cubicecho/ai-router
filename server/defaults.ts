@@ -183,8 +183,6 @@ export const WORKER_DEFAULTS: Readonly<WorkerSettings> = Object.freeze({
 export interface TaskSettings {
   /** The longest title made from a task's first message, in characters. */
   titleLength: number;
-  /** How long an `/agents` chat completion waits for its task to settle before it gives up. The task goes on. */
-  chatTimeoutMs: number;
   /**
    * How long a task queued again waits for the worker that ran its latest run, while that worker is online, may take
    * it and is under its limit, before any other worker may take it.
@@ -195,7 +193,6 @@ export interface TaskSettings {
 /** The tasks' defaults. */
 export const TASK_DEFAULTS: Readonly<TaskSettings> = Object.freeze({
   titleLength: 80,
-  chatTimeoutMs: 600_000,
   lastWorkerGraceMs: 3000,
 });
 
@@ -223,20 +220,6 @@ export const AGENT_TOOLS_DEFAULTS: Readonly<AgentToolsSettings> = Object.freeze(
   checkWaitMs: 30_000,
   // 1 MiB.
   maxRequestBodyBytes: 1_048_576,
-});
-
-/** The agents door, `/agents`. */
-export interface AgentsDoorSettings {
-  /** The largest chat body it takes, as `express.json` reads it. A new task carries the whole conversation. */
-  bodyLimit: string;
-  /** How often an open stream gets a heartbeat comment, so a proxy doesn't close one waiting on a worker. */
-  heartbeatMs: number;
-}
-
-/** The agents door's defaults. */
-export const AGENTS_DOOR_DEFAULTS: Readonly<AgentsDoorSettings> = Object.freeze({
-  bodyLimit: '32mb',
-  heartbeatMs: 15_000,
 });
 
 /** Attach: a run's terminal, as the `/runs` doors serve it. */

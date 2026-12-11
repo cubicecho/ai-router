@@ -11,9 +11,9 @@ import { isUuid } from '../workers/uuid.ts';
 /** What separates an agent's workspace from its runner in its name: `home/qwen3`. */
 const SEPARATOR = '/';
 
-/** An agent, as `/agents/models` lists it. */
+/** An agent, as `list_agents` lists it. */
 export interface Agent {
-  /** What a caller sends as `model`: `<workspace>/<runner>`. */
+  /** What a caller names it by in `run_agent`: `<workspace>/<runner>`. */
   name: string;
   workspaceId: string;
   workspaceSlug: string;

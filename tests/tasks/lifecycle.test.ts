@@ -85,7 +85,7 @@ describe('a task, start to finish', () => {
     await worker.connect();
     const task = await startTask(app.tasks, { workspace: 'work', message: 'Say hello.\nAnd more.', runnerId });
     expect(task).toMatchObject({ status: TaskStatus.Queued, title: 'Say hello.' });
-    // Nothing sets a task's prompt yet but its caller's system messages, which /agents will hand over.
+    // startTask takes no prompt (run_agent's `system` goes through startConversation), so the test writes one.
     await db.update(tasks).set({ systemPrompt: 'Be brief.' }).where(eq(tasks.id, task.id));
     await vi.waitFor(() => expect(worker.messages).toContainEqual({ type: ChannelMessageType.Wake }));
 
