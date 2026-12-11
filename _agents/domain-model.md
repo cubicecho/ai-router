@@ -103,6 +103,11 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 - **A 2025-era client's MCP session on `/mcp/w/<workspace>`:** opened by its `initialize`, bound to the workspace it
   was opened through, kept in memory until the client deletes it, 30 minutes with nothing in flight, or a restart. See
   [`docs/tools.md`](docs/tools.md).
+- **A resource subscription on `/mcp/w/<workspace>`:** held by a 2025-era session (`resources/subscribe`) or a
+  2026-07-28 listen stream (its filter's `resourceSubscriptions`), on a namespaced URI. The door subscribes the server
+  when the first client wants the URI and unsubscribes when the last lets go, by unsubscribing or by its session or
+  stream closing; a server that reconnects is subscribed again. A session's log level lives as long as the session.
+  Kept in memory (`server/tools/server-signals.ts`). See [`docs/tools.md`](docs/tools.md).
 - **A usage count:** made by the first answered `/v1` call of its day, provider, model and workspace, added to by
   each one after, off the answer's path; deleted by `resetUsage` or with its provider or workspace.
 - **A try:** one tool call, resource read or prompt get made by hand from a server's page (`callServerTool`,
@@ -133,6 +138,8 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   `TOOLS_DEFAULTS.maxHandlesPerServer` (16) are open on one server. Two handles never share an instance.
 - A 2025-era session on `/mcp/w/<workspace>` is served only through the workspace it was opened in; through another,
   it is answered as unknown.
+- A workspace's notifications (list changes, log lines, resource updates) reach only that workspace's clients: each
+  workspace has its own MCP handler. A resource update reaches only the clients subscribed to its URI.
 - A server's question reaches only the client of the call that caused it: a waiting call is resumed only by the
   random `requestState` it was given, through its own workspace and for its own tool, once.
 - A task's messages are numbered 1, 2, … without repeats (`uq_task_messages_task_id_seq`); only the app writes them.
@@ -154,7 +161,7 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   no timeline.
 - A worker name is one worker id, and a machine name one machine id, for as long as their rows live.
 - The channel registry, the live bus, the terminals, the model lists, the session handles, `/mcp/w`'s 2025-era
-  sessions, the calls waiting on an answer and the providers that refused `stream_options.include_usage` are in
+  sessions and resource subscriptions, the calls waiting on an answer and the providers that refused `stream_options.include_usage` are in
   memory: the app runs as one process.
 - Usage is written only by `/v1`, never by generated mutations, and a count that fails to be written never fails the
   call. Tokens are only what the provider reported; a call whose answer reported none counts as a call.
