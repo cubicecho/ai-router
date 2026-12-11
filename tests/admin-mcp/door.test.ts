@@ -9,6 +9,7 @@ import { seedWorkspace, startTestApp, type TestApp } from '../tasks/fixtures.ts'
 
 /** What every tool list must offer, by MCP name. */
 const CURATED = [
+  'clear_server_activity',
   'create_provider',
   'create_server',
   'create_workspace',
@@ -20,6 +21,7 @@ const CURATED = [
   'providers',
   'restart_server',
   'runs',
+  'server_activity',
   'servers',
   'set_provider_api_key',
   'set_provider_headers',
@@ -126,6 +128,10 @@ describe.each(BOTH_ERAS)('/admin/mcp, %s era', (_era, connect) => {
       }),
     ]);
     expect(listed.data.servers[0]).not.toHaveProperty('activity');
+    const activity = await call(client, 'server_activity', { id: serverId });
+    expect(activity.data.servers).toEqual([expect.objectContaining({ id: serverId, activity: [] })]);
+    const off = await call(client, 'update_server', { where: { id: { eq: serverId } }, set: { enabled: false } });
+    expect(off.data.updateServer).toEqual(expect.objectContaining({ id: serverId, enabled: false }));
   });
 
   it('writes secrets and never answers with them', async () => {

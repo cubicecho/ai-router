@@ -24,6 +24,7 @@ export const ADMIN_TOOLS: readonly string[] = Object.freeze([
   'Mutation.setServerEnv',
   'Mutation.setServerHeaders',
   'Mutation.restartServer',
+  'Mutation.clearServerActivity',
   'Mutation.testServer',
   'Mutation.createWorkspace',
   'Mutation.updateWorkspace',
@@ -38,12 +39,13 @@ export const ADMIN_TOOLS: readonly string[] = Object.freeze([
 ]);
 
 /**
- * The tools written by hand: `servers`, with its runtime and workspaces but not its activity, whose recent calls would
- * fill the answer.
+ * The tools written by hand: \`servers\`, with its runtime and workspaces but not its activity, whose recent calls would
+ * fill the answer; and `server_activity`, one server's recent calls, as many as asked for.
  */
 export const ADMIN_OPERATIONS = `
-# Every MCP server: how it is reached, the names of its env and headers (never their values), its runtime and the
-# workspaces it is in. Set env with \`set_server_env\` and headers with \`set_server_headers\`.
+# Every MCP server: how it is reached, whether it is on, the names of its env and headers (never their values), its
+# runtime and the workspaces it is in. Turn one on or off with \`update_server\`'s \`enabled\`. Set env with
+# \`set_server_env\` and headers with \`set_server_headers\`.
 query servers(
   # Which servers: such as \`{ name: { eq: "notes" } }\`.
   $where: ServerFilters
@@ -59,12 +61,34 @@ query servers(
     args
     url
     isolation
+    enabled
     envNames
     headerNames
     createdAt
     updatedAt
     runtime { state pid startedAt toolCount callCount handles lastCallAt lastError }
     workspaces { id slug name }
+  }
+}
+
+# One server's newest calls through a workspace's door and tries by hand, newest first. Kept in memory, so lost on
+# restart; never its sealed env or headers. Forget them with \`clear_server_activity\`.
+query serverActivity(
+  # The server, from \`servers\`.
+  $id: UUID!
+  # How many calls, newest first.
+  $limit: Int = 20
+  # Only this MCP method: tools/call, resources/read, prompts/get or completion/complete.
+  $method: String
+  # Only the calls that worked (true) or failed (false).
+  $ok: Boolean
+) {
+  servers(where: { id: { eq: $id } }) {
+    id
+    name
+    activity(limit: $limit, method: $method, ok: $ok) {
+      id at durationMs method target via workspace ok error params result
+    }
   }
 }
 `;
@@ -79,7 +103,7 @@ const NESTED_READS: ReadonlySet<string> = new Set(['workspaces', 'machines', 'wo
 export const ADMIN_SELECTION_DEPTH: SelectionDepth = (field) =>
   NESTED_READS.has(field.name) ? MCP_DEFAULTS.selectionDepth + 1 : MCP_DEFAULTS.selectionDepth;
 
-/** Orientation for generated fields, which only describe themselves as "the `servers` query". Keyed by tool name. */
+/** Orientation for generated fields, which only describe themselves as "the \`servers\` query". Keyed by tool name. */
 export const ADMIN_HINTS: Readonly<Record<string, string>> = Object.freeze({
   workspaces:
     'Every workspace: the servers whose tools it serves at /mcp/w/<slug>, its runners (the agents on root /mcp), and the workers listed in it. Link a server with `create_workspace_server`; replace its runners with `set_workspace_runners`.',

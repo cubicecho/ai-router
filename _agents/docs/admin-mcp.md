@@ -25,7 +25,8 @@ A curated list, not the whole generated CRUD. Tool names are the GraphQL fields 
 | Reads | |
 | --- | --- |
 | `workspaces` | With their server links, runners and workers. |
-| `servers` | With the names of their env and headers, their runtime (state, pid, calls, last error) and their workspaces. |
+| `servers` | Whether each is on, the names of its env and headers, its runtime (state, pid, calls, last error) and its workspaces. |
+| `server_activity` | One server's newest calls, newest first (20 unless asked), by method and outcome. |
 | `providers` | With `hasApiKey` and `headerNames`. |
 | `machines`, `workers` | A machine's workers; a worker's machine, harnesses, whether it is online, and its workspaces. |
 | `tasks`, `runs` | Read-only: tasks are started on root `/mcp`. |
@@ -34,9 +35,10 @@ A curated list, not the whole generated CRUD. Tool names are the GraphQL fields 
 
 | Writes | |
 | --- | --- |
-| `create_server`, `update_server`, `delete_server` | A server's name, kind, command, args or URL, and isolation. |
+| `create_server`, `update_server`, `delete_server` | A server's name, kind, command, args or URL, isolation, and whether it is on. |
 | `set_server_env`, `set_server_headers` | Replace a server's env or headers, each value sealed at rest. |
 | `restart_server`, `test_server` | Close a server's connection and child; connect to it as saved and list its tools. |
+| `clear_server_activity` | Forget a server's activity. |
 | `create_workspace`, `update_workspace`, `delete_workspace` | A workspace's name and slug. |
 | `create_workspace_server`, `delete_workspace_server` | Link a server to a workspace, or unlink it. |
 | `set_workspace_runners` | Replace a workspace's runners. |
@@ -59,7 +61,7 @@ holds them, or names a sealed column.
 graphql-mcp builds each tool's selection itself. The kit's `toolOptions` keep it to a row's own fields (depth 1);
 `workspaces`, `machines`, `workers` and `test_server` go one level deeper, for what each row is linked to. `servers` is
 a hand-written operation (`ADMIN_OPERATIONS`): its runtime and workspaces, but not its `activity`, whose recent calls
-would fill the answer.
+would fill the answer. `server_activity` reads those for one server, as many as asked for.
 The listing stays inside server-kit's `MCP_DEFAULTS` budgets, which the test checks.
 
 ## Parts
