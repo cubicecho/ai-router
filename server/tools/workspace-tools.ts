@@ -19,9 +19,11 @@ import { workspaces } from '../db/tables/workspaces.ts';
 import { TOOLS_DEFAULTS, type ToolsSettings } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import { ServerIsolation, ServerKind } from '../servers/vocabulary.ts';
+import { ToolMode } from '../workspaces/vocabulary.ts';
 import { type ActivityLog, createActivityLog } from './activity-log.ts';
 import { mergeInstructions } from './instructions.ts';
 import { hasOverrides, linkKey, withOverrides } from './link-overrides.ts';
+import { loaderOffer } from './loader-offer.ts';
 import { type NamedServer, namespaced, namespaceResultLinks, routeName } from './namespace.ts';
 import { type WorkspacePrompts, workspacePrompts } from './prompts-resources.ts';
 import { recordOffer, recordTrials } from './recorded-calls.ts';
@@ -581,7 +583,10 @@ export function createWorkspaceTools(
     open: async (workspaceId) => {
       const [{ servers, isolated, agents }, [workspace]] = await Promise.all([
         readyServers(workspaceId),
-        db.select({ slug: workspaces.slug }).from(workspaces).where(eq(workspaces.id, workspaceId)),
+        db
+          .select({ slug: workspaces.slug, toolMode: workspaces.toolMode })
+          .from(workspaces)
+          .where(eq(workspaces.id, workspaceId)),
       ]);
       const scope = servers.map(({ id }) => id);
       const isolatedServers = servers.filter(({ id }) => isolated.has(id));
@@ -634,7 +639,9 @@ export function createWorkspaceTools(
           }
         },
       };
-      return recordOffer(offer, activity, workspace?.slug ?? workspaceId);
+      const recorded = recordOffer(offer, activity, workspace?.slug ?? workspaceId);
+      // Wraps the recorded offer, so the calls `call_tool` makes are recorded as the tools they call.
+      return workspace?.toolMode === ToolMode.Loader ? loaderOffer(recorded) : recorded;
     },
 
     runtimes,
