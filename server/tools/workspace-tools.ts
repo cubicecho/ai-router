@@ -24,6 +24,7 @@ import { type WorkspacePrompts, workspacePrompts } from './prompts-resources.ts'
 import { recordOffer, recordTrials } from './recorded-calls.ts';
 import { CHILD_ENV, CLIENT_NAME, exactEnvTransport, poolRowOf, UnreachableServerError } from './server-rows.ts';
 import { createServerRuntimes, type ServerRuntimes } from './server-runtime.ts';
+import { createServerSignals, type ServerSignals } from './server-signals.ts';
 import { createServerTrials, type ServerTrials } from './server-trials.ts';
 import {
   CLOSE_SESSION_TOOL,
@@ -69,6 +70,8 @@ export interface WorkspaceTools {
   trials: ServerTrials;
   /** Each server's newest calls through the door and its tries, kept in memory. */
   activity: ActivityLog;
+  /** What the servers say unasked, and the resource subscriptions and log levels held on them. */
+  signals: ServerSignals;
   /** Closes every server's connection and child, and every session handle. Called once, on shutdown. */
   close(): Promise<void>;
 }
@@ -77,11 +80,12 @@ export interface WorkspaceTools {
 export interface WorkspaceOffer extends WorkspacePrompts {
   /** The workspace. */
   workspaceId: string;
-  /** The workspace's servers, connected or not, by the names that namespace what they offer. */
-  servers: NamedServer[];
+  /** The workspace's servers that are connected, by id and name. */
+  servers: readonly NamedServer[];
   /**
-   * `tools` always; `prompts`, `resources` and `completions` only when one of the workspace's connected servers
-   * declared them.
+   * `tools` always; `prompts`, `resources`, `completions` and `logging` only when one of the workspace's connected
+   * servers declared them, and `resources.subscribe` only when one of them takes subscriptions. Every list says it
+   * changes.
    */
   capabilities: ServerCapabilities;
   /**
@@ -231,6 +235,8 @@ export function createWorkspaceTools(
       await pool.sync();
     },
   });
+
+  const signals = createServerSignals(pool);
 
   const activity = createActivityLog(settings);
 
@@ -437,13 +443,25 @@ export function createWorkspaceTools(
       ]);
       const scope = servers.map(({ id }) => id);
       const isolatedServers = servers.filter(({ id }) => isolated.has(id));
-      const declare = (capability: 'prompts' | 'resources' | 'completions') =>
-        serversWith(pool.state(), capability).some(({ id }) => scope.includes(id)) ? { [capability]: {} } : {};
+      const declaring = (capability: 'prompts' | 'resources' | 'completions' | 'logging') =>
+        serversWith(pool.state(), capability).filter(({ id }) => scope.includes(id));
+      const declare = (capability: 'completions' | 'logging') =>
+        declaring(capability).length > 0 ? { [capability]: {} } : {};
+      const takesSubscriptions = declaring('resources').some(({ capabilities }) => capabilities?.resources?.subscribe);
+      const listChanged = { listChanged: true };
       const offer: WorkspaceOffer = {
         workspaceId,
         servers,
         ...workspacePrompts(pool, servers),
-        capabilities: { tools: {}, ...declare('prompts'), ...declare('resources'), ...declare('completions') },
+        capabilities: {
+          tools: listChanged,
+          ...(declaring('prompts').length > 0 ? { prompts: listChanged } : {}),
+          ...(declaring('resources').length > 0
+            ? { resources: { ...listChanged, ...(takesSubscriptions ? { subscribe: true } : {}) } }
+            : {}),
+          ...declare('completions'),
+          ...declare('logging'),
+        },
         instructions: instructionsOf(servers, isolated),
         listTools: () => toolsOf(servers, isolated),
         callTool: async (name, args, signal, onElicit) => {
@@ -475,6 +493,7 @@ export function createWorkspaceTools(
     trials,
 
     activity,
+    signals,
 
     close: () => {
       handles.clear();

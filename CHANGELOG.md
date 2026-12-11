@@ -1,3 +1,11 @@
+# [0.46.0](https://github.com/cubicecho/ai-router/compare/v0.45.0...v0.46.0) (2026-12-11)
+
+
+### Features
+
+* **tools:** hear the servers' notifications and hold subscriptions on them ([a1544c6](https://github.com/cubicecho/ai-router/commit/a1544c62114070386210f914b40b907097bf1fd3))
+* **tools:** relay notifications and resource subscriptions on /mcp/w ([aedfe9b](https://github.com/cubicecho/ai-router/commit/aedfe9b2af64d8af6bd3d24d44a3f893dcc349b9))
+
 # [0.45.0](https://github.com/cubicecho/ai-router/compare/v0.44.0...v0.45.0) (2026-12-11)
 
 

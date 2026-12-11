@@ -1,5 +1,6 @@
 import { type McpServerConfig, probe } from '@cubicecho/agent-mcp-pool';
 import { notFound } from '@cubicecho/server-kit/graphql';
+import type { WriteHookPayload } from '@vantreeseba/drizzle-graphql';
 import { eq } from 'drizzle-orm';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
 import { version } from '../config.ts';
@@ -126,12 +127,12 @@ async function sealedNames(parent: SelectedServer, column: SealedColumn, { db }:
  * @returns The server as written.
  */
 async function replaceSealed(
-  { db, box }: GraphQLContext,
+  { db, box, serverSignals }: GraphQLContext,
   id: string,
   column: SealedColumn,
   entries: SecretEntry[],
 ): Promise<Server> {
-  return db.transaction(async (tx) => {
+  const written = await db.transaction(async (tx) => {
     // Locked, so two writes that keep values never lose one another's.
     const [current] = await tx
       .select({ entries: servers[column] })
@@ -151,6 +152,20 @@ async function replaceSealed(
     }
     return row;
   });
+  serverSignals.rowsChanged({ serverIds: [written.id] });
+  return written;
+}
+
+/**
+ * Tells the tools door's clients that servers they may list changed, once the write commits. A new server is in no
+ * workspace yet, so only an update or a delete tells anyone.
+ *
+ * @param payload - The write: its rows, each with its id, and the resolver's context.
+ */
+function tellServersChanged({ rows, context, onCommit }: WriteHookPayload): void {
+  const { serverSignals }: GraphQLContext = context;
+  const serverIds: string[] = rows.map((row: Pick<Server, 'id'>) => row.id);
+  onCommit(() => serverSignals.rowsChanged({ serverIds }));
 }
 
 /**
@@ -238,12 +253,20 @@ function extendServers(schema: GraphQLSchema): GraphQLSchema {
   return extendActivity(extendTryIt(extended));
 }
 
-/** Servers in the schema: generated CRUD without the sealed env and headers, and the mutations that set them. */
+/**
+ * Servers in the schema: generated CRUD without the sealed env and headers, and the mutations that set them. A
+ * change tells the tools door's clients.
+ */
 export const serversGraphQL: SchemaExtension = {
   concept: 'servers',
   hiddenColumns: { servers: ['envSealed', 'headersSealed'] },
   handWrittenTables: [],
-  writeHooks: {},
+  writeHooks: {
+    servers: {
+      update: { after: tellServersChanged, columns: ['id'] },
+      delete: { after: tellServersChanged, columns: ['id'] },
+    },
+  },
   constraintMessages: {
     uq_servers_name: 'A server with that name already exists.',
     ck_servers_reach: 'A url server needs its url, and a command server its command.',

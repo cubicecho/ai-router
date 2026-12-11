@@ -73,6 +73,7 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features, u
     serverRuntimes: tools.runtimes,
     serverTrials: tools.trials,
     serverActivity: tools.activity,
+    serverSignals: tools.signals,
   });
   const agentsGate = featureGate(switches, Feature.Agents);
 
