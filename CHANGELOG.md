@@ -1,3 +1,12 @@
+# [0.50.0](https://github.com/cubicecho/ai-router/compare/v0.49.0...v0.50.0) (2026-12-11)
+
+
+### Features
+
+* **servers:** the builtin server kind and its migration ([7f94777](https://github.com/cubicecho/ai-router/commit/7f9477758715b10c87af81ba65a8f6095e5f8848))
+* **tools:** the built-in agents server, made on every start and served in-process ([a4a96c8](https://github.com/cubicecho/ai-router/commit/a4a96c8c70c5a2cbd6c2ac53246fc277f8fec92d))
+* **web:** show the built-in agents server read-only, with a Built in badge ([9a8e4b8](https://github.com/cubicecho/ai-router/commit/9a8e4b898b012512b8e67f71174127b22dea7f40))
+
 # [0.49.0](https://github.com/cubicecho/ai-router/compare/v0.48.0...v0.49.0) (2026-12-11)
 
 
