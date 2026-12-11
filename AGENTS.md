@@ -2,12 +2,13 @@
 
 ai-router is **one router and remote agent provider**: every provider's models on `/v1`, a workspace's MCP tools on
 `/mcp/w/<workspace>`, and its agents (tools × runner) on root `/mcp`, whose loops run on workers on
-people's machines. Providers, servers and runners are set up once, in the app. It is a greenfield rewrite;
-the build order is in [`_agents/design/one-app.md`](_agents/design/one-app.md) (steps 1–4), and the worker's wire is
-in [`_agents/design/worker-protocol.md`](_agents/design/worker-protocol.md). Step 1 (this layout) is done.
+people's machines. Providers, servers and runners are set up once, in the app. It is a greenfield rewrite:
+the first plan is [`_agents/design/one-app.md`](_agents/design/one-app.md), reshaped by
+[`_agents/design/round-4-contracts.md`](_agents/design/round-4-contracts.md); what the code does now is the domain model
+and `_agents/docs/`, and the worker's wire is in [`_agents/design/worker-protocol.md`](_agents/design/worker-protocol.md).
 
 - **Concepts, actors and invariants:** [`_agents/domain-model.md`](_agents/domain-model.md). Use its words: Workspace,
-  Agent, Task, Run, Worker, Machine, Harness, Provider, Server, Runner.
+  Agent, Task, Run, Worker, Machine, Harness, Provider, Pool, Server, Runner.
 - **How cubicecho code is built:** the `cubicecho-backend`, `cubicecho-server-kit`, `cubicecho_typescript`,
   `coding-standards`, `cubicecho_frontend` and `cubeui` skills. Load them before writing code.
 
@@ -27,13 +28,13 @@ codegen. Vitest on PGlite with the real migrations.
 | `server/app.ts` | `createApp(deps)`: `/graphql`, `/healthz`, the doors, the web app. Never listens |
 | `server/config.ts` | the environment, read once by `index.ts` (zod); `ROOT`, `version()` |
 | `server/defaults.ts`, `server/consts.ts` | tunables grouped by concept (`<CONCEPT>_DEFAULTS`), and shared facts |
-| `server/first-start.ts` | what every start does after migrating: the sealing key and the `default` workspace |
+| `server/first-start.ts` | what every start does after migrating: the sealing key, the `default` workspace and the built-in `agents` server |
 | `server/db/` | `client.ts` (`DB`, `openDatabase`, `MIGRATIONS`), `schema.ts`, `relations.ts`, `tables/` (one table per file), `vocabulary-column.ts`, `errors.ts` |
 | `server/graphql/` | `build-schema.ts` (`createSchema`), `extensions.ts` (`SCHEMA_EXTENSIONS`), `schema-extension.ts` (the `SchemaExtension` type), `handler.ts`, `context.ts`, helpers |
-| `server/<concept>/` | `providers`, `pools`, `servers`, `workspaces`, `tasks`, `runs`, `workers`, and `app` (the parts switched on and off, `featureGate`): each concept's `graphql.ts`, `vocabulary.ts`, doors and logic |
-| `server/models/`, `server/tools/` | the `/v1` door (every provider's models) and the `/mcp/w/<workspace>` door (a workspace's tools, prompts and resources) |
+| `server/<concept>/` | `providers`, `pools`, `servers`, `workspaces`, `tasks`, `runs`, `workers`, `usage` (what `/v1` answered, counted), and `app` (the parts switched on and off, `featureGate`): each concept's `graphql.ts`, `vocabulary.ts`, doors and logic |
+| `server/models/`, `server/tools/` | the `/v1` door (every provider's models and pools, again under `/v1/w/<workspace>`) and the `/mcp/w/<workspace>` door (a workspace's tools, prompts and resources) |
 | `server/agents/` | the agent catalogue (`catalogue.ts`): a workspace's runners as agents, for root `/mcp` |
-| `server/agent-tools/` | root `/mcp`: `list_agents`, `run_agent`, and MCP's Tasks extension as an `McpExtension` |
+| `server/agent-tools/` | root `/mcp`: `list_agents`, `run_agent`, and MCP's Tasks extension as an `McpExtension`; the same tools as the built-in `agents` server a workspace's `/mcp/w/<workspace>` serves in-process |
 | `server/admin-mcp/` | `/admin/mcp`: the management API as MCP tools, through `@cubicecho/graphql-mcp` over `/graphql`'s schema and context; `tools.ts` is the curated list |
 | `server/secrets/` | `secret-box.ts` (AES-256-GCM sealing), `sealing-key.ts` |
 | `server/http/` | what the doors share: `read-body.ts` (a zod-checked body, or 400), `event-stream.ts` (an SSE answer with a heartbeat) |
@@ -42,15 +43,15 @@ codegen. Vitest on PGlite with the real migrations.
 | `scripts/write-schema.ts` | prints it |
 | `web/` | the UI: `main.tsx`, `router.tsx`, `shell/` (the frame: the workspaces in the sidebar, Settings and its tabs), `routes/` (one file per page), `<concept>/` (its `.graphql` operations, query keys, components), `lib/gql.ts` (the client), `components/` (cubeui, vendored) |
 | `tests/` | Vitest, in the same folders as `server/`: `helpers.ts` (PGlite), `graphql-client.ts`; `e2e/` runs the app on a port with the real worker, a scripted provider and the stdio MCP fixture |
-| `protocol/worker.ts` | the worker wire's zod schemas, shared with the worker. Not this step's |
+| `protocol/worker.ts` | the worker wire's zod schemas, shared with the worker |
 | `Dockerfile.worker`, `docker-compose.workers.example.yml` | the worker's image (`WITH_CLAUDE=1` adds Claude Code) and two workers on one machine; `docker-compose.yml`'s `worker` profile runs one beside the app |
 | `skills/` | agent skills for running ai-router, one folder each (`SKILL.md` and its files): `deploy-docker-worker` |
-| `ai-router-worker/`, `tests/ai-router-worker/` | the worker package, `@cubicecho/ai-router-worker`. Not this step's; it imports only itself, agent-core and `protocol/` |
+| `ai-router-worker/`, `tests/ai-router-worker/` | the worker package, `@cubicecho/ai-router-worker`. It imports only itself, agent-core and `protocol/` |
 
 ## Adding to the GraphQL schema
 
 The CRUD is generated from the tables. Each concept folder owns one `SchemaExtension` in `server/<concept>/graphql.ts`
-(`providersGraphQL`, `poolsGraphQL`, `serversGraphQL`, `workspacesGraphQL`, `tasksGraphQL`, `runsGraphQL`, `workersGraphQL`, `appGraphQL`):
+(`providersGraphQL`, `poolsGraphQL`, `serversGraphQL`, `workspacesGraphQL`, `tasksGraphQL`, `runsGraphQL`, `workersGraphQL`, `usageGraphQL`, `appGraphQL`):
 
 - `hiddenColumns`: columns kept off the generated types and inputs (every sealed secret);
 - `handWrittenTables`: tables with no generated create or update (the doors or hand-written mutations write them);

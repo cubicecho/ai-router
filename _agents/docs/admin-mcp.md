@@ -42,6 +42,7 @@ A curated list, not the whole generated CRUD. Tool names are the GraphQL fields 
 | `clear_server_activity` | Forget a server's activity. |
 | `create_workspace`, `update_workspace`, `delete_workspace` | A workspace's name and slug. |
 | `create_workspace_server`, `delete_workspace_server` | Link a server to a workspace, or unlink it. |
+| `set_workspace_server_env`, `set_workspace_server_headers`, `set_workspace_server_overrides` | A workspace's overrides of a linked server: env and headers (sealed at rest), args and URL ([tools.md](tools.md)). |
 | `set_workspace_runners` | Replace a workspace's runners. |
 | `create_provider`, `update_provider` | A provider's name, base URL and whether it is on. |
 | `set_provider_api_key`, `set_provider_headers` | Set or remove a provider's key; replace its headers. Sealed at rest. |

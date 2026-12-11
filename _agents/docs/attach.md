@@ -1,6 +1,7 @@
 # Attach: `/runs/:runId/*`
 
-A `claude` run is Claude Code in a terminal on the worker's machine. Attach shows that terminal live and types into
+A `claude` run is Claude Code in a terminal on the worker's machine; an `opencode` run gets one too, opencode's own
+TUI on the run's session, opened when someone attaches. Attach shows that terminal live and types into
 it. Three doors, no auth: use them only on a network you trust.
 
 | Door | Answers |
