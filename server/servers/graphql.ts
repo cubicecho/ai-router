@@ -16,6 +16,7 @@ import { CHILD_ENV, CLIENT_NAME, poolRowOf, UnreachableServerError } from '../to
 import type { ServerRuntime } from '../tools/server-runtime.ts';
 import { extendActivity } from './activity.ts';
 import { extendTryIt } from './try-it.ts';
+import { refuseTurnedOff } from './turned-off.ts';
 
 const SERVERS_SDL = parse(`
   extend type Server {
@@ -65,7 +66,7 @@ const SERVERS_SDL = parse(`
     setServerHeaders(id: UUID!, headers: [SecretEntryInput!]!): Server!
     "Connects to a server as it is saved, lists its tools, and hangs up."
     testServer(id: ID!): ServerTest!
-    "Closes the server's connection and child in the app's pool, so the next request that needs it starts it afresh."
+    "Closes the server's connection and child in the app's pool, so the next request that needs it starts it afresh. Refused while it is turned off."
     restartServer(id: UUID!): ServerRuntime!
   }
 
@@ -211,13 +212,44 @@ async function testServer({ db, box }: GraphQLContext, id: string): Promise<Serv
  * @param context - The request's context.
  * @param id - The server.
  * @returns Its runtime after the restart.
+ * @throws NOT_FOUND when there is no such server, and CONFLICT when it is turned off.
  */
 async function restartServer({ db, serverRuntimes }: GraphQLContext, id: string): Promise<ServerRuntime> {
-  const [row] = await db.select({ id: servers.id }).from(servers).where(eq(servers.id, id));
+  const [row] = await db
+    .select({ id: servers.id, name: servers.name, enabled: servers.enabled })
+    .from(servers)
+    .where(eq(servers.id, id));
   if (row === undefined) {
     throw notFound('Server not found.');
   }
+  refuseTurnedOff(row);
   return serverRuntimes.restart(row.id);
+}
+
+/**
+ * Closes the instances of the servers a write turned off, once it has committed: the pooled one and every session
+ * handle's. A server turned on again needs nothing, since the next request that needs it starts it.
+ *
+ * @param payload - The write: its rows, each with its id and whether it is on, and the resolver's context.
+ */
+function closeTurnedOff({ rows, context, onCommit }: WriteHookPayload): void {
+  const { serverRuntimes }: GraphQLContext = context;
+  const ids: string[] = rows
+    .filter((row: Pick<Server, 'enabled'>) => !row.enabled)
+    .map((row: Pick<Server, 'id'>) => row.id);
+  onCommit(async () => {
+    await Promise.all(ids.map((id) => serverRuntimes.restart(id)));
+  });
+}
+
+/**
+ * After servers are updated: closes the instances of those turned off, then tells the tools door's clients.
+ *
+ * @param payload - The write: its rows, each with its id and whether it is on, and the resolver's context.
+ */
+function afterUpdate(payload: WriteHookPayload): void {
+  closeTurnedOff(payload);
+  tellServersChanged(payload);
 }
 
 /**
@@ -254,8 +286,8 @@ function extendServers(schema: GraphQLSchema): GraphQLSchema {
 }
 
 /**
- * Servers in the schema: generated CRUD without the sealed env and headers, and the mutations that set them. A
- * change tells the tools door's clients.
+ * Servers in the schema: generated CRUD without the sealed env and headers, and the mutations that set them. A write
+ * that turns a server off closes its instances, and a change tells the tools door's clients.
  */
 export const serversGraphQL: SchemaExtension = {
   concept: 'servers',
@@ -263,7 +295,8 @@ export const serversGraphQL: SchemaExtension = {
   handWrittenTables: [],
   writeHooks: {
     servers: {
-      update: { after: tellServersChanged, columns: ['id'] },
+      update: { after: afterUpdate, columns: ['id', 'enabled'] },
+      updateMany: { after: afterUpdate, columns: ['id', 'enabled'] },
       delete: { after: tellServersChanged, columns: ['id'] },
     },
   },

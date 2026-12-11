@@ -8,6 +8,7 @@ import {
   type ServerRuntimeFieldsFragment,
   type ServerState,
   TestServerDocument,
+  UpdateServerDocument,
 } from '@/__generated__/graphql';
 import { ConfirmButton } from '@/components/confirm-button';
 import { DialogLayout } from '@/components/dialog-layout';
@@ -15,6 +16,7 @@ import { ListItem } from '@/components/list-item';
 import { LoadError } from '@/components/load-state';
 import { Button } from '@/components/ui/button';
 import { StatusBadge, type StatusLook } from '@/components/ui/status-badge';
+import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast';
 import { formatAgo, formatCount, joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
@@ -23,6 +25,7 @@ import { testOutcome } from '@/lib/test-outcome';
 import { SERVERS_QUERY_KEYS } from '@/servers/query-keys';
 import { argsFromText, textFromArgs } from '@/servers/server-draft';
 import { ServerTestResult } from '@/servers/server-test';
+import { WORKSPACES_QUERY_KEYS } from '@/workspaces/query-keys';
 
 /** How a server's state is drawn. */
 const STATES = {
@@ -81,8 +84,8 @@ function runtimeOf(runtime: ServerRuntimeFieldsFragment): string {
 }
 
 /**
- * One server: what it is doing, how it is reached, the names of its secrets, and Try (its page), Test, Restart, Edit
- * and Delete.
+ * One server: what it is doing, how it is reached, the names of its secrets, whether it is on, and a switch that turns
+ * it on or off beside Try (its page), Test, Restart, Edit and Delete. Try and Restart wait while it is off.
  *
  * @param props - The server and its edit.
  * @returns The row, and the test's dialog.
@@ -107,6 +110,15 @@ export function ServerRow({ server, onEdit }: ServerRowProps) {
       void invalidate(SERVERS_QUERY_KEYS.all);
     },
   });
+  const turn = useMutation({
+    mutationFn: (enabled: boolean) => request(UpdateServerDocument, { id: server.id, set: { enabled } }),
+    onSuccess: (_answer, enabled) => {
+      toast(enabled ? `${server.name} is on` : `${server.name} is off: no workspace offers its tools`, 'positive');
+      void invalidate(SERVERS_QUERY_KEYS.all);
+      void invalidate(WORKSPACES_QUERY_KEYS.all);
+    },
+  });
+  const isEnabled = turn.isPending ? turn.variables : server.enabled;
   const remove = useMutation({
     mutationFn: () => request(DeleteServerDocument, { id: server.id }),
     meta: { success: 'Deleted' },
@@ -131,6 +143,7 @@ export function ServerRow({ server, onEdit }: ServerRowProps) {
           <span className="grid gap-0.5">
             <span>
               {joinStats(
+                isEnabled ? null : 'Off',
                 server.kind === 'url' ? 'URL' : 'Command',
                 reachOf(server),
                 secretsOf(server),
@@ -148,9 +161,16 @@ export function ServerRow({ server, onEdit }: ServerRowProps) {
         }
         actionSlot={
           <>
+            <Switch
+              checked={isEnabled}
+              disabled={turn.isPending}
+              aria-label={`${server.name} turned on`}
+              onCheckedChange={(checked) => turn.mutate(checked)}
+            />
             <Button
               variant="outline"
               size="sm"
+              disabled={!isEnabled}
               linkSlot={<Link to="/settings/servers/$id" params={{ id: server.id }} />}
               content="Try"
             />
@@ -158,7 +178,7 @@ export function ServerRow({ server, onEdit }: ServerRowProps) {
             <Button
               variant="outline"
               size="sm"
-              disabled={isIdle}
+              disabled={isIdle || !isEnabled}
               loading={restart.isPending}
               onClick={() => restart.mutate()}
               content="Restart"

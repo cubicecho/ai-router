@@ -38,7 +38,7 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 | **Target load** | What one pool target has in flight now, and how its last call ended (`failed` for a 5xx or a 429, or a provider that couldn't be reached), kept in memory per provider and model, so pools that share a target share its load. Read by `poolLoad`. | `server/pools/balancer.ts` |
 | **Model list** | What a provider answered when asked for its models: the models (a llama.cpp provider's running ones with the window it serves them in), or why it was skipped (`timeout`, `refused_key`, `unreachable`, `bad_answer`). Kept in memory for a minute, a failure too, and dropped when the provider's row, key or headers are written, or it is deleted. `/v1/models` and `providerModels` read it, for providers that are on; `testProvider` asks anew. | `ModelListSkip` in `server/providers/vocabulary.ts`; `server/providers/model-lists.ts` |
 | **Usage** | What `/v1` answered, counted per UTC day, provider, model and workspace: the answered (2xx) calls and the input and output tokens the provider's own `usage` reported (never tokenized). One row each, added to by every call; a call through `/v1/w/<workspace>` counts to that workspace, any other to none. Read through `usageReport`, deleted by `resetUsage`, and deleted with its provider or workspace. | `usage`; `server/usage/` |
-| **Server** | An MCP server: a URL, or a command the app runs with its arguments, with a sealed environment and sealed headers. Its isolation says whether its clients share one instance of it (`none`) or each opens its own by session handle (`handle`). | `servers`; `ServerIsolation` in `server/servers/vocabulary.ts` |
+| **Server** | An MCP server: a URL, or a command the app runs with its arguments, with a sealed environment and sealed headers, and whether it is on. Its isolation says whether its clients share one instance of it (`none`) or each opens its own by session handle (`handle`). One turned off is left out of every workspace's `/mcp/w/<workspace>` though its links stay, its instances are closed when it is turned off, and it refuses Restart and tries; turned on again, the next request that needs it starts it. Being linked to a workspace is its on and off per workspace. | `servers`; `ServerIsolation` in `server/servers/vocabulary.ts` |
 | **Session handle** | An instance of a server isolated by handle, opened by one client through `<server>__open_session` on a workspace's `/mcp/w/<workspace>` and named by the random handle it answers. Every other tool of the server takes the handle as `session_handle`, and its calls run on that instance alone. Kept in memory. | `server/tools/session-handles.ts` |
 | **Part** | One of the three things an install switches on and off: `models` (`/v1`), `tools` (`/mcp/w/<workspace>`) and `agents` (root `/mcp`, `/workers`, `/runs`). Agents need both of the others; at least one stays on. A part that is off keeps its doors mounted and answers 404 on them; the schema doesn't change, and the web app hides the part's tabs and lines. Kept in the `settings` row, read at boot into an in-memory holder, and written through `setFeatures`. | `Feature` in `server/app/vocabulary.ts`; `server/app/` |
 | **Sealing key** | What secrets are sealed with: `AI_ROUTER_SECRET_KEY`, or one the first start made and keeps in the `settings` row. | `server/secrets/` |
@@ -89,13 +89,14 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   workspace and request. A `command` server's child is stopped once nothing has used it for
   `TOOLS_DEFAULTS.commandIdleMs` (5 minutes) plus the longest a call may take, and started again by the next request
   that needs it; a `url` server stays connected. A child that crashes starts again on a later request; changing the
-  row restarts it, deleting it stops it, `restartServer` closes it until the next request needs it, and the app's
+  row restarts it, deleting it or turning it off stops it, `restartServer` closes it until the next request needs it, and the app's
   shutdown closes every one. `Server.runtime` reads its state (`ServerState`: `stopped`, `starting`, `running`,
   `error`), pid, last error, call counts (its session handles' calls included) and open handles from the pool, never from a stored row; the counts start again with the
   app.
 - **A session handle:** opened by `open_session`, which starts its own instance of the server; each call that names it
   restarts its clock; closed, with its instance, by `close_session`, after `TOOLS_DEFAULTS.handleIdleMs` (30 minutes)
-  without a call, when its server's row changes or goes or stops being isolated, by `restartServer`, and at shutdown. See
+  without a call, when its server's row changes or goes or stops being isolated, when it is turned off, by
+  `restartServer`, and at shutdown. See
   [`docs/tools.md`](docs/tools.md).
 - **A server's question:** a server asks mid-call (`elicitation/create`); the door puts it to the client whose call
   caused it, when the pool can tell which call that is and the client declared form elicitation, and declines it

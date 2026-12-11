@@ -8,7 +8,7 @@ import {
   serversWith,
 } from '@cubicecho/agent-mcp-pool';
 import type { CallToolResult, Tool } from '@cubicecho/mcp-host';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { version } from '../config.ts';
 import type { DB } from '../db/client.ts';
 import { servers } from '../db/tables/servers.ts';
@@ -259,8 +259,8 @@ export function createWorkspaceTools(
   const trials = recordTrials(ownTrials, activity);
 
   /**
-   * Readies the workspace's servers. One that fails to connect stays in the answer, and offers nothing until it
-   * connects.
+   * Readies the workspace's servers that are on. One that fails to connect stays in the answer, and offers nothing
+   * until it connects.
    *
    * @param workspaceId - The workspace.
    * @returns The workspace's servers, by id and name, and the ids of those isolated by handle.
@@ -271,7 +271,8 @@ export function createWorkspaceTools(
       .select({ serverId: workspaceServers.serverId, isolation: servers.isolation })
       .from(workspaceServers)
       .innerJoin(servers, eq(servers.id, workspaceServers.serverId))
-      .where(eq(workspaceServers.workspaceId, workspaceId));
+      // A server turned off is left out of every workspace, as if it were not linked.
+      .where(and(eq(workspaceServers.workspaceId, workspaceId), eq(servers.enabled, true)));
     const ids = new Set(rows.map(({ serverId }) => serverId));
     await Promise.all([...ids].map((id) => pool.use(id, async () => undefined).catch(() => undefined)));
     const ready = pool
