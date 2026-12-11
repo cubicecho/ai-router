@@ -1,3 +1,12 @@
+# [0.35.0](https://github.com/cubicecho/ai-router/compare/v0.34.0...v0.35.0) (2026-12-11)
+
+
+### Features
+
+* **tools:** prompts and resources on /mcp/w/<workspace>, namespaced by server ([5ed82c7](https://github.com/cubicecho/ai-router/commit/5ed82c7af651cc17c49c0e7032c989dc1719f31a)), closes [#118](https://github.com/cubicecho/ai-router/issues/118)
+* **web:** attach to an opencode run's terminal ([a8a18b5](https://github.com/cubicecho/ai-router/commit/a8a18b5233c516ef99847deaf96f7c3ea94aa02c))
+* **web:** pick opencode runners on a workspace's Models tab ([6f95fe3](https://github.com/cubicecho/ai-router/commit/6f95fe358eba733cf8c9cf49caccbd1a235ee26b))
+
 # [0.34.0](https://github.com/cubicecho/ai-router/compare/v0.33.0...v0.34.0) (2026-12-11)
 
 
