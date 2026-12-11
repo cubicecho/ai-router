@@ -479,6 +479,7 @@ export function createWorkspaceTools(
           inputSchema: { ...info.inputSchema, type: 'object' },
           ...(info.title === undefined ? {} : { title: info.title }),
           ...(info.annotations === undefined ? {} : { annotations: info.annotations }),
+          ...(info.outputSchema === undefined ? {} : { outputSchema: info.outputSchema }),
         };
         return [tool];
       });

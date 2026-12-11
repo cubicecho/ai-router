@@ -79,6 +79,7 @@ describe("a server's capabilities, tried from its page", () => {
     expect(serverCapabilities.tools.map(({ name }: { name: string }) => name)).toEqual([
       'echo',
       'secret',
+      'names',
       'link',
       'ask',
     ]);

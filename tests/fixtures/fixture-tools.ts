@@ -123,6 +123,12 @@ export function fixtureServer(who: string, secret: () => string) {
         { description: 'Answers the secret it was given.', inputSchema: z.object({}) },
         async () => textResult(secret()),
       );
+      // An array answer: a 2025 client is told `{ result }` in the listing, so the call must answer the same.
+      server.registerTool(
+        'names',
+        { description: 'Names its fixture, as a list.', inputSchema: z.object({}), outputSchema: z.array(z.string()) },
+        async () => ({ content: [{ type: 'text', text: who }], structuredContent: [who] }),
+      );
       server.registerTool(
         'link',
         { description: 'Links to the notes, and embeds them.', inputSchema: z.object({}) },
