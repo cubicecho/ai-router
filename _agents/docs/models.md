@@ -111,7 +111,8 @@ workspace has, counts to none. Deleting a provider or a workspace deletes its co
 
 GraphQL reads them with `usageReport(days: 30)`: one total per day, provider, model and workspace over the last days,
 today included, newest first (1 to 366 days). `resetUsage(providerId, workspaceId)` deletes them: every one, or only a
-provider's or a workspace's.
+provider's or a workspace's. The Providers page shows the last 30 days per provider and model, with Reset usage, and
+a workspace's General tab its total.
 
 ## Errors
 

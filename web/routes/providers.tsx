@@ -15,11 +15,15 @@ import { ProviderRow } from '@/providers/provider-row';
 import { PROVIDERS_QUERY_KEYS } from '@/providers/query-keys';
 import { ListSearchBar, useListSearch } from '@/shell/list-search';
 import { SettingsTabLayout } from '@/shell/settings-tab-layout';
+import { UsageCard } from '@/usage/usage-card';
 
 /** Which dialog is open: none, a new provider, or one provider by id. */
 type Editing = { kind: 'none' } | { kind: 'new' } | { kind: 'edit'; provider: ProviderFieldsFragment };
 
-/** The model providers: search, add, edit, test and delete, and each one's models on `/v1` or why they are left out. */
+/**
+ * The model providers: search, add, edit, test and delete, each one's models on `/v1` or why they are left out, and what
+ * `/v1` answered per model.
+ */
 export function ProvidersRoute() {
   const queryClient = useQueryClient();
   const providers = useQuery({ queryKey: PROVIDERS_QUERY_KEYS.list, queryFn: () => request(ProvidersDocument) });
@@ -100,6 +104,7 @@ export function ProvidersRoute() {
               }
             />
           ) : null}
+          {rows.length > 0 ? <UsageCard /> : null}
           {editing.kind === 'none' ? null : (
             <ProviderDialog
               key={editing.kind === 'edit' ? editing.provider.id : 'new'}

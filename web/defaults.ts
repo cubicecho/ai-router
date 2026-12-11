@@ -43,3 +43,14 @@ export interface StatusLineSettings {
 export const STATUS_LINE_DEFAULTS: Readonly<StatusLineSettings> = Object.freeze({
   workersPollSeconds: 15,
 });
+
+/** What the usage cards cover. */
+export interface UsageCardSettings {
+  /** How many days of `/v1` usage the Providers page and a workspace's General tab add up, today included. */
+  days: number;
+}
+
+/** The usage cards' defaults. */
+export const USAGE_CARD_DEFAULTS: Readonly<UsageCardSettings> = Object.freeze({
+  days: 30,
+});
