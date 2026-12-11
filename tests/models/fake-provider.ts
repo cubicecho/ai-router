@@ -17,12 +17,28 @@ export const FAKE_SERVED_WINDOW = 8192;
 /** The llama.cpp fake's running model; the other is a router's model that is not loaded. */
 export const FAKE_LOADED_MODEL = 'qwen3:32b';
 
-/** The events of a streamed answer, in order, the last before `[DONE]` carrying the usage. */
+/** The events of a streamed answer, in order. */
 export const FAKE_STREAM_CHUNKS = [
   { id: 'c1', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { content: 'Hel' } }] },
   { id: 'c1', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { content: 'lo' } }] },
-  { id: 'c1', object: 'chat.completion.chunk', choices: [], usage: { prompt_tokens: 3, completion_tokens: 2 } },
 ];
+
+/** The last event before `[DONE]` when `stream_options.include_usage` asks for it, as OpenAI sends it. */
+export const FAKE_USAGE_CHUNK = {
+  id: 'c1',
+  object: 'chat.completion.chunk',
+  choices: [],
+  usage: { prompt_tokens: 3, completion_tokens: 2 },
+};
+
+/** What a chat completion that is not streamed reports. */
+export const FAKE_CHAT_USAGE = { prompt_tokens: 11, completion_tokens: 7, total_tokens: 18 };
+
+/** What a response of the Responses API reports, streamed or not. */
+export const FAKE_RESPONSES_USAGE = { input_tokens: 20, output_tokens: 5, total_tokens: 25 };
+
+/** What the fake says when it refuses `stream_options`, as an older OpenAI-compatible server does. */
+export const FAKE_STREAM_OPTIONS_REFUSAL = 'Unrecognized request argument supplied: stream_options';
 
 /** A call the provider was sent. */
 export interface ReceivedCall {
@@ -69,6 +85,8 @@ async function readJson(request: IncomingMessage): Promise<Record<string, unknow
 export interface FakeProviderOptions {
   /** Answer as llama.cpp's router: `owned_by: llamacpp` and a status on each listed model, and `/props`. */
   llamaCpp?: boolean;
+  /** Refuse a body with `stream_options` with a 400 naming it. */
+  refuseStreamOptions?: boolean;
 }
 
 /**
@@ -89,10 +107,13 @@ function listedModel(id: string, llamaCpp: boolean): Record<string, unknown> {
 /**
  * Starts the fake provider on a free port.
  *
- * @param options - Whether it answers as llama.cpp.
+ * @param options - Whether it answers as llama.cpp, and whether it refuses `stream_options`.
  * @returns The provider, listening.
  */
-export async function startFakeProvider({ llamaCpp = false }: FakeProviderOptions = {}): Promise<FakeProvider> {
+export async function startFakeProvider({
+  llamaCpp = false,
+  refuseStreamOptions = false,
+}: FakeProviderOptions = {}): Promise<FakeProvider> {
   const calls: ReceivedCall[] = [];
   const headers: IncomingHttpHeaders[] = [];
   const gets: string[] = [];
@@ -130,13 +151,22 @@ export async function startFakeProvider({ llamaCpp = false }: FakeProviderOption
     }
     const body = await readJson(request);
     calls.push({ path: url, authorization: request.headers.authorization, body });
+    const isRefused = refuseStreamOptions && 'stream_options' in body;
+    if (isRefused) {
+      response
+        .writeHead(HttpStatus.BadRequest, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ error: { message: FAKE_STREAM_OPTIONS_REFUSAL, type: 'invalid_request_error' } }));
+      return;
+    }
     if (url === '/v1/chat/completions') {
       if (body.stream === true) {
         response.writeHead(HttpStatus.Ok, {
           'content-type': 'text/event-stream',
           'x-ratelimit-remaining-tokens': '42',
         });
-        for (const chunk of FAKE_STREAM_CHUNKS) {
+        const options = body.stream_options as { include_usage?: boolean } | undefined;
+        const chunks = options?.include_usage === true ? [...FAKE_STREAM_CHUNKS, FAKE_USAGE_CHUNK] : FAKE_STREAM_CHUNKS;
+        for (const chunk of chunks) {
           response.write(`data: ${JSON.stringify(chunk)}\n\n`);
           await new Promise((resolve) => setTimeout(resolve, CHUNK_GAP_MS));
         }
@@ -150,7 +180,30 @@ export async function startFakeProvider({ llamaCpp = false }: FakeProviderOption
         'x-provider-secret': 'not for the caller',
       });
       const message = { role: 'assistant', content: `You asked ${String(body.model)}.` };
-      response.end(JSON.stringify({ object: 'chat.completion', choices: [{ index: 0, message }] }));
+      response.end(
+        JSON.stringify({ object: 'chat.completion', choices: [{ index: 0, message }], usage: FAKE_CHAT_USAGE }),
+      );
+      return;
+    }
+    const isResponse = url === '/v1/responses' && body.input === 'count me';
+    if (isResponse) {
+      const answered = { id: 'r1', object: 'response', status: 'completed', usage: FAKE_RESPONSES_USAGE };
+      if (body.stream === true) {
+        response.writeHead(HttpStatus.Ok, { 'content-type': 'text/event-stream' });
+        response.write(
+          `event: response.created\ndata: ${JSON.stringify({ type: 'response.created', response: { id: 'r1', usage: null } })}\n\n`,
+        );
+        await new Promise((resolve) => setTimeout(resolve, CHUNK_GAP_MS));
+        response.write(
+          `event: response.output_text.delta\ndata: ${JSON.stringify({ type: 'response.output_text.delta', delta: 'Hi' })}\n\n`,
+        );
+        await new Promise((resolve) => setTimeout(resolve, CHUNK_GAP_MS));
+        response.end(
+          `event: response.completed\ndata: ${JSON.stringify({ type: 'response.completed', response: answered })}\n\n`,
+        );
+        return;
+      }
+      response.writeHead(HttpStatus.Ok, { 'content-type': 'application/json' }).end(JSON.stringify(answered));
       return;
     }
     // Any other call is echoed: where it came and the model it named.

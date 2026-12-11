@@ -7,8 +7,8 @@ inferred types). The worker imports nothing else from the app. There is no auth 
 
 A run never gets provider keys or MCP server configs. Its assignment carries two URLs on the app:
 
-- **`modelsUrl`** is `<app>/v1`. The `agent-core` harness calls models here, the same way any app would, each as
-  `<provider>/<model>`.
+- **`modelsUrl`** is `<app>/v1/w/<workspace>`: `/v1` served again under the workspace, so its calls are counted to it.
+  The `agent-core` and `opencode` harnesses call models here, the same way any app would, each as `<provider>/<model>`.
 - **`mcpUrl`** is `<app>/mcp/w/<workspace>`. Every harness reaches its workspace's tools here. `claude` gets it through
   `--mcp-config`, as its only MCP server.
 

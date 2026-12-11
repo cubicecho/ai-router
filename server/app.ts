@@ -14,6 +14,7 @@ import { createRunDoors, RUNS_PATH } from './runs/doors.ts';
 import type { SecretBox } from './secrets/secret-box.ts';
 import { createTaskRuntime, type TaskRuntime } from './tasks/runtime.ts';
 import { createToolsDoor, TOOLS_PATH } from './tools/door.ts';
+import { createUsageLog, type UsageLog } from './usage/log.ts';
 import { createWorkerDoors, WORKERS_PATH } from './workers/doors.ts';
 
 /** Where health is answered. */
@@ -36,11 +37,16 @@ export interface AppDeps {
    * that is off keeps its doors mounted and answers 404 on them.
    */
   features?: FeatureSwitches;
+  /** Where `/v1` counts its answered calls. Left out, the app makes one; a test passes its own to wait on its writes. */
+  usage?: UsageLog;
 }
 
 /** The Express app, and how to close what its doors keep open (MCP servers' children and connections). */
 export type App = Express & {
-  /** Closes the doors' open connections and children. Called once, on shutdown, before the database closes. */
+  /**
+   * Closes the doors' open connections and children, and waits for the last usage counts. Called once, on shutdown,
+   * before the database closes.
+   */
   closeDoors: () => Promise<void>;
 };
 
@@ -50,12 +56,13 @@ export type App = Express & {
  * @param deps - What the app talks to.
  * @returns The app, not listening, with {@link App.closeDoors} for shutdown.
  */
-export function createApp({ db, box, isProduction, staticDir, tasks, features }: AppDeps): App {
+export function createApp({ db, box, isProduction, staticDir, tasks, features, usage }: AppDeps): App {
   const app = express();
   app.disable('x-powered-by');
   const runtime = tasks ?? createTaskRuntime({ db, publicUrl: `http://localhost:${LISTEN_DEFAULTS.port}` });
   const switches = features ?? createFeatureSwitches();
   const modelLists = createModelLists(box);
+  const usageLog = usage ?? createUsageLog(db);
   const tools = createToolsDoor({ db, box });
   const graphql = createGraphQLHandler({
     db,
@@ -77,7 +84,11 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features }:
     const health = await checkHealth(db, version());
     response.status(health.ok ? HttpStatus.Ok : HttpStatus.ServiceUnavailable).json(health);
   });
-  app.use(MODELS_PATH, featureGate(switches, Feature.Models), createModelsDoor({ db, box, modelLists }));
+  app.use(
+    MODELS_PATH,
+    featureGate(switches, Feature.Models),
+    createModelsDoor({ db, box, modelLists, usage: usageLog }),
+  );
   app.use(TOOLS_PATH, featureGate(switches, Feature.Tools), tools);
   const agentTools = createAgentToolsDoor(runtime);
   // `all` on the exact path: a workspace's tools under `/mcp/w/` are another door.
@@ -96,6 +107,7 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features }:
   const closeDoors = async (): Promise<void> => {
     await agentTools.close();
     await tools.close();
+    await usageLog.settle();
   };
   return Object.assign(app, { closeDoors });
 }

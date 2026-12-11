@@ -4,6 +4,7 @@ import express from 'express';
 import { providers } from '../../server/db/tables/providers.ts';
 import { createModelsDoor, MODELS_PATH } from '../../server/models/door.ts';
 import { createModelLists } from '../../server/providers/model-lists.ts';
+import { createUsageLog, type UsageLog } from '../../server/usage/log.ts';
 import { closeTestDb, createTestBox, createTestDb, portOf, resetTestDb, type TestDb } from '../helpers.ts';
 import {
   FAKE_LOADED_MODEL,
@@ -11,6 +12,7 @@ import {
   FAKE_PROVIDER_MODELS,
   FAKE_SERVED_WINDOW,
   FAKE_STREAM_CHUNKS,
+  FAKE_USAGE_CHUNK,
   type FakeProvider,
   startFakeProvider,
 } from './fake-provider.ts';
@@ -27,6 +29,7 @@ describe('the models door, /v1', () => {
   let silentUrl: string;
   let server: Server;
   let base: string;
+  let usage: UsageLog;
 
   /**
    * Posts a call to the door.
@@ -78,7 +81,8 @@ describe('the models door, /v1', () => {
     await new Promise((resolve) => silent.once('listening', resolve));
     silentUrl = `http://127.0.0.1:${portOf(silent)}/v1`;
     const modelLists = createModelLists(box, { timeoutSeconds: LIST_TIMEOUT_SECONDS });
-    const app = express().use(MODELS_PATH, createModelsDoor({ db, box, modelLists }));
+    usage = createUsageLog(db);
+    const app = express().use(MODELS_PATH, createModelsDoor({ db, box, modelLists, usage }));
     server = app.listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
     base = `http://127.0.0.1:${portOf(server)}`;
@@ -92,6 +96,8 @@ describe('the models door, /v1', () => {
     await closeTestDb(db);
   });
   beforeEach(async () => {
+    // The last test's counts are written before the tables are emptied.
+    await usage.settle();
     await resetTestDb(db);
     provider.calls.length = 0;
     provider.headers.length = 0;
@@ -146,13 +152,18 @@ describe('the models door, /v1', () => {
     ]);
   });
 
-  it('passes a stream through untouched, its chunks in order and the usage chunk with them', async () => {
+  it('passes a stream through untouched, its chunks in order and the usage chunk the door asked for with them', async () => {
     const response = await chat({ model: 'ollama/qwen3:32b', stream: true, messages: [] });
     expect(response.headers.get('content-type')).toBe('text/event-stream');
     expect(response.headers.get('x-ratelimit-remaining-tokens')).toBe('42');
-    const events = FAKE_STREAM_CHUNKS.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`);
+    const events = [...FAKE_STREAM_CHUNKS, FAKE_USAGE_CHUNK].map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`);
     expect(await response.text()).toBe(`${events.join('')}data: [DONE]\n\n`);
-    expect(provider.calls[0]?.body).toEqual({ model: 'qwen3:32b', stream: true, messages: [] });
+    expect(provider.calls[0]?.body).toEqual({
+      model: 'qwen3:32b',
+      stream: true,
+      messages: [],
+      stream_options: { include_usage: true },
+    });
   });
 
   it('forwards any model of a provider, listed or not', async () => {
