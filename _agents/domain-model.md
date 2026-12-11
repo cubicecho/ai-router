@@ -62,7 +62,10 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   steers its run; on any other, it is stored and the task is `queued`. Stop: queued or running → `cancelled`. Retry:
   failed or cancelled → `queued`. Close: → `done`. See [`docs/tasks.md`](docs/tasks.md).
 - **A run:** made `running` by a claim; ended by its worker's finish (status from the outcome), or by its worker
-  going away (`failed`). A stop marks it `cancelled` but leaves it open until one of those.
+  going away (`failed`). A stop marks it `cancelled` but leaves it open until one of those. One still `running` after
+  `RUN_DEFAULTS.maxRunningMs` (2 hours) is marked `failed` with the error "it ran past the time limit of 120 minutes",
+  its task `failed`, and its worker gets `cancel`; it too stays open until its finish or its worker going away. Its
+  events are deleted `RUN_DEFAULTS.keepEventsDays` (30) after it ended; the run itself is kept.
 - **A worker:** hello (upserted by name, with its machine) → channel open (online) → channel closed: a grace of
   `WORKER_DEFAULTS.reconnectGraceMs` (30 s), after which its running runs fail and their tasks are requeued once.
 - **A terminal:** made by its run's first output (or by someone attaching first), which opens it (`Run.terminalOpen`);
@@ -100,6 +103,10 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 - A worker holds at most `max_concurrent_runs` open runs.
 - A task goes back to the queue after its worker went away at most once (`retries`); the next time it fails.
 - A finish only moves its task when the run was still `running`; a stopped run's finish leaves the task as it is.
+- No run stays `running` much past `RUN_DEFAULTS.maxRunningMs`: a sweep every `timeLimitCheckMs` (a minute) fails
+  it as a stop does. A run's events outlive its end by at most `keepEventsDays` plus a prune interval (6 hours); only
+  `run_events` are pruned, never runs, tasks or messages, so an old run keeps its status, usage and messages but has
+  no timeline.
 - A worker name is one worker id, and a machine name one machine id, for as long as their rows live.
 - The channel registry, the live bus and the terminals are in memory: the app runs as one process.
 - Keys and resizes for a run go only to the worker in its `worker_id`, whatever the run's status; never to another.

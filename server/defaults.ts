@@ -194,3 +194,31 @@ export const TERMINAL_DEFAULTS: Readonly<TerminalSettings> = Object.freeze({
   heartbeatMs: 15_000,
   bodyLimit: '64kb',
 });
+
+/** Run upkeep: the running time limit, and pruning old runs' events. */
+export interface RunSettings {
+  /**
+   * How long a run may stay `running` before the app stops it and fails it. Generous, because a `claude` or `opencode`
+   * run can work for a long time on one turn (2 hours).
+   */
+  maxRunningMs: number;
+  /** How often the app looks for runs past the time limit. */
+  timeLimitCheckMs: number;
+  /** How long a run's events are kept after it ended, in days. Its run, task and messages are kept for good. */
+  keepEventsDays: number;
+  /** How often the app deletes the events of runs that ended longer ago than that. */
+  pruneEveryMs: number;
+  /** How many events one delete takes, so a big prune never holds its locks long. */
+  pruneBatchSize: number;
+}
+
+/** The run upkeep defaults. */
+export const RUN_DEFAULTS: Readonly<RunSettings> = Object.freeze({
+  // 2 hours.
+  maxRunningMs: 7_200_000,
+  timeLimitCheckMs: 60_000,
+  keepEventsDays: 30,
+  // 6 hours.
+  pruneEveryMs: 21_600_000,
+  pruneBatchSize: 5000,
+});

@@ -8,6 +8,7 @@ import { openDatabase } from './db/client.ts';
 import { LISTEN_DEFAULTS } from './defaults.ts';
 import { firstStart } from './first-start.ts';
 import { recoverOpenRuns } from './runs/report.ts';
+import { startRunUpkeep } from './runs/upkeep.ts';
 import { createTaskRuntime } from './tasks/runtime.ts';
 
 // Boot only: read the environment, ready Postgres, build the app, listen, and stop cleanly on a signal.
@@ -54,6 +55,9 @@ if (recovered > 0) {
   console.log(`[runs] ${recovered} runs were open at the last stop; their workers have their grace to come back`);
 }
 
+// Stops runs past the running time limit and prunes old runs' events, on unref'd timers.
+const upkeep = startRunUpkeep(tasks);
+
 const app = createApp({
   db: database.db,
   box,
@@ -68,7 +72,10 @@ const server = app.listen(config.port, LISTEN_DEFAULTS.host, () => {
 });
 // Worker channels and the doors' event streams are SSE streams that never end on their own: `cutOff` ends them cleanly.
 stopOnSignals(server, {
-  cutOff: tasks.stop,
+  cutOff: () => {
+    upkeep.stop();
+    tasks.stop();
+  },
   after: async () => {
     await app.closeDoors();
     await database.close();

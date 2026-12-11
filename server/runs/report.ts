@@ -38,7 +38,7 @@ const CANCELLED_ENDING = { run: RunStatus.Cancelled, task: TaskStatus.Cancelled 
  * @param runId - The run.
  * @returns Both, or undefined when there is no such open run.
  */
-async function lockOpenRun(tx: Transaction, runId: string): Promise<{ run: Run; task: Task } | undefined> {
+export async function lockOpenRun(tx: Transaction, runId: string): Promise<{ run: Run; task: Task } | undefined> {
   const [run] = await tx
     .select()
     .from(runs)
