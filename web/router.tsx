@@ -89,6 +89,12 @@ const providersRoute = createRoute({
   component: lazyRouteComponent(() => import('@/routes/providers'), 'ProvidersRoute'),
 });
 
+const poolsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'pools',
+  component: lazyRouteComponent(() => import('@/routes/pools'), 'PoolsRoute'),
+});
+
 const serversRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: 'servers',
@@ -148,6 +154,7 @@ export const router = createRouter({
         settingsIndexRoute,
         generalRoute,
         providersRoute,
+        poolsRoute,
         serversRoute,
         serverDetailRoute,
         machinesRoute,

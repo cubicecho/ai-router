@@ -1,3 +1,18 @@
+# [0.52.0](https://github.com/cubicecho/ai-router/compare/v0.51.0...v0.52.0) (2026-12-11)
+
+
+### Bug Fixes
+
+* **pools:** cap a pool at 32 targets, and read the pools list under the cost cap ([b60677f](https://github.com/cubicecho/ai-router/commit/b60677fda21eb9f827d62ef55f7265ee283b0de7))
+
+
+### Features
+
+* **admin-mcp:** offer pools, pool_load and save_pool ([bd89ce2](https://github.com/cubicecho/ai-router/commit/bd89ce28f9bef36166a42f5ea452090740a9a09b))
+* **pools:** serve pools on /v1 ([4b9de69](https://github.com/cubicecho/ai-router/commit/4b9de6920507f06020bc0d31e507a3966ba30449))
+* **web:** add a Pools tab in Settings, and pools to the runner picker ([5c1eed7](https://github.com/cubicecho/ai-router/commit/5c1eed78ac11c9da151edf4d70010012c9cc08bf))
+* **workspaces:** take a pool as an agent-core or opencode runner's model ([1a4da7c](https://github.com/cubicecho/ai-router/commit/1a4da7ce2ce6a933fef101b4625dd90a855f88a1))
+
 # [0.51.0](https://github.com/cubicecho/ai-router/compare/v0.50.0...v0.51.0) (2026-12-11)
 
 

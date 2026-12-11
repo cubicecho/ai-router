@@ -12,6 +12,8 @@ import { MCP_DEFAULTS } from '@cubicecho/server-kit/mcp';
 export const ADMIN_TOOLS: readonly string[] = Object.freeze([
   'Query.workspaces',
   'Query.providers',
+  'Query.pools',
+  'Query.poolLoad',
   'Query.machines',
   'Query.workers',
   'Query.tasks',
@@ -36,6 +38,7 @@ export const ADMIN_TOOLS: readonly string[] = Object.freeze([
   'Mutation.updateProvider',
   'Mutation.setProviderApiKey',
   'Mutation.setProviderHeaders',
+  'Mutation.savePool',
 ]);
 
 /**
@@ -95,9 +98,9 @@ query serverActivity(
 
 /**
  * The fields answered one level deeper than the kit's depth: what each row is linked to (a workspace's servers, runners
- * and workers, a machine's workers, a worker's machine), and a server test's tools.
+ * and workers, a machine's workers, a worker's machine, a pool's targets), and a server test's tools.
  */
-const NESTED_READS: ReadonlySet<string> = new Set(['workspaces', 'machines', 'workers', 'testServer']);
+const NESTED_READS: ReadonlySet<string> = new Set(['workspaces', 'machines', 'workers', 'pools', 'testServer']);
 
 /** How deep a tool's answer goes: one level below its rows for {@link NESTED_READS}, the kit's depth otherwise. */
 export const ADMIN_SELECTION_DEPTH: SelectionDepth = (field) =>
@@ -109,6 +112,12 @@ export const ADMIN_HINTS: Readonly<Record<string, string>> = Object.freeze({
     'Every workspace: the servers whose tools it serves at /mcp/w/<slug>, its runners (the agents on root /mcp), and the workers listed in it. Link a server with `create_workspace_server`; replace its runners with `set_workspace_runners`.',
   providers:
     'Every model provider: its base URL, whether a key is set (`hasApiKey`) and its header names, never the values. Set a key with `set_provider_api_key`; check one with `test_provider`.',
+  pools:
+    'Every pool: one model name on /v1 over several providers’ models (its targets, in order), with its strategy, affinity and max load factor. Write one with `save_pool`; see its targets’ live load with `pool_load`.',
+  pool_load:
+    'A pool’s targets now: each one’s calls in flight and how its last call ended. Kept in memory, so lost on restart.',
+  save_pool:
+    'Makes a pool (no id) or changes one, replacing its targets with the ones given, in order. Its name is a model on /v1: no `/`, and no provider’s name.',
   machines: 'Every machine workers run on, with its workers.',
   workers: 'Every worker: its machine, harnesses, whether it is online, and the workspaces it is listed in.',
   tasks: 'Tasks, read-only: started on root /mcp with `run_agent`, not here.',

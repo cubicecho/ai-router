@@ -52,6 +52,13 @@ export const relations = defineRelations(schema, (relate) => ({
     worker: relate.one.workers({ from: relate.runs.workerId, to: relate.workers.id }),
     events: relate.many.runEvents(),
   },
+  pools: {
+    targets: relate.many.poolTargets(),
+  },
+  poolTargets: {
+    pool: relate.one.pools({ from: relate.poolTargets.poolId, to: relate.pools.id }),
+    provider: relate.one.providers({ from: relate.poolTargets.providerId, to: relate.providers.id }),
+  },
   runEvents: {
     run: relate.one.runs({ from: relate.runEvents.runId, to: relate.runs.id }),
   },

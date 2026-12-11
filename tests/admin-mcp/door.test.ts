@@ -18,9 +18,12 @@ const CURATED = [
   'delete_workspace',
   'delete_workspace_server',
   'machines',
+  'pool_load',
+  'pools',
   'providers',
   'restart_server',
   'runs',
+  'save_pool',
   'server_activity',
   'servers',
   'set_provider_api_key',
@@ -132,6 +135,31 @@ describe.each(BOTH_ERAS)('/admin/mcp, %s era', (_era, connect) => {
     expect(activity.data.servers).toEqual([expect.objectContaining({ id: serverId, activity: [] })]);
     const off = await call(client, 'update_server', { where: { id: { eq: serverId } }, set: { enabled: false } });
     expect(off.data.updateServer).toEqual(expect.objectContaining({ id: serverId, enabled: false }));
+  });
+
+  it('saves a pool, and reads it with its targets and their load', async () => {
+    const provider = await call(client, 'create_provider', {
+      values: { name: 'lab', baseUrl: 'http://127.0.0.1:1/v1' },
+    });
+    const providerId = provider.data.createProvider.id;
+    const saved = await call(client, 'save_pool', {
+      name: 'fast',
+      strategy: 'round_robin',
+      affinity: 'none',
+      enabled: true,
+      targets: [{ providerId, model: 'qwen3' }],
+    });
+    expect(saved.isError).toBe(false);
+    const listed = await call(client, 'pools');
+    expect(listed.data.pools).toEqual([
+      expect.objectContaining({
+        name: 'fast',
+        strategy: 'round_robin',
+        targets: [expect.objectContaining({ providerId, model: 'qwen3', position: 0 })],
+      }),
+    ]);
+    const load = await call(client, 'pool_load', { name: 'fast' });
+    expect(load.data.poolLoad).toEqual([expect.objectContaining({ providerName: 'lab', inFlight: 0 })]);
   });
 
   it('writes secrets and never answers with them', async () => {
