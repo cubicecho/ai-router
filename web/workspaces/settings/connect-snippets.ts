@@ -55,6 +55,17 @@ export function modelsSnippets(modelsUrl: string): Snippet[] {
 }
 
 /**
+ * The command that adds an MCP server to Claude Code.
+ *
+ * @param url - The server's URL.
+ * @param label - What Claude Code files it under.
+ * @returns `claude mcp add` over HTTP.
+ */
+export function claudeCodeCommand(url: string, label: string): string {
+  return `claude mcp add --transport http ${label} ${url}`;
+}
+
+/**
  * The snippets that point an MCP client at a workspace's tools.
  *
  * @param toolsUrl - The workspace's `/mcp/w/<slug>` URL.
@@ -67,7 +78,7 @@ export function toolsSnippets(toolsUrl: string, label: string): Snippet[] {
       value: 'claude-code',
       title: 'Claude Code',
       language: 'bash',
-      content: `claude mcp add --transport http ${label} ${toolsUrl}`,
+      content: claudeCodeCommand(toolsUrl, label),
     },
     {
       value: 'mcp-json',
