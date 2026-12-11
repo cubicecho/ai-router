@@ -76,3 +76,69 @@ mutation RestartServer($id: UUID!) {
     ...ServerRuntimeFields
   }
 }
+
+query Server($id: UUID!) {
+  server(where: { id: { eq: $id } }) {
+    ...ServerFields
+  }
+}
+
+query ServerCapabilities($id: UUID!) {
+  serverCapabilities(id: $id) {
+    tools {
+      name
+      title
+      description
+      inputSchema
+    }
+    resources {
+      uri
+      name
+      title
+      description
+      mimeType
+    }
+    resourceTemplates {
+      uriTemplate
+      name
+      title
+      description
+      mimeType
+    }
+    prompts {
+      name
+      title
+      description
+      arguments {
+        name
+        description
+        required
+      }
+    }
+    error
+  }
+}
+
+fragment ServerTrialFields on ServerTrial {
+  result
+  durationMs
+  error
+}
+
+mutation CallServerTool($id: UUID!, $name: String!, $arguments: JSON) {
+  callServerTool(id: $id, name: $name, arguments: $arguments) {
+    ...ServerTrialFields
+  }
+}
+
+mutation ReadServerResource($id: UUID!, $uri: String!) {
+  readServerResource(id: $id, uri: $uri) {
+    ...ServerTrialFields
+  }
+}
+
+mutation GetServerPrompt($id: UUID!, $name: String!, $arguments: JSON) {
+  getServerPrompt(id: $id, name: $name, arguments: $arguments) {
+    ...ServerTrialFields
+  }
+}

@@ -114,6 +114,11 @@ the tools door's pool (`server/tools/server-trials.ts`), never a second connecti
 - A server isolated by `handle` runs each try on an instance of its own, opened for the try and closed after it, so
   a try never sees or changes a session's state, nor counts as an open handle. The listing still reads the shared
   instance.
+- The Servers page's Try opens the server's page, `/settings/servers/<id>`: a tab each for Tools, Resources and
+  Prompts. Pick one and fill its form, built from the tool's input schema (a text box, number box, switch or pick for
+  a string, number, integer, boolean or `enum`; JSON in a box for anything else, or for the whole arguments when the
+  schema has no `properties`), a prompt's arguments or a template's `{variables}`; Run shows the result as JSON with
+  its duration, and an error in place.
 
 ## Session handles
 
