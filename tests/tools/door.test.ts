@@ -8,7 +8,7 @@ import { workspaceServers } from '../../server/db/tables/workspace-servers.ts';
 import { workspaces } from '../../server/db/tables/workspaces.ts';
 import { sealEntries } from '../../server/secrets/secret-box.ts';
 import { createToolsDoor, TOOLS_PATH, type ToolsDoor } from '../../server/tools/door.ts';
-import { NOTES_URI } from '../fixtures/fixture-tools.ts';
+import { fixtureInstructions, NOTES_URI } from '../fixtures/fixture-tools.ts';
 import { closeTestDb, createTestBox, createTestDb, portOf, type TestDb } from '../helpers.ts';
 import { FIXTURE_HEADER, type HttpFixture, startHttpFixture } from './fixture-http.ts';
 
@@ -156,6 +156,19 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
       await empty.close();
       expect(capabilities?.prompts).toBeUndefined();
       expect(capabilities?.resources).toBeUndefined();
+    });
+
+    it('merges the workspace’s servers’ instructions, a section each by name, verbatim', async () => {
+      const instructions = client.getInstructions() ?? '';
+      const sections = instructions.split(/^## /m).slice(1);
+      expect(sections).toEqual([
+        `local\n\n${fixtureInstructions('stdio')}\n\n`,
+        `remote\n\n${fixtureInstructions('http')}`,
+      ]);
+      const empty = await connect({ fetch: (request) => fetch(request) }, { url: `${base}/mcp/w/empty` });
+      const none = empty.getInstructions();
+      await empty.close();
+      expect(none).toBeUndefined();
     });
 
     it('lists the workspace’s servers’ prompts by server, and gets each from its server', async () => {

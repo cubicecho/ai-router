@@ -7,6 +7,16 @@ import { z } from 'zod';
 export const NOTES_URI = 'fixture://notes';
 
 /**
+ * What a fixture server tells its clients.
+ *
+ * @param who - Which fixture.
+ * @returns Its instructions, two paragraphs so a test sees them kept whole.
+ */
+export function fixtureInstructions(who: string): string {
+  return `Call ${who}'s echo to hear it back.\n\nIts notes are at ${NOTES_URI}.`;
+}
+
+/**
  * Answers with one line of text.
  *
  * @param text - The text.
@@ -20,7 +30,7 @@ function textResult(text: string): CallToolResult {
  * Builds a fixture server's factory: `echo` answers `<who>: <text>`, `secret` answers the value it was given at
  * start, so a test can see the sealed env or headers arrive, and `link` answers a link to {@link NOTES_URI} and the
  * notes embedded. The prompt `greet` and the resources `fixture://notes` and `fixture://notes/{id}` answer with
- * `<who>` in them too.
+ * `<who>` in them too. Its instructions are {@link fixtureInstructions}.
  *
  * @param who - Which fixture this is, put before every echo.
  * @param secret - Reads the secret the fixture was started with.
@@ -30,6 +40,7 @@ export function fixtureServer(who: string, secret: () => string) {
   return createMcpServer({
     name: `fixture-${who}`,
     version: '1.0.0',
+    instructions: fixtureInstructions(who),
     register: (server: McpServer) => {
       server.registerTool(
         'echo',

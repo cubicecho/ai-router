@@ -17,10 +17,18 @@ claude mcp add --transport http ai-router-default http://<host>:3000/mcp/w/defau
   sessions). A 2025-era client can't be asked questions mid-call and its `notifications/cancelled` does not stop a
   running call; a 2026-07-28 client cancels by ending its request.
 - **Methods:** `tools/list` and `tools/call`; `prompts/list` and `prompts/get`; `resources/list`,
-  `resources/templates/list` and `resources/read`. Not yet: subscriptions, completions, list-changed notifications
-  and the servers' instructions.
+  `resources/templates/list` and `resources/read`. Not yet: subscriptions, completions and list-changed
+  notifications.
 - **Capabilities:** `tools` always. `prompts` and `resources` only when one of the workspace's servers that is
   connected declared them; without them the methods answer "method not found".
+
+## Instructions
+
+The endpoint's `instructions` (in the 2025-era `initialize` answer, and in `server/discover` on 2026-07-28) are the
+workspace's servers' own, merged into one document: a short preamble saying every name carries its server's
+`<server>__` prefix, then a `## <server>` section for each connected server that gave instructions, ordered by name,
+its text as the server sent it. A server that isn't connected, or gave none, has no section; a workspace whose
+servers gave none has no instructions.
 
 ## Tool names
 

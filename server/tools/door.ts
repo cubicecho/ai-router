@@ -1,4 +1,11 @@
-import { createMcpHttpHandler, createMcpServer } from '@cubicecho/mcp-host';
+import {
+  createMcpHttpHandler,
+  createMcpServer,
+  currentNodeRequest,
+  type HostRequestContext,
+  type McpServer,
+  type McpServerFactory,
+} from '@cubicecho/mcp-host';
 import { HttpStatus } from '@cubicecho/server-kit/http';
 import express, { type Request, type Response, Router } from 'express';
 import { version } from '../config.ts';
@@ -6,7 +13,7 @@ import type { DB } from '../db/client.ts';
 import { TOOLS_DEFAULTS } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import { CLIENT_NAME } from './server-rows.ts';
-import { createWorkspaceTools } from './workspace-tools.ts';
+import { createWorkspaceTools, type WorkspaceOffer } from './workspace-tools.ts';
 
 /** Where the tools door is mounted; `:workspace` is the workspace's slug. */
 export const TOOLS_PATH = '/mcp/w/:workspace';
@@ -30,51 +37,90 @@ export type ToolsDoor = Router & {
  * Builds a workspace's MCP door: one Streamable HTTP endpoint serving both protocol eras, whose tools, prompts and
  * resources are the workspace's servers', each as `<server>__<tool>`, `<server>__<prompt>` and `<server>__<uri>`. A
  * call, get or read goes to the server whose name is in front. Prompts and resources are declared only when one of
- * the workspace's servers declared them.
+ * the workspace's servers declared them. Its instructions are the connected servers' own, a `## <server>` section
+ * each.
  *
  * @param deps - The database and the secret box.
  * @returns The router, mounted at {@link TOOLS_PATH}, with `close` for shutdown.
  */
 export function createToolsDoor({ db, box }: ToolsDoorDeps): ToolsDoor {
   const workspaceTools = createWorkspaceTools({ db, box });
-  /** The id of the workspace a request is for, as the router found it, read back by the server built for it. */
-  const workspaceOf = new WeakMap<object, string>();
+  /** What the route readied for a request, read back by the server built for it. */
+  const offerOf = new WeakMap<object, WorkspaceOffer>();
+  /** A server factory per merged instructions: an instance's instructions are fixed when it is built. */
+  const factories = new Map<string | undefined, McpServerFactory>();
 
-  const factory = createMcpServer({
-    name: CLIENT_NAME,
-    version: version(),
-    capabilities: { tools: {} },
-    register: async (mcp, request) => {
-      const workspaceId = request.nodeRequest === undefined ? undefined : workspaceOf.get(request.nodeRequest);
-      if (workspaceId === undefined) {
-        return;
-      }
-      const offer = await workspaceTools.open(workspaceId);
-      const server = mcp.server;
-      server.registerCapabilities(offer.capabilities);
-      server.setRequestHandler('tools/list', () => ({ tools: offer.listTools() }));
-      server.setRequestHandler('tools/call', (call, ctx) =>
-        offer.callTool(call.params.name, call.params.arguments, ctx.mcpReq.signal),
+  /**
+   * Fills an instance with what the request's workspace offers.
+   *
+   * @param mcp - The instance.
+   * @param request - The request it serves.
+   */
+  const register = (mcp: McpServer, request: HostRequestContext): void => {
+    const offer = request.nodeRequest === undefined ? undefined : offerOf.get(request.nodeRequest);
+    if (offer === undefined) {
+      return;
+    }
+    const server = mcp.server;
+    server.registerCapabilities(offer.capabilities);
+    server.setRequestHandler('tools/list', () => ({ tools: offer.listTools() }));
+    server.setRequestHandler('tools/call', (call, ctx) =>
+      offer.callTool(call.params.name, call.params.arguments, ctx.mcpReq.signal),
+    );
+    if (offer.capabilities.prompts !== undefined) {
+      server.setRequestHandler('prompts/list', async () => ({ prompts: await offer.listPrompts() }));
+      server.setRequestHandler('prompts/get', (get, ctx) =>
+        offer.getPrompt(get.params.name, get.params.arguments, ctx.mcpReq.signal),
       );
-      if (offer.capabilities.prompts !== undefined) {
-        server.setRequestHandler('prompts/list', async () => ({ prompts: await offer.listPrompts() }));
-        server.setRequestHandler('prompts/get', (get, ctx) =>
-          offer.getPrompt(get.params.name, get.params.arguments, ctx.mcpReq.signal),
-        );
+    }
+    if (offer.capabilities.resources !== undefined) {
+      server.setRequestHandler('resources/list', async () => ({ resources: await offer.listResources() }));
+      server.setRequestHandler('resources/templates/list', async () => ({
+        resourceTemplates: await offer.listResourceTemplates(),
+      }));
+      server.setRequestHandler('resources/read', (read, ctx) => offer.readResource(read.params.uri, ctx.mcpReq.signal));
+    }
+  };
+
+  /**
+   * Finds the factory of servers that tell clients these instructions, building it the first time.
+   *
+   * @param instructions - The workspace's merged instructions.
+   * @returns The factory.
+   */
+  const factoryFor = (instructions: string | undefined): McpServerFactory => {
+    const kept = factories.get(instructions);
+    if (kept !== undefined) {
+      return kept;
+    }
+    if (factories.size >= TOOLS_DEFAULTS.maxInstructionVariants) {
+      const [oldest] = factories.keys();
+      factories.delete(oldest);
+    }
+    const factory = createMcpServer({
+      name: CLIENT_NAME,
+      version: version(),
+      capabilities: { tools: {} },
+      ...(instructions === undefined ? {} : { instructions }),
+      register,
+    });
+    factories.set(instructions, factory);
+    return factory;
+  };
+
+  /** The factory the route chose for a request. */
+  const chosen = new WeakMap<object, McpServerFactory>();
+  const mcp = createMcpHttpHandler(
+    (context) => {
+      const request = currentNodeRequest();
+      const factory = request === undefined ? undefined : chosen.get(request);
+      if (factory === undefined) {
+        throw new Error('An /mcp/w request reached the handler without its workspace.');
       }
-      if (offer.capabilities.resources !== undefined) {
-        server.setRequestHandler('resources/list', async () => ({ resources: await offer.listResources() }));
-        server.setRequestHandler('resources/templates/list', async () => ({
-          resourceTemplates: await offer.listResourceTemplates(),
-        }));
-        server.setRequestHandler('resources/read', (read, ctx) =>
-          offer.readResource(read.params.uri, ctx.mcpReq.signal),
-        );
-      }
+      return factory(context);
     },
-  });
-  const mcp = createMcpHttpHandler(factory, { maxRequestBodyBytes: TOOLS_DEFAULTS.maxRequestBodyBytes }, (error) =>
-    console.error('[tools] /mcp/w failed:', error),
+    { maxRequestBodyBytes: TOOLS_DEFAULTS.maxRequestBodyBytes },
+    (error) => console.error('[tools] /mcp/w failed:', error),
   );
 
   const router = Router({ mergeParams: true });
@@ -92,7 +138,9 @@ export function createToolsDoor({ db, box }: ToolsDoorDeps): ToolsDoor {
         });
         return;
       }
-      workspaceOf.set(request, id);
+      const offer = await workspaceTools.open(id);
+      offerOf.set(request, offer);
+      chosen.set(request, factoryFor(offer.instructions));
       await mcp(request, response);
     },
   );

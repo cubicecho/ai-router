@@ -91,6 +91,8 @@ export interface ToolsSettings {
   testTimeoutMs: number;
   /** The largest JSON-RPC body `/mcp/w/<workspace>` reads. */
   maxRequestBodyBytes: number;
+  /** How many distinct merged instructions `/mcp/w/<workspace>` keeps a server built for; the oldest goes first. */
+  maxInstructionVariants: number;
 }
 
 /** The tools' defaults. */
@@ -99,6 +101,7 @@ export const TOOLS_DEFAULTS: Readonly<ToolsSettings> = Object.freeze({
   callTimeoutMs: 300_000,
   testTimeoutMs: 15_000,
   maxRequestBodyBytes: 4_194_304,
+  maxInstructionVariants: 64,
 });
 
 /** How the app keeps its workers. */
