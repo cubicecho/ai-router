@@ -89,6 +89,7 @@ export function helloOf(fields: Partial<Hello> = {}): Hello {
     workspaces: null,
     maxConcurrentRuns: 1,
     runs: [],
+    localServers: [],
     ...fields,
   };
 }

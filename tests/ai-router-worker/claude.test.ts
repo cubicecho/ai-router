@@ -60,6 +60,7 @@ function start(claudeSettings: Partial<ClaudeHarnessSettings> = {}): RunningWork
       kept: { idleCloseMs: settings.idleCloseMs, maxKeptSessions: settings.maxKeptSessions },
     },
     opencode: null,
+    localServers: [],
     version: '0.0.0-test',
   };
   worker = startWorker(config, { settings: SETTINGS, claudeSettings: settings });

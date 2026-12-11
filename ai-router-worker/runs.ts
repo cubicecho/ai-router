@@ -2,6 +2,7 @@ import { type ChildProcess, fork } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import type { RunEventInput } from '@cubicecho/agent-core';
+import type { McpServerConfig } from '@cubicecho/agent-mcp-pool';
 import { type Assignment, Harness, RunError, type RunFinish, RunOutcome } from '../protocol/worker.ts';
 import type { ClaudeHarnessSettings, OpenCodeHarnessSettings, WorkerSettings } from './defaults.ts';
 import { Delivery, type Doors } from './doors.ts';
@@ -19,6 +20,8 @@ export interface RunHostOptions {
   doors: Doors;
   /** The working directory of every run. */
   root: string;
+  /** The worker's own MCP servers, offered to every run beside the workspace's. */
+  localServers: McpServerConfig[];
   /** The `claude` harness's executable and permission mode, when the worker offers it. */
   claude: { command: string; permissionMode: string; settings: ClaudeHarnessSettings } | null;
   /** The `opencode` harness's executable, when the worker offers it. */
@@ -102,12 +105,17 @@ interface HeldRun {
  * Runs one assignment on the `agent-core` harness, as a child process.
  *
  * @param assignment - The run.
- * @param root - The child's working directory.
- * @param killGraceMs - How long the child gets after SIGTERM before it is killed.
+ * @param how - The child's working directory, the worker's own servers, and how long the child gets after SIGTERM
+ * before it is killed.
  * @param report - Hears its events and its end.
  * @returns The run.
  */
-function startAgentCore(assignment: Assignment, root: string, killGraceMs: number, report: HarnessReport): HarnessRun {
+function startAgentCore(
+  assignment: Assignment,
+  how: { root: string; localServers: McpServerConfig[]; killGraceMs: number },
+  report: HarnessReport,
+): HarnessRun {
+  const { root, localServers, killGraceMs } = how;
   const child: ChildProcess = fork(AGENT_CORE_HARNESS, [], {
     cwd: root,
     // Its own process group: a Ctrl-C reaches the worker, which then stops and reports each run.
@@ -139,7 +147,7 @@ function startAgentCore(assignment: Assignment, root: string, killGraceMs: numbe
   child.once('close', (code, signal) => {
     report.end(finish, `the harness exited with ${signal ?? `code ${code}`} before the run finished`);
   });
-  send({ type: ToChildType.Start, assignment });
+  send({ type: ToChildType.Start, assignment, localServers });
   return {
     input: (text) => send({ type: ToChildType.Input, text }),
     stop: () => {
@@ -158,7 +166,7 @@ function startAgentCore(assignment: Assignment, root: string, killGraceMs: numbe
  * @returns The host.
  */
 export function createRunHost(options: RunHostOptions): RunHost {
-  const { doors, root, claude, opencode, onFree, settings } = options;
+  const { doors, root, localServers, claude, opencode, onFree, settings } = options;
   const runs = new Map<string, HeldRun>();
   const claudeHarness: ClaudeHarness | undefined =
     claude === null
@@ -166,6 +174,7 @@ export function createRunHost(options: RunHostOptions): RunHost {
       : createClaudeHarness({
           ...claude,
           root,
+          localServers,
           postTerminal: doors.terminal,
           postTerminalClosed: doors.terminalClosed,
           killGraceMs: settings.killGraceMs,
@@ -176,6 +185,7 @@ export function createRunHost(options: RunHostOptions): RunHost {
       : createOpenCodeHarness({
           ...opencode,
           root,
+          localServers,
           postTerminal: doors.terminal,
           postTerminalClosed: doors.terminalClosed,
           killGraceMs: settings.killGraceMs,
@@ -225,7 +235,7 @@ export function createRunHost(options: RunHostOptions): RunHost {
 
   const launch = (assignment: Assignment, report: HarnessReport): HarnessRun | undefined => {
     if (assignment.harness === Harness.AgentCore) {
-      return startAgentCore(assignment, root, settings.killGraceMs, report);
+      return startAgentCore(assignment, { root, localServers, killGraceMs: settings.killGraceMs }, report);
     }
     if (assignment.harness === Harness.OpenCode) {
       return opencodeHarness?.start(assignment, report);

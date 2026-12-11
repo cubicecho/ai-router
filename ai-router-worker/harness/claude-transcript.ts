@@ -15,6 +15,8 @@ import type { ChatMessage, RunUsage } from '../../protocol/worker.ts';
 export const WORKSPACE_SERVER = 'ai-router';
 /** What Claude Code puts before a tool of the workspace: `mcp__ai-router__<name>`. */
 const WORKSPACE_TOOL_PREFIX = `mcp__${WORKSPACE_SERVER}__`;
+/** What Claude Code puts before any MCP tool: a worker's own server's is `mcp__<server>__<tool>`. */
+const MCP_TOOL_PREFIX = 'mcp__';
 /** What a local command's lines open with (`/status` typed by someone attached): not part of the conversation. */
 const LOCAL_COMMAND = /^<(command-|local-command-)/;
 
@@ -101,13 +103,17 @@ function textOf(content: unknown): string {
 }
 
 /**
- * The name the workspace knows a tool by.
+ * The name a tool is known by outside Claude Code, as the `agent-core` harness offers it.
  *
  * @param name - The name Claude Code called it by.
- * @returns A workspace tool's own name; a built-in tool's name as it is.
+ * @returns A workspace tool's own name, a worker's own server's tool as `<server>__<tool>`, and a built-in tool's
+ * name as it is.
  */
 export function workspaceToolName(name: string): string {
-  return name.startsWith(WORKSPACE_TOOL_PREFIX) ? name.slice(WORKSPACE_TOOL_PREFIX.length) : name;
+  if (name.startsWith(WORKSPACE_TOOL_PREFIX)) {
+    return name.slice(WORKSPACE_TOOL_PREFIX.length);
+  }
+  return name.startsWith(MCP_TOOL_PREFIX) ? name.slice(MCP_TOOL_PREFIX.length) : name;
 }
 
 /**
