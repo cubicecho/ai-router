@@ -11,7 +11,7 @@ import { appendMessages, textOf } from './conversation.ts';
 import { publishTask, type TaskRuntime } from './runtime.ts';
 import { sessionRunOf } from './session.ts';
 import { MessageRole, TaskStatus } from './vocabulary.ts';
-import { wakeWorkers } from './wake.ts';
+import { wakeForTask } from './wake.ts';
 
 // What people and apps do to tasks. Each change is published on the live bus once it has committed, and a task that
 // becomes `queued` wakes the workers that may take it.
@@ -95,8 +95,7 @@ async function setStatus(tx: Transaction, taskId: string, status: TaskStatus): P
 }
 
 /**
- * Publishes a task that changed, and wakes the workers when it is queued: the one holding its session (`claude`,
- * `opencode`) first.
+ * Publishes a task that changed, and wakes the workers when it is queued (`wakeForTask`).
  *
  * @param runtime - The runtime.
  * @param task - The task as it is now.
@@ -105,8 +104,7 @@ async function setStatus(tx: Transaction, taskId: string, status: TaskStatus): P
 async function changed(runtime: TaskRuntime, task: Task): Promise<Task> {
   publishTask(runtime, task);
   if (task.status === TaskStatus.Queued) {
-    const session = await sessionRunOf(runtime.db, task.id);
-    await wakeWorkers(runtime, task.workspaceId, session?.workerId ?? null);
+    await wakeForTask(runtime, task);
   }
   return task;
 }
