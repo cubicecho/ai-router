@@ -54,7 +54,7 @@ export function schemaOf(db: TestDb): GraphQLSchema {
  * @param box - The secret box mutations seal with.
  * @param [tasks] - The task runtime, for a test that follows its bus or channels; a fresh one otherwise.
  * @param [features] - The switches, for a test that reads them back; every part on otherwise.
- * @param [tools] - The servers' runtimes and trials, for a test that runs servers; an unused pool's otherwise.
+ * @param [tools] - The servers' runtimes, trials and signals, for a test that runs servers; an unused pool's otherwise.
  * @returns The client.
  */
 export function createClient(
@@ -62,7 +62,7 @@ export function createClient(
   box: SecretBox,
   tasks?: TaskRuntime,
   features: FeatureSwitches = createFeatureSwitches(),
-  tools: Pick<WorkspaceTools, 'runtimes' | 'trials'> = createWorkspaceTools({ db, box }),
+  tools: Pick<WorkspaceTools, 'runtimes' | 'trials' | 'signals'> = createWorkspaceTools({ db, box }),
 ): TestClient {
   const contextValue: GraphQLContext = {
     db,
@@ -72,6 +72,7 @@ export function createClient(
     modelLists: createModelLists(box),
     serverRuntimes: tools.runtimes,
     serverTrials: tools.trials,
+    serverSignals: tools.signals,
   };
   const run: TestClient['run'] = (query, variables) =>
     graphql({ schema: schemaOf(db), source: query, contextValue, variableValues: variables });
