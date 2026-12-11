@@ -1,3 +1,17 @@
+# [0.45.0](https://github.com/cubicecho/ai-router/compare/v0.44.0...v0.45.0) (2026-12-11)
+
+
+### Code Refactoring
+
+* remove the /agents door ([2dac4af](https://github.com/cubicecho/ai-router/commit/2dac4af4424089649058db691e64e6456fd1760f))
+
+
+### BREAKING CHANGES
+
+* /agents/models, /agents/chat/completions and /agents/tasks/:id/stop are
+gone. Call run_agent on root /mcp, follow the task with tasks/get, and stop it with
+tasks/cancel.
+
 # [0.44.0](https://github.com/cubicecho/ai-router/compare/v0.43.0...v0.44.0) (2026-12-11)
 
 
