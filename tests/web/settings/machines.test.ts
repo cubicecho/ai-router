@@ -13,7 +13,13 @@ describe('harnessesOf', () => {
       { name: 'agent-core', models: [] },
       { name: 'claude', models: ['sonnet', 'opus'] },
     ]);
-    expect(harnesses.map(harnessText)).toEqual(['agent-core: any model', 'claude: sonnet, opus']);
+    expect(harnesses.map(harnessText)).toEqual(['agent-core: any /v1 model', 'claude: sonnet, opus']);
+  });
+
+  it('says any model of a harness that calls /v1 is any /v1 model, and of claude any model', () => {
+    expect(harnessText({ name: 'opencode', models: [] })).toBe('opencode: any /v1 model');
+    expect(harnessText({ name: 'opencode', models: ['ollama/qwen3'] })).toBe('opencode: ollama/qwen3');
+    expect(harnessText({ name: 'claude', models: [] })).toBe('claude: any model');
   });
 
   it('reads anything else as none', () => {

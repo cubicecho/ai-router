@@ -51,7 +51,8 @@ function StartAWorker() {
           <p className="text-foreground/70 text-sm">
             AI_ROUTER_URL is this app's address as the worker's machine reaches it. Set WORKER_WORKSPACES to serve some
             workspaces only, and WORKER_MAX_RUNS for more than one run at a time. On the app, set AI_ROUTER_PUBLIC_URL
-            to the same address, since runs call its /v1 and /mcp/w/&lt;workspace&gt; there.
+            to the same address, since runs call its /v1 and /mcp/w/&lt;workspace&gt; there. A worker offers Claude Code
+            and opencode when they are on its PATH; WORKER_ENABLE_CLAUDE=0 or WORKER_ENABLE_OPENCODE=0 turns one off.
           </p>
         </>
       }

@@ -12,6 +12,7 @@ import { Switch } from '@/components/ui/switch';
 import { joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
+import type { SlotNode } from '@/lib/utils';
 import { PROVIDERS_QUERY_KEYS } from '@/providers/query-keys';
 import { WORKSPACES_QUERY_KEYS } from '@/workspaces/query-keys';
 import {
@@ -23,9 +24,10 @@ import {
   pickKey,
   pickOf,
   providerNameOf,
+  type RouterModelHarness,
   type RunnerPick,
+  routerModelsOf,
   workersInScope,
-  workspaceModelName,
 } from '@/workspaces/settings/runner-options';
 import type { SettingsChoices, SettingsWorkspace } from '@/workspaces/settings/types';
 
@@ -62,6 +64,22 @@ interface ProviderModels {
   error: string | null;
   models: readonly string[];
   refetch: () => unknown;
+}
+
+/** What a group of models on `/v1` needs from the card: one harness's, picked from every provider's models. */
+interface RouterModelSectionProps {
+  harness: RouterModelHarness;
+  /** What the harness is, in a sentence. */
+  about: string;
+  /** What the workers in scope run on it. */
+  scope: HarnessScope;
+  providers: SettingsChoices['providers'];
+  /** Each provider's answer, by its index in `providers`. */
+  modelsOf: (index: number) => ProviderModels;
+  /** What is picked on this harness. */
+  picks: readonly RunnerPick[];
+  /** Draws a group's rows. */
+  rowsOf: (options: readonly Option[]) => SlotNode;
 }
 
 /** What a pick is told as when no worker in scope offers its harness. */
@@ -157,26 +175,75 @@ function providerStatus(answer: ProviderModels) {
 }
 
 /**
- * A provider's models as `/v1` names them, narrowed to what the workers name when they name any.
+ * One harness that calls models on the app's `/v1`: a section per provider with its models, each provider asked on its
+ * own with its own Try again, then the picks whose provider is gone.
  *
- * @param providerName - The provider.
- * @param answer - What it answered.
- * @param scope - What the workers in scope run on agent-core.
- * @returns The models.
+ * @param props - The harness, what the workers run on it, the providers and their answers, and its picks.
+ * @returns The section.
  */
-function providerModels(providerName: string, answer: ProviderModels, scope: HarnessScope): string[] {
-  if (!scope.isOffered) {
-    return [];
-  }
-  return answer.models
-    .map((model) => workspaceModelName(providerName, model))
-    .filter((model) => scope.models === null || scope.models.has(model));
+function RouterModelSection({ harness, about, scope, providers, modelsOf, picks, rowsOf }: RouterModelSectionProps) {
+  const providerNames = new Set(providers.map((provider) => provider.name));
+  const orphans = picks.filter((pick) => !providerNames.has(providerNameOf(pick.model) ?? ''));
+  return (
+    <Section
+      level={3}
+      title={harness}
+      description={scope.isOffered ? `${about} Each provider is asked for its models.` : `${about} ${NOT_OFFERED}`}
+      contentSlot={
+        <>
+          {providers.length === 0 ? (
+            <EmptyState
+              compact
+              title="No providers yet."
+              actionSlot={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  linkSlot={<Link to="/settings/providers" />}
+                  content="Add a provider"
+                />
+              }
+            />
+          ) : null}
+          {providers.map((provider, index) => {
+            const answer = modelsOf(index);
+            const options = optionsOf(
+              routerModelsOf(provider.name, answer.models, scope),
+              harness,
+              picks.filter((pick) => providerNameOf(pick.model) === provider.name),
+              scope.isOffered ? 'The provider does not list it now.' : NOT_OFFERED,
+            );
+            const isEmpty = options.length === 0 && !answer.isFetching && answer.error === null;
+            return (
+              <Section
+                key={provider.id}
+                level={4}
+                title={provider.name}
+                description={answer.error === null ? undefined : `Could not ask for its models: ${answer.error}`}
+                actionSlot={providerStatus(answer)}
+                contentSlot={isEmpty ? <EmptyState compact title="It lists no models." /> : rowsOf(options)}
+              />
+            );
+          })}
+          {orphans.length === 0 ? null : (
+            <Section
+              level={4}
+              title="Gone providers"
+              description="Their provider was deleted or renamed. Switch them off."
+              contentSlot={rowsOf(orphans.map((pick) => ({ pick, warning: null })))}
+            />
+          )}
+        </>
+      }
+    />
+  );
 }
 
 /**
  * The workspace's runners as one set of switched-on models, grouped by harness: `claude` with the models its workers
- * name, and `agent-core` with every provider's, each provider asked on its own with its own Try again. A switch saves
- * at once, replacing the set; the agent-core ones are models on the app's `/v1`.
+ * name, and `agent-core` and `opencode` with every provider's models on the app's `/v1`, each provider asked once for
+ * both. `opencode` shows only while a worker in scope offers it, or a pick on it is left to switch off. A switch saves
+ * at once, replacing the set.
  *
  * @param props - The workspace, the providers, and every machine with its workers.
  * @returns The card.
@@ -187,6 +254,7 @@ export function RunnersCard({ workspace, providers, machines }: RunnersCardProps
   const inScope = workersInScope(workers, new Set(workspace.workers.map((worker) => worker.id)));
   const claudeScope = workers.length === 0 ? ANYTHING : harnessScope(inScope, 'claude');
   const agentScope = workers.length === 0 ? ANYTHING : harnessScope(inScope, 'agent-core');
+  const opencodeScope = workers.length === 0 ? ANYTHING : harnessScope(inScope, 'opencode');
 
   const answers = useQueries({
     queries: providers.map((provider) => ({
@@ -243,14 +311,13 @@ export function RunnersCard({ workspace, providers, machines }: RunnersCardProps
   const picks = picked.map(pickOf).filter((pick) => pick !== null);
   const claudePicks = picks.filter((pick) => pick.harness === 'claude');
   const agentPicks = picks.filter((pick) => pick.harness === 'agent-core');
+  const opencodePicks = picks.filter((pick) => pick.harness === 'opencode');
   const claudeOptions = optionsOf(
     claudeScope.isOffered ? claudeModelsOf(claudeScope) : [],
     'claude',
     claudePicks,
     NOT_OFFERED,
   );
-  const providerNames = new Set(providers.map((provider) => provider.name));
-  const orphans = agentPicks.filter((pick) => !providerNames.has(providerNameOf(pick.model) ?? ''));
   return (
     <CardLayout
       level={2}
@@ -281,61 +348,26 @@ export function RunnersCard({ workspace, providers, machines }: RunnersCardProps
               )
             }
           />
-          <Section
-            level={3}
-            title="agent-core"
-            description={
-              agentScope.isOffered
-                ? 'Our loop, calling the model through the app’s /v1. Each provider is asked for its models.'
-                : `Our loop, calling the model through the app’s /v1. ${NOT_OFFERED}`
-            }
-            contentSlot={
-              <>
-                {providers.length === 0 ? (
-                  <EmptyState
-                    compact
-                    title="No providers yet."
-                    actionSlot={
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        linkSlot={<Link to="/settings/providers" />}
-                        content="Add a provider"
-                      />
-                    }
-                  />
-                ) : null}
-                {providers.map((provider, index) => {
-                  const answer = modelsOf(index);
-                  const options = optionsOf(
-                    providerModels(provider.name, answer, agentScope),
-                    'agent-core',
-                    agentPicks.filter((pick) => providerNameOf(pick.model) === provider.name),
-                    agentScope.isOffered ? 'The provider does not list it now.' : NOT_OFFERED,
-                  );
-                  const isEmpty = options.length === 0 && !answer.isFetching && answer.error === null;
-                  return (
-                    <Section
-                      key={provider.id}
-                      level={4}
-                      title={provider.name}
-                      description={answer.error === null ? undefined : `Could not ask for its models: ${answer.error}`}
-                      actionSlot={providerStatus(answer)}
-                      contentSlot={isEmpty ? <EmptyState compact title="It lists no models." /> : rowsOf(options)}
-                    />
-                  );
-                })}
-                {orphans.length === 0 ? null : (
-                  <Section
-                    level={4}
-                    title="Gone providers"
-                    description="Their provider was deleted or renamed. Switch them off."
-                    contentSlot={rowsOf(orphans.map((pick) => ({ pick, warning: null })))}
-                  />
-                )}
-              </>
-            }
+          <RouterModelSection
+            harness="agent-core"
+            about="Our loop, calling the model through the app’s /v1."
+            scope={agentScope}
+            providers={providers}
+            modelsOf={modelsOf}
+            picks={agentPicks}
+            rowsOf={rowsOf}
           />
+          {opencodeScope.isOffered || opencodePicks.length > 0 ? (
+            <RouterModelSection
+              harness="opencode"
+              about="opencode on its worker, calling the model through the app’s /v1."
+              scope={opencodeScope}
+              providers={providers}
+              modelsOf={modelsOf}
+              picks={opencodePicks}
+              rowsOf={rowsOf}
+            />
+          ) : null}
         </>
       }
     />
