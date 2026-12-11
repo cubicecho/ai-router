@@ -17,8 +17,10 @@ export const FAKE_STREAM_CHUNKS = [
   { id: 'c1', object: 'chat.completion.chunk', choices: [], usage: { prompt_tokens: 3, completion_tokens: 2 } },
 ];
 
-/** A chat call the provider was sent. */
+/** A call the provider was sent. */
 export interface ReceivedCall {
+  /** The path and query it was sent to, such as `/v1/embeddings`. */
+  path: string;
   authorization: string | undefined;
   body: Record<string, unknown>;
 }
@@ -27,10 +29,13 @@ export interface ReceivedCall {
 export interface FakeProvider {
   /** Its base URL, `http://127.0.0.1:<port>/v1`. */
   baseUrl: string;
-  /** Every chat call, in order. */
+  /** Every POST under `/v1`, in order. */
   calls: ReceivedCall[];
   close: () => Promise<void>;
 }
+
+/** Where it serves, under its origin. */
+const BASE_PATH = '/v1/';
 
 /** How long it waits between stream events, so they arrive as separate chunks. */
 const CHUNK_GAP_MS = 5;
@@ -71,9 +76,15 @@ export async function startFakeProvider(): Promise<FakeProvider> {
         .end(JSON.stringify({ object: 'list', data }));
       return;
     }
-    if (request.method === 'POST' && request.url === '/v1/chat/completions') {
-      const body = await readJson(request);
-      calls.push({ authorization: request.headers.authorization, body });
+    const url = request.url ?? '';
+    const isCall = request.method === 'POST' && url.startsWith(BASE_PATH);
+    if (!isCall) {
+      response.writeHead(HttpStatus.NotFound).end();
+      return;
+    }
+    const body = await readJson(request);
+    calls.push({ path: url, authorization: request.headers.authorization, body });
+    if (url === '/v1/chat/completions') {
       if (body.stream === true) {
         response.writeHead(HttpStatus.Ok, {
           'content-type': 'text/event-stream',
@@ -96,7 +107,10 @@ export async function startFakeProvider(): Promise<FakeProvider> {
       response.end(JSON.stringify({ object: 'chat.completion', choices: [{ index: 0, message }] }));
       return;
     }
-    response.writeHead(HttpStatus.NotFound).end();
+    // Any other call is echoed: where it came and the model it named.
+    response
+      .writeHead(HttpStatus.Ok, { 'content-type': 'application/json', 'x-ratelimit-remaining-requests': '8' })
+      .end(JSON.stringify({ object: 'echo', path: url, model: body.model }));
   });
   server.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
