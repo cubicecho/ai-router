@@ -5,6 +5,7 @@
  * The worker sends `start` once, then any `input`. The child sends its events as they happen, then one `finish`, and
  * exits.
  */
+import { type McpServerConfig, validateServerConfig } from '@cubicecho/agent-mcp-pool/servers';
 import { z } from 'zod';
 import { assignmentSchema, runEventInputSchema, runFinishSchema } from '../../protocol/worker.ts';
 
@@ -24,8 +25,18 @@ export const FromChildType = {
   Finish: 'finish',
 } as const;
 
+/** One of the worker's own MCP servers, as the worker read it from `WORKER_SERVERS`. */
+const localServerSchema = z.custom<McpServerConfig>((value) => validateServerConfig(value).length === 0, {
+  message: 'Expected an MCP server row agent-mcp-pool can dial.',
+});
+
 export const toChildSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal(ToChildType.Start), assignment: assignmentSchema }),
+  z.object({
+    type: z.literal(ToChildType.Start),
+    assignment: assignmentSchema,
+    /** The worker's own servers, offered beside the workspace's tools. */
+    localServers: z.array(localServerSchema),
+  }),
   z.object({ type: z.literal(ToChildType.Input), text: z.string() }),
 ]);
 export type ToChild = z.infer<typeof toChildSchema>;

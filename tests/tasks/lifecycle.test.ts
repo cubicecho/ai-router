@@ -1,5 +1,5 @@
 import { asc, eq, sql } from 'drizzle-orm';
-import { ChannelMessageType, Harness, RunError, RunOutcome } from '../../protocol/worker.ts';
+import { ChannelMessageType, Harness, RunError, RunOutcome, WORKER_DOORS } from '../../protocol/worker.ts';
 import { machines } from '../../server/db/tables/machines.ts';
 import { runEvents } from '../../server/db/tables/run-events.ts';
 import { runs } from '../../server/db/tables/runs.ts';
@@ -15,7 +15,16 @@ import { closeTask, retryTask, sendToTask, startTask, stopTask } from '../../ser
 import { TaskStatus } from '../../server/tasks/vocabulary.ts';
 import { wakeForTask } from '../../server/tasks/wake.ts';
 import { closeTestDb, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
-import { type FakeWorker, helloWorker, seedRunner, seedWorkspace, startTestApp, type TestApp } from './fixtures.ts';
+import {
+  type FakeWorker,
+  helloOf,
+  helloWorker,
+  post,
+  seedRunner,
+  seedWorkspace,
+  startTestApp,
+  type TestApp,
+} from './fixtures.ts';
 
 let db: TestDb;
 let app: TestApp;
@@ -173,6 +182,17 @@ describe('a task, start to finish', () => {
     expect(await db.select().from(machines)).toHaveLength(1);
     const [row] = await db.select().from(workers).where(eq(workers.id, first.workerId));
     expect(row?.maxConcurrentRuns).toBe(3);
+  });
+
+  it("keeps the names of the worker's own servers, and none for a worker that says nothing of them", async () => {
+    const { workerId } = await helloWorker(app, { name: 'local', localServers: ['git', 'files'] });
+    const [row] = await db.select().from(workers).where(eq(workers.id, workerId));
+    expect(row?.localServers).toEqual(['git', 'files']);
+    const { localServers: _said, ...older } = helloOf({ name: 'older' });
+    const answer = await post(`${app.base}${WORKER_DOORS.hello()}`, older);
+    const { workerId: olderId } = (await answer.json()) as { workerId: string };
+    const [olderRow] = await db.select().from(workers).where(eq(workers.id, olderId));
+    expect(olderRow?.localServers).toEqual([]);
   });
 });
 

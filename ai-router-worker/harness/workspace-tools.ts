@@ -22,8 +22,8 @@ export type LoopTool = NonNullable<AgentLoopOptions['tools']>[number];
 /** Hears a server's question to a person, and answers it. */
 export type OnQuestion = (params: ElicitRequest['params']) => ElicitResult;
 
-/** The workspace's tools, through its MCP door. */
-export interface WorkspaceTools {
+/** Tools the loop is offered and calls: the workspace's, through its MCP door, or the worker's own. */
+export interface ToolSet {
   /** Every tool, as the model is offered it. */
   tools: LoopTool[];
   /**
@@ -54,7 +54,7 @@ export interface WorkspaceTools {
 export async function connectWorkspaceTools(
   mcpUrl: string,
   options: { onQuestion: OnQuestion; version: string; timeoutMs: number },
-): Promise<WorkspaceTools> {
+): Promise<ToolSet> {
   const { onQuestion, version, timeoutMs } = options;
   const client = new Client(
     { name: CLIENT_NAME, version },

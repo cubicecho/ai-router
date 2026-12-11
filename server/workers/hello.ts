@@ -30,6 +30,7 @@ export async function takeHello(runtime: TaskRuntime, hello: Hello): Promise<str
       version: hello.version,
       harnesses: hello.harnesses,
       workspaces: hello.workspaces,
+      localServers: hello.localServers,
       maxConcurrentRuns: hello.maxConcurrentRuns,
       lastSeenAt: now,
     };

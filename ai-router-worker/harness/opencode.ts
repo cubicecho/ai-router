@@ -22,6 +22,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { errorMessage, RunEventKind } from '@cubicecho/agent-core';
+import type { McpServerConfig } from '@cubicecho/agent-mcp-pool/servers';
 import type { IPty } from 'node-pty';
 import { type Assignment, type ChatMessage, type RunFinish, RunOutcome, type RunUsage } from '../../protocol/worker.ts';
 import type { OpenCodeHarnessSettings } from '../defaults.ts';
@@ -62,6 +63,8 @@ export interface OpenCodeHarnessOptions extends TerminalDoors {
   command: string;
   /** The worker's root: task folders go under `tasks/`, the server's own under `.opencode/`. */
   root: string;
+  /** The worker's own MCP servers, put in each task's config beside the workspace's door. */
+  localServers: readonly McpServerConfig[];
   /** How long `opencode serve` gets after SIGTERM before it is killed. */
   killGraceMs: number;
   settings: OpenCodeHarnessSettings;
@@ -164,11 +167,12 @@ interface DrivenRun {
  *
  * @param folder - The task's folder.
  * @param assignment - The run.
+ * @param localServers - The worker's own servers.
  * @returns Whether a file was there before and is now different, so the server must reload it.
  */
-function writeTaskConfig(folder: string, assignment: Assignment): boolean {
+function writeTaskConfig(folder: string, assignment: Assignment, localServers: readonly McpServerConfig[]): boolean {
   const path = join(folder, 'opencode.jsonc');
-  const wanted = `${JSON.stringify(taskConfig(assignment), null, 2)}\n`;
+  const wanted = `${JSON.stringify(taskConfig(assignment, localServers), null, 2)}\n`;
   let had: string | undefined;
   try {
     had = readFileSync(path, 'utf8');
@@ -189,8 +193,14 @@ function writeTaskConfig(folder: string, assignment: Assignment): boolean {
  * @returns The harness.
  */
 export function createOpenCodeHarness(options: OpenCodeHarnessOptions): OpenCodeHarness {
-  const { command, root, killGraceMs, settings } = options;
-  const supervisor = createOpenCodeSupervisor({ command, root, readyTimeoutMs: settings.readyTimeoutMs, killGraceMs });
+  const { command, root, localServers, killGraceMs, settings } = options;
+  const supervisor = createOpenCodeSupervisor({
+    command,
+    root,
+    localServers: localServers.map((server) => server.id),
+    readyTimeoutMs: settings.readyTimeoutMs,
+    killGraceMs,
+  });
   const runs = new Map<string, DrivenRun>();
   /** The open terminals, by task. */
   const terminals = new Map<string, Terminal>();
@@ -488,7 +498,7 @@ export function createOpenCodeHarness(options: OpenCodeHarnessOptions): OpenCode
     }
     const folder = join(root, 'tasks', assignment.taskId);
     mkdirSync(folder, { recursive: true });
-    if (writeTaskConfig(folder, assignment)) {
+    if (writeTaskConfig(folder, assignment, localServers)) {
       await server.request('POST', `/api/location/reload?${locationQuery(folder)}`);
     }
     const sessionId = await openSession(server, assignment, folder);

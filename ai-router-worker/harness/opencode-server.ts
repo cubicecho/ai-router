@@ -34,13 +34,8 @@ const CONNECTED = 'server.connected';
 /** The status a request with nothing to say answers. */
 const NO_CONTENT = 204;
 
-/**
- * The server's own config: only the router's provider may be used, every built-in tool is denied, so a run has the
- * workspace's tools and the question tool alone, and the system plugin sends the run's system prompt in place of
- * opencode's. The title agent is off, and so are the built-in primary agents, so an attached TUI can't switch a
- * session to opencode's prompt. Permission rules match last-first.
- */
-export const GLOBAL_CONFIG = {
+/** The server's own config with no local servers. */
+const GLOBAL_SETTINGS = {
   update: 'disable',
   share: 'disabled',
   snapshots: false,
@@ -56,6 +51,25 @@ export const GLOBAL_CONFIG = {
     { action: 'question', resource: '*', effect: 'allow' },
   ],
 } as const;
+
+/**
+ * The server's own config: only the router's provider may be used, every built-in tool is denied, so a run has the
+ * workspace's tools, the worker's own servers' tools and the question tool alone, and the system plugin sends the
+ * run's system prompt in place of opencode's. The title agent is off, and so are the built-in primary agents, so an
+ * attached TUI can't switch a session to opencode's prompt. Permission rules match last-first.
+ *
+ * @param localServers - The names of the worker's own servers, whose tools are allowed beside the workspace's.
+ * @returns The config.
+ */
+export function globalConfig(localServers: readonly string[]): object {
+  return {
+    ...GLOBAL_SETTINGS,
+    permissions: [
+      ...GLOBAL_SETTINGS.permissions,
+      ...localServers.map((name) => ({ action: `${name}_*`, resource: '*', effect: 'allow' })),
+    ],
+  };
+}
 
 /** One event from the server's stream. */
 export interface OpenCodeEvent {
@@ -117,6 +131,8 @@ export interface OpenCodeSupervisorOptions {
   command: string;
   /** The worker's root. */
   root: string;
+  /** The names of the worker's own servers, whose tools a run may call. */
+  localServers: readonly string[];
   /** How long it may take to come up. */
   readyTimeoutMs: number;
   /** How long it gets after SIGTERM before it is killed. */
@@ -173,12 +189,13 @@ function serverEnv(root: string, password: string): NodeJS.ProcessEnv {
  * Writes the server's own config into its config folder.
  *
  * @param root - The worker's root.
+ * @param localServers - The names of the worker's own servers.
  */
-function writeGlobalConfig(root: string): void {
+function writeGlobalConfig(root: string, localServers: readonly string[]): void {
   const folder = join(root, OPENCODE_HOME, 'config', 'opencode');
   mkdirSync(folder, { recursive: true });
   mkdirSync(join(root, OPENCODE_HOME, 'home'), { recursive: true });
-  writeFileSync(join(folder, 'opencode.jsonc'), `${JSON.stringify(GLOBAL_CONFIG, null, 2)}\n`);
+  writeFileSync(join(folder, 'opencode.jsonc'), `${JSON.stringify(globalConfig(localServers), null, 2)}\n`);
 }
 
 /**
@@ -243,13 +260,13 @@ function sessionOf(event: OpenCodeEvent): string | undefined {
  * @returns The supervisor.
  */
 export function createOpenCodeSupervisor(options: OpenCodeSupervisorOptions): OpenCodeSupervisor {
-  const { command, root, readyTimeoutMs, killGraceMs } = options;
+  const { command, root, localServers, readyTimeoutMs, killGraceMs } = options;
   let starting: Promise<OpenCodeServer> | undefined;
   let child: ChildProcess | undefined;
   let isStopping = false;
 
   const start = async (): Promise<OpenCodeServer> => {
-    writeGlobalConfig(root);
+    writeGlobalConfig(root, localServers);
     const password = randomBytes(PASSWORD_BYTES).toString('base64url');
     const env = serverEnv(root, password);
     const auth = `Basic ${Buffer.from(`${AUTH_USER}:${password}`).toString('base64')}`;

@@ -26,7 +26,7 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 | **Message** | One entry of a task's conversation, numbered from 1, in OpenAI chat's shape, with a role (`system`, `user`, `assistant`, `tool`). One a run's finish stored (its answer, tool calls, the steering it took) is linked to that run; any other is a **prompt**, sent by a person or an app while no run held the task. | `task_messages` (`run_id`) |
 | **Run** | One pickup of a task by a worker, from its claim to the end of that turn, with its events, usage, worker and harness. It knows the last message it was handed at its claim (`handed_seq`), so each prompt is told before the first run handed it. Status `running` → `completed` / `needs_you` / `failed` / `cancelled`. It is **open** while `ended_at` is null. | `runs`, `run_events`; `server/runs/` |
 | **Run event** | One event of a run, as agent-core shapes it (its `kind`, such as `output`, `thinking`, `tool-call`, `tool-result`, kept as text), numbered by the app. | `run_events` |
-| **Worker** | A program on a machine that dials in, says which workspaces, harnesses and models it serves, and claims queued tasks. The package is `@cubicecho/ai-router-worker` in `ai-router-worker/`. Online while its channel is open. | `workers`; `server/workers/` |
+| **Worker** | A program on a machine that dials in, says which workspaces, harnesses and models it serves, and claims queued tasks. It may have MCP servers of its own (`WORKER_SERVERS`, such as git or its files), whose tools its runs get beside the workspace's; it says only their names. The package is `@cubicecho/ai-router-worker` in `ai-router-worker/`. Online while its channel is open. | `workers`; `server/workers/` |
 | **Channel** | A worker's open SSE stream from the app: `wake`, `input`, `keys`, `resize`, `cancel`, `release`. Kept in memory. | `server/workers/registry.ts` |
 | **MCP task** | A root `/mcp` `run_agent` call followed through MCP's Tasks extension (`io.modelcontextprotocol/tasks`): the task from the message the call gave it, id `<task>.<n>`, its status mapped from the task's runs. Read from stored rows, so it outlives a restart. | `server/agent-tools/` |
 | **Live bus** | What changed, in this process: tasks by workspace, run events by task, presence. The `/agents` streams and `run_agent`'s waits hear it. | `server/tasks/live.ts` |
@@ -88,6 +88,8 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   is open (`setFeatures` refuses; it never stops runs itself).
 - The `settings` row is never served: `app.features` reads only its switches.
 - A sealed value is never served, logged or sent to a worker. A provider's key is opened only to call that provider.
+- A worker's own servers never reach the app beyond their names: their commands, URLs, env and headers stay in its
+  `WORKER_SERVERS` file. In `agent-core` runs a workspace tool wins a name clash with a local one.
 - A workspace's slug is unique and made of lower-case letters, digits and dashes.
 - A task runs only on its own runner. Once that runner is taken off its workspace, the task takes no message and no
   retry.

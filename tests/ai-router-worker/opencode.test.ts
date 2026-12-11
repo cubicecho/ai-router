@@ -83,6 +83,7 @@ function start(kept: Partial<KeptTerminalSettings> = {}): RunningWorker {
     harnesses: [{ name: Harness.OpenCode, models: [] }],
     claude: null,
     opencode: { command: OPENCODE ?? 'opencode', kept: { ...KEPT_TERMINAL_DEFAULTS, ...kept } },
+    localServers: [],
     version: '0.0.0-test',
   };
   worker = startWorker(config, { settings: SETTINGS, opencodeSettings: { terminalFlushMs: 20 } });

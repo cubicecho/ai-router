@@ -1,0 +1,1 @@
+ALTER TABLE "workers" ADD COLUMN "local_servers" jsonb DEFAULT '[]' NOT NULL;

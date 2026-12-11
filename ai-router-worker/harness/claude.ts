@@ -29,6 +29,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import { errorMessage, RunEventKind } from '@cubicecho/agent-core';
+import type { McpServerConfig } from '@cubicecho/agent-mcp-pool/servers';
 import type { IPty } from 'node-pty';
 import { z } from 'zod';
 import { type Assignment, type ChatMessage, type RunFinish, RunOutcome } from '../../protocol/worker.ts';
@@ -99,6 +100,8 @@ export interface ClaudeHarnessOptions extends TerminalDoors {
   root: string;
   /** Claude Code's `--permission-mode`. */
   permissionMode: string;
+  /** The worker's own MCP servers, put in `--mcp-config` beside the workspace's door. */
+  localServers: readonly McpServerConfig[];
   /** How long Claude Code gets after SIGTERM before it is killed. */
   killGraceMs: number;
   settings: ClaudeHarnessSettings;
@@ -209,17 +212,31 @@ function shellQuote(word: string): string {
 }
 
 /**
+ * One of the worker's own servers as Claude Code's `--mcp-config` takes it. Claude Code starts a command server
+ * itself, with its own environment under the server's `env`.
+ *
+ * @param server - The server, as the worker read it.
+ * @returns Its entry.
+ */
+function claudeServerOf(server: McpServerConfig): object {
+  if (server.transport === 'http') {
+    return { type: 'http', url: server.url, headers: server.headers ?? {} };
+  }
+  return { type: 'stdio', command: server.command, args: server.args ?? [], env: server.env ?? {} };
+}
+
+/**
  * The arguments `claude` is started with.
  *
  * @param assignment - The run.
  * @param sessionArgs - `--session-id <id>` or `--resume <id>`.
- * @param options - The permission mode and the hook timeout.
+ * @param options - The permission mode, the hook timeout, and the worker's own servers.
  * @returns The arguments.
  */
 export function claudeArgs(
   assignment: Assignment,
   sessionArgs: string[],
-  options: { permissionMode: string; hookTimeoutSeconds: number },
+  options: { permissionMode: string; hookTimeoutSeconds: number; localServers: readonly McpServerConfig[] },
 ): string[] {
   const hook = {
     type: 'command',
@@ -227,7 +244,12 @@ export function claudeArgs(
     timeout: options.hookTimeoutSeconds,
   };
   const hooks = Object.fromEntries(Object.values(HookEvent).map((event) => [event, [{ hooks: [hook] }]]));
-  const mcpConfig = { mcpServers: { [WORKSPACE_SERVER]: { type: 'http', url: assignment.mcpUrl } } };
+  // The workspace's door and each local server are servers of their own here, so their tools can't clash.
+  const local = options.localServers.map((server) => [server.id, claudeServerOf(server)]);
+  const mcpConfig = {
+    mcpServers: { [WORKSPACE_SERVER]: { type: 'http', url: assignment.mcpUrl }, ...Object.fromEntries(local) },
+  };
+  const allowed = [WORKSPACE_SERVER, ...options.localServers.map((server) => server.id)].map((name) => `mcp__${name}`);
   const systemPrompt = assignment.systemPrompt ?? '';
   return [
     ...sessionArgs,
@@ -239,7 +261,7 @@ export function claudeArgs(
     '--permission-mode',
     options.permissionMode,
     '--allowedTools',
-    `mcp__${WORKSPACE_SERVER}`,
+    ...allowed,
     '--settings',
     JSON.stringify({ hooks }),
     ...(systemPrompt === '' ? [] : ['--append-system-prompt', systemPrompt]),
@@ -273,7 +295,7 @@ function questionsOf(input: unknown): string {
  * @returns The harness.
  */
 export function createClaudeHarness(options: ClaudeHarnessOptions): ClaudeHarness {
-  const { command, root, permissionMode, killGraceMs, settings } = options;
+  const { command, root, permissionMode, localServers, killGraceMs, settings } = options;
   const sessions = new Map<string, Session>();
 
   const sessionOfRun = (runId: string): Session | undefined =>
@@ -530,6 +552,7 @@ export function createClaudeHarness(options: ClaudeHarnessOptions): ClaudeHarnes
     const args = claudeArgs(assignment, sessionArgs, {
       permissionMode,
       hookTimeoutSeconds: settings.hookTimeoutSeconds,
+      localServers,
     });
     const terminal = pty.spawn(command, args, {
       name: 'xterm-256color',
