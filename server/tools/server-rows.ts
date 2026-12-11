@@ -40,7 +40,8 @@ export const CHILD_ENV: readonly string[] = MINIMAL_CHILD_ENV;
 
 /**
  * Turns a server row into the row agent-mcp-pool dials. The id is the server's, and its name namespaces its tools.
- * A url row keeps its connection however long it goes unused; a command row takes the pool's idle clock.
+ * A url row keeps its connection however long it goes unused; a command row takes the pool's idle clock, unless it is
+ * kept warm.
  *
  * @param server - The server as stored.
  * @param box - The box its secrets were sealed with.
@@ -67,6 +68,8 @@ export function poolRowOf(server: Server, box: SecretBox): McpServerConfig {
         command: server.command,
         args: server.args,
         env: openEntries(box, server.envSealed),
+        // Kept warm, a child is never stopped for idleness (0 is the pool's "never"); else the pool's idle clock runs.
+        ...(server.keepWarm ? { idleTimeoutMs: 0 } : {}),
       };
     }
   } catch (error) {

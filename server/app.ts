@@ -52,13 +52,15 @@ export type App = Express & {
    * before the database closes.
    */
   closeDoors: () => Promise<void>;
+  /** Starts the MCP servers kept warm. Called once, at boot; a write to the servers or their links warms them too. */
+  warmServers: () => Promise<number>;
 };
 
 /**
  * Builds the Express app: /graphql, /admin/mcp, /healthz, the doors, and the web app.
  *
  * @param deps - What the app talks to.
- * @returns The app, not listening, with {@link App.closeDoors} for shutdown.
+ * @returns The app, not listening, with {@link App.closeDoors} for shutdown and {@link App.warmServers} for boot.
  */
 export function createApp({ db, box, isProduction, staticDir, tasks, features, usage }: AppDeps): App {
   const app = express();
@@ -126,5 +128,7 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features, u
     await tools.close();
     await usageLog.settle();
   };
-  return Object.assign(app, { closeDoors });
+  // With the tools part off, nothing would reach a warmed server.
+  const warmServers = (): Promise<number> => (switches.current()[Feature.Tools] ? tools.warm() : Promise.resolve(0));
+  return Object.assign(app, { closeDoors, warmServers });
 }

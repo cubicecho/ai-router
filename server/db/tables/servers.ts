@@ -29,6 +29,11 @@ export const servers = pgTable(
     isolation: text('isolation', { enum: wordsOf(ServerIsolation) })
       .notNull()
       .default(ServerIsolation.None),
+    /**
+     * Whether the app starts it at boot, and whenever its row or links change, instead of on a workspace's first
+     * request; a command server kept warm is also never stopped for idleness. Cold starts are the price it saves.
+     */
+    keepWarm: boolean('keep_warm').notNull().default(false),
     /** Whether it is on. One turned off is left out of every workspace's `/mcp`, and the app runs no instance of it. */
     enabled: boolean('enabled').notNull().default(true),
     ...timestamps(),

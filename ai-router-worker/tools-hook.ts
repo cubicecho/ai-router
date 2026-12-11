@@ -40,7 +40,7 @@ async function search(
   try {
     await client.connect(new StreamableHTTPClientTransport(new URL(url)), { signal });
     const result = await client.callTool(
-      { name: SEARCH_TOOLS, arguments: { query: prompt, limit, schemas } },
+      { name: SEARCH_TOOLS, arguments: { query: prompt, limit, detail: schemas ? 'full' : 'summary' } },
       { signal },
     );
     const isAnswer = 'content' in result && result.isError !== true;

@@ -14,6 +14,7 @@ import {
 const DRAFT = {
   name: ' github ',
   isolation: 'none' as const,
+  keepWarm: true,
   url: ' https://mcp.example.com/mcp ',
   command: ' npx ',
   argsText: '-y\n\n pkg \n',
@@ -25,6 +26,7 @@ describe('serverValuesOf', () => {
       name: 'github',
       kind: 'url',
       isolation: 'none',
+      keepWarm: true,
       url: 'https://mcp.example.com/mcp',
       command: null,
       args: [],
@@ -36,6 +38,7 @@ describe('serverValuesOf', () => {
       name: 'github',
       kind: 'command',
       isolation: 'none',
+      keepWarm: true,
       url: null,
       command: 'npx',
       args: ['-y', 'pkg'],

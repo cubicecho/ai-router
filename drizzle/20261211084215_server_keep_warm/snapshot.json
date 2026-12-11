@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "2250cb32-ca8c-49b6-b862-7db8aec0a0ff",
+  "prevIds": [
+    "3da00ccf-dabc-4fbf-a686-b4ec941ec406"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "servers",
+        "keep_warm"
+      ],
+      "writes": [
+        "s|col|public.servers.keep_warm",
+        "n|col|public.servers.keep_warm",
+        "e|col|public.servers.keep_warm"
+      ],
+      "reads": [
+        "n|tbl|public.servers",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "servers",
+        "name": "keep_warm",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

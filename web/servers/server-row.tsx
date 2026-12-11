@@ -168,6 +168,7 @@ export function ServerRow({ server, onEdit }: ServerRowProps) {
                 reachOf(server),
                 secretsOf(server),
                 server.isolation === 'handle' ? 'Per session' : null,
+                server.keepWarm ? 'Kept warm' : null,
                 tested,
               )}
             </span>

@@ -63,6 +63,7 @@ input CreateServerInput {
   enabled: Boolean
   id: UUID
   isolation: ServersIsolationEnum
+  keepWarm: Boolean
   kind: ServersKindEnum!
   name: String!
   updatedAt: DateTime
@@ -2497,6 +2498,7 @@ type Server {
   headerNames: [String!]!
   id: UUID!
   isolation: ServersIsolationEnum!
+  keepWarm: Boolean!
   kind: ServersKindEnum!
   name: String!
 
@@ -2628,6 +2630,7 @@ type ServerCountNonNullAggregate {
   enabled: Int!
   id: Int!
   isolation: Int!
+  keepWarm: Int!
   kind: Int!
   name: Int!
   updatedAt: Int!
@@ -2641,6 +2644,7 @@ input ServerCountNonNullHaving {
   enabled: AggregateNumberFilter
   id: AggregateNumberFilter
   isolation: AggregateNumberFilter
+  keepWarm: AggregateNumberFilter
   kind: AggregateNumberFilter
   name: AggregateNumberFilter
   updatedAt: AggregateNumberFilter
@@ -2654,6 +2658,7 @@ enum ServerDistinctColumn {
   enabled
   id
   isolation
+  keepWarm
   kind
   name
   updatedAt
@@ -2675,6 +2680,7 @@ input ServerFilters {
   enabled: BooleanFilter
   id: IdFilter
   isolation: ServersIsolationEnumFilter
+  keepWarm: BooleanFilter
   kind: ServersKindEnumFilter
   name: StringFilter
   updatedAt: DateTimeFilter
@@ -2698,6 +2704,7 @@ enum ServerGroupByColumn {
   enabled
   id
   isolation
+  keepWarm
   kind
   name
   updatedAt
@@ -2713,6 +2720,7 @@ type ServerGroupKeys {
   enabled: Boolean
   id: UUID
   isolation: ServersIsolationEnum
+  keepWarm: Boolean
   kind: ServersKindEnum
   name: String
   updatedAt: DateTime
@@ -2764,6 +2772,7 @@ input ServerOrderBy {
   enabled: InnerOrder
   id: InnerOrder
   isolation: InnerOrder
+  keepWarm: InnerOrder
   kind: InnerOrder
   name: InnerOrder
   updatedAt: InnerOrder
@@ -3655,6 +3664,7 @@ input UpdateServerInput {
   enabled: Boolean
   id: UUID
   isolation: ServersIsolationEnum
+  keepWarm: Boolean
   kind: ServersKindEnum
   name: String
   updatedAt: DateTime
