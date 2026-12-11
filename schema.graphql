@@ -592,6 +592,10 @@ type ModelListSkipped {
 }
 
 type Mutation {
+  """
+  Calls one of a server's tools by hand. A server isolated by handle runs it on an instance of its own.
+  """
+  callServerTool(arguments: JSON, id: UUID!, name: String!): ServerTrial!
   createProvider(values: CreateProviderInput!): Provider!
   createProviders(values: [CreateProviderInput!]!): [Provider!]!
   createServer(values: CreateServerInput!): Server!
@@ -628,6 +632,12 @@ type Mutation {
   deleteWorkspaceWorker(where: WorkspaceWorkerFilters!): WorkspaceWorker
   deleteWorkspaceWorkers(where: WorkspaceWorkerFilters): [WorkspaceWorker!]!
   deleteWorkspaces(where: WorkspaceFilters): [Workspace!]!
+
+  """Gets one of a server's prompts by hand, each argument a string."""
+  getServerPrompt(arguments: JSON, id: UUID!, name: String!): ServerTrial!
+
+  """Reads one of a server's resources by hand."""
+  readServerResource(id: UUID!, uri: String!): ServerTrial!
 
   """
   Deletes usage counts: every one, or only a provider's or a workspace's. Answers how many totals went.
@@ -1030,6 +1040,11 @@ type Query {
     where: RunFilters
   ): [RunGroupBy!]!
   server(offset: Int, orderBy: ServerOrderBy, where: ServerFilters): Server
+
+  """
+  What a server offers, listed from its instance in the app's pool, which this starts when it is stopped.
+  """
+  serverCapabilities(id: UUID!): ServerCapabilities!
   servers(
     """
     Keyset pagination: only return rows strictly after this cursor (a row's `cursor` field from a previous page, under the same orderBy).
@@ -1854,6 +1869,20 @@ type ServerAggregate {
   min: ServerMinAggregate
 }
 
+"""
+What a server offers: its tools, resources, resource templates and prompts.
+"""
+type ServerCapabilities {
+  """
+  Why it could not be listed, whole or in part. Null when every list was read.
+  """
+  error: String
+  prompts: [ServerPrompt!]!
+  resourceTemplates: [ServerResourceTemplate!]!
+  resources: [ServerResource!]!
+  tools: [ServerToolSpec!]!
+}
+
 type ServerCountDistinctAggregate {
   command: Int!
   createdAt: Int!
@@ -2018,6 +2047,41 @@ input ServerOrderBy {
   url: InnerOrder
 }
 
+"""One prompt a server offers."""
+type ServerPrompt {
+  arguments: [ServerPromptArgument!]!
+  description: String
+  name: String!
+  title: String
+}
+
+"""One argument of a prompt."""
+type ServerPromptArgument {
+  description: String
+  name: String!
+  required: Boolean!
+}
+
+"""One resource a server offers."""
+type ServerResource {
+  description: String
+  mimeType: String
+  name: String!
+  title: String
+  uri: String!
+}
+
+"""
+One resource template a server offers: a URI with {variables} to fill in.
+"""
+type ServerResourceTemplate {
+  description: String
+  mimeType: String
+  name: String!
+  title: String
+  uriTemplate: String!
+}
+
 """
 A server's runtime in the app's pool. Counts are since the app started.
 """
@@ -2088,6 +2152,28 @@ type ServerTest {
 type ServerTool {
   description: String!
   name: String!
+}
+
+"""One tool a server offers, with the JSON Schema of its arguments."""
+type ServerToolSpec {
+  description: String!
+  inputSchema: JSON!
+  name: String!
+  title: String
+}
+
+"""
+What trying a server answered. A server's refusal is an error here, never a GraphQL error.
+"""
+type ServerTrial {
+  """How long the try took, in milliseconds, an instance's start included."""
+  durationMs: Int!
+
+  """Why it failed. Null when the server answered."""
+  error: String
+
+  """The MCP result as the server sent it. Null when the try failed."""
+  result: JSON
 }
 
 enum ServersIsolationEnum {

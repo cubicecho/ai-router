@@ -97,6 +97,9 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   [`docs/tools.md`](docs/tools.md).
 - **A usage count:** made by the first answered `/v1` call of its day, provider, model and workspace, added to by
   each one after, off the answer's path; deleted by `resetUsage` or with its provider or workspace.
+- **A try:** one tool call, resource read or prompt get made by hand from a server's page (`callServerTool`,
+  `readServerResource`, `getServerPrompt`), through the tools door's pool, counted in the server's runtime like any
+  call. On a server isolated by handle it runs on an instance of its own that lives only as long as the try.
 - **A provider's key and headers / a server's env and headers:** written only through `setProviderApiKey`,
   `setProviderHeaders`, `setServerEnv`, `setServerHeaders`, sealed before they are stored; read back only as
   `hasApiKey`, `headerNames`, `envNames`. A write of headers or env names every entry it leaves: each with a new

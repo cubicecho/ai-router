@@ -98,6 +98,28 @@ A server is set up once on the Servers page (or `createServer` over GraphQL) and
   request that needs it starts it afresh. It answers the runtime after the close, `stopped`. The Servers page shows each server's state as a badge,
   its pid, start, counts and last error, asking again every few seconds, with Restart beside Test.
 
+## Trying a server
+
+GraphQL lists what a server offers and tries one thing at a time on it, through
+the tools door's pool (`server/tools/server-trials.ts`), never a second connection:
+
+- `serverCapabilities(id)` lists its tools (name, title, description, `inputSchema` as JSON), resources, resource
+  templates and prompts (with their arguments) from its shared instance, starting it when it is stopped. A server
+  that can't be reached answers empty lists and `error`.
+- `callServerTool(id, name, arguments)`, `readServerResource(id, uri)` and `getServerPrompt(id, name, arguments)`
+  each answer `{ result, durationMs, error }`: the MCP result as JSON, how long it took, and why it failed. A server's
+  refusal, a timeout or a connection that won't open is `error`, never a GraphQL error; a tool's own `isError` result
+  is a `result`. Arguments of the wrong shape (a tool's not an object, a prompt's not strings) are `BAD_USER_INPUT`.
+- A tool call counts in the server's `callCount` and `lastCallAt`, as a call through `/mcp/w` does.
+- A server isolated by `handle` runs each try on an instance of its own, opened for the try and closed after it, so
+  a try never sees or changes a session's state, nor counts as an open handle. The listing still reads the shared
+  instance.
+- The Servers page's Try opens the server's page, `/settings/servers/<id>`: a tab each for Tools, Resources and
+  Prompts. Pick one and fill its form, built from the tool's input schema (a text box, number box, switch or pick for
+  a string, number, integer, boolean or `enum`; JSON in a box for anything else, or for the whole arguments when the
+  schema has no `properties`), a prompt's arguments or a template's `{variables}`; Run shows the result as JSON with
+  its duration, and an error in place.
+
 ## Session handles
 
 Some servers keep state per client: playwright-mcp keeps one browser page per connection. Shared, two clients would
