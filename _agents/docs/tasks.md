@@ -18,9 +18,9 @@ Workers claim them through `/workers` ([workers.md](workers.md)).
 | --- | --- | --- |
 | Start | `run_agent` without `task` (`startConversation` in `server/tasks/service.ts`) | A `queued` task with the call's message as its conversation, and its `system` as its `systemPrompt`. The title is the last message's first line (up to 80 characters). The agent names the runner. |
 | Send | `run_agent` with `task`, or `tasks/update` answering a question (`sendToTask`) | **Running:** the text goes to the run's worker as `input` (steering). It is not stored then: it comes back in the run's finish, with what the run added. Refused (CONFLICT) while the worker is offline. **Any other status:** the message is stored and the task is `queued`. |
-| Stop | `tasks/cancel` (`stopTask`) | Queued or running only. The task and its run are `cancelled`, and the worker gets `cancel`. A Claude Code kept open after its last `claude` run is released. |
-| Close | `closeTask` | `done`. A running run is cancelled first, and a Claude Code kept open after its last `claude` run is released. |
-| Retry | `retryTask` | Failed or cancelled only: `queued`. |
+| Stop | `run_agent` with `stop`, or `tasks/cancel` (`stopTask`) | Queued or running only. The task and its run are `cancelled`, and the worker gets `cancel`. A Claude Code kept open after its last `claude` run is released. |
+| Close | `run_agent` with `stop`, or `tasks/cancel`, on a task that asks something (`closeTask`) | `done`. A running run is cancelled first, and a Claude Code kept open after its last `claude` run is released. |
+| Retry | `retryTask` in `server/tasks/service.ts`; no door calls it now (a new message is the way on) | Failed or cancelled only: `queued`. |
 
 Every time a task becomes `queued`, the workers get `wake` on their channel:
 
@@ -48,9 +48,9 @@ waited its idle close (an hour by default).
 - the runner's worker and machine, when set, are it and its machine (`setWorkspaceRunners` leaves them null);
 - the task is not kept for its last worker: within the grace after it was queued, while that worker is online, may take
   it and is under its limit, only that worker may claim it;
-- **for a `claude` task with a session** (`harnessSession`), it is the worker that ran the task's latest `claude` run,
-  while that worker is online. Claude Code keeps its session in that worker's `~/.claude`, and may still be open
-  there. While the worker is busy, the task waits for it.
+- **for a `claude` or `opencode` task with a session** (`harnessSession`), it is the worker that ran the task's latest
+  run on that harness, while that worker is online. Claude Code and opencode keep their session on that worker's disk,
+  and Claude Code may still be open there. While the worker is busy, the task waits for it.
 
 When that worker is offline or deleted, any worker that may run the task takes it, and its assignment's
 `harnessSession` is `null`: the worker replays the conversation so far into a new session instead of failing
@@ -83,8 +83,8 @@ task and the task's messages are kept, but **a pruned run's timeline is gone**: 
 ## Runners
 
 A workspace's runners are the harness and model pairs ticked on its settings, from what its picked workers offer (every
-worker's, while none is picked): `claude` with the models their Claude Code names, `agent-core` with each provider's
-models as `<provider>/<model>`. They are set as a whole:
+worker's, while none is picked): `claude` with the models their Claude Code names, `agent-core` and `opencode` with each
+provider's models as `<provider>/<model>`, or a pool by its name. They are set as a whole:
 
 ```graphql
 input RunnerPick { harness: String!, model: String! }
@@ -99,8 +99,9 @@ In one transaction it:
 - names each from its model's last part (`sonnet`, `qwen3:32b`), adding the harness only where two share a name, and
   the whole model where that is still not enough;
 
-It refuses (BAD_USER_INPUT) a harness that is neither `agent-core` nor `claude`, an empty model, an `agent-core`
-model that names no provider or one that doesn't exist; nothing changes then.
+It refuses (BAD_USER_INPUT) a harness that is not `agent-core`, `claude` or `opencode`, an empty model, and a new
+`agent-core` or `opencode` model that names neither a provider nor a pool, or one that doesn't exist or is turned off;
+nothing changes then. A runner kept from before is not checked again.
 Runners have no generated create or update.
 
 `Worker.online` says whether a worker's channel is open, and `Run.terminalOpen` whether a run's terminal is

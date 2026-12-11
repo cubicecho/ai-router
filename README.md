@@ -48,7 +48,7 @@ install.
 
 | Part | Doors | Needs |
 | --- | --- | --- |
-| **Models** | `/v1` | — |
+| **Models** | `/v1`, `/v1/w/<workspace>` | — |
 | **Tools** | `/mcp/w/<workspace>` | — |
 | **Agents** | root `/mcp`, `/workers/*`, `/runs/*` | models and tools: each run reaches both through them |
 
@@ -65,10 +65,11 @@ model router and the MCP router, turn agents off.
 | `/admin/mcp` | MCP: the management API as tools, for an agent to set the app up: workspaces, servers, providers and runners; machines, workers, tasks, runs and usage read-only. Secrets can be written, never read. See [`_agents/docs/admin-mcp.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/admin-mcp.md). |
 | `/healthz` | `{ ok, version }`; 503 when Postgres doesn't answer. |
 | `/v1` | OpenAI-compatible: every provider's models as `<provider>/<model>`, and every pool (one name spread over several providers' models, least busy, round robin or random, sticky per session) by its name, on `/models` and any JSON `POST` that names one (chat completions, embeddings, responses). See [`_agents/docs/models.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/models.md). |
+| `/v1/w/<workspace>` | `/v1` again, its calls counted to the workspace. Runs reach models here. |
 | `/mcp/w/<workspace>` | MCP: a workspace's servers' tools, prompts and resources, with `agents__list_agents` and `agents__run_agent` once it switches the built-in `agents` server on. See [`_agents/docs/tools.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/tools.md). |
 | `/mcp` | MCP: the agents (`<workspace>/<runner>`) as `list_agents` and `run_agent`, each call a task run on a worker, with MCP's Tasks extension for clients that declare it. See [`_agents/docs/mcp.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/mcp.md). |
 | `/workers/*` | Where workers dial in. |
-| `/runs/:runId/*` | Attach: a `claude` run's terminal, live, and the keys typed into it. |
+| `/runs/:runId/*` | Attach: a `claude` or `opencode` run's terminal, live, and the keys typed into it. See [`_agents/docs/attach.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/attach.md). |
 
 ## Development
 

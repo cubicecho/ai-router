@@ -5,6 +5,9 @@
 > provider's models for the whole app, a workspace's tools are at `/mcp/w/<workspace>`, agents are served on `/agents`
 > and root `/mcp` instead of a task UI, and the web app sets workspaces up and shows the machines. What the code does
 > now is [`../domain-model.md`](../domain-model.md); this page is the plan as first written.
+>
+> **Since then,** `/agents` was removed: agents are only tools, `list_agents` and `run_agent` on root `/mcp` and, through
+> the built-in `agents` server, on a workspace's `/mcp/w/<workspace>`. See [`../docs/mcp.md`](../docs/mcp.md).
 
 ## Context
 

@@ -19,9 +19,12 @@ AI_ROUTER_URL=http://ai-router.lan:3000 npm run ai-router-worker
 | `WORKER_MAX_RUNS` | `1` | The most runs at once. |
 | `WORKER_ROOT` | the current directory | Every run's working directory. |
 | `WORKER_SERVERS` | none | A JSON file (`mcpServers` shape) of the worker's own MCP servers. See below. |
-| `WORKER_ENABLE_CLAUDE` | off | `1` offers the `claude` harness when `claude` is on `PATH`. |
+| `WORKER_ENABLE_CLAUDE` | on | The `claude` harness is offered when `claude` is on `PATH` and node-pty is installed; `0` keeps it off. |
+| `WORKER_CLAUDE_PERMISSION_MODE` | `acceptEdits` | Claude Code's `--permission-mode`. |
 | `WORKER_CLAUDE_IDLE_CLOSE_MS` | `3600000` (1 hour) | How long Claude Code is kept open after a run, for the task's next one. |
 | `WORKER_CLAUDE_MAX_KEPT_SESSIONS` | `4` | The most Claude Codes kept open between runs; one more stops the one kept longest. |
+| `WORKER_ENABLE_OPENCODE` | on | The `opencode` harness is offered when `opencode` is on `PATH`; `0` keeps it off. |
+| `WORKER_OPENCODE_IDLE_CLOSE_MS`, `WORKER_OPENCODE_MAX_KEPT_SESSIONS` | `3600000`, `4` | The same, for opencode's attached terminals. |
 
 **Runs reach the app the way their worker does.** A claim answers two paths, `/v1/w/<workspace>` (`/v1`, its calls
 counted to the workspace) and `/mcp/w/<workspace>`, and the worker puts them under its own `AI_ROUTER_URL`. So there is

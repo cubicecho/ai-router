@@ -2,8 +2,9 @@
 
 ai-router is **one app where tasks get done**. It keeps every concept in its own Postgres: the workspaces and their
 tasks, the runs that did them, the workers that ran them, and the providers and servers they used. This file says
-what the code does now (steps 1 and 3 of [`design/one-app.md`](design/one-app.md)); where a concept has only its table
-so far, it says so.
+what the code does now; [`design/one-app.md`](design/one-app.md) and
+[`design/round-4-contracts.md`](design/round-4-contracts.md) are the plans it was built from. Where a concept has only
+its table so far, it says so.
 
 ## Purpose
 
@@ -60,13 +61,14 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   and `/mcp/w/<workspace>`, under the address it reaches the app at (`AI_ROUTER_URL`), never with a provider's key or
   a server's config.
 - **A person switching parts**, through Settings → General and `setFeatures`: the doors follow at once.
-- **The server at boot**: migrates, makes the sealing key and the `default` workspace, and gives the worker of each run
-  left open its grace.
+- **The server at boot**: migrates, makes the sealing key, the `default` workspace and the built-in `agents` server,
+  and gives the worker of each run left open its grace.
 
 ## Lifecycles
 
 - **First start:** migrations apply; if `AI_ROUTER_SECRET_KEY` is unset and the `settings` row has no key, one is
-  made and kept; if there is no workspace, `default` is made. Each later start changes nothing.
+  made and kept; if there is no workspace, `default` is made; if there is no `builtin` server, `agents` is made (unless
+  a server already has that name). Each later start changes nothing.
 - **A task:** `queued` → (claim) `running` → (finish) `idle` / `needs_you` / `failed`. A message on a running task
   steers its run; on any other, it is stored and the task is `queued`. Stop: queued or running → `cancelled`. Retry:
   failed or cancelled → `queued`. Close: → `done`. See [`docs/tasks.md`](docs/tasks.md).
@@ -202,6 +204,8 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 
 ## Glossary
 
-- **Door:** an HTTP entry point other than `/graphql`: `/v1`, `/mcp/w/<workspace>`, `/mcp`, `/admin/mcp`, `/workers/*`, `/runs/*`.
+- **Door:** an HTTP entry point other than `/graphql`: `/v1`, `/v1/w/<workspace>`, `/mcp/w/<workspace>`, `/mcp`,
+  `/admin/mcp`, `/workers/*`, `/runs/*`.
 - **Sealed:** encrypted at rest with the sealing key (AES-256-GCM). Owner: `server/secrets/secret-box.ts`.
-- **Step:** one of the four build steps in the design. Step 1 is the app, its tables, its schema and the UI shell.
+- **Step:** one of the four build steps in [`design/one-app.md`](design/one-app.md). Step 1 is the app, its tables,
+  its schema and the UI shell.

@@ -1,5 +1,10 @@
 # Round 4 contracts (agents, models and tools on three doors)
 
+> **Superseded in parts.** `/agents` (part B) was removed, and with it the bare `<workspace>` agent: there is no default
+> runner. Agents are only `list_agents` and `run_agent`, on root `/mcp` and through the built-in `agents` server on
+> `/mcp/w/<workspace>`; `run_agent` answers a start at once with the task id. What the code does now is
+> [`../docs/mcp.md`](../docs/mcp.md) and [`../domain-model.md`](../domain-model.md); this page is the round as planned.
+
 ai-router becomes the one router: `/v1` for models (llm-router's job), `/mcp/w/<workspace>` for a workspace's tools
 (mcp-router's job), and `/agents` for agents, an OpenAI-shaped door whose stream also carries every run event. Root
 `/mcp` is ai-router's own tools (`list_agents`, `run_agent`) on MCP's Tasks extension. The design and its reasons are
