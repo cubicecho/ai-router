@@ -13,9 +13,11 @@ claude mcp add --transport http ai-router-default http://<host>:3000/mcp/w/defau
 
 - **URL:** `/mcp/w/<workspace>`, where `<workspace>` is the workspace's slug. An unknown slug is answered `404`.
 - **Transport:** Streamable HTTP. It serves both protocol eras on the one URL: a client on the 2026-07-28 revision
-  (per request, `server/discover` for liveness) and a 2025-era client (the `initialize` handshake, served without
-  sessions). A 2025-era client can't be asked questions mid-call and its `notifications/cancelled` does not stop a
-  running call; a 2026-07-28 client cancels by ending its request.
+  (per request, `server/discover` for liveness) and a 2025-era client (the `initialize` handshake, then a session
+  named by `Mcp-Session-Id`). A 2025-era client's session belongs to the workspace it was opened through: the same id
+  on another workspace's URL is answered `404`, as an unknown one is. Sessions live in memory, close after 30 minutes
+  with nothing in flight, and are gone after a restart, when the client initializes again. A 2025-era client cancels a
+  call with `notifications/cancelled`; a 2026-07-28 client by ending its request.
 - **Methods:** `tools/list` and `tools/call`; `prompts/list` and `prompts/get`; `resources/list`,
   `resources/templates/list` and `resources/read`; `completion/complete`. Not yet: subscriptions and list-changed
   notifications.

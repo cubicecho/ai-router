@@ -59,6 +59,8 @@ export interface WorkspaceTools {
 
 /** What a workspace offers one request: its own servers' tools, prompts and resources, and nothing else. */
 export interface WorkspaceOffer extends WorkspacePrompts {
+  /** The workspace. */
+  workspaceId: string;
   /**
    * `tools` always; `prompts`, `resources` and `completions` only when one of the workspace's connected servers
    * declared them.
@@ -372,6 +374,7 @@ export function createWorkspaceTools(
       const declare = (capability: 'prompts' | 'resources' | 'completions') =>
         serversWith(pool.state(), capability).some(({ id }) => scope.includes(id)) ? { [capability]: {} } : {};
       return {
+        workspaceId,
         ...workspacePrompts(pool, servers),
         capabilities: { tools: {}, ...declare('prompts'), ...declare('resources'), ...declare('completions') },
         instructions: instructionsOf(servers, isolated),

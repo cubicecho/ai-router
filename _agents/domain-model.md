@@ -94,6 +94,9 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   restarts its clock; closed, with its instance, by `close_session`, after `TOOLS_DEFAULTS.handleIdleMs` (30 minutes)
   without a call, when its server's row changes or goes or stops being isolated, by `restartServer`, and at shutdown. See
   [`docs/tools.md`](docs/tools.md).
+- **A 2025-era client's MCP session on `/mcp/w/<workspace>`:** opened by its `initialize`, bound to the workspace it
+  was opened through, kept in memory until the client deletes it, 30 minutes with nothing in flight, or a restart. See
+  [`docs/tools.md`](docs/tools.md).
 - **A provider's key and headers / a server's env and headers:** written only through `setProviderApiKey`,
   `setProviderHeaders`, `setServerEnv`, `setServerHeaders`, sealed before they are stored; read back only as
   `hasApiKey`, `headerNames`, `envNames`. A write of headers or env names every entry it leaves: each with a new
@@ -117,6 +120,8 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 - A session handle is used only through the workspace it was opened in, and only for its own server; a refusal reads
   the same whether the handle exists or not. A handle is random bytes, never an id. At most
   `TOOLS_DEFAULTS.maxHandlesPerServer` (16) are open on one server. Two handles never share an instance.
+- A 2025-era session on `/mcp/w/<workspace>` is served only through the workspace it was opened in; through another,
+  it is answered as unknown.
 - A task's messages are numbered 1, 2, … without repeats (`uq_task_messages_task_id_seq`); only the app writes them.
 - A message a run's finish stores carries the run's id; a prompt carries none. A run's `handed_seq` is the
   conversation's last seq at its claim, so it never falls as later runs start.
@@ -135,8 +140,8 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   `run_events` are pruned, never runs, tasks or messages, so an old run keeps its status, usage and messages but has
   no timeline.
 - A worker name is one worker id, and a machine name one machine id, for as long as their rows live.
-- The channel registry, the live bus, the terminals, the model lists and the session handles are in memory: the
-  app runs as one process.
+- The channel registry, the live bus, the terminals, the model lists, the session handles and `/mcp/w`'s 2025-era
+  sessions are in memory: the app runs as one process.
 - Keys and resizes for a run go only to the worker in its `worker_id`, whatever the run's status; never to another.
 - A `claude` or `opencode` run gets the task's `harnessSession` only on the worker that ran the task's latest run on
   that harness (`SESSION_HARNESSES`); on any other worker it gets none, since the session lives on that worker's disk.

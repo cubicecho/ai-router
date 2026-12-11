@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import path from 'node:path';
 import { BOTH_ERAS, type Client } from '@cubicecho/mcp-host/testing';
+import { Client as SdkClient, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { eq } from 'drizzle-orm';
 import express from 'express';
 import { servers } from '../../server/db/tables/servers.ts';
@@ -100,6 +101,30 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
     });
     expect(response.status).toBe(404);
+  });
+
+  it('serves a 2025-era session only through the workspace it was opened through', async () => {
+    const transport = new StreamableHTTPClientTransport(new URL(`${base}/mcp/w/alpha`));
+    const client = new SdkClient({ name: 'door-test', version: '0.0.0' }, { versionNegotiation: { mode: 'legacy' } });
+    await client.connect(transport);
+    const listThrough = (slug: string) =>
+      fetch(`${base}/mcp/w/${slug}`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          'mcp-session-id': transport.sessionId ?? '',
+          'mcp-protocol-version': client.getNegotiatedProtocolVersion() ?? '',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      });
+    const own = await listThrough('alpha');
+    const other = await listThrough('beta');
+    await own.body?.cancel();
+    await client.close();
+    expect(transport.sessionId).toBeDefined();
+    expect(own.status).toBe(200);
+    expect(other.status).toBe(404);
   });
 
   describe.each(BOTH_ERAS)('%s era', (era, connect) => {
