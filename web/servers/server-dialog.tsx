@@ -17,6 +17,8 @@ import { httpUrlError } from '@/lib/http-url';
 import { useInvalidate } from '@/lib/invalidate';
 import { duplicateKeys, type KeyValueRow } from '@/lib/key-value';
 import { NAME_HINT, nameError } from '@/providers/names';
+import { PasteServerConfig } from '@/servers/paste-server-config';
+import type { PastedServer } from '@/servers/pasted-config';
 import { SERVERS_QUERY_KEYS } from '@/servers/query-keys';
 import {
   addedTwiceError,
@@ -169,6 +171,15 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
       });
     },
   });
+  const fillFromPaste = (pasted: PastedServer) => {
+    form.setFieldValue('name', pasted.name);
+    form.setFieldValue('kind', pasted.kind);
+    form.setFieldValue('url', pasted.url);
+    form.setFieldValue('command', pasted.command);
+    form.setFieldValue('argsText', pasted.argsText);
+    form.setFieldValue('stored', []);
+    form.setFieldValue('secrets', pasted.secrets);
+  };
 
   return (
     <DialogLayout
@@ -181,6 +192,7 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
       wrapperSlot={formWrapperSlot(form)}
       contentSlot={
         <>
+          {isEdit ? null : <PasteServerConfig onFill={fillFromPaste} />}
           <InputField
             form={form}
             name="name"
