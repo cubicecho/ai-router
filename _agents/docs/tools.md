@@ -13,9 +13,11 @@ claude mcp add --transport http ai-router-default http://<host>:3000/mcp/w/defau
 
 - **URL:** `/mcp/w/<workspace>`, where `<workspace>` is the workspace's slug. An unknown slug is answered `404`.
 - **Transport:** Streamable HTTP. It serves both protocol eras on the one URL: a client on the 2026-07-28 revision
-  (per request, `server/discover` for liveness) and a 2025-era client (the `initialize` handshake, served without
-  sessions). A 2025-era client can't be asked questions mid-call and its `notifications/cancelled` does not stop a
-  running call; a 2026-07-28 client cancels by ending its request.
+  (per request, `server/discover` for liveness) and a 2025-era client (the `initialize` handshake, then a session
+  named by `Mcp-Session-Id`). A 2025-era client's session belongs to the workspace it was opened through: the same id
+  on another workspace's URL is answered `404`, as an unknown one is. Sessions live in memory, close after 30 minutes
+  with nothing in flight, and are gone after a restart, when the client initializes again. A 2025-era client cancels a
+  call with `notifications/cancelled`; a 2026-07-28 client by ending its request.
 - **Methods:** `tools/list` and `tools/call`; `prompts/list` and `prompts/get`; `resources/list`,
   `resources/templates/list` and `resources/read`; `completion/complete`. Not yet: subscriptions and list-changed
   notifications.
@@ -41,6 +43,31 @@ may not split back at the first `__`. A call goes to the server that offers the 
 allow is never reached, even by a name a client remembers.
 
 A server that fails to start or connect is left out of the list until it works again; its error is in the app's log.
+
+## A server's questions
+
+A server may ask its client something in the middle of a tool call (`elicitation/create`, form mode). The door puts
+the question to the client whose call caused it, and gives the server that client's answer:
+
+- **A 2026-07-28 client** is answered `input_required`: the question is in `inputRequests`, under a key of the door's,
+  with a `requestState`. The call keeps running in the app, waiting. The client's retry of the same tool, with the
+  answer under that key and the `requestState` echoed, carries the answer to the server and is answered with what the
+  call does next: its result, or its next question. An SDK client that has an elicitation handler does this for
+  itself. A `requestState` is random, used once, and good only through the workspace and for the tool it was given
+  for: anything else is a tool error saying no call is waiting, as is a retry after the call was stopped.
+- **A 2025-era client** is sent `elicitation/create` on the stream of the request that made the call, and its answer
+  goes to the server.
+- The question waits at most `TOOLS_DEFAULTS.questionWaitMs` (10 minutes) for an answer; the call's own
+  `callTimeoutMs` stops while it waits. Past it the server is answered `cancel`, and a call waiting on a 2026-07-28
+  client's retry is stopped. A 2026-07-28 client that ends its request while the call runs stops it.
+- A client that didn't declare form elicitation is never asked: its server's question is answered `decline`. So is a
+  question in another mode than `form`.
+- A question is put to a call only when the pool can tell which call it came from, which it does by elimination: when
+  two calls run on one instance of a server at once, a question from it is declined. A server isolated by handle
+  (below) has an instance per handle, so its questions always reach their call's client.
+- The door's connections to the servers are shared by every client, so they declare form elicitation whatever the
+  calling client declared; the door declines for a client that can't answer.
+- Prompts and resource reads don't pass questions on.
 
 ## Prompt names and resource URIs
 

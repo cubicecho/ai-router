@@ -76,7 +76,12 @@ describe("a server's capabilities, tried from its page", () => {
   it('lists its tools with their schemas, its resources, templates and prompts', async () => {
     const { serverCapabilities } = await client.expectOk(CAPABILITIES, { id: localId });
     expect(serverCapabilities.error).toBeNull();
-    expect(serverCapabilities.tools.map(({ name }: { name: string }) => name)).toEqual(['echo', 'secret', 'link']);
+    expect(serverCapabilities.tools.map(({ name }: { name: string }) => name)).toEqual([
+      'echo',
+      'secret',
+      'link',
+      'ask',
+    ]);
     expect(serverCapabilities.tools[0]).toMatchObject({
       description: 'Echoes its text.',
       inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
@@ -100,6 +105,11 @@ describe("a server's capabilities, tried from its page", () => {
     expect(callServerTool.durationMs).toEqual(expect.any(Number));
     const after = await client.expectOk(RUNTIME, { id: localId });
     expect(after.server.runtime.callCount).toBe(before.server.runtime.callCount + 1);
+  });
+
+  it("declines a server's question at once, with no client to ask", async () => {
+    const { callServerTool } = await client.expectOk(CALL_TOOL, { id: localId, name: 'ask', arguments: {} });
+    expect(callServerTool.result.content).toEqual([{ type: 'text', text: 'stdio heard decline' }]);
   });
 
   it('reads a resource and gets a prompt', async () => {

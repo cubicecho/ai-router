@@ -95,6 +95,14 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   restarts its clock; closed, with its instance, by `close_session`, after `TOOLS_DEFAULTS.handleIdleMs` (30 minutes)
   without a call, when its server's row changes or goes or stops being isolated, by `restartServer`, and at shutdown. See
   [`docs/tools.md`](docs/tools.md).
+- **A server's question:** a server asks mid-call (`elicitation/create`); the door puts it to the client whose call
+  caused it, when the pool can tell which call that is and the client declared form elicitation, and declines it
+  otherwise. A 2026-07-28 client gets it as `input_required`, and its call waits in memory for the retry that carries
+  the answer, at most `TOOLS_DEFAULTS.questionWaitMs` (10 minutes); a 2025-era client gets it on its call's stream.
+  See [`docs/tools.md`](docs/tools.md).
+- **A 2025-era client's MCP session on `/mcp/w/<workspace>`:** opened by its `initialize`, bound to the workspace it
+  was opened through, kept in memory until the client deletes it, 30 minutes with nothing in flight, or a restart. See
+  [`docs/tools.md`](docs/tools.md).
 - **A usage count:** made by the first answered `/v1` call of its day, provider, model and workspace, added to by
   each one after, off the answer's path; deleted by `resetUsage` or with its provider or workspace.
 - **A try:** one tool call, resource read or prompt get made by hand from a server's page (`callServerTool`,
@@ -123,6 +131,10 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 - A session handle is used only through the workspace it was opened in, and only for its own server; a refusal reads
   the same whether the handle exists or not. A handle is random bytes, never an id. At most
   `TOOLS_DEFAULTS.maxHandlesPerServer` (16) are open on one server. Two handles never share an instance.
+- A 2025-era session on `/mcp/w/<workspace>` is served only through the workspace it was opened in; through another,
+  it is answered as unknown.
+- A server's question reaches only the client of the call that caused it: a waiting call is resumed only by the
+  random `requestState` it was given, through its own workspace and for its own tool, once.
 - A task's messages are numbered 1, 2, … without repeats (`uq_task_messages_task_id_seq`); only the app writes them.
 - A message a run's finish stores carries the run's id; a prompt carries none. A run's `handed_seq` is the
   conversation's last seq at its claim, so it never falls as later runs start.
@@ -141,8 +153,9 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   `run_events` are pruned, never runs, tasks or messages, so an old run keeps its status, usage and messages but has
   no timeline.
 - A worker name is one worker id, and a machine name one machine id, for as long as their rows live.
-- The channel registry, the live bus, the terminals, the model lists, the session handles and the providers that
-  refused `stream_options.include_usage` are in memory: the app runs as one process.
+- The channel registry, the live bus, the terminals, the model lists, the session handles, `/mcp/w`'s 2025-era
+  sessions, the calls waiting on an answer and the providers that refused `stream_options.include_usage` are in
+  memory: the app runs as one process.
 - Usage is written only by `/v1`, never by generated mutations, and a count that fails to be written never fails the
   call. Tokens are only what the provider reported; a call whose answer reported none counts as a call.
 - Keys and resizes for a run go only to the worker in its `worker_id`, whatever the run's status; never to another.

@@ -5,13 +5,15 @@ import {
   type HostRequestContext,
   type McpServer,
   type McpServerFactory,
+  ProtocolEra,
 } from '@cubicecho/mcp-host';
 import { HttpStatus } from '@cubicecho/server-kit/http';
 import express, { type Request, type Response, Router } from 'express';
 import { version } from '../config.ts';
 import type { DB } from '../db/client.ts';
-import { TOOLS_DEFAULTS } from '../defaults.ts';
+import { TOOLS_DEFAULTS, type ToolsSettings } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
+import { askOnSession, asksForms, createQuestionRelay } from './questions.ts';
 import { CLIENT_NAME } from './server-rows.ts';
 import type { ServerRuntimes } from './server-runtime.ts';
 import type { ServerTrials } from './server-trials.ts';
@@ -22,6 +24,8 @@ export const TOOLS_PATH = '/mcp/w/:workspace';
 
 /** The JSON-RPC code of a refusal that is no method's error, as MCP's HTTP transports answer it. */
 const JSON_RPC_SERVER_ERROR = -32_000;
+/** The header a 2025-era client names its session in. */
+const SESSION_HEADER = 'mcp-session-id';
 
 /** What the tools door is built from. */
 export interface ToolsDoorDeps {
@@ -47,49 +51,89 @@ export type ToolsDoor = Router & {
  * each. A server isolated by handle gives each client an instance of its own through `<server>__open_session`
  * (`session-handles.ts`).
  *
+ * A 2025-era client is served in a session, bound to the workspace it opened it through. A question a server asks in
+ * the middle of a call goes to the client whose call caused it: on that call's stream for a 2025-era client, as
+ * `input_required` for a 2026-07-28 one (`questions.ts`). A client that didn't declare form elicitation has its
+ * server's questions declined.
+ *
  * @param deps - The database and the secret box.
+ * @param overrides - Tools settings to use instead of the defaults, such as a short question wait in a test.
  * @returns The router, mounted at {@link TOOLS_PATH}, with its servers' runtimes and `close` for shutdown.
  */
-export function createToolsDoor({ db, box }: ToolsDoorDeps): ToolsDoor {
-  const workspaceTools = createWorkspaceTools({ db, box });
+export function createToolsDoor({ db, box }: ToolsDoorDeps, overrides: Partial<ToolsSettings> = {}): ToolsDoor {
+  const { questionWaitMs } = { ...TOOLS_DEFAULTS, ...overrides };
+  const workspaceTools = createWorkspaceTools({ db, box }, overrides);
+  const questions = createQuestionRelay(questionWaitMs);
   /** What the route readied for a request, read back by the server built for it. */
   const offerOf = new WeakMap<object, WorkspaceOffer>();
+  /** The workspace each open 2025-era session was opened through. */
+  const sessionWorkspaces = new Map<string, string>();
   /** A server factory per merged instructions: an instance's instructions are fixed when it is built. */
   const factories = new Map<string | undefined, McpServerFactory>();
 
   /**
-   * Fills an instance with what the request's workspace offers.
+   * Fills an instance with what the request's workspace offers. A 2025-era session's instance is filled once, from the
+   * request that opened it, and each later request is answered from the offer the route readied for that request.
    *
    * @param mcp - The instance.
    * @param request - The request it serves.
    */
   const register = (mcp: McpServer, request: HostRequestContext): void => {
-    const offer = request.nodeRequest === undefined ? undefined : offerOf.get(request.nodeRequest);
-    if (offer === undefined) {
+    const opened = request.nodeRequest === undefined ? undefined : offerOf.get(request.nodeRequest);
+    if (opened === undefined) {
       return;
     }
+    if (request.session !== undefined) {
+      sessionWorkspaces.set(request.session.id, opened.workspaceId);
+    }
     const server = mcp.server;
-    server.registerCapabilities(offer.capabilities);
-    server.setRequestHandler('tools/list', () => ({ tools: offer.listTools() }));
-    server.setRequestHandler('tools/call', (call, ctx) =>
-      offer.callTool(call.params.name, call.params.arguments, ctx.mcpReq.signal),
-    );
-    if (offer.capabilities.prompts !== undefined) {
-      server.setRequestHandler('prompts/list', async () => ({ prompts: await offer.listPrompts() }));
+    const isLegacy = request.era === ProtocolEra.Legacy;
+    const offer = (): WorkspaceOffer => {
+      const serving = currentNodeRequest();
+      return (serving === undefined ? undefined : offerOf.get(serving)) ?? opened;
+    };
+    server.registerCapabilities(opened.capabilities);
+    server.setRequestHandler('tools/list', () => ({ tools: offer().listTools() }));
+    server.setRequestHandler('tools/call', (call, ctx) => {
+      const { name, arguments: args } = call.params;
+      const serving = offer();
+      const canAsk = asksForms(server.getClientCapabilities());
+      if (isLegacy) {
+        const onElicit = canAsk
+          ? askOnSession((question, signal) => ctx.mcpReq.elicitInput(question, { signal, timeout: questionWaitMs }))
+          : undefined;
+        return serving.callTool(name, args, ctx.mcpReq.signal, onElicit);
+      }
+      // Raw, as the door sets no `requestState` hook: `questions.ts` looks it up, so a forged one finds nothing.
+      const requestState = ctx.mcpReq.requestState();
+      const round = {
+        signal: ctx.mcpReq.signal,
+        canAsk,
+        requestState: typeof requestState === 'string' ? requestState : undefined,
+        inputResponses: ctx.mcpReq.inputResponses,
+      };
+      return questions.call(serving.workspaceId, name, round, (onElicit, signal) =>
+        serving.callTool(name, args, signal, onElicit),
+      );
+    });
+    if (opened.capabilities.prompts !== undefined) {
+      server.setRequestHandler('prompts/list', async () => ({ prompts: await offer().listPrompts() }));
       server.setRequestHandler('prompts/get', (get, ctx) =>
-        offer.getPrompt(get.params.name, get.params.arguments, ctx.mcpReq.signal),
+        offer().getPrompt(get.params.name, get.params.arguments, ctx.mcpReq.signal),
       );
     }
-    if (offer.capabilities.resources !== undefined) {
-      server.setRequestHandler('resources/list', async () => ({ resources: await offer.listResources() }));
+    if (opened.capabilities.resources !== undefined) {
+      server.setRequestHandler('resources/list', async () => ({ resources: await offer().listResources() }));
       server.setRequestHandler('resources/templates/list', async () => ({
-        resourceTemplates: await offer.listResourceTemplates(),
+        resourceTemplates: await offer().listResourceTemplates(),
       }));
-      server.setRequestHandler('resources/read', (read, ctx) => offer.readResource(read.params.uri, ctx.mcpReq.signal));
+      server.setRequestHandler('resources/read', (read, ctx) =>
+        offer().readResource(read.params.uri, ctx.mcpReq.signal),
+      );
     }
-    if (offer.capabilities.completions !== undefined) {
+    if (opened.capabilities.completions !== undefined) {
       server.setRequestHandler('completion/complete', (complete, ctx) =>
-        offer.complete(complete.params, ctx.mcpReq.signal),
+        offer().complete(complete.params, ctx.mcpReq.signal),
       );
     }
   };
@@ -131,9 +175,11 @@ export function createToolsDoor({ db, box }: ToolsDoorDeps): ToolsDoor {
       }
       return factory(context);
     },
-    { maxRequestBodyBytes: TOOLS_DEFAULTS.maxRequestBodyBytes },
+    // In a session a 2025-era client can be asked a server's question, and its cancel reaches the call it stops.
+    { maxRequestBodyBytes: TOOLS_DEFAULTS.maxRequestBodyBytes, legacy: 'sessions' },
     (error) => console.error('[tools] /mcp/w failed:', error),
   );
+  mcp.sessions.onClose((id) => sessionWorkspaces.delete(id));
 
   const router = Router({ mergeParams: true });
   router.all(
@@ -150,6 +196,17 @@ export function createToolsDoor({ db, box }: ToolsDoorDeps): ToolsDoor {
         });
         return;
       }
+      const session = request.header(SESSION_HEADER);
+      const sessionWorkspace = session === undefined ? undefined : sessionWorkspaces.get(session);
+      if (sessionWorkspace !== undefined && sessionWorkspace !== id) {
+        // As an unknown session is answered, so a client of another workspace learns nothing of it.
+        response.status(HttpStatus.NotFound).json({
+          jsonrpc: '2.0',
+          error: { code: JSON_RPC_SERVER_ERROR, message: 'Session not found.' },
+          id: null,
+        });
+        return;
+      }
       const offer = await workspaceTools.open(id);
       offerOf.set(request, offer);
       chosen.set(request, factoryFor(offer.instructions));
@@ -161,6 +218,7 @@ export function createToolsDoor({ db, box }: ToolsDoorDeps): ToolsDoor {
     runtimes: workspaceTools.runtimes,
     trials: workspaceTools.trials,
     close: async () => {
+      questions.close();
       await mcp.close();
       await workspaceTools.close();
     },

@@ -7,6 +7,9 @@ import { ServerIsolation } from '../servers/vocabulary.ts';
 // server isolated by handle runs each try on an instance of its own, opened and closed by the try, so it never sees or
 // changes the state a session's instance holds.
 
+/** What a server's question during a try is answered: nobody is there to ask. */
+const DECLINED = { action: 'decline' } as const;
+
 /** The server a try is for, as GraphQL read it. */
 export interface TrialServer {
   id: string;
@@ -183,8 +186,9 @@ export function createServerTrials({ pool, withOwnInstance, callTimeoutMs }: Tri
           if (qualified === undefined) {
             throw new Error(`The server has no tool ${name}.`);
           }
-          // Through `call`, so the pool counts it as the server's runtime reads it.
-          return pool.call(qualified, args, { servers: [key], raw: true });
+          // Through `call`, so the pool counts it as the server's runtime reads it. A try has no client to put a
+          // server's question to, so it is declined at once rather than left waiting.
+          return pool.call(qualified, args, { servers: [key], raw: true, onElicit: () => DECLINED });
         }),
       ),
 

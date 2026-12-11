@@ -1,6 +1,8 @@
 import {
   type CallToolResult,
   createMcpServer,
+  inputRequired,
+  isSpecType,
   type McpServer,
   ProtocolError,
   ProtocolErrorCode,
@@ -18,6 +20,36 @@ export const GREET_NAMES = ['Ada', 'Alan', 'Grace'];
 
 /** What the template `fixture://notes/{id}`'s `id` completes from. */
 export const NOTE_IDS = ['7', '42', '71'];
+
+/** What `ask` asks. */
+export const ASK_MESSAGE = 'Which colour?';
+
+/** The form `ask` asks for: one text field, `colour`. */
+const COLOUR_FORM = {
+  type: 'object' as const,
+  properties: { colour: { type: 'string' as const } },
+  required: ['colour'],
+};
+
+/** The key `ask` asks under on a 2026-07-28 connection. */
+const COLOUR_KEY = 'colour';
+
+/**
+ * Says what a server heard back from its question.
+ *
+ * @param who - Which fixture.
+ * @param answer - The answer, as the client sent it.
+ * @returns `<who> heard <colour>` for an accepted answer, `<who> heard <action>` for another, and `<who> heard
+ *   nothing` for what is no answer.
+ */
+function heard(who: string, answer: unknown): CallToolResult {
+  if (!isSpecType.ElicitResult(answer)) {
+    return textResult(`${who} heard nothing`);
+  }
+  const content = new Map(Object.entries(answer.content ?? {}));
+  const colour = answer.action === 'accept' ? content.get('colour') : undefined;
+  return textResult(`${who} heard ${typeof colour === 'string' ? colour : answer.action}`);
+}
 
 /**
  * What a fixture server tells its clients.
@@ -100,6 +132,24 @@ export function fixtureServer(who: string, secret: () => string) {
             { type: 'resource', resource: { uri: NOTES_URI, text: `${who} notes` } },
           ],
         }),
+      );
+      // Asks in the middle of the call: a request on a 2025 connection, `input_required` on a 2026-07-28 one.
+      server.registerTool(
+        'ask',
+        { description: 'Asks which colour, and answers what it heard.', inputSchema: z.object({}) },
+        async (_args, ctx) => {
+          const question = { mode: 'form' as const, message: ASK_MESSAGE, requestedSchema: COLOUR_FORM };
+          if (ctx.mcpReq.envelope === undefined) {
+            return heard(who, await ctx.mcpReq.elicitInput(question));
+          }
+          const response = ctx.mcpReq.inputResponses?.[COLOUR_KEY];
+          if (response === undefined) {
+            return inputRequired({
+              inputRequests: { [COLOUR_KEY]: { method: 'elicitation/create', params: question } },
+            });
+          }
+          return heard(who, response);
+        },
       );
       server.registerPrompt(
         'greet',
