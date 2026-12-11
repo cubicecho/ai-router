@@ -108,6 +108,10 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 - **A try:** one tool call, resource read or prompt get made by hand from a server's page (`callServerTool`,
   `readServerResource`, `getServerPrompt`), through the tools door's pool, counted in the server's runtime like any
   call. On a server isolated by handle it runs on an instance of its own that lives only as long as the try.
+- **A server's activity:** an entry for each call a workspace's door sends a server and each try, made when the call
+  ends, with its params and result or error, each capped. The newest 200 per server are kept in memory; a restart or
+  `clearServerActivity` forgets them. It never holds the server's sealed env or headers. See
+  [`docs/tools.md`](docs/tools.md).
 - **A provider's key and headers / a server's env and headers:** written only through `setProviderApiKey`,
   `setProviderHeaders`, `setServerEnv`, `setServerHeaders`, sealed before they are stored; read back only as
   `hasApiKey`, `headerNames`, `envNames`. A write of headers or env names every entry it leaves: each with a new
@@ -154,7 +158,7 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   no timeline.
 - A worker name is one worker id, and a machine name one machine id, for as long as their rows live.
 - The channel registry, the live bus, the terminals, the model lists, the session handles, `/mcp/w`'s 2025-era
-  sessions, the calls waiting on an answer and the providers that refused `stream_options.include_usage` are in
+  sessions, the calls waiting on an answer, the servers' activity logs and the providers that refused `stream_options.include_usage` are in
   memory: the app runs as one process.
 - Usage is written only by `/v1`, never by generated mutations, and a count that fails to be written never fails the
   call. Tokens are only what the provider reported; a call whose answer reported none counts as a call.
