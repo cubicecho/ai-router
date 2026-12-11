@@ -5,7 +5,7 @@ fragment PoolFields on Pool {
   strategy
   affinity
   maxLoadFactor
-  targets(orderBy: { position: { direction: asc, priority: 1 } }) {
+  targets(limit: 32, orderBy: { position: { direction: asc, priority: 1 } }) {
     id
     providerId
     model
@@ -13,8 +13,9 @@ fragment PoolFields on Pool {
   }
 }
 
+# The limits keep the list under the server's cost cap: a list nested in a list costs their product.
 query Pools {
-  pools(orderBy: { name: { direction: asc, priority: 1 } }) {
+  pools(limit: 50, orderBy: { name: { direction: asc, priority: 1 } }) {
     ...PoolFields
   }
 }

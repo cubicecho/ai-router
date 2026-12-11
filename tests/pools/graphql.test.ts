@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { poolTargets } from '../../server/db/tables/pool-targets.ts';
 import { pools } from '../../server/db/tables/pools.ts';
 import { providers } from '../../server/db/tables/providers.ts';
+import { POOLS_DEFAULTS } from '../../server/defaults.ts';
 import { createPoolBalancer, type PoolBalancer } from '../../server/pools/balancer.ts';
 import { TargetOutcome } from '../../server/pools/vocabulary.ts';
 import { createClient, type TestClient } from '../graphql-client.ts';
@@ -37,6 +38,9 @@ const SAVE_POOL = `
     }
   }
 `;
+
+/** An id no provider has: the targets are refused before any is looked up. */
+const NO_ID = '00000000-0000-7000-8000-000000000000';
 
 const POOL_LOAD = `
   query ($name: String!) {
@@ -136,6 +140,16 @@ describe('pools in GraphQL', () => {
     ["a provider's name", { name: 'ollama' }, 'A provider is named "ollama"'],
     ['a load factor under 1', { maxLoadFactor: 0.5 }, 'A max load factor is at least 1.'],
     ['no targets', { targets: [] }, 'A pool needs at least one target.'],
+    [
+      'more targets than the most',
+      {
+        targets: Array.from({ length: POOLS_DEFAULTS.maxTargets + 1 }, (_, index) => ({
+          providerId: NO_ID,
+          model: `m${index}`,
+        })),
+      },
+      `A pool has at most ${POOLS_DEFAULTS.maxTargets} targets.`,
+    ],
   ])('refuses %s', async (_what, overrides, message) => {
     const error = await client.expectError(SAVE_POOL, saveArgs(overrides));
     expect(error.code).toBe(ErrorCode.BadUserInput);

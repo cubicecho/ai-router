@@ -5,6 +5,7 @@ import { violatedConstraint } from '../db/errors.ts';
 import { poolTargets } from '../db/tables/pool-targets.ts';
 import { MIN_LOAD_FACTOR, type Pool, pools } from '../db/tables/pools.ts';
 import { providers } from '../db/tables/providers.ts';
+import { POOLS_DEFAULTS } from '../defaults.ts';
 import type { PoolAffinity, PoolStrategy } from './vocabulary.ts';
 
 // A pool and its targets are written together, as one set, by `savePool`.
@@ -48,8 +49,8 @@ export interface SavePoolInput {
  *
  * @param input - What was sent.
  * @returns The name and the targets, trimmed.
- * @throws BAD_USER_INPUT for a name that is no name, a load factor under the minimum, no targets, an empty model or
- *   a target given twice.
+ * @throws BAD_USER_INPUT for a name that is no name, a load factor under the minimum, no targets or too many, an
+ *   empty model or a target given twice.
  */
 function checkedInput(input: SavePoolInput): { name: string; targets: PoolTargetInput[] } {
   const name = input.name.trim();
@@ -63,6 +64,9 @@ function checkedInput(input: SavePoolInput): { name: string; targets: PoolTarget
   }
   if (input.targets.length === 0) {
     throw badInput('A pool needs at least one target.');
+  }
+  if (input.targets.length > POOLS_DEFAULTS.maxTargets) {
+    throw badInput(`A pool has at most ${POOLS_DEFAULTS.maxTargets} targets.`);
   }
   const seen = new Set<string>();
   const targets = input.targets.map(({ providerId, model }) => {

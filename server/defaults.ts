@@ -81,6 +81,17 @@ export const MODELS_DOOR_DEFAULTS: Readonly<ModelsDoorSettings> = Object.freeze(
   propsTimeoutSeconds: 10,
 });
 
+/** Pools on `/v1`. */
+export interface PoolsSettings {
+  /** The most targets one pool may have. The web app reads a pool's targets up to this many. */
+  maxTargets: number;
+}
+
+/** The pools' defaults. */
+export const POOLS_DEFAULTS: Readonly<PoolsSettings> = Object.freeze({
+  maxTargets: 32,
+});
+
 /** Counting what `/v1` answers. */
 export interface UsageSettings {
   /** The largest JSON answer read for its token counts, in bytes. A larger one is relayed and counted as a call only. */

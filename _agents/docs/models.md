@@ -25,7 +25,7 @@ A pool's name is a model too, such as `fast`: it has no `/`, so it never reads a
 A pool is one model name over several targets, each a provider's model (`lab/qwen3:32b`, `gpu/qwen3:32b`), in order.
 Settings → Pools makes them; GraphQL writes them with `savePool(id, name, strategy, affinity, maxLoadFactor, enabled,
 targets)`, which replaces the targets in one transaction, and deletes them with `deletePool`. A pool's name is letters,
-digits, dashes and underscores, and no provider's.
+digits, dashes and underscores, and no provider’s; it has at most 32 targets (`POOLS_DEFAULTS.maxTargets`).
 
 A `POST` whose `model` names a pool that is on goes to one of its targets whose provider is on, with `model` set to
 that target's model; everything else is as for a `<provider>/<model>`. Which target:
