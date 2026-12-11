@@ -1,0 +1,76 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "3da00ccf-dabc-4fbf-a686-b4ec941ec406",
+  "prevIds": [
+    "ea10dec6-1bf4-45ca-a578-e425cba1e6ea"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "workspaces",
+        "tool_mode"
+      ],
+      "writes": [
+        "s|col|public.workspaces.tool_mode",
+        "n|col|public.workspaces.tool_mode",
+        "e|col|public.workspaces.tool_mode"
+      ],
+      "reads": [
+        "n|tbl|public.workspaces",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "workspaces"
+      ],
+      "writes": [
+        "s|ck|public.workspaces.ck_workspaces_tool_mode",
+        "n|ck|public.workspaces.ck_workspaces_tool_mode",
+        "e|ck|public.workspaces.ck_workspaces_tool_mode",
+        "n|con|public.workspaces.ck_workspaces_tool_mode"
+      ],
+      "reads": [
+        "n|tbl|public.workspaces",
+        "n|sch|public",
+        "n|col|public.workspaces.tool_mode"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspaces",
+        "name": "tool_mode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'list'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspaces",
+        "name": "ck_workspaces_tool_mode",
+        "value": "\"tool_mode\" in ('list', 'loader')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

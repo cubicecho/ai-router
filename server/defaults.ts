@@ -213,6 +213,26 @@ export const TASK_DEFAULTS: Readonly<TaskSettings> = Object.freeze({
   lastWorkerGraceMs: 3000,
 });
 
+/** A workspace's door in loader mode: `search_tools`, `load_tools` and `call_tool` in place of every tool. */
+export interface ToolLoaderSettings {
+  /** How many tools `search_tools` answers when the call names no `limit`. */
+  searchLimit: number;
+  /** The most `search_tools` answers, and `load_tools` loads, in one call. */
+  maxPerCall: number;
+  /**
+   * How far the best match of a search must outrank the second, as a ratio of their scores, for `search_tools` to give
+   * its schema too, saving the `load_tools` call. One match alone is always given.
+   */
+  autoLoadRatio: number;
+}
+
+/** The loader mode's defaults. */
+export const TOOL_LOADER_DEFAULTS: Readonly<ToolLoaderSettings> = Object.freeze({
+  searchLimit: 8,
+  maxPerCall: 20,
+  autoLoadRatio: 2,
+});
+
 /** Root `/mcp`: the agents as tools, and MCP tasks over ai-router's tasks. */
 export interface AgentToolsSettings {
   /** How long a client may poll an MCP task, as `ttlMs` advertises it. The ai-router task itself is kept for good. */

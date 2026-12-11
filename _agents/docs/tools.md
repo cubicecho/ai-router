@@ -46,6 +46,51 @@ allow is never reached, even by a name a client remembers.
 
 A server that fails to start or connect is left out of the list until it works again; its error is in the app's log.
 
+## Loader mode
+
+A workspace's tool mode says how its endpoint offers its tools. In `list` mode, the default, it lists every tool as
+above. In `loader` mode it lists three tools, whatever the workspace holds, and every tool above is reached through
+them:
+
+- **`search_tools(query, limit?, schemas?)`** ranks the workspace's tools against what a task is about (MiniSearch, as the
+  skills server ranks skills: BM25+ over each tool's name, description and parameters, its name counting most, with
+  prefix and typo-tolerant matching) and answers the best, best first, as
+  `name: description` lines: 8 unless `limit` says, 20 at most. When the best clearly beats the second (twice its
+  score), or is the only match, its definition comes too, so no `load_tools` is needed; `schemas: true` gives every
+  match's. A query that shares no word with any tool answers that nothing matched.
+- **`load_tools(names)`** answers the definitions (name, description, input schema) of up to 20 tools, and names the
+  ones that are no tool.
+- **`call_tool(name, arguments)`** calls a tool by its `<server>__<tool>` name, as a call in `list` mode would. It is
+  recorded in the server's activity as the tool it calls. A tool called by its own name in `loader` mode is refused,
+  pointing at `search_tools`.
+
+Its instructions start with a paragraph telling the client to search first at the start of every task, ahead of the
+servers' own. The three tools carry `_meta: { "anthropic/alwaysLoad": true }`, so Claude Code keeps them in context
+instead of deferring them behind its own tool search, which would cost a round trip before every `call_tool`. Prompts, resources and the rest are the same in both modes. Loader mode is for a client that sends every
+listed schema with every request (a local model on OpenCode, an agent loop of your own): its tool list stays three
+tools long however many servers the workspace has. Claude Code already defers MCP tools behind its own tool search.
+
+Set it with `updateWorkspaces(set: { toolMode: loader }, where: ...)`. A client sees the new list on its next
+request.
+
+### The prompt hook
+
+`ai-router-worker/tools-hook.ts` is a Claude Code `UserPromptSubmit` hook for a loader endpoint: it calls
+`search_tools` with the prompt and puts the matches in the session's context before the model's first turn, so the
+model can call `call_tool` straight away, with no search. `--mode load` (the default) gives the matches' definitions,
+`--mode list` their names and descriptions; `--limit` sets how many (5). It fails open: an endpoint that is down,
+slower than `--timeout` (3000 ms), or not in loader mode adds nothing.
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "node <repo>/ai-router-worker/tools-hook.ts --url http://<host>:3000/mcp/w/default" }] }
+    ]
+  }
+}
+```
+
 ## A server's questions
 
 A server may ask its client something in the middle of a tool call (`elicitation/create`, form mode). The door puts

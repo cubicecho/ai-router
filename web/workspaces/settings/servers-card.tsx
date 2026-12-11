@@ -4,7 +4,9 @@ import { useState } from 'react';
 import {
   AddWorkspaceServerDocument,
   RemoveWorkspaceServerDocument,
+  UpdateWorkspaceDocument,
   WorkspaceServerOverridesDocument,
+  WorkspacesToolModeEnum,
 } from '@/__generated__/graphql';
 import { CardLayout } from '@/components/card-layout';
 import { EmptyState } from '@/components/empty-state';
@@ -101,6 +103,16 @@ export function ServersCard({ workspace, servers }: ServersCardProps) {
     onSuccess: () => invalidate(WORKSPACES_QUERY_KEYS.all),
     meta: { success: 'Saved' },
   });
+  const setLoader = useMutation({
+    mutationFn: (isLoader: boolean) =>
+      request(UpdateWorkspaceDocument, {
+        id: workspace.id,
+        set: { toolMode: isLoader ? WorkspacesToolModeEnum.Loader : WorkspacesToolModeEnum.List },
+      }),
+    onSuccess: () => invalidate(WORKSPACES_QUERY_KEYS.all),
+    meta: { success: 'Saved' },
+  });
+  const isLoader = setLoader.isPending ? setLoader.variables : workspace.toolMode === WorkspacesToolModeEnum.Loader;
   return (
     <>
       <CardLayout
@@ -126,49 +138,72 @@ export function ServersCard({ workspace, servers }: ServersCardProps) {
         }
         contentSlot={
           servers.length === 0 ? null : (
-            <List
-              label="MCP servers"
-              contentSlot={servers.map((server) => {
-                const isOn =
-                  toggle.isPending && toggle.variables.serverId === server.id
-                    ? toggle.variables.isOn
-                    : used.has(server.id);
-                const link = linkOf.get(server.id);
-                const dialled = overridable(server);
-                const canOverride = isOn && link !== undefined && dialled !== undefined;
-                return (
+            <div className="flex flex-col gap-4">
+              <List
+                label="How the tools are listed"
+                contentSlot={
                   <ListItem
-                    key={server.id}
-                    title={server.name}
-                    titleClassName="font-mono"
-                    description={joinStats(
-                      describeUse(server.kind, isOn),
-                      isOn && isOverridden(link) ? 'With overrides' : null,
-                      server.enabled ? null : 'Turned off for every workspace',
-                    )}
+                    title="Loader mode"
+                    description={
+                      isLoader
+                        ? 'Lists search_tools, load_tools and call_tool in place of every tool, for clients that send every schema with every request'
+                        : 'Lists every tool. On, it lists search_tools, load_tools and call_tool instead, however many tools there are'
+                    }
                     actionSlot={
-                      <>
-                        {canOverride ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            aria-label={`Overrides of ${server.name}`}
-                            onClick={() => setEditing(dialled)}
-                            content="Overrides"
-                          />
-                        ) : null}
-                        <Switch
-                          checked={isOn}
-                          disabled={toggle.isPending}
-                          aria-label={`Use ${server.name}`}
-                          onCheckedChange={(checked) => toggle.mutate({ serverId: server.id, isOn: checked })}
-                        />
-                      </>
+                      <Switch
+                        checked={isLoader}
+                        disabled={setLoader.isPending}
+                        aria-label="Loader mode"
+                        onCheckedChange={(checked) => setLoader.mutate(checked)}
+                      />
                     }
                   />
-                );
-              })}
-            />
+                }
+              />
+              <List
+                label="MCP servers"
+                contentSlot={servers.map((server) => {
+                  const isOn =
+                    toggle.isPending && toggle.variables.serverId === server.id
+                      ? toggle.variables.isOn
+                      : used.has(server.id);
+                  const link = linkOf.get(server.id);
+                  const dialled = overridable(server);
+                  const canOverride = isOn && link !== undefined && dialled !== undefined;
+                  return (
+                    <ListItem
+                      key={server.id}
+                      title={server.name}
+                      titleClassName="font-mono"
+                      description={joinStats(
+                        describeUse(server.kind, isOn),
+                        isOn && isOverridden(link) ? 'With overrides' : null,
+                        server.enabled ? null : 'Turned off for every workspace',
+                      )}
+                      actionSlot={
+                        <>
+                          {canOverride ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              aria-label={`Overrides of ${server.name}`}
+                              onClick={() => setEditing(dialled)}
+                              content="Overrides"
+                            />
+                          ) : null}
+                          <Switch
+                            checked={isOn}
+                            disabled={toggle.isPending}
+                            aria-label={`Use ${server.name}`}
+                            onCheckedChange={(checked) => toggle.mutate({ serverId: server.id, isOn: checked })}
+                          />
+                        </>
+                      }
+                    />
+                  );
+                })}
+              />
+            </div>
           )
         }
       />

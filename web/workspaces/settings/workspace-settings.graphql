@@ -5,6 +5,7 @@ query WorkspaceSettings($slug: String!) {
     id
     slug
     name
+    toolMode
     servers {
       id
     }

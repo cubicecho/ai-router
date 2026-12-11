@@ -74,6 +74,7 @@ input CreateWorkspaceInput {
   id: UUID
   name: String!
   slug: String!
+  toolMode: WorkspacesToolModeEnum
   updatedAt: DateTime
 }
 
@@ -3675,6 +3676,7 @@ input UpdateWorkspaceInput {
   id: UUID
   name: String
   slug: String
+  toolMode: WorkspacesToolModeEnum
   updatedAt: DateTime
 }
 
@@ -4262,6 +4264,7 @@ type Workspace {
     where: TaskFilters
   ): [Task!]!
   tasksAggregate(where: TaskFilters): TaskAggregate!
+  toolMode: WorkspacesToolModeEnum!
   updatedAt: DateTime!
   workers(
     """
@@ -4290,6 +4293,7 @@ type WorkspaceCountDistinctAggregate {
   id: Int!
   name: Int!
   slug: Int!
+  toolMode: Int!
   updatedAt: Int!
 }
 
@@ -4298,6 +4302,7 @@ input WorkspaceCountDistinctHaving {
   id: AggregateNumberFilter
   name: AggregateNumberFilter
   slug: AggregateNumberFilter
+  toolMode: AggregateNumberFilter
   updatedAt: AggregateNumberFilter
 }
 
@@ -4306,6 +4311,7 @@ type WorkspaceCountNonNullAggregate {
   id: Int!
   name: Int!
   slug: Int!
+  toolMode: Int!
   updatedAt: Int!
 }
 
@@ -4314,6 +4320,7 @@ input WorkspaceCountNonNullHaving {
   id: AggregateNumberFilter
   name: AggregateNumberFilter
   slug: AggregateNumberFilter
+  toolMode: AggregateNumberFilter
   updatedAt: AggregateNumberFilter
 }
 
@@ -4323,6 +4330,7 @@ enum WorkspaceDistinctColumn {
   id
   name
   slug
+  toolMode
   updatedAt
 }
 
@@ -4342,6 +4350,7 @@ input WorkspaceFilters {
   servers: ServerListRelationFilter
   slug: StringFilter
   tasks: TaskListRelationFilter
+  toolMode: WorkspacesToolModeEnumFilter
   updatedAt: DateTimeFilter
   workers: WorkerListRelationFilter
 }
@@ -4361,6 +4370,7 @@ enum WorkspaceGroupByColumn {
   id
   name
   slug
+  toolMode
   updatedAt
 }
 
@@ -4372,6 +4382,7 @@ type WorkspaceGroupKeys {
   id: UUID
   name: String
   slug: String
+  toolMode: WorkspacesToolModeEnum
   updatedAt: DateTime
 }
 
@@ -4398,6 +4409,7 @@ type WorkspaceMaxAggregate {
   createdAt: DateTime
   name: String
   slug: String
+  toolMode: WorkspacesToolModeEnum
   updatedAt: DateTime
 }
 
@@ -4405,6 +4417,7 @@ type WorkspaceMinAggregate {
   createdAt: DateTime
   name: String
   slug: String
+  toolMode: WorkspacesToolModeEnum
   updatedAt: DateTime
 }
 
@@ -4413,6 +4426,7 @@ input WorkspaceOrderBy {
   id: InnerOrder
   name: InnerOrder
   slug: InnerOrder
+  toolMode: InnerOrder
   updatedAt: InnerOrder
 }
 
@@ -4838,4 +4852,41 @@ input WorkspaceWorkerHaving {
 input WorkspaceWorkerOrderBy {
   workerId: InnerOrder
   workspaceId: InnerOrder
+}
+
+enum WorkspacesToolModeEnum {
+  """Value: list"""
+  list
+
+  """Value: loader"""
+  loader
+}
+
+input WorkspacesToolModeEnumFilter {
+  """Every branch matches"""
+  AND: [WorkspacesToolModeEnumFilter!]
+
+  """Negates the nested operators"""
+  NOT: WorkspacesToolModeEnumFilter
+
+  """At least one branch matches; ANDed with any sibling operators"""
+  OR: [WorkspacesToolModeEnumFilter!]
+
+  """Equal to"""
+  eq: WorkspacesToolModeEnum
+
+  """Matches any one of these values (SQL `IN`)"""
+  inArray: [WorkspacesToolModeEnum!]
+
+  """When true, matches rows where the column is not NULL"""
+  isNotNull: Boolean
+
+  """When true, matches rows where the column is NULL"""
+  isNull: Boolean
+
+  """Not equal to"""
+  ne: WorkspacesToolModeEnum
+
+  """Matches none of these values (SQL `NOT IN`)"""
+  notInArray: [WorkspacesToolModeEnum!]
 }

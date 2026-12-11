@@ -1,0 +1,2 @@
+ALTER TABLE "workspaces" ADD COLUMN "tool_mode" text DEFAULT 'list' NOT NULL;--> statement-breakpoint
+ALTER TABLE "workspaces" ADD CONSTRAINT "ck_workspaces_tool_mode" CHECK ("tool_mode" in ('list', 'loader'));
