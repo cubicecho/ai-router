@@ -1,3 +1,11 @@
+# [0.48.0](https://github.com/cubicecho/ai-router/compare/v0.47.0...v0.48.0) (2026-12-11)
+
+
+### Features
+
+* **servers:** turn a server on and off without deleting it ([9883657](https://github.com/cubicecho/ai-router/commit/98836573860d3394629f2e4fef4229bd26a5ec69)), closes [#120](https://github.com/cubicecho/ai-router/issues/120)
+* **web:** a server's on switch on the Servers page ([5564933](https://github.com/cubicecho/ai-router/commit/55649337f782a5e7bab435578747b45dcfcc3e4e)), closes [#120](https://github.com/cubicecho/ai-router/issues/120)
+
 # [0.47.0](https://github.com/cubicecho/ai-router/compare/v0.46.0...v0.47.0) (2026-12-11)
 
 
