@@ -89,3 +89,31 @@ mutation SetWorkspaceRunners($workspace: String!, $runners: [RunnerPick!]!) {
     id
   }
 }
+
+query WorkspaceServerOverrides($workspaceId: UUID!) {
+  workspaceServers(where: { workspaceId: { eq: $workspaceId } }) {
+    serverId
+    envNames
+    headerNames
+    args
+    url
+  }
+}
+
+mutation SetWorkspaceServerEnv($workspaceId: UUID!, $serverId: UUID!, $env: [SecretEntryInput!]!) {
+  setWorkspaceServerEnv(workspaceId: $workspaceId, serverId: $serverId, env: $env) {
+    serverId
+  }
+}
+
+mutation SetWorkspaceServerHeaders($workspaceId: UUID!, $serverId: UUID!, $headers: [SecretEntryInput!]!) {
+  setWorkspaceServerHeaders(workspaceId: $workspaceId, serverId: $serverId, headers: $headers) {
+    serverId
+  }
+}
+
+mutation SetWorkspaceServerOverrides($workspaceId: UUID!, $serverId: UUID!, $args: [String!], $url: String) {
+  setWorkspaceServerOverrides(workspaceId: $workspaceId, serverId: $serverId, args: $args, url: $url) {
+    serverId
+  }
+}
