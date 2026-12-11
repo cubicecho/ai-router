@@ -28,7 +28,7 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 | **Run event** | One event of a run, as agent-core shapes it (its `kind`, such as `output`, `thinking`, `tool-call`, `tool-result`, kept as text), numbered by the app. | `run_events` |
 | **Worker** | A program on a machine that dials in, says which workspaces, harnesses and models it serves, and claims queued tasks. It may have MCP servers of its own (`WORKER_SERVERS`, such as git or its files), whose tools its runs get beside the workspace's; it says only their names. The package is `@cubicecho/ai-router-worker` in `ai-router-worker/`. Online while its channel is open. | `workers`; `server/workers/` |
 | **Channel** | A worker's open SSE stream from the app: `wake`, `input`, `keys`, `resize`, `cancel`, `release`. Kept in memory. | `server/workers/registry.ts` |
-| **MCP task** | A root `/mcp` `run_agent` call followed through MCP's Tasks extension (`io.modelcontextprotocol/tasks`): the task from the message the call gave it, id `<task>.<n>`, its status mapped from the task's runs. Read from stored rows, so it outlives a restart. A client without the extension gets the task id at once and checks on the task's latest MCP task with `run_agent` and `task`. | `server/agent-tools/` |
+| **MCP task** | A `run_agent` call (root `/mcp`'s, or `agents__run_agent` on a workspace's `/mcp/w/<workspace>` that has the built-in server on) followed through MCP's Tasks extension (`io.modelcontextprotocol/tasks`): the task from the message the call gave it, id `<task>.<n>`, its status mapped from the task's runs. Read from stored rows, so it outlives a restart. A client without the extension gets the task id at once and checks on the task's latest MCP task with `run_agent` and `task`. | `server/agent-tools/` |
 | **Live bus** | What changed, in this process: tasks by workspace, run events by task, presence. `run_agent`'s checks hear it. | `server/tasks/live.ts` |
 | **Terminal** | A `claude` or `opencode` run's terminal on its worker, as Attach shows it (for `opencode`, opencode's own TUI on the run's session, opened when someone attaches): the newest 256 KiB of its output, kept in memory for whoever attaches, and the people attached now. It outlives its run (the worker keeps Claude Code, or opencode's TUI, open for the task's next run), and a later run of the task takes it over. Open from its first output until its worker says the program in it exited. | `server/runs/terminals.ts`, the `/runs` doors |
 | **Machine** | A computer. It groups its workers. | `machines` |
@@ -51,8 +51,9 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   curated list of MCP tools (`server/admin-mcp/tools.ts`). It writes sealed values and reads only their names.
 - **An app**, through `/v1` (every provider's models as `<provider>/<model>`, and every pool that is on by its name), `/mcp/w/<workspace>` (a workspace's
   servers' tools, prompts and resources) and root `/mcp` (`list_agents`, and `run_agent` to start, check on, steer,
-  continue or stop a task; MCP tasks for a client that declares the extension). Hanging up never stops a task;
-  `run_agent`'s `stop` and `tasks/cancel` do.
+  continue or stop a task; MCP tasks for a client that declares the extension, on a workspace's `/mcp/w/<workspace>`
+  too while it has the built-in server on). Hanging up never stops a task; `run_agent`'s `stop` and `tasks/cancel`
+  do.
 - **A person attached to a terminal**, through `/runs/:runId/*`: reads it, and sends keys and its size to the run's
   worker.
 - **A worker**, through `/workers/*`. It reaches models and tools only through its workspace's `/v1/w/<workspace>`

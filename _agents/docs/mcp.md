@@ -7,8 +7,9 @@ on the work with `run_agent` itself. It serves 2026-07-28 clients and
 ([tools.md](tools.md)). No auth: trusted networks only.
 
 The same two tools are a workspace's `agents__list_agents` and `agents__run_agent` on `/mcp/w/<workspace>` once it
-switches the built-in `agents` server on ([tools.md](tools.md)), served by the same code in-process. There a start
-always answers the task id at once: the Tasks extension is root `/mcp`'s for now.
+switches the built-in `agents` server on ([tools.md](tools.md)), served by the same code in-process. That endpoint
+declares the same Tasks extension while the server is on, so everything below holds there too, with the tools'
+`agents__` names.
 
 Code: `server/agent-tools/` (`tools.ts` holds the two tools, `door.ts` root `/mcp`). Tunables: `AGENT_TOOLS_DEFAULTS`
 in `server/defaults.ts`.

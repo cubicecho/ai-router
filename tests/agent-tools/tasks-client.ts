@@ -40,13 +40,28 @@ function resultOf(body: string): Record<string, unknown> | undefined {
   return parsed.success ? parsed.data.result : undefined;
 }
 
+/** Where a tasks client connects, and what it calls `run_agent` by there. */
+export interface TasksClientOptions {
+  /** The endpoint's URL, which the target is handed requests for. */
+  url: string;
+  /** `run_agent`'s name on that endpoint. */
+  runTool: string;
+}
+
+/** Root `/mcp`, as a handler under test serves it. */
+const ROOT_DOOR: TasksClientOptions = { url: 'http://mcp.test/mcp', runTool: AgentTool.Run };
+
 /**
  * Connects a real SDK client, pinned to the modern era, that declares the Tasks extension in its capabilities.
  *
- * @param target - The handler.
+ * @param target - The handler, or a fetch to the app.
+ * @param options - The endpoint and `run_agent`'s name there; root `/mcp` when left out.
  * @returns The client.
  */
-export async function connectTasksClient(target: FetchTarget): Promise<TasksClient> {
+export async function connectTasksClient(
+  target: FetchTarget,
+  { url, runTool }: TasksClientOptions = ROOT_DOOR,
+): Promise<TasksClient> {
   const toolResults: Array<Record<string, unknown>> = [];
   const client = new Client(
     { name: 'tasks-test-client', version: '0.0.0' },
@@ -55,7 +70,7 @@ export async function connectTasksClient(target: FetchTarget): Promise<TasksClie
       capabilities: { extensions: { [TASKS_EXTENSION_ID]: {} } },
     },
   );
-  const transport = new StreamableHTTPClientTransport(new URL('http://mcp.test/mcp'), {
+  const transport = new StreamableHTTPClientTransport(new URL(url), {
     fetch: async (url, init) => {
       const request = new Request(url, init);
       const isToolCall = request.headers.get('mcp-method') === 'tools/call';
@@ -75,7 +90,7 @@ export async function connectTasksClient(target: FetchTarget): Promise<TasksClie
     runAgent: async (args) => {
       const seen = toolResults.length;
       try {
-        await client.callTool({ name: AgentTool.Run, arguments: args });
+        await client.callTool({ name: runTool, arguments: args });
       } catch (error) {
         if (toolResults.length === seen) {
           throw error;
