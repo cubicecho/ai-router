@@ -6,12 +6,14 @@ import { HttpStatus } from '@cubicecho/server-kit/http';
 import type { WorkerConfig } from '../../ai-router-worker/config.ts';
 import { type RunningWorker, startWorker } from '../../ai-router-worker/worker.ts';
 import { Harness } from '../../protocol/worker.ts';
+import { McpTaskStatus } from '../../server/agent-tools/vocabulary.ts';
 import { RUNS_PATH } from '../../server/runs/doors.ts';
 import { closeTask } from '../../server/tasks/service.ts';
+import type { TasksClient } from '../agent-tools/tasks-client.ts';
 import { closeTestDb, createTestDb, type TestDb } from '../helpers.ts';
 import { attach } from '../runs/attach.ts';
 import { post, startTestApp, type TestApp } from '../tasks/fixtures.ts';
-import { askAgent } from './agents.ts';
+import { askAgent, connectAgents } from './agents.ts';
 import { createWorkspace, readTask, setRunners, taskReaches, transcriptOf } from './graphql.ts';
 
 // Attach, the whole way: the real worker runs a `claude` task on the stand-in Claude Code in a real pseudo-terminal,
@@ -27,6 +29,7 @@ const FAKE_CLAUDE = fileURLToPath(new URL('../ai-router-worker/fake-claude.ts', 
 let db: TestDb;
 let app: TestApp;
 let worker: RunningWorker;
+let client: TasksClient;
 let root: string;
 let bin: string;
 
@@ -64,9 +67,11 @@ beforeAll(async () => {
       terminalFlushMs: 20,
     },
   });
+  client = await connectAgents(app.base);
 });
 
 afterAll(async () => {
+  await client.close();
   await worker.stop();
   await app.close();
   await closeTestDb(db);
@@ -78,9 +83,11 @@ describe('Attach, end to end', () => {
   it(
     'shows a needs_you terminal, types into it, follows the runs that take it over, and closes it with the task',
     async () => {
-      // The call answers once the run asks for the permission: the task waits for a person.
-      const { taskId, status } = await askAgent(app.base, 'code/sonnet', 'Ask for permission.');
-      expect(status).toBe(HttpStatus.Ok);
+      // The MCP task asks once the run asks for the permission: the task waits for a person.
+      const { taskId, status } = await askAgent(client, 'code/sonnet', 'Ask for permission.', {
+        timeoutMs: RUN_TIMEOUT_MS,
+      });
+      expect(status).toBe(McpTaskStatus.InputRequired);
       const asked = await taskReaches(app.base, taskId, 'needs_you', RUN_TIMEOUT_MS);
       const first = asked.runs[0]?.id ?? '';
 
@@ -96,7 +103,7 @@ describe('Attach, end to end', () => {
       await vi.waitFor(() => expect(attached.text()).toContain('SIZE:100x30'), { timeout: RUN_TIMEOUT_MS });
 
       // The next run of the task takes the open terminal over: the first run's stream ends, and the new run's has it all.
-      await askAgent(app.base, 'code/sonnet', 'Thanks, now finish.', { taskId });
+      await askAgent(client, 'code/sonnet', 'Thanks, now finish.', { taskId, timeoutMs: RUN_TIMEOUT_MS });
       const done = await taskReaches(app.base, taskId, 'idle', RUN_TIMEOUT_MS);
       expect(transcriptOf(done).at(-1)).toEqual(['assistant', 'Done: Thanks, now finish.']);
       await vi.waitFor(() => expect(attached.isEnded()).toBe(true));
@@ -108,7 +115,7 @@ describe('Attach, end to end', () => {
 
       // An idle finish keeps Claude Code open too: the third run pastes into the same process.
       await vi.waitFor(async () => expect((await readTask(app.base, taskId)).runs[1]?.terminalOpen).toBe(true));
-      await askAgent(app.base, 'code/sonnet', 'And one more.', { taskId });
+      await askAgent(client, 'code/sonnet', 'And one more.', { taskId, timeoutMs: RUN_TIMEOUT_MS });
       const again = await taskReaches(app.base, taskId, 'idle', RUN_TIMEOUT_MS);
       expect(again.runs).toHaveLength(3);
       expect(transcriptOf(again).at(-1)).toEqual(['assistant', 'Done: And one more.']);

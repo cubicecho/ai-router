@@ -4,17 +4,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RunEventKind } from '@cubicecho/agent-core';
-import { HttpStatus } from '@cubicecho/server-kit/http';
 import { findOnPath } from '../../ai-router-worker/config.ts';
+import { McpTaskStatus } from '../../server/agent-tools/vocabulary.ts';
+import type { TasksClient } from '../agent-tools/tasks-client.ts';
 import { closeTestDb, createTestDb, type TestDb } from '../helpers.ts';
 import { startTestApp, type TestApp } from '../tasks/fixtures.ts';
-import { type Answered, askAgent } from './agents.ts';
+import { type Answered, askAgent, connectAgents } from './agents.ts';
 import { createWorkspace, gql, readTask, setRunners, transcriptOf } from './graphql.ts';
 import { SCRIPTED_PROVIDER_KEY, type ScriptedProvider, startScriptedProvider } from './scripted-provider.ts';
 
 // The whole path on the `opencode` harness, as agent-core.test.ts runs it on agent-core: the app on a port, the worker
-// program as a child process with the real opencode on PATH, a scripted provider behind the app's /v1, and the stdio
-// MCP fixture behind the workspace's /mcp. Skipped where opencode is not on PATH.
+// program as a child process with the real opencode on PATH, a scripted provider behind the app's /v1, the stdio MCP
+// fixture behind the workspace's /mcp, and `run_agent` on root /mcp. Skipped where opencode is not on PATH.
 
 /** The real binary, when this machine has it. */
 const OPENCODE = findOnPath('opencode', process.env.PATH ?? '');
@@ -32,6 +33,7 @@ let db: TestDb;
 let app: TestApp;
 let provider: ScriptedProvider;
 let worker: ChildProcess;
+let client: TasksClient;
 let root: string;
 /** What the worker program printed, for a failure's message. */
 let workerOutput = '';
@@ -71,12 +73,13 @@ function sentTo(call: number): { role: string; content: unknown }[] {
  * Asks the workspace's agent, with what the worker said on a failure.
  *
  * @param ask - The call.
- * @returns Its answer, once it is 200.
+ * @returns Its answer, once it completed without an error.
  */
 async function answered(ask: Promise<Answered>): Promise<Answered> {
   const answer = await ask;
-  if (answer.status !== HttpStatus.Ok) {
-    throw new Error(`The agent answered ${answer.status}: ${answer.content}\nThe worker said:\n${workerOutput}`);
+  const isAnswer = answer.status === McpTaskStatus.Completed && !answer.isError;
+  if (!isAnswer) {
+    throw new Error(`The agent's task is ${answer.status}: ${answer.content}\nThe worker said:\n${workerOutput}`);
   }
   return answer;
 }
@@ -105,9 +108,11 @@ describe.skipIf(OPENCODE === undefined)('end to end, on opencode', () => {
     worker.stderr?.on('data', (chunk) => {
       workerOutput += String(chunk);
     });
+    client = await connectAgents(app.base);
   });
 
   afterAll(async () => {
+    await client?.close();
     if (worker !== undefined && worker.exitCode === null) {
       const exited = new Promise((resolve) => worker.once('exit', resolve));
       worker.kill('SIGTERM');
@@ -127,10 +132,7 @@ describe.skipIf(OPENCODE === undefined)('end to end, on opencode', () => {
     "calls a workspace tool through /mcp/w, finishes idle, and resumes the task's session on its next run",
     async () => {
       const first = await answered(
-        askAgent(app.base, 'work/model-1', [
-          { role: 'system', content: 'Be brief.' },
-          { role: 'user', content: 'Echo hi, then answer.' },
-        ]),
+        askAgent(client, 'work/model-1', 'Echo hi, then answer.', { system: 'Be brief.', timeoutMs: TASK_TIMEOUT_MS }),
       );
       expect(first.content).toBe('Answer 2');
       const done = await readTask(app.base, first.taskId);
@@ -155,7 +157,9 @@ describe.skipIf(OPENCODE === undefined)('end to end, on opencode', () => {
         ['assistant', 'Answer 2'],
       ]);
 
-      const next = await answered(askAgent(app.base, 'work/model-1', 'And again.', { taskId: first.taskId }));
+      const next = await answered(
+        askAgent(client, 'work/model-1', 'And again.', { taskId: first.taskId, timeoutMs: TASK_TIMEOUT_MS }),
+      );
       expect(next).toMatchObject({ taskId: first.taskId, content: 'Answer 3' });
       const continued = await readTask(app.base, first.taskId);
       expect(continued.runs).toHaveLength(2);
