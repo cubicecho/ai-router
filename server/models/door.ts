@@ -142,7 +142,7 @@ export function createModelsDoor(
     }
     const providerModel = await findProviderModel(db, model);
     if (providerModel === undefined) {
-      const said = `The model "${model}" is no <provider>/<model> of a known provider. The models are on GET /v1/models.`;
+      const said = `The model "${model}" is no <provider>/<model> of a provider that is on. The models are on GET /v1/models.`;
       refuse(response, DoorFailure.ModelNotFound, said, 'model');
       return;
     }
@@ -171,7 +171,7 @@ export function createModelsDoor(
     }
     const providerModel = await findProviderModel(db, body.model);
     if (providerModel === undefined) {
-      const said = `The model "${body.model}" is no <provider>/<model> of a known provider. The models are on GET /v1/models.`;
+      const said = `The model "${body.model}" is no <provider>/<model> of a provider that is on. The models are on GET /v1/models.`;
       refuse(response, DoorFailure.ModelNotFound, said, 'model');
       return;
     }

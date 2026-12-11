@@ -63,6 +63,18 @@ describe('testProvider', () => {
     expect(testProvider).toEqual({ ok: true, models: FAKE_PROVIDER_MODELS, error: null });
   });
 
+  it('asks with its own headers too, and tests one turned off', async () => {
+    const id = await addProvider(provider.baseUrl, FAKE_PROVIDER_KEY);
+    await db
+      .update(providers)
+      .set({ enabled: false, headersSealed: { 'x-team': box.seal('lab') } })
+      .where(eq(providers.id, id));
+    provider.headers.length = 0;
+    const { testProvider } = await client.expectOk(TEST_PROVIDER, { id });
+    expect(testProvider.ok).toBe(true);
+    expect(provider.headers).toEqual([expect.objectContaining({ 'x-team': 'lab' })]);
+  });
+
   it('tells a refusal in error', async () => {
     const id = await addProvider(provider.baseUrl, 'sk-wrong');
     const { testProvider } = await client.expectOk(TEST_PROVIDER, { id });

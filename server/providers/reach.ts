@@ -1,5 +1,5 @@
 import type { Provider } from '../db/tables/providers.ts';
-import type { SecretBox } from '../secrets/secret-box.ts';
+import { openEntries, type SecretBox } from '../secrets/secret-box.ts';
 
 // How the app reaches a provider: its URLs and the headers every call carries.
 
@@ -34,17 +34,18 @@ export function providerRootUrl(provider: Provider, path: string): string {
 }
 
 /**
- * The headers every call to a provider carries: `accept`, and its key as a bearer token when one is set.
+ * The headers every call to a provider carries: `accept`, its key as a bearer token when one is set, then its own
+ * headers, which replace either of those they name.
  *
  * @param provider - The provider.
- * @param box - Opens its sealed key.
- * @returns Lower-cased header names. The key is opened here and goes nowhere else.
- * @throws {@link SealedValueError} when the key can't be opened with this box's key.
+ * @param box - Opens its sealed key and headers.
+ * @returns Lower-cased header names. The key and the headers are opened here and go nowhere else.
+ * @throws {@link SealedValueError} when the key or a header can't be opened with this box's key.
  */
 export function providerHeaders(provider: Provider, box: SecretBox): Record<string, string> {
   const headers: Record<string, string> = { accept: JSON_CONTENT_TYPE };
   if (provider.apiKeySealed !== null) {
     headers.authorization = `Bearer ${box.open(provider.apiKeySealed)}`;
   }
-  return headers;
+  return { ...headers, ...openEntries(box, provider.headersSealed) };
 }

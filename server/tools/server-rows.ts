@@ -4,8 +4,8 @@ import {
   MINIMAL_CHILD_ENV,
   type TransportFactory,
 } from '@cubicecho/agent-mcp-pool';
-import type { SealedEntries, Server } from '../db/tables/servers.ts';
-import type { SecretBox } from '../secrets/secret-box.ts';
+import type { Server } from '../db/tables/servers.ts';
+import { openEntries, type SecretBox } from '../secrets/secret-box.ts';
 import { ServerKind } from '../servers/vocabulary.ts';
 
 // A server row as agent-mcp-pool dials it: its sealed env and headers opened, and a command's child given only a
@@ -37,17 +37,6 @@ export const exactEnvTransport: TransportFactory = (config, options) =>
 
 /** The environment variables of the app a command's child may see, under its own env. */
 export const CHILD_ENV: readonly string[] = MINIMAL_CHILD_ENV;
-
-/**
- * Opens every value of a sealed record.
- *
- * @param box - The box that sealed them.
- * @param sealed - Names and their sealed values.
- * @returns The same names with their plain values.
- */
-function openEntries(box: SecretBox, sealed: SealedEntries): Record<string, string> {
-  return Object.fromEntries(Object.entries(sealed).map(([name, value]) => [name, box.open(value)]));
-}
 
 /**
  * Turns a server row into the row agent-mcp-pool dials. The id is the server's, and its name namespaces its tools.

@@ -1,4 +1,4 @@
-import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { createServer, type IncomingHttpHeaders, type IncomingMessage, type Server } from 'node:http';
 import { HttpStatus } from '@cubicecho/server-kit/http';
 import { portOf } from '../helpers.ts';
 
@@ -38,6 +38,8 @@ export interface FakeProvider {
   baseUrl: string;
   /** Every POST under `/v1`, in order. */
   calls: ReceivedCall[];
+  /** The headers of every request it was sent, the model lists included, in order. */
+  headers: IncomingHttpHeaders[];
   /** The path and query of every GET, in order, such as `/v1/models`. */
   gets: string[];
   close: () => Promise<void>;
@@ -92,8 +94,10 @@ function listedModel(id: string, llamaCpp: boolean): Record<string, unknown> {
  */
 export async function startFakeProvider({ llamaCpp = false }: FakeProviderOptions = {}): Promise<FakeProvider> {
   const calls: ReceivedCall[] = [];
+  const headers: IncomingHttpHeaders[] = [];
   const gets: string[] = [];
   const server: Server = createServer(async (request, response) => {
+    headers.push(request.headers);
     const url = request.url ?? '';
     if (request.method === 'GET') {
       gets.push(url);
@@ -159,6 +163,7 @@ export async function startFakeProvider({ llamaCpp = false }: FakeProviderOption
   return {
     baseUrl: `http://127.0.0.1:${portOf(server)}/v1`,
     calls,
+    headers,
     gets,
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };

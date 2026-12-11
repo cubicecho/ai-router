@@ -107,12 +107,13 @@ export function runnerNames(picks: readonly RunnerPick[]): string[] {
 }
 
 /**
- * Checks that each pick on a harness that calls `/v1` (agent-core, opencode) names a provider that exists. Its model
- * is `<provider name>/<model>`, split at the first slash as `/v1` splits it.
+ * Checks that each new pick on a harness that calls `/v1` (agent-core, opencode) names a provider that exists and is
+ * on. Its model is `<provider name>/<model>`, split at the first slash as `/v1` splits it. A runner kept from before is
+ * not checked, so turning a provider off never stops a workspace from saving its other runners.
  *
  * @param tx - The transaction.
- * @param picks - The picks.
- * @throws BAD_USER_INPUT for a model that names no provider, or a provider that doesn't exist.
+ * @param picks - The new picks.
+ * @throws BAD_USER_INPUT for a model that names no provider, or a provider that doesn't exist or is off.
  */
 async function checkProviders(tx: Transaction, picks: readonly CheckedPick[]): Promise<void> {
   const named = picks
@@ -128,11 +129,18 @@ async function checkProviders(tx: Transaction, picks: readonly CheckedPick[]): P
     return;
   }
   const names = [...new Set(named)];
-  const rows = await tx.select({ name: providers.name }).from(providers).where(inArray(providers.name, names));
-  const known = new Set(rows.map((row) => row.name));
-  const unknown = names.find((name) => !known.has(name));
+  const rows = await tx
+    .select({ name: providers.name, enabled: providers.enabled })
+    .from(providers)
+    .where(inArray(providers.name, names));
+  const enabledByName = new Map(rows.map((row) => [row.name, row.enabled]));
+  const unknown = names.find((name) => !enabledByName.has(name));
   if (unknown !== undefined) {
     throw badInput(`There is no provider named "${unknown}".`);
+  }
+  const off = names.find((name) => enabledByName.get(name) === false);
+  if (off !== undefined) {
+    throw badInput(`The provider "${off}" is turned off: turn it on to pick its models.`);
   }
 }
 
@@ -144,7 +152,8 @@ async function checkProviders(tx: Transaction, picks: readonly CheckedPick[]): P
  * @param db - The database.
  * @param input - The workspace and the picks.
  * @returns The workspace.
- * @throws NOT_FOUND for an unknown workspace; BAD_USER_INPUT for an unknown harness or provider, or an empty model.
+ * @throws NOT_FOUND for an unknown workspace; BAD_USER_INPUT for an unknown harness, an unknown provider or one that is
+ *   off for a new pick, or an empty model.
  */
 export async function setWorkspaceRunners(db: DB, input: SetWorkspaceRunnersInput): Promise<Workspace> {
   const picks = checkedPicks(input.runners);
@@ -153,7 +162,6 @@ export async function setWorkspaceRunners(db: DB, input: SetWorkspaceRunnersInpu
     if (workspace === undefined) {
       throw notFound(`There is no workspace "${input.workspace}".`);
     }
-    await checkProviders(tx, picks);
     const existing = await tx
       .select()
       .from(workspaceRunners)
@@ -168,6 +176,10 @@ export async function setWorkspaceRunners(db: DB, input: SetWorkspaceRunnersInpu
         kept.set(key, row);
       }
     }
+    await checkProviders(
+      tx,
+      picks.filter((pick) => !kept.has(keyOf(pick))),
+    );
     const keptIds = [...kept.values()].map((row) => row.id);
     const droppedIds = existing.map((row) => row.id).filter((id) => !keptIds.includes(id));
     if (droppedIds.length > 0) {

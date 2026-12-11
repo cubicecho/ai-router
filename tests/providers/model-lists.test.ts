@@ -34,6 +34,8 @@ describe('the model lists', () => {
     name: 'fake',
     baseUrl,
     apiKeySealed: box.seal(apiKey),
+    headersSealed: {},
+    enabled: true,
     hasApiKey: true,
     createdAt: new Date(0),
     updatedAt: new Date(0),

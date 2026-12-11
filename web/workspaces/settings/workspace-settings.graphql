@@ -21,6 +21,7 @@ query WorkspaceSettings($slug: String!) {
   providers(orderBy: { name: { direction: asc, priority: 1 } }) {
     id
     name
+    enabled
   }
   servers(orderBy: { name: { direction: asc, priority: 1 } }) {
     id

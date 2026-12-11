@@ -50,6 +50,7 @@ input BooleanFilter {
 input CreateProviderInput {
   baseUrl: String!
   createdAt: DateTime
+  enabled: Boolean
   id: UUID
   name: String!
   updatedAt: DateTime
@@ -549,6 +550,12 @@ type Mutation {
   setProviderApiKey(apiKey: String, id: UUID!): Provider!
 
   """
+  Replaces the headers sent on every call to a provider, each value sealed at rest: a kept name stays as it was, a
+  name left out goes. Names are lower-cased; one named authorization replaces the key's.
+  """
+  setProviderHeaders(headers: [SecretEntryInput!]!, id: UUID!): Provider!
+
+  """
   Replaces a server's environment, each value sealed at rest: a kept name stays as it was, a name left out goes.
   """
   setServerEnv(env: [SecretEntryInput!]!, id: UUID!): Server!
@@ -628,7 +635,13 @@ type Provider {
   Opaque cursor of this row's position in the query's ordering. Pass it as `after` to resume from here. Only set on rows returned by a list query.
   """
   cursor: String
+  enabled: Boolean!
   hasApiKey: Boolean!
+
+  """
+  The names of the headers sent on every call to it, lower-cased. Their values are sealed and never served.
+  """
+  headerNames: [String!]!
   id: UUID!
   name: String!
   updatedAt: DateTime!
@@ -661,6 +674,7 @@ input ProviderCountDistinctHaving {
 type ProviderCountNonNullAggregate {
   baseUrl: Int!
   createdAt: Int!
+  enabled: Int!
   hasApiKey: Int!
   id: Int!
   name: Int!
@@ -670,6 +684,7 @@ type ProviderCountNonNullAggregate {
 input ProviderCountNonNullHaving {
   baseUrl: AggregateNumberFilter
   createdAt: AggregateNumberFilter
+  enabled: AggregateNumberFilter
   hasApiKey: AggregateNumberFilter
   id: AggregateNumberFilter
   name: AggregateNumberFilter
@@ -680,6 +695,7 @@ input ProviderCountNonNullHaving {
 enum ProviderDistinctColumn {
   baseUrl
   createdAt
+  enabled
   hasApiKey
   id
   name
@@ -697,6 +713,7 @@ input ProviderFilters {
   OR: [ProviderFilters!]
   baseUrl: StringFilter
   createdAt: DateTimeFilter
+  enabled: BooleanFilter
   hasApiKey: BooleanFilter
   id: IdFilter
   name: StringFilter
@@ -716,6 +733,7 @@ type ProviderGroupBy {
 enum ProviderGroupByColumn {
   baseUrl
   createdAt
+  enabled
   hasApiKey
   id
   name
@@ -728,6 +746,7 @@ The grouped column values of one Provider group. A column the query did not grou
 type ProviderGroupKeys {
   baseUrl: String
   createdAt: DateTime
+  enabled: Boolean
   hasApiKey: Boolean
   id: UUID
   name: String
@@ -782,6 +801,7 @@ type ProviderModelList {
 input ProviderOrderBy {
   baseUrl: InnerOrder
   createdAt: InnerOrder
+  enabled: InnerOrder
   hasApiKey: InnerOrder
   id: InnerOrder
   name: InnerOrder
@@ -832,7 +852,7 @@ type Query {
   provider(offset: Int, orderBy: ProviderOrderBy, where: ProviderFilters): Provider
 
   """
-  Every provider's models as /v1/models sees them, by name. Each list is kept for a minute; refresh asks every provider now.
+  The models of every provider that is on, as /v1/models sees them, by name. Each list is kept for a minute; refresh asks every provider now.
   """
   providerModels(refresh: Boolean! = false): [ProviderModelList!]!
   providers(
@@ -986,7 +1006,7 @@ type Query {
   ): [TaskGroupBy!]!
 
   """
-  Asks a provider for its models now (GET <baseUrl>/models, with its key). A failure is told in error.
+  Asks a provider for its models now, on or off: GET <baseUrl>/models, with its key and headers. A failure is told in error.
   """
   testProvider(id: UUID!): ProviderTest!
   worker(offset: Int, orderBy: WorkerOrderBy, where: WorkerFilters): Worker
@@ -2562,6 +2582,7 @@ scalar UUID
 input UpdateProviderInput {
   baseUrl: String
   createdAt: DateTime
+  enabled: Boolean
   id: UUID
   name: String
   updatedAt: DateTime

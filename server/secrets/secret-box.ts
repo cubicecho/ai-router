@@ -23,6 +23,9 @@ export class SealedValueError extends Error {
   }
 }
 
+/** Names and their sealed values: a server's environment, or a server's or a provider's HTTP headers. */
+export type SealedEntries = Record<string, string>;
+
 /** Seals and opens short secrets with one key. */
 export interface SecretBox {
   seal: (plain: string) => string;
@@ -71,6 +74,18 @@ export function createSecretBox(secret: string): SecretBox {
  * @param entries - Names and their plain values.
  * @returns The same names, each with its value sealed.
  */
-export function sealEntries(box: SecretBox, entries: Readonly<Record<string, string>>): Record<string, string> {
+export function sealEntries(box: SecretBox, entries: Readonly<Record<string, string>>): SealedEntries {
   return Object.fromEntries(Object.entries(entries).map(([name, value]) => [name, box.seal(value)]));
+}
+
+/**
+ * Opens every value of a sealed record.
+ *
+ * @param box - The box that sealed them.
+ * @param sealed - Names and their sealed values.
+ * @returns The same names with their plain values.
+ * @throws {@link SealedValueError} when a value can't be opened with this box's key.
+ */
+export function openEntries(box: SecretBox, sealed: Readonly<SealedEntries>): Record<string, string> {
+  return Object.fromEntries(Object.entries(sealed).map(([name, value]) => [name, box.open(value)]));
 }

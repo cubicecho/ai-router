@@ -94,8 +94,10 @@ describe('the models door, /v1', () => {
   beforeEach(async () => {
     await resetTestDb(db);
     provider.calls.length = 0;
+    provider.headers.length = 0;
     provider.gets.length = 0;
     llama.gets.length = 0;
+    llama.headers.length = 0;
     await db
       .insert(providers)
       .values({ name: 'ollama', baseUrl: `${provider.baseUrl}/`, apiKeySealed: box.seal(FAKE_PROVIDER_KEY) });
@@ -234,6 +236,62 @@ describe('the models door, /v1', () => {
     const response = await fetch(`${base}/v1/models/${id}`);
     expect(response.status).toBe(HttpStatus.NotFound);
     expect(await response.json()).toMatchObject({ error: { code: 'model_not_found' } });
+  });
+
+  describe('a provider turned off', () => {
+    beforeEach(() => db.update(providers).set({ enabled: false }));
+
+    it('is left out of GET /v1/models, and is not asked', async () => {
+      const response = await fetch(`${base}/v1/models`);
+      expect(await response.json()).toEqual({ object: 'list', data: [] });
+      expect(provider.headers).toEqual([]);
+    });
+
+    it('answers model_not_found for its models, and calls it for nothing', async () => {
+      const response = await chat({ model: 'ollama/qwen3:32b', messages: [] });
+      expect(response.status).toBe(HttpStatus.NotFound);
+      expect(await response.json()).toMatchObject({ error: { code: 'model_not_found', param: 'model' } });
+      const one = await fetch(`${base}/v1/models/ollama/qwen3:32b`);
+      expect(one.status).toBe(HttpStatus.NotFound);
+      const props = await fetch(`${base}/v1/props?model=ollama/qwen3:32b`);
+      expect(props.status).toBe(HttpStatus.NotFound);
+      expect(provider.headers).toEqual([]);
+    });
+  });
+
+  describe("a provider's own headers", () => {
+    beforeEach(() =>
+      db.update(providers).set({ headersSealed: { 'x-team': box.seal('lab'), 'openai-project': box.seal('p1') } }),
+    );
+
+    it('are sent with the key on every forward, model list and /props', async () => {
+      await db.insert(providers).values({
+        name: 'llama',
+        baseUrl: llama.baseUrl,
+        apiKeySealed: box.seal(FAKE_PROVIDER_KEY),
+        headersSealed: { 'x-team': box.seal('lab'), 'openai-project': box.seal('p1') },
+      });
+      await chat({ model: 'ollama/qwen3:32b', messages: [] });
+      await fetch(`${base}/v1/models`);
+      await fetch(`${base}/v1/props?model=llama/qwen3:32b`);
+      expect(provider.headers).toHaveLength(2);
+      // The llama.cpp provider's list, the /props it is asked for its running model, then GET /v1/props.
+      expect(llama.headers).toHaveLength(3);
+      for (const sent of [...provider.headers, ...llama.headers]) {
+        expect(sent).toMatchObject({
+          authorization: `Bearer ${FAKE_PROVIDER_KEY}`,
+          'x-team': 'lab',
+          'openai-project': 'p1',
+        });
+      }
+    });
+
+    it('replace the key when one is named authorization', async () => {
+      await db.update(providers).set({ headersSealed: { authorization: box.seal('Bearer other') } });
+      const response = await chat({ model: 'ollama/qwen3:32b', messages: [] });
+      expect(response.status).toBe(HttpStatus.Unauthorized);
+      expect(provider.headers[0]?.authorization).toBe('Bearer other');
+    });
   });
 
   it('asks a provider for its models once a minute, not on every list', async () => {

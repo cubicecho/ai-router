@@ -111,6 +111,21 @@ describe('setWorkspaceRunners', () => {
     expect(rows.map((row) => row.name)).toEqual(['sonnet']);
   });
 
+  it('refuses a new pick of a provider turned off, and keeps the runners already on it', async () => {
+    await set([QWEN]);
+    await db.update(providers).set({ enabled: false }).where(eq(providers.name, 'ollama'));
+    const workspace = await set([QWEN, SONNET]);
+    expect(workspace.runners.map((row: { model: string }) => row.model)).toEqual([QWEN.model, SONNET.model]);
+    const off = await client.expectError(SET_RUNNERS, {
+      workspace: 'work',
+      runners: [QWEN, { harness: 'agent-core', model: 'ollama/llama3:8b' }],
+    });
+    expect(off).toMatchObject({
+      code: ErrorCode.BadUserInput,
+      message: 'The provider "ollama" is turned off: turn it on to pick its models.',
+    });
+  });
+
   it('refuses an unknown workspace', async () => {
     const error = await client.expectError(SET_RUNNERS, { workspace: 'none', runners: [] });
     expect(error.code).toBe(ErrorCode.NotFound);

@@ -17,6 +17,16 @@ const SET_KEY = `
   }
 `;
 const READ_PROVIDERS = '{ providers { id name baseUrl hasApiKey } }';
+const SET_HEADERS = `
+  mutation ($id: UUID!, $headers: [SecretEntryInput!]!) {
+    setProviderHeaders(id: $id, headers: $headers) { id headerNames }
+  }
+`;
+const TURN = `
+  mutation ($id: UUID!, $enabled: Boolean!) {
+    updateProvider(where: { id: { eq: $id } }, set: { enabled: $enabled }) { id enabled }
+  }
+`;
 
 describe('providers over GraphQL', () => {
   const box = createTestBox();
@@ -55,8 +65,57 @@ describe('providers over GraphQL', () => {
   });
 
   it('serves no field that could carry a sealed value', () => {
-    const printed = printSchema(schemaOf(db));
-    expect(printed).not.toMatch(/apiKeySealed|envSealed|headersSealed|sealingKey/);
+    const schema = schemaOf(db);
+    expect(printSchema(schema)).not.toMatch(/apiKeySealed|envSealed|headersSealed|sealingKey|_sealed/);
+    expect(Object.keys(objectType(schema, 'Provider').getFields())).toEqual(
+      expect.arrayContaining(['hasApiKey', 'headerNames', 'enabled']),
+    );
+  });
+
+  it('is on when made, and turns off and on again', async () => {
+    const { createProvider } = await client.expectOk(CREATE_PROVIDER, { name: 'ollama' });
+    const { updateProvider } = await client.expectOk(TURN, { id: createProvider.id, enabled: false });
+    expect(updateProvider).toEqual({ id: createProvider.id, enabled: false });
+    const again = await client.expectOk(TURN, { id: createProvider.id, enabled: true });
+    expect(again.updateProvider).toEqual({ id: createProvider.id, enabled: true });
+  });
+
+  it('seals the headers it is given, lower-cases their names, and serves only the names', async () => {
+    const { createProvider } = await client.expectOk(CREATE_PROVIDER, { name: 'openrouter' });
+    const id = createProvider.id;
+    const headers = [
+      { name: 'X-Title', value: 'ai-router' },
+      { name: 'HTTP-Referer', value: 'https://lab.lan' },
+    ];
+    const { setProviderHeaders } = await client.expectOk(SET_HEADERS, { id, headers });
+    expect(setProviderHeaders.headerNames).toEqual(['http-referer', 'x-title']);
+    const [row] = await db.select().from(providers).where(eq(providers.id, id));
+    expect(JSON.stringify(row?.headersSealed)).not.toContain('ai-router');
+    expect(box.open(row?.headersSealed['x-title'] ?? '')).toBe('ai-router');
+
+    const kept = await client.expectOk(SET_HEADERS, { id, headers: [{ name: 'x-title', keep: true }] });
+    expect(kept.setProviderHeaders.headerNames).toEqual(['x-title']);
+    const [after] = await db.select().from(providers).where(eq(providers.id, id));
+    expect(after?.headersSealed).toEqual({ 'x-title': row?.headersSealed['x-title'] });
+    const { providers: listed } = await client.expectOk('{ providers { headerNames } }');
+    expect(listed).toEqual([{ headerNames: ['x-title'] }]);
+  });
+
+  it.each([
+    ['a name that is no header name', [{ name: 'x title', value: 'v' }]],
+    [
+      'a name given twice in two cases',
+      [
+        { name: 'X-A', value: '1' },
+        { name: 'x-a', value: '2' },
+      ],
+    ],
+    ['a value that breaks a line', [{ name: 'x-a', value: 'v\r\nx-b: w' }]],
+    ['a kept name with nothing stored', [{ name: 'x-a', keep: true }]],
+  ])('refuses %s as BAD_USER_INPUT', async (_case, headers) => {
+    const { createProvider } = await client.expectOk(CREATE_PROVIDER, { name: 'lab' });
+    const { code } = await client.expectError(SET_HEADERS, { id: createProvider.id, headers });
+    expect(code).toBe(ErrorCode.BadUserInput);
   });
 
   it('serves the app’s switches without the settings row they are kept in', () => {

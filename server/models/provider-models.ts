@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { DB } from '../db/client.ts';
 import { type Provider, providers } from '../db/tables/providers.ts';
 import type { ProviderModelEntry } from '../providers/ask-models.ts';
@@ -31,7 +31,8 @@ const PROVIDER_SEPARATOR = '/';
  *
  * @param db - The database.
  * @param name - The `model` a caller sent. The provider's name is the part before the first `/`.
- * @returns The provider and the model; undefined when the name is no `<provider>/<model>` or no provider has that name.
+ * @returns The provider and the model; undefined when the name is no `<provider>/<model>`, or no provider that is on
+ *   has that name.
  */
 export async function findProviderModel(db: DB, name: string): Promise<ProviderModel | undefined> {
   const separator = name.indexOf(PROVIDER_SEPARATOR);
@@ -43,12 +44,12 @@ export async function findProviderModel(db: DB, name: string): Promise<ProviderM
   const [provider] = await db
     .select()
     .from(providers)
-    .where(eq(providers.name, name.slice(0, separator)));
+    .where(and(eq(providers.name, name.slice(0, separator)), eq(providers.enabled, true)));
   return provider === undefined ? undefined : { provider, model };
 }
 
 /**
- * Every provider's models, each provider's list read through the model lists, all at once.
+ * The models of every provider that is on, each provider's list read through the model lists, all at once.
  *
  * @param db - The database.
  * @param modelLists - Each provider's list, kept for a while.
@@ -56,7 +57,7 @@ export async function findProviderModel(db: DB, name: string): Promise<ProviderM
  *   (it failed, refused its key or took too long) is left out.
  */
 export async function listProviderModels(db: DB, modelLists: ModelLists): Promise<ListedModel[]> {
-  const rows = await db.select().from(providers).orderBy(asc(providers.name));
+  const rows = await db.select().from(providers).where(eq(providers.enabled, true)).orderBy(asc(providers.name));
   const lists = await Promise.all(rows.map((provider) => modelLists.read(provider)));
   return rows.flatMap((provider, index) => (lists[index]?.models ?? []).map((model) => listedModel(provider, model)));
 }

@@ -1,8 +1,9 @@
 import { id, timestamps } from '@cubicecho/server-kit/columns';
 import { sql } from 'drizzle-orm';
-import { boolean, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { boolean, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import type { SealedEntries } from '../../secrets/secret-box.ts';
 
-/** An OpenAI-compatible model server: a URL and a key. */
+/** An OpenAI-compatible model server: a URL, a key and extra headers, and whether it is on. */
 export const providers = pgTable(
   'providers',
   {
@@ -15,6 +16,10 @@ export const providers = pgTable(
     apiKeySealed: text('api_key_sealed'),
     /** Whether a key is set: what the API serves in place of the key. Kept by Postgres. */
     hasApiKey: boolean('has_api_key').notNull().generatedAlwaysAs(sql`api_key_sealed is not null`),
+    /** Headers sent on every call to it, lower-cased: each value sealed. Never served; the names are, as `headerNames`. */
+    headersSealed: jsonb('headers_sealed').$type<SealedEntries>().notNull().default(sql`'{}'::jsonb`),
+    /** Whether it is on. One turned off is left out of `/v1`, and its models can't be picked as new runners. */
+    enabled: boolean('enabled').notNull().default(true),
     ...timestamps(),
   },
   (table) => [uniqueIndex('uq_providers_name').on(table.name)],

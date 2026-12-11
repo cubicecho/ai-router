@@ -27,6 +27,14 @@ const UPDATE_URL = `
     updateProvider(where: { id: { eq: $id } }, set: { baseUrl: $baseUrl }) { id }
   }
 `;
+const SET_HEADERS = `
+  mutation ($id: UUID!, $headers: [SecretEntryInput!]!) { setProviderHeaders(id: $id, headers: $headers) { id } }
+`;
+const TURN = `
+  mutation ($id: UUID!, $enabled: Boolean!) {
+    updateProvider(where: { id: { eq: $id } }, set: { enabled: $enabled }) { id }
+  }
+`;
 const DELETE_PROVIDER = 'mutation ($id: UUID!) { deleteProvider(where: { id: { eq: $id } }) { id } }';
 
 /** A provider's list, as the query answers it. */
@@ -118,6 +126,25 @@ describe('providerModels', () => {
     expect((await readLists())[0]?.skipped).toBeNull();
     await client.expectOk(UPDATE_URL, { id, baseUrl: 'http://127.0.0.1:1/v1' });
     expect((await readLists())[0]?.skipped?.reason).toBe(ModelListSkip.Unreachable);
+  });
+
+  it("drops a provider's kept list when its headers are set, and asks with them", async () => {
+    const id = await addProvider('llama', provider.baseUrl, 'sk-wrong');
+    expect((await readLists())[0]?.skipped?.reason).toBe(ModelListSkip.RefusedKey);
+    const headers = [{ name: 'Authorization', value: `Bearer ${FAKE_PROVIDER_KEY}` }];
+    await client.expectOk(SET_HEADERS, { id, headers });
+    expect((await readLists())[0]?.skipped).toBeNull();
+  });
+
+  it('lists no provider that is off, and lists it again once it is on', async () => {
+    const id = await addProvider('llama', provider.baseUrl);
+    await readLists();
+    await client.expectOk(TURN, { id, enabled: false });
+    expect(await readLists()).toEqual([]);
+    provider.gets.length = 0;
+    await client.expectOk(TURN, { id, enabled: true });
+    expect((await readLists()).map((list) => list.provider.name)).toEqual(['llama']);
+    expect(provider.gets).toContain('/v1/models');
   });
 
   it('lists no deleted provider', async () => {
