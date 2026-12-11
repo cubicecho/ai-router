@@ -1,11 +1,9 @@
 import { id, timestamps } from '@cubicecho/server-kit/columns';
 import { sql } from 'drizzle-orm';
 import { check, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import type { SealedEntries } from '../../secrets/secret-box.ts';
 import { ServerIsolation, ServerKind } from '../../servers/vocabulary.ts';
 import { isWordOf, wordsOf } from '../vocabulary-column.ts';
-
-/** Names and their sealed values: a server's environment or its HTTP headers. */
-export type SealedEntries = Record<string, string>;
 
 /** An MCP server: a URL, or a command the app runs, with its secrets. */
 export const servers = pgTable(

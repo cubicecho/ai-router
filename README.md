@@ -38,7 +38,7 @@ set the app's `AI_ROUTER_PUBLIC_URL` to an address they reach it at. See
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `DATABASE_URL` | required (compose sets it) | A `postgres://` URL. Postgres 18 or later. |
-| `AI_ROUTER_SECRET_KEY` | unset | Seals providers' API keys and servers' env and headers at rest; at least 16 characters, such as `openssl rand -hex 32`. Unset, the first start makes one and keeps it in the database, so anyone with the database can open the secrets. Changing it leaves the secrets sealed before unreadable. |
+| `AI_ROUTER_SECRET_KEY` | unset | Seals providers' API keys and headers, and servers' env and headers, at rest; at least 16 characters, such as `openssl rand -hex 32`. Unset, the first start makes one and keeps it in the database, so anyone with the database can open the secrets. Changing it leaves the secrets sealed before unreadable. |
 | `PORT` | `3000` | The port the app listens on. |
 | `AI_ROUTER_PUBLIC_URL` | `http://localhost:<PORT>` | The app as workers reach it. Each run calls `/v1` and its workspace's `/mcp/w/<workspace>` under it. |
 

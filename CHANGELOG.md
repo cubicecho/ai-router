@@ -1,3 +1,30 @@
+# [0.39.0](https://github.com/cubicecho/ai-router/compare/v0.38.0...v0.39.0) (2026-12-11)
+
+
+### Features
+
+* **models:** keep provider model lists for a minute, say why one is skipped, and serve llama.cpp's /props ([075eaeb](https://github.com/cubicecho/ai-router/commit/075eaebc2c2fccf59bbe45ab8852c0c607b30ba4))
+* **web:** show each provider's models on /v1, or why it is left out ([fe753cb](https://github.com/cubicecho/ai-router/commit/fe753cb672bd829c6064d89f9a71cfd14504b0e8))
+
+# [0.38.0](https://github.com/cubicecho/ai-router/compare/v0.37.0...v0.38.0) (2026-12-11)
+
+
+### Features
+
+* **runs:** stop runs past a running time limit, and prune old run events ([42c0573](https://github.com/cubicecho/ai-router/commit/42c0573645304ed11b858e58e613e80f53f5982b))
+
+# [0.37.0](https://github.com/cubicecho/ai-router/compare/v0.36.0...v0.37.0) (2026-12-11)
+
+
+### Features
+
+* **tasks:** a task queued again prefers the worker that last ran it ([7d9b346](https://github.com/cubicecho/ai-router/commit/7d9b346fa446f7a4eb38672f0e5492a4f83eb014))
+* the Machines page shows each worker's own MCP servers ([f436960](https://github.com/cubicecho/ai-router/commit/f436960b5396ba3e6c36eecfe55b6d1cf486bc73))
+* **tools:** completions on /mcp/w/<workspace> ([4edf114](https://github.com/cubicecho/ai-router/commit/4edf114454dbae0d77363295384d52c17c692455))
+* **tools:** merged server instructions on /mcp/w/<workspace> ([7f9db69](https://github.com/cubicecho/ai-router/commit/7f9db69b3d796699d7369358a794ca2715212066))
+* **tools:** stop an idle command server's child, start it on the next request ([6f9ac18](https://github.com/cubicecho/ai-router/commit/6f9ac182a39eb56454869ae710ce45ddd1910cd1)), closes [#118](https://github.com/cubicecho/ai-router/issues/118)
+* **worker:** MCP servers of the worker's own, from WORKER_SERVERS ([015324c](https://github.com/cubicecho/ai-router/commit/015324ccc553befb0777b3bdf44a53fe3f653638))
+
 # [0.36.0](https://github.com/cubicecho/ai-router/compare/v0.35.0...v0.36.0) (2026-12-11)
 
 

@@ -50,6 +50,7 @@ input BooleanFilter {
 input CreateProviderInput {
   baseUrl: String!
   createdAt: DateTime
+  enabled: Boolean
   id: UUID
   name: String!
   updatedAt: DateTime
@@ -486,6 +487,23 @@ input MachineOrderBy {
   updatedAt: InnerOrder
 }
 
+"""Why a provider's models are left out of /v1/models."""
+enum ModelListSkipReason {
+  bad_answer
+  refused_key
+  timeout
+  unreachable
+}
+
+"""Why a provider's models are left out of /v1/models, and what it said."""
+type ModelListSkipped {
+  """
+  What happened, for a person, such as: The provider answered 401 Unauthorized.
+  """
+  message: String!
+  reason: ModelListSkipReason!
+}
+
 type Mutation {
   createProvider(values: CreateProviderInput!): Provider!
   createProviders(values: [CreateProviderInput!]!): [Provider!]!
@@ -531,6 +549,12 @@ type Mutation {
   Sets a provider's API key, sealed at rest; null removes it. The key is never served: read `hasApiKey`.
   """
   setProviderApiKey(apiKey: String, id: UUID!): Provider!
+
+  """
+  Replaces the headers sent on every call to a provider, each value sealed at rest: a kept name stays as it was, a
+  name left out goes. Names are lower-cased; one named authorization replaces the key's.
+  """
+  setProviderHeaders(headers: [SecretEntryInput!]!, id: UUID!): Provider!
 
   """
   Replaces a server's environment, each value sealed at rest: a kept name stays as it was, a name left out goes.
@@ -612,7 +636,13 @@ type Provider {
   Opaque cursor of this row's position in the query's ordering. Pass it as `after` to resume from here. Only set on rows returned by a list query.
   """
   cursor: String
+  enabled: Boolean!
   hasApiKey: Boolean!
+
+  """
+  The names of the headers sent on every call to it, lower-cased. Their values are sealed and never served.
+  """
+  headerNames: [String!]!
   id: UUID!
   name: String!
   updatedAt: DateTime!
@@ -645,6 +675,7 @@ input ProviderCountDistinctHaving {
 type ProviderCountNonNullAggregate {
   baseUrl: Int!
   createdAt: Int!
+  enabled: Int!
   hasApiKey: Int!
   id: Int!
   name: Int!
@@ -654,6 +685,7 @@ type ProviderCountNonNullAggregate {
 input ProviderCountNonNullHaving {
   baseUrl: AggregateNumberFilter
   createdAt: AggregateNumberFilter
+  enabled: AggregateNumberFilter
   hasApiKey: AggregateNumberFilter
   id: AggregateNumberFilter
   name: AggregateNumberFilter
@@ -664,6 +696,7 @@ input ProviderCountNonNullHaving {
 enum ProviderDistinctColumn {
   baseUrl
   createdAt
+  enabled
   hasApiKey
   id
   name
@@ -681,6 +714,7 @@ input ProviderFilters {
   OR: [ProviderFilters!]
   baseUrl: StringFilter
   createdAt: DateTimeFilter
+  enabled: BooleanFilter
   hasApiKey: BooleanFilter
   id: IdFilter
   name: StringFilter
@@ -700,6 +734,7 @@ type ProviderGroupBy {
 enum ProviderGroupByColumn {
   baseUrl
   createdAt
+  enabled
   hasApiKey
   id
   name
@@ -712,6 +747,7 @@ The grouped column values of one Provider group. A column the query did not grou
 type ProviderGroupKeys {
   baseUrl: String
   createdAt: DateTime
+  enabled: Boolean
   hasApiKey: Boolean
   id: UUID
   name: String
@@ -740,9 +776,33 @@ type ProviderMinAggregate {
   updatedAt: DateTime
 }
 
+"""One model a provider lists."""
+type ProviderModel {
+  """
+  The window it is served in, in tokens, when the provider says (llama.cpp's /props); null otherwise.
+  """
+  contextLength: Int
+
+  """
+  The model as the provider names it, such as qwen3:32b. On /v1 it is <provider>/<id>.
+  """
+  id: String!
+}
+
+"""A provider's models as /v1/models sees them."""
+type ProviderModelList {
+  """Its models, in its order. Empty when it was skipped."""
+  models: [ProviderModel!]!
+  provider: Provider!
+
+  """Why /v1/models leaves it out; null when it answered."""
+  skipped: ModelListSkipped
+}
+
 input ProviderOrderBy {
   baseUrl: InnerOrder
   createdAt: InnerOrder
+  enabled: InnerOrder
   hasApiKey: InnerOrder
   id: InnerOrder
   name: InnerOrder
@@ -791,6 +851,11 @@ type Query {
     where: MachineFilters
   ): [MachineGroupBy!]!
   provider(offset: Int, orderBy: ProviderOrderBy, where: ProviderFilters): Provider
+
+  """
+  The models of every provider that is on, as /v1/models sees them, by name. Each list is kept for a minute; refresh asks every provider now.
+  """
+  providerModels(refresh: Boolean! = false): [ProviderModelList!]!
   providers(
     """
     Keyset pagination: only return rows strictly after this cursor (a row's `cursor` field from a previous page, under the same orderBy).
@@ -942,7 +1007,7 @@ type Query {
   ): [TaskGroupBy!]!
 
   """
-  Asks a provider for its models now (GET <baseUrl>/models, with its key). A failure is told in error.
+  Asks a provider for its models now, on or off: GET <baseUrl>/models, with its key and headers. A failure is told in error.
   """
   testProvider(id: UUID!): ProviderTest!
   worker(offset: Int, orderBy: WorkerOrderBy, where: WorkerFilters): Worker
@@ -2567,6 +2632,7 @@ scalar UUID
 input UpdateProviderInput {
   baseUrl: String
   createdAt: DateTime
+  enabled: Boolean
   id: UUID
   name: String
   updatedAt: DateTime

@@ -14,29 +14,63 @@ Any model of any provider answers, listed or not.
 The provider's name is the part before the first `/`, so a model name may itself hold a slash
 (`openrouter/meta-llama/llama-3-70b` is `meta-llama/llama-3-70b` at `openrouter`).
 
+## Providers turned off, and their headers
+
+A provider can be turned off on the Providers page (its `enabled` column) without deleting it. One that is off is
+left out of `GET /v1/models` and never asked, and every name under it answers 404 `model_not_found`, on
+`GET /v1/models/<id>` and on every `POST`. Its models can't be picked as new runners; runners already on them stay, and
+their tasks fail at this door with `model_not_found` until it is turned on again.
+
+A provider may also have headers of its own, such as OpenRouter's `X-Title` or OpenAI's `OpenAI-Project`. They are
+sealed like its key, written through `setProviderHeaders` (served back only as `headerNames`, lower-cased), and sent
+on every call to it: the model lists, `testProvider` and every forward. One named `authorization` replaces the key's
+bearer token.
+
 ## `GET /v1/models`
 
-OpenAI's list: every provider's models, as each provider lists them, named `<provider>/<model>`, `owned_by` the
+OpenAI's list: the models of every provider that is on, as each provider lists them, named `<provider>/<model>`, `owned_by` the
 provider's name. The providers are asked all at once (`GET <baseUrl>/models`, each with its own key as a bearer
-token), and each may take 5 seconds (`MODELS_DOOR_DEFAULTS.listTimeoutSeconds`). A provider that fails, refuses its
+token and its own headers), and each may take 5 seconds (`MODEL_LIST_DEFAULTS.timeoutSeconds`). A provider that fails, refuses its
 key or takes longer is left out of the list; its models still answer on every `POST`.
 
 ```json
 { "object": "list", "data": [{ "id": "ollama/qwen3:32b", "object": "model", "created": 0, "owned_by": "ollama" }] }
 ```
 
+Each provider's answer is kept in memory for 60 seconds (`MODEL_LIST_DEFAULTS.cacheSeconds`), a failure included, so
+a provider that is down costs one wait a minute rather than one on every list. It is dropped when the provider is
+edited (turned on or off too), its key or headers set, or it is deleted. `providerModels(refresh: true)` asks every provider now.
+
+### llama.cpp's served window
+
+A provider whose list looks like llama.cpp's (an entry `owned_by: "llamacpp"`, or carrying `meta.n_ctx_train`) is
+also asked `GET <root>/props?model=<id>` for each running model, and its entries carry `context_length`: the window
+the model is served in (`default_generation_settings.n_ctx`), often far smaller than the one it was trained with. A
+router's model that is not loaded (`status.value` other than `loaded`) isn't asked, since asking could start it. The
+windows are kept with the list. No other provider is asked anything more.
+
+`<root>` is the provider's base URL less its trailing slashes and then one trailing `/v1`: llama.cpp serves `/props`
+beside its `/v1`, not under it (`http://gpu:8080/v1` → `http://gpu:8080/props`).
+
 ## `GET /v1/models/<id>`
 
-One model, in the same shape, such as `GET /v1/models/ollama/qwen3:32b`. Only the provider the id names is asked for
-its list, with the same timeout. A model it doesn't list, an unknown provider, and a provider that fails to answer
-are all 404 `model_not_found`.
+One model, in the same shape, such as `GET /v1/models/ollama/qwen3:32b`. Only the provider the id names is read,
+from the same kept list. A model it doesn't list, an unknown provider, a provider that is off, and a provider that fails
+to answer are all 404 `model_not_found`.
+
+## `GET /v1/props?model=<provider>/<model>`
+
+llama.cpp's `/props`, for a client that reads a model's served window: sent to the provider the model names, at
+`<root>/props?model=<model>` (the root as above) with its key and headers, and answered as it came, its status included. It may
+take 10 seconds (`MODELS_DOOR_DEFAULTS.propsTimeoutSeconds`). No `model` is 400 `invalid_request`; a name that is no
+`<provider>/<model>` of a provider that is on is 404 `model_not_found`.
 
 ## `POST /v1/<path>`
 
 Any `POST` whose JSON body has a `model` string is sent on: `chat/completions`, `embeddings`, `responses`,
 `completions`, and whatever else the provider speaks. Agents' runs call `/v1/chat/completions` here too.
 
-The call is sent to the provider's `<baseUrl>/<path>` (with the caller's query) with the provider's key as a bearer token and `model`
+The call is sent to the provider's `<baseUrl>/<path>` (with the caller's query) with the provider's key as a bearer token, its own headers, and `model`
 set to the provider's own name for it; the rest of the body goes as it came. The answer comes back as the provider
 sent it:
 
@@ -57,14 +91,21 @@ Every refusal the door makes itself is OpenAI's envelope,
 
 | Status | `code` | When |
 | --- | --- | --- |
-| 400 | `invalid_request` | The body is not JSON, has no `model` string, or the path has a `.` or `..` segment. |
+| 400 | `invalid_request` | The body is not JSON, has no `model` string, or the path has a `.` or `..` segment; `GET /v1/props` has no `model`. |
 | 404 | `not_found` | Any method and path other than the above, such as `GET /v1/embeddings`. |
-| 404 | `model_not_found` | The name is no `<provider>/<model>`, or no provider has that name. |
+| 404 | `model_not_found` | The name is no `<provider>/<model>`, or no provider that is on has that name. |
 | 413 | `request_too_large` | The body is over 32 MB. |
 | 502 | `upstream_failed` | The provider could not be reached. |
-| 504 | `upstream_timeout` | The provider sent no headers within 10 minutes. A stream then runs as long as it runs. |
+| 504 | `upstream_timeout` | The provider sent no headers within 10 minutes (10 seconds for `/props`). A stream then runs as long as it runs. |
 
 ## Testing a provider
 
-`testProvider(id)` in GraphQL asks a provider for its models now (`GET <baseUrl>/models`, with its key) and answers
-`{ ok, models, error }`. A failure is told in `error`, not thrown. `/v1/models` asks each provider the same way.
+`testProvider(id)` in GraphQL asks a provider for its models now (`GET <baseUrl>/models`, with its key and headers),
+on or off, and answers
+`{ ok, models, error }`. A failure is told in `error`, not thrown. It never reads the kept list.
+
+`providerModels(refresh)` lists the models of every provider that is on, as `/v1/models` sees them: `{ provider, models { id
+contextLength }, skipped { reason message } }`, where `skipped` says why a provider is left out (`timeout`,
+`refused_key` for a 401 or 403, `unreachable`, `bad_answer` for any other error or an answer that is no model list).
+It reads the kept lists; `refresh: true` asks every provider now. The Providers page shows each one's count, or
+why it is left out.

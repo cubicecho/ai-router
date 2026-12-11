@@ -8,6 +8,7 @@ Workers claim them through `/workers` ([workers.md](workers.md)).
 
 - `queued` → `running`: a worker claims it.
 - `running` → `idle` / `needs_you` / `failed`: the run's finish says so. → `queued` once if its worker goes away.
+- `running` → `failed`: its run ran past the time limit.
 - `queued` / `running` → `cancelled`: stop.
 - `failed` / `cancelled` → `queued`: retry.
 - `idle` / `needs_you` / `done` / `failed` / `cancelled` → `queued`: a new message.
@@ -67,6 +68,17 @@ stays open until its finish arrives or its worker goes away.
 **A worker that goes away** (its channel closed for 30 s) has its running runs failed: each task goes back to
 `queued` once (`retries` 0 → 1), and fails the second time. A hello that doesn't name a run the app gave that worker
 ends it the same way. At boot, each run the last process left open gets its worker's grace.
+
+**The running time limit:** a run still `running` 2 hours after its claim (`RUN_DEFAULTS.maxRunningMs`, checked
+every minute) is stopped the way a stop does it, but it ends `failed`, not `cancelled`, since nobody asked for it: the
+run keeps the error "it ran past the time limit of 120 minutes", its task is `failed` (a person may retry it or send
+it a message), and its worker gets `cancel`. The run stays open until the worker's finish, which leaves both as they
+are and appends what the run added, or until its worker goes away. The limit is generous because a `claude` or
+`opencode` turn can work a long time; it catches a run whose worker hangs without dropping its channel.
+
+**Pruning:** the events of a run that ended more than 30 days ago (`RUN_DEFAULTS.keepEventsDays`) are deleted, by a
+sweep at start and every 6 hours, 5000 at a time. Only `run_events` go: the run (its status, error and usage), its
+task and the task's messages are kept, but **a pruned run's timeline is gone**: its events read as an empty list.
 
 ## Runners
 

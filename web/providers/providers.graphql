@@ -3,11 +3,33 @@ fragment ProviderFields on Provider {
   name
   baseUrl
   hasApiKey
+  headerNames
+  enabled
 }
 
 query Providers {
   providers(orderBy: { name: { direction: asc, priority: 1 } }) {
     ...ProviderFields
+  }
+}
+
+fragment ProviderModelListFields on ProviderModelList {
+  provider {
+    id
+  }
+  models {
+    id
+    contextLength
+  }
+  skipped {
+    reason
+    message
+  }
+}
+
+query ProviderModels($refresh: Boolean!) {
+  providerModels(refresh: $refresh) {
+    ...ProviderModelListFields
   }
 }
 
@@ -33,6 +55,12 @@ mutation UpdateProvider($id: UUID!, $set: UpdateProviderInput!) {
 
 mutation SetProviderApiKey($id: UUID!, $apiKey: String) {
   setProviderApiKey(id: $id, apiKey: $apiKey) {
+    ...ProviderFields
+  }
+}
+
+mutation SetProviderHeaders($id: UUID!, $headers: [SecretEntryInput!]!) {
+  setProviderHeaders(id: $id, headers: $headers) {
     ...ProviderFields
   }
 }
