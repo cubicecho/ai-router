@@ -63,6 +63,27 @@ services:
     mem_limit: 4g
     pids_limit: 1024
 
+  # A worker that also offers `opencode` (a spike): opencode's agent on the app's /v1 and the workspace's tools. Its
+  # sessions live under /work/.opencode, so keep /work on a volume for a task's later runs to resume.
+  # worker-3:
+  #   <<: *worker
+  #   image: ${AI_ROUTER_WORKER_OPENCODE_IMAGE:-ai-router-worker:opencode}
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile.worker
+  #     args:
+  #       WITH_OPENCODE: "1"
+  #   environment:
+  #     <<: *worker-env
+  #     WORKER_NAME: ${WORKER_NAME_PREFIX:-worker}-3
+  #   volumes:
+  #     - /etc/machine-id:/etc/machine-id:ro
+  #     - worker-3-work:/work
+  #   cpus: 2
+  #   mem_limit: 3g
+  #   pids_limit: 1024
+
 volumes:
   worker-1-work:
   worker-2-work:
+  # worker-3-work:

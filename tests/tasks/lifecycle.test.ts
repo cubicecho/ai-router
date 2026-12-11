@@ -289,12 +289,16 @@ describe('steering, stopping and closing', () => {
   });
 });
 
-describe("a claude task's session", () => {
+describe.each([
+  { harness: Harness.Claude, model: 'sonnet' },
+  { harness: Harness.OpenCode, model: 'scripted/model-1' },
+])('the session of a task on $harness', ({ harness, model }) => {
   /** The session every first run here returns. */
-  const SESSION = 'claude-session-1';
+  const SESSION = `${harness}-session-1`;
 
   /**
-   * Seeds a workspace that runs on `claude`, two workers that offer it, both online, and a task the first has run once.
+   * Seeds a workspace that runs on the harness, two workers that offer it, both online, and a task the first has run
+   * once.
    *
    * @returns The workers, the task, its first run, and the workspace.
    */
@@ -306,13 +310,13 @@ describe("a claude task's session", () => {
     workspaceId: string;
   }> {
     const { workspaceId } = await seedWorkspace(db, 'code');
-    const sonnet = await seedRunner(db, workspaceId, { name: 'sonnet', harness: Harness.Claude, model: 'sonnet' });
-    const harnesses = [{ name: Harness.Claude, models: ['sonnet'] }];
+    const runner = await seedRunner(db, workspaceId, { name: 'runner', harness, model });
+    const harnesses = [{ name: harness, models: [model] }];
     const holder = await helloWorker(app, { name: 'holder', harnesses });
     const other = await helloWorker(app, { name: 'other', harnesses });
     await holder.connect();
     await other.connect();
-    const task = await startTask(app.tasks, { workspace: 'code', message: 'go', runnerId: sonnet });
+    const task = await startTask(app.tasks, { workspace: 'code', message: 'go', runnerId: runner });
     const first = await holder.claim();
     if (first === undefined) {
       throw new Error('no assignment');

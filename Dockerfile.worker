@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 # The worker, @cubicecho/ai-router-worker: `docker build -f Dockerfile.worker -t ai-router-worker .`
 # With Claude Code, for the `claude` harness: add `--build-arg WITH_CLAUDE=1` (and tag it, say, ai-router-worker:claude).
+# With opencode, for the `opencode` harness (a spike): add `--build-arg WITH_OPENCODE=1`.
 
 FROM node:26-slim AS deps
 WORKDIR /app
@@ -22,6 +23,18 @@ RUN if [ "$WITH_CLAUDE" = "1" ]; then \
       && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
       && npm cache clean --force \
       && claude --version; \
+    fi
+ARG WITH_OPENCODE=0
+# The opencode 2.x the harness was checked against: its HTTP API moves between minor versions, so it is pinned.
+ARG OPENCODE_VERSION=2.4.6
+# opencode, only when asked for. Its sessions and config go under WORKER_ROOT/.opencode, so it needs no folder of its own.
+RUN if [ "$WITH_OPENCODE" = "1" ]; then \
+      apt-get update \
+      && apt-get install -y --no-install-recommends ca-certificates \
+      && rm -rf /var/lib/apt/lists/* \
+      && npm install -g "@opencode/cli@${OPENCODE_VERSION}" \
+      && npm cache clean --force \
+      && opencode --version; \
     fi
 WORKDIR /app
 COPY --from=deps /app/node_modules node_modules

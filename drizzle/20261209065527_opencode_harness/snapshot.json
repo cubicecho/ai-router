@@ -1,0 +1,63 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "e6784850-704f-4180-9890-0f6d68adb7c7",
+  "prevIds": [
+    "f74ecc08-b371-4f9e-a547-b4ae1ce0bf81"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "runs"
+      ],
+      "writes": [
+        "s|ck|public.runs.ck_runs_harness"
+      ],
+      "reads": [
+        "n|tbl|public.runs",
+        "n|sch|public",
+        "n|col|public.runs.harness",
+        "e|col|public.runs.harness"
+      ],
+      "sqlHash": "dfa3e69f2a244c05"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "workspace_runners"
+      ],
+      "writes": [
+        "s|ck|public.workspace_runners.ck_workspace_runners_harness"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_runners",
+        "n|sch|public",
+        "n|col|public.workspace_runners.harness",
+        "e|col|public.workspace_runners.harness"
+      ],
+      "sqlHash": "f857b063976acb05"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"runs\",\"ck_runs_harness\"]",
+      "set": {
+        "value": "\"harness\" in ('agent-core', 'claude', 'opencode')"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"workspace_runners\",\"ck_workspace_runners_harness\"]",
+      "set": {
+        "value": "\"harness\" in ('agent-core', 'claude', 'opencode')"
+      }
+    }
+  ]
+}

@@ -3,11 +3,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import type { RunEventInput } from '@cubicecho/agent-core';
 import { type Assignment, Harness, RunError, type RunFinish, RunOutcome } from '../protocol/worker.ts';
-import type { ClaudeHarnessSettings, WorkerSettings } from './defaults.ts';
+import type { ClaudeHarnessSettings, OpenCodeHarnessSettings, WorkerSettings } from './defaults.ts';
 import { Delivery, type Doors } from './doors.ts';
 import { type ClaudeHarness, createClaudeHarness } from './harness/claude.ts';
 import type { HarnessReport, HarnessRun } from './harness/harness.ts';
 import { FromChildType, fromChildSchema, type ToChild, ToChildType } from './harness/ipc.ts';
+import { createOpenCodeHarness, type OpenCodeHarness } from './harness/opencode.ts';
 
 /** The program each `agent-core` run's child runs. */
 export const AGENT_CORE_HARNESS = fileURLToPath(new URL('./harness/agent-core.ts', import.meta.url));
@@ -20,6 +21,8 @@ export interface RunHostOptions {
   root: string;
   /** The `claude` harness's executable and permission mode, when the worker offers it. */
   claude: { command: string; permissionMode: string; settings: ClaudeHarnessSettings } | null;
+  /** The `opencode` harness's executable, when the worker offers it. */
+  opencode: { command: string; settings: OpenCodeHarnessSettings } | null;
   /** Hears that a run ended, so a slot is free. */
   onFree: () => void;
   /** Event batching, the kill grace, the stop deadline. */
@@ -42,14 +45,14 @@ export interface RunHost {
    */
   input(runId: string, text: string): void;
   /**
-   * Types an attached person's keys into a `claude` run's terminal.
+   * Types an attached person's keys into a `claude` or `opencode` run's terminal.
    *
    * @param runId - The run, or a finished run whose Claude Code is still open.
    * @param data - The keys, as raw bytes.
    */
   keys(runId: string, data: Buffer): void;
   /**
-   * Resizes a `claude` run's terminal.
+   * Resizes a `claude` or `opencode` run's terminal.
    *
    * @param runId - The run, or a finished run whose Claude Code is still open.
    * @param cols - Columns.
@@ -64,7 +67,7 @@ export interface RunHost {
    */
   cancel(runId: string, reason: RunError): void;
   /**
-   * Stops the Claude Code a finished `claude` run left open, unless a later run of its task is in it now.
+   * Stops the terminal a finished `claude` or `opencode` run left open, unless a later run of its task is in it now.
    *
    * @param runId - The finished run.
    */
@@ -76,7 +79,7 @@ export interface RunHost {
    */
   ids(): string[];
   /**
-   * Kills every child and finishes each run as `failed`, "worker stopped". Claude Code kept open after its run is
+   * Kills every child and finishes each run as `failed`, "worker stopped". A terminal kept open after its run is
    * stopped too, and the app told its terminal closed.
    *
    * @returns Resolves once each is finished, or the stop deadline passed.
@@ -155,13 +158,23 @@ function startAgentCore(assignment: Assignment, root: string, killGraceMs: numbe
  * @returns The host.
  */
 export function createRunHost(options: RunHostOptions): RunHost {
-  const { doors, root, claude, onFree, settings } = options;
+  const { doors, root, claude, opencode, onFree, settings } = options;
   const runs = new Map<string, HeldRun>();
   const claudeHarness: ClaudeHarness | undefined =
     claude === null
       ? undefined
       : createClaudeHarness({
           ...claude,
+          root,
+          postTerminal: doors.terminal,
+          postTerminalClosed: doors.terminalClosed,
+          killGraceMs: settings.killGraceMs,
+        });
+  const opencodeHarness: OpenCodeHarness | undefined =
+    opencode === null
+      ? undefined
+      : createOpenCodeHarness({
+          ...opencode,
           root,
           postTerminal: doors.terminal,
           postTerminalClosed: doors.terminalClosed,
@@ -213,6 +226,9 @@ export function createRunHost(options: RunHostOptions): RunHost {
   const launch = (assignment: Assignment, report: HarnessReport): HarnessRun | undefined => {
     if (assignment.harness === Harness.AgentCore) {
       return startAgentCore(assignment, root, settings.killGraceMs, report);
+    }
+    if (assignment.harness === Harness.OpenCode) {
+      return opencodeHarness?.start(assignment, report);
     }
     return claudeHarness?.start(assignment, report);
   };
@@ -278,16 +294,21 @@ export function createRunHost(options: RunHostOptions): RunHost {
       held.harness.input(text);
     },
     keys: (runId, data) => {
-      if (claudeHarness?.keys(runId, data) !== true) {
+      const isTyped = claudeHarness?.keys(runId, data) === true || opencodeHarness?.keys(runId, data) === true;
+      if (!isTyped) {
         console.warn(`[ai-router-worker] ignoring keys for run ${runId}, which has no terminal here`);
       }
     },
     resize: (runId, cols, rows) => {
-      claudeHarness?.resize(runId, cols, rows);
+      if (claudeHarness?.resize(runId, cols, rows) !== true) {
+        opencodeHarness?.resize(runId, cols, rows);
+      }
     },
     cancel,
     release: (runId) => {
-      claudeHarness?.release(runId);
+      if (claudeHarness?.release(runId) !== true) {
+        opencodeHarness?.release(runId);
+      }
     },
     ids: () => [...runs.keys()],
     stop: async () => {
@@ -295,9 +316,9 @@ export function createRunHost(options: RunHostOptions): RunHost {
       for (const [runId] of going) {
         cancel(runId, RunError.WorkerStopped);
       }
-      const closed = claudeHarness?.stop();
+      const closed = [claudeHarness?.stop(), opencodeHarness?.stop()];
       const deadline = delay(settings.stopDeadlineMs, undefined, { ref: false });
-      await Promise.race([Promise.all([...going.map(([, held]) => held.done), closed]), deadline]);
+      await Promise.race([Promise.all([...going.map(([, held]) => held.done), ...closed]), deadline]);
     },
   };
 }

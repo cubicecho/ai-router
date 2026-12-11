@@ -43,8 +43,16 @@ export const Harness = {
   AgentCore: 'agent-core',
   /** Claude Code in its terminal. */
   Claude: 'claude',
+  /** opencode, driven over the HTTP API of an `opencode serve` the worker runs, calling models at `modelsUrl`. */
+  OpenCode: 'opencode',
 } as const;
 export type Harness = (typeof Harness)[keyof typeof Harness];
+
+/** The harnesses that call models at the assignment's `modelsUrl`, each as `<provider>/<model>`. */
+export const ROUTER_MODEL_HARNESSES: readonly Harness[] = Object.freeze([Harness.AgentCore, Harness.OpenCode]);
+
+/** The harnesses whose session lives on the worker that ran it, so a task's next run goes back there. */
+export const SESSION_HARNESSES: readonly Harness[] = Object.freeze([Harness.Claude, Harness.OpenCode]);
 
 /** How a run ended, which sets its task's status. */
 export const RunOutcome = {
@@ -158,8 +166,8 @@ export const assignmentSchema = z.object({
   /** `<app>/mcp/w/<workspace>`: the workspace's tools. */
   mcpUrl: z.url(),
   /**
-   * What the last run's `finish` returned; for `claude`, the session to resume. Null for a `claude` run on another
-   * worker than the task's last one, since the session lives in that worker's Claude Code.
+   * What the last run's `finish` returned; for `claude` and `opencode`, the session to resume. Null for such a run on
+   * another worker than the task's last one of that harness, since the session lives on that worker.
    */
   harnessSession: z.string().nullable(),
 });

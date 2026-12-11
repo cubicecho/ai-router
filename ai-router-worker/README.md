@@ -35,9 +35,13 @@ It stops cleanly on SIGTERM or SIGINT: it kills its runs' children and finishes 
 | `WORKER_CLAUDE_PERMISSION_MODE` | `acceptEdits` | Claude Code's `--permission-mode` for `claude` runs: `acceptEdits`, `manual` (or `default`), `plan`, `auto`, `dontAsk` or `bypassPermissions`. |
 | `WORKER_CLAUDE_IDLE_CLOSE_MS` | `3600000` (1 hour) | How long Claude Code is kept open after a run for the task's next one, in milliseconds. Keys from an attached person start the wait again. |
 | `WORKER_CLAUDE_MAX_KEPT_SESSIONS` | `4` | The most Claude Codes kept open between runs. One more stops the one kept longest. |
+| `WORKER_ENABLE_OPENCODE` | on | `0` stops the worker offering the `opencode` harness. It is offered only when `opencode` (2.x) is on `PATH`. |
+| `WORKER_OPENCODE_IDLE_CLOSE_MS` | `3600000` (1 hour) | How long opencode's attached terminal is kept open after a run for the task's next one, in milliseconds. Keys from an attached person start the wait again. |
+| `WORKER_OPENCODE_MAX_KEPT_SESSIONS` | `4` | The most opencode terminals kept open between runs. One more closes the one kept longest. |
 
 The `agent-core` harness is always offered, with any model the workspace offers. The `claude` harness is offered with
-the models `sonnet`, `opus` and `haiku`, passed to Claude Code as `--model`.
+the models `sonnet`, `opus` and `haiku`, passed to Claude Code as `--model`. The `opencode` harness, a spike, is offered
+with any model, like `agent-core`.
 
 ## The `claude` harness
 
@@ -107,6 +111,20 @@ Claude Code is kept open after it. Cancelling a run kills Claude Code.
 resumed run only works on the machine, and the `WORKER_ROOT`, that ran the task before. The app hands a `claude`
 task's next run only to the worker that ran its last one, while that worker is online. When it is offline, another
 worker takes the task with no session, and replays the conversation so far into a new one.
+
+## The `opencode` harness (spike)
+
+An `opencode` run is opencode's agent, calling models through the app's `/v1` and the workspace's tools through its MCP
+door, with every opencode tool of its own denied but the question tool, and the run's system prompt in place of
+opencode's (a small opencode plugin in `harness/opencode-plugin/` makes it the whole system prompt). The worker starts one `opencode serve` on 127.0.0.1, behind a
+password made at each start, at its first `opencode` run, and stops it when it stops. The server keeps its config,
+sessions and caches in `WORKER_ROOT/.opencode`, never in your own opencode folders. Each task gets the folder
+`tasks/<task id>` with an `opencode.jsonc` naming the router and the workspace's door, and its session resumes there on
+the task's next run, which the app sends back to this worker while it is online. Someone who attaches to a running
+`opencode` run gets opencode's own terminal UI on the run's session. Like Claude Code, it is kept open after the run
+for the task's next one, and closed when the task is released, after `WORKER_OPENCODE_IDLE_CLOSE_MS`, or when more
+than `WORKER_OPENCODE_MAX_KEPT_SESSIONS` are kept. How it maps onto
+opencode's API is in [`_agents/design/opencode-harness.md`](../_agents/design/opencode-harness.md).
 
 ## In Docker
 

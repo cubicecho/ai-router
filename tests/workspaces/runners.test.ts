@@ -94,6 +94,14 @@ describe('setWorkspaceRunners', () => {
       runners: [{ harness: 'agent-core', model: 'nowhere/qwen3' }],
     });
     expect(unknown).toMatchObject({ code: ErrorCode.BadUserInput, message: 'There is no provider named "nowhere".' });
+    const onOpenCode = await client.expectError(SET_RUNNERS, {
+      workspace: 'work',
+      runners: [{ harness: 'opencode', model: 'qwen3' }],
+    });
+    expect(onOpenCode).toMatchObject({
+      code: ErrorCode.BadUserInput,
+      message: 'A runner on opencode names its model <provider>/<model>, not "qwen3".',
+    });
     const harness = await client.expectError(SET_RUNNERS, {
       workspace: 'work',
       runners: [{ harness: 'x', model: 'y' }],
