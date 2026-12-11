@@ -1,4 +1,6 @@
+import type { WriteHookPayload } from '@vantreeseba/drizzle-graphql';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
+import type { workspaceServers } from '../db/tables/workspace-servers.ts';
 import type { Workspace } from '../db/tables/workspaces.ts';
 import type { GraphQLContext } from '../graphql/context.ts';
 import { objectType } from '../graphql/object-type.ts';
@@ -39,15 +41,29 @@ function extendWorkspaces(schema: GraphQLSchema): GraphQLSchema {
 }
 
 /**
+ * Tells the tools door's clients of workspaces whose servers were switched on or off, once the write commits.
+ *
+ * @param payload - The write: its rows, each with its workspace, and the resolver's context.
+ */
+function tellWorkspacesChanged({ rows, context, onCommit }: WriteHookPayload): void {
+  const { serverSignals }: GraphQLContext = context;
+  const workspaceIds: string[] = rows.map(
+    (row: Pick<typeof workspaceServers.$inferSelect, 'workspaceId'>) => row.workspaceId,
+  );
+  onCommit(() => serverSignals.rowsChanged({ workspaceIds }));
+}
+
+/**
  * Workspaces, their servers and workers in the schema: generated CRUD. Their runners are written only by
- * `setWorkspaceRunners`; deletes stay generated. A server link's sealed env and headers are kept off the generated
- * types and written only by `setWorkspaceServerEnv` and `setWorkspaceServerHeaders`.
+ * `setWorkspaceRunners`; deletes stay generated. Switching a server on or off for a workspace tells the tools door's
+ * clients of it. A server link's sealed env and headers are kept off the generated types and written only by
+ * `setWorkspaceServerEnv` and `setWorkspaceServerHeaders`.
  */
 export const workspacesGraphQL: SchemaExtension = {
   concept: 'workspaces',
   hiddenColumns: { workspaceServers: ['envSealed', 'headersSealed'] },
   handWrittenTables: ['workspaceRunners'],
-  writeHooks: {},
+  writeHooks: { workspaceServers: { after: tellWorkspacesChanged, columns: ['workspaceId'] } },
   constraintMessages: {
     uq_workspaces_slug: 'A workspace with that slug already exists.',
     ck_workspaces_slug: 'A slug is lower-case letters, digits and dashes, starting with a letter or digit.',

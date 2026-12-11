@@ -104,12 +104,12 @@ async function sealedNames(parent: SelectedLink, column: SealedColumn, { db }: G
  * @throws NOT_FOUND when the workspace doesn't use the server.
  */
 async function replaceSealed(
-  { db, box }: GraphQLContext,
+  { db, box, serverSignals }: GraphQLContext,
   link: LinkArgs,
   column: SealedColumn,
   entries: SecretEntry[],
 ): Promise<WorkspaceServer> {
-  return db.transaction(async (tx) => {
+  const written = await db.transaction(async (tx) => {
     // Locked, so two writes that keep values never lose one another's.
     const [current] = await tx
       .select({ entries: workspaceServers[column] })
@@ -129,6 +129,8 @@ async function replaceSealed(
     }
     return row;
   });
+  serverSignals.rowsChanged({ workspaceIds: [written.workspaceId] });
+  return written;
 }
 
 /**
@@ -158,7 +160,10 @@ function checkedUrl(url: string | null | undefined): string | null {
  * @returns The link as written.
  * @throws NOT_FOUND when the workspace doesn't use the server.
  */
-async function setOverrides({ db }: GraphQLContext, { args, url, ...link }: OverridesArgs): Promise<WorkspaceServer> {
+async function setOverrides(
+  { db, serverSignals }: GraphQLContext,
+  { args, url, ...link }: OverridesArgs,
+): Promise<WorkspaceServer> {
   const [row] = await db
     .update(workspaceServers)
     .set({ args: args ?? null, url: checkedUrl(url) })
@@ -167,6 +172,7 @@ async function setOverrides({ db }: GraphQLContext, { args, url, ...link }: Over
   if (row === undefined) {
     throw notFound('The workspace does not use that server.');
   }
+  serverSignals.rowsChanged({ workspaceIds: [row.workspaceId] });
   return row;
 }
 
