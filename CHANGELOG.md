@@ -1,3 +1,28 @@
+# [0.45.0](https://github.com/cubicecho/ai-router/compare/v0.44.0...v0.45.0) (2026-12-11)
+
+
+### Code Refactoring
+
+* remove the /agents door ([2dac4af](https://github.com/cubicecho/ai-router/commit/2dac4af4424089649058db691e64e6456fd1760f))
+
+
+### BREAKING CHANGES
+
+* /agents/models, /agents/chat/completions and /agents/tasks/:id/stop are
+gone. Call run_agent on root /mcp, follow the task with tasks/get, and stop it with
+tasks/cancel.
+
+# [0.44.0](https://github.com/cubicecho/ai-router/compare/v0.43.0...v0.44.0) (2026-12-11)
+
+
+### Features
+
+* **agent-tools:** run_agent answers at once for clients without Tasks ([3eca731](https://github.com/cubicecho/ai-router/commit/3eca73157728d1916885677c32148be2b1a82ed6)), closes [#138](https://github.com/cubicecho/ai-router/issues/138)
+* **models:** count /v1 usage per day, provider, model and workspace ([13e95fa](https://github.com/cubicecho/ai-router/commit/13e95fabb1ce103cbafb28674b3c8c30ab03ea8f)), closes [#119](https://github.com/cubicecho/ai-router/issues/119)
+* **tools:** pass a server's question to the client whose call caused it ([531d127](https://github.com/cubicecho/ai-router/commit/531d127defbc72098105cb701914f525f59e3cc0)), closes [#118](https://github.com/cubicecho/ai-router/issues/118)
+* **tools:** serve 2025-era clients of /mcp/w in sessions bound to their workspace ([2a728c1](https://github.com/cubicecho/ai-router/commit/2a728c19dd56ab2b4a0047d8264ee39f3bf965f5))
+* **web:** show /v1 usage on the Providers page and a workspace's General tab ([2e252d5](https://github.com/cubicecho/ai-router/commit/2e252d559be1525261a4d712b9b4b6889e27a568)), closes [#119](https://github.com/cubicecho/ai-router/issues/119)
+
 # [0.43.0](https://github.com/cubicecho/ai-router/compare/v0.42.0...v0.43.0) (2026-12-11)
 
 

@@ -1,7 +1,7 @@
 # AGENTS.md — ai-router
 
 ai-router is **one router and remote agent provider**: every provider's models on `/v1`, a workspace's MCP tools on
-`/mcp/w/<workspace>`, and its agents (tools × runner) on `/agents` and root `/mcp`, whose loops run on workers on
+`/mcp/w/<workspace>`, and its agents (tools × runner) on root `/mcp`, whose loops run on workers on
 people's machines. Providers, servers and runners are set up once, in the app. It is a greenfield rewrite;
 the build order is in [`_agents/design/one-app.md`](_agents/design/one-app.md) (steps 1–4), and the worker's wire is
 in [`_agents/design/worker-protocol.md`](_agents/design/worker-protocol.md). Step 1 (this layout) is done.
@@ -31,7 +31,7 @@ operation limits, health, shutdown and static files. React 19 on Vite, Tailwind 
 | `server/graphql/` | `build-schema.ts` (`createSchema`), `extensions.ts` (`SCHEMA_EXTENSIONS`), `schema-extension.ts` (the `SchemaExtension` type), `handler.ts`, `context.ts`, helpers |
 | `server/<concept>/` | `providers`, `servers`, `workspaces`, `tasks`, `runs`, `workers`, and `app` (the parts switched on and off, `featureGate`): each concept's `graphql.ts`, `vocabulary.ts`, doors and logic |
 | `server/models/`, `server/tools/` | the `/v1` door (every provider's models) and the `/mcp/w/<workspace>` door (a workspace's tools, prompts and resources) |
-| `server/agents/` | the `/agents` door: the agent catalogue, starting and following tasks, the event stream |
+| `server/agents/` | the agent catalogue (`catalogue.ts`): a workspace's runners as agents, for root `/mcp` |
 | `server/agent-tools/` | root `/mcp`: `list_agents`, `run_agent`, and MCP's Tasks extension as an `McpExtension` |
 | `server/secrets/` | `secret-box.ts` (AES-256-GCM sealing), `sealing-key.ts` |
 | `server/http/` | what the doors share: `read-body.ts` (a zod-checked body, or 400), `event-stream.ts` (an SSE answer with a heartbeat) |

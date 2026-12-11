@@ -16,7 +16,7 @@ export const settings = pgTable(
     modelsEnabled: boolean('models_enabled').notNull().default(true),
     /** Whether the tools part is on: `/mcp/w/<workspace>`. */
     toolsEnabled: boolean('tools_enabled').notNull().default(true),
-    /** Whether the agents part is on: `/agents`, root `/mcp`, `/workers` and `/runs`. */
+    /** Whether the agents part is on: root `/mcp`, `/workers` and `/runs`. */
     agentsEnabled: boolean('agents_enabled').notNull().default(true),
     ...timestamps(),
   },

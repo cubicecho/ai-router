@@ -339,7 +339,7 @@ export function RunnersCard({ workspace, providers, machines }: RunnersCardProps
     <CardLayout
       level={2}
       title="Models"
-      description={`What its tasks run on. Each one switched on is a runner, an agent apps ask /agents for as ${workspace.slug}/<runner>.`}
+      description={`What its tasks run on. Each one switched on is a runner, an agent run_agent on /mcp names as ${workspace.slug}/<runner>.`}
       contentSlot={
         <>
           <Section

@@ -16,16 +16,16 @@ describe('workspaceDoors', () => {
   const qwen = { name: 'qwen4' };
   const opus = { name: 'opus' };
 
-  it('builds /v1, the tools URL under /mcp/w/<slug> with its label, and the agents base URL', () => {
+  it('builds /v1, the tools URL under /mcp/w/<slug> with its label, and root /mcp for the agents', () => {
     const doors = workspaceDoors('http://ai-router.lan:3000/', 'default', []);
     expect(doors.models).toBe('http://ai-router.lan:3000/v1');
     expect(doors.tools).toBe('http://ai-router.lan:3000/mcp/w/default');
     expect(doors.toolsLabel).toBe('ai-router-default');
-    expect(doors.agentsBase).toBe('http://ai-router.lan:3000/agents');
+    expect(doors.agentTools).toBe('http://ai-router.lan:3000/mcp');
     expect(doors.agents).toEqual([]);
   });
 
-  it('names the agents as /agents does: <slug>/<runner> for each runner', () => {
+  it('names the agents as run_agent takes them: <slug>/<runner> for each runner', () => {
     expect(workspaceDoors('http://x', 'home', [opus, qwen]).agents).toEqual([
       { name: 'home/opus', runner: opus },
       { name: 'home/qwen4', runner: qwen },

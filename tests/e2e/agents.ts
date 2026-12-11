@@ -1,71 +1,104 @@
-import { progressEvent, type RunEvent } from '@cubicecho/agent-core';
-import { RUN_ID_HEADER, TASK_ID_HEADER } from '../../server/agents/chat.ts';
-import { AGENTS_PATH } from '../../server/agents/doors.ts';
-import { DONE, readStream } from '../agents/stream.ts';
+import type { FetchTarget } from '@cubicecho/mcp-host/testing';
+import { z } from 'zod';
+import { AGENT_TOOLS_PATH } from '../../server/agent-tools/door.ts';
+import { anchorOf } from '../../server/agent-tools/mcp-task.ts';
+import { McpTaskStatus } from '../../server/agent-tools/vocabulary.ts';
+import { connectTasksClient, type TasksClient } from '../agent-tools/tasks-client.ts';
 
-// Driving tasks as an app does: through /agents.
+// Driving tasks as an agent does: `run_agent` on root /mcp, from a client that declared the Tasks extension, followed
+// with `tasks/get` until it needs nothing more of the worker.
+
+/** How often a followed task is checked. */
+const FOLLOW_INTERVAL_MS = 100;
+
+/** Where a followed MCP task stopped: it ended, or the agent asked something. */
+const SETTLED: readonly unknown[] = [McpTaskStatus.Completed, McpTaskStatus.InputRequired, McpTaskStatus.Cancelled];
+
+/** A settled task's tool result, as far as a test reads it. */
+const resultSchema = z.looseObject({
+  content: z.array(z.looseObject({ text: z.string().optional() })).optional(),
+  isError: z.boolean().optional(),
+});
 
 /** What an agent answered. */
 export interface Answered {
-  status: number;
+  /** Where the MCP task stopped: `completed`, `input_required` or `cancelled`. */
+  status: string;
+  /** The ai-router task it ran. */
   taskId: string;
-  runId: string;
-  /** The answer's text, or the error's message. */
+  /** The answer's text, the question, or the error's message. */
   content: string;
-  /** The run events a streamed answer carried, in order; empty for a plain one. */
-  events: RunEvent[];
+  isError: boolean;
 }
 
-/** A chat message, as a test sends one. */
-type Message = { role: string; content: string };
+/** A call's message, and what else `run_agent` takes. */
+export interface AskOptions {
+  /** The caller's prompt, for a new task. */
+  system?: string;
+  /** The ai-router task to continue. */
+  taskId?: string;
+  /** How long the task may take to settle. */
+  timeoutMs: number;
+}
 
 /**
- * Asks an agent and waits for its answer.
+ * Connects an MCP client, declaring the Tasks extension, to the app's root `/mcp` over HTTP.
  *
  * @param base - The app's address.
+ * @returns The client. Close it after the test.
+ */
+export function connectAgents(base: string): Promise<TasksClient> {
+  const target: FetchTarget = {
+    fetch: async (request) => {
+      const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
+      return fetch(`${base}${AGENT_TOOLS_PATH}`, {
+        method: request.method,
+        headers: request.headers,
+        body: hasBody ? await request.arrayBuffer() : undefined,
+        signal: request.signal,
+      });
+    },
+  };
+  return connectTasksClient(target);
+}
+
+/**
+ * Gives an agent a message with `run_agent` and follows the MCP task it answers until it settles.
+ *
+ * @param client - A client from {@link connectAgents}.
  * @param agent - The agent: `<workspace>/<runner>`.
- * @param messages - The conversation, or one user message's text.
- * @param [options] - The task it continues, and whether to stream.
- * @returns The answer.
+ * @param message - What to say.
+ * @param options - The prompt, the task it continues, and how long to wait.
+ * @returns Where it settled.
  */
 export async function askAgent(
-  base: string,
+  client: TasksClient,
   agent: string,
-  messages: string | readonly Message[],
-  options: { taskId?: string; stream?: boolean } = {},
+  message: string,
+  { system, taskId, timeoutMs }: AskOptions,
 ): Promise<Answered> {
-  const stream = options.stream ?? false;
-  const response = await fetch(`${base}${AGENTS_PATH}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      ...(options.taskId === undefined ? {} : { [TASK_ID_HEADER]: options.taskId }),
-    },
-    body: JSON.stringify({
-      model: agent,
-      stream,
-      messages: typeof messages === 'string' ? [{ role: 'user', content: messages }] : messages,
-    }),
+  const started = await client.runAgent({
+    agent,
+    message,
+    ...(system === undefined ? {} : { system }),
+    ...(taskId === undefined ? {} : { task: taskId }),
   });
-  const taskId = response.headers.get(TASK_ID_HEADER) ?? '';
-  const runId = response.headers.get(RUN_ID_HEADER) ?? '';
-  if (!stream) {
-    const body = (await response.json()) as {
-      choices?: { message: { content: string } }[];
-      error?: { message: string };
-    };
-    const content = body.choices?.[0]?.message.content ?? body.error?.message ?? '';
-    return { status: response.status, taskId, runId, content, events: [] };
+  const mcpTaskId = String(started.taskId);
+  const anchor = anchorOf(mcpTaskId);
+  if (anchor === undefined) {
+    throw new Error(`run_agent answered no task: ${JSON.stringify(started)}`);
   }
-  const read = readStream(response);
-  await read.ended;
-  const events = read.lines.flatMap((line) => {
-    const event = progressEvent(line);
-    return event === undefined ? [] : [event];
-  });
-  const content = read.lines
-    .filter((line) => line !== DONE)
-    .map((line) => (line as { choices?: { delta?: { content?: string } }[] }).choices?.[0]?.delta?.content ?? '')
-    .join('');
-  return { status: response.status, taskId, runId, content, events };
+  const settled = await vi.waitFor(
+    async () => {
+      const got = await client.get(mcpTaskId);
+      if (!SETTLED.includes(got.status)) {
+        throw new Error(`The task is still ${String(got.status)}: ${String(got.statusMessage)}`);
+      }
+      return got;
+    },
+    { timeout: timeoutMs, interval: FOLLOW_INTERVAL_MS },
+  );
+  const result = resultSchema.parse(settled.result ?? {});
+  const content = result.content?.[0]?.text ?? String(settled.statusMessage ?? '');
+  return { status: String(settled.status), taskId: anchor.taskId, content, isError: result.isError ?? false };
 }

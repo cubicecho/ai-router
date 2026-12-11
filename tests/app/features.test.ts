@@ -112,7 +112,6 @@ describe('the doors of a part that is off', () => {
     ['/v1/models', 'models', { models: false, tools: true, agents: false }, {}],
     ['/mcp/w/nowhere', 'tools', { models: true, tools: false, agents: false }, TOOLS_LIST],
     ['/mcp', 'agents', ROUTER_ONLY, TOOLS_LIST],
-    ['/agents/models', 'agents', ROUTER_ONLY, {}],
     [
       '/workers/hello',
       'agents',

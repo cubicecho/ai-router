@@ -6,7 +6,7 @@ export const Feature = {
   Models: 'models',
   /** `/mcp/w/<workspace>`: a workspace's servers' tools. */
   Tools: 'tools',
-  /** `/agents`, root `/mcp`, `/workers` and `/runs`: tasks run on workers. */
+  /** Root `/mcp`, `/workers` and `/runs`: tasks run on workers. */
   Agents: 'agents',
 } as const;
 export type Feature = (typeof Feature)[keyof typeof Feature];
