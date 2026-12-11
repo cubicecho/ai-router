@@ -43,7 +43,7 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 - **A person**, through the web app and `/graphql`: sets workspaces, providers, servers and runners up, and watches
   the machines (Attach is on the Machines page). There is no auth: whoever reaches the port is this actor.
 - **An app**, through `/v1` (every provider's models as `<provider>/<model>`), `/mcp/w/<workspace>` (a workspace's
-  servers' tools), `/agents` (agents as OpenAI models; the stream carries each run event, then the answer) and root
+  servers' tools, prompts and resources), `/agents` (agents as OpenAI models; the stream carries each run event, then the answer) and root
   `/mcp` (`list_agents`, `run_agent`, MCP tasks). Hanging up never stops a task; `/agents/tasks/:id/stop` and
   `tasks/cancel` do.
 - **A person attached to a terminal**, through `/runs/:runId/*`: reads it, and sends keys and its size to the run's

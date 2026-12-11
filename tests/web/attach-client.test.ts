@@ -10,6 +10,7 @@ import {
   runDoor,
   sendKeys,
   sendResize,
+  terminalNameOf,
 } from '../../web/terminal/attach-client.ts';
 
 /** What a fake fetch was asked. */
@@ -115,9 +116,20 @@ describe('fitSize', () => {
 
 describe('canAttach', () => {
   it("offers a claude run while its worker keeps its terminal open, whatever the run's status", () => {
-    expect(canAttach({ harness: 'claude', terminalOpen: true })).toBe(true);
-    expect(canAttach({ harness: 'claude', terminalOpen: false })).toBe(false);
-    expect(canAttach({ harness: 'agent-core', terminalOpen: true })).toBe(false);
+    expect(canAttach({ harness: 'claude', status: 'completed', terminalOpen: true })).toBe(true);
+    expect(canAttach({ harness: 'claude', status: 'running', terminalOpen: false })).toBe(false);
+    expect(canAttach({ harness: 'agent-core', status: 'running', terminalOpen: true })).toBe(false);
     expect(canAttach(undefined)).toBe(false);
+  });
+
+  it('offers an opencode run while it runs, or while its kept terminal is open', () => {
+    expect(canAttach({ harness: 'opencode', status: 'running', terminalOpen: false })).toBe(true);
+    expect(canAttach({ harness: 'opencode', status: 'completed', terminalOpen: true })).toBe(true);
+    expect(canAttach({ harness: 'opencode', status: 'completed', terminalOpen: false })).toBe(false);
+  });
+
+  it('names the terminal after its harness', () => {
+    expect(terminalNameOf('claude')).toBe('Claude Code');
+    expect(terminalNameOf('opencode')).toBe('opencode');
   });
 });

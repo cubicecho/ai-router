@@ -1,4 +1,4 @@
-import { McpPool, type McpServerConfig } from '@cubicecho/agent-mcp-pool';
+import { McpPool, type McpServerConfig, type ServerCapabilities, serversWith } from '@cubicecho/agent-mcp-pool';
 import type { CallToolResult, Tool } from '@cubicecho/mcp-host';
 import { eq } from 'drizzle-orm';
 import { version } from '../config.ts';
@@ -8,6 +8,8 @@ import { workspaceServers } from '../db/tables/workspace-servers.ts';
 import { workspaces } from '../db/tables/workspaces.ts';
 import { TOOLS_DEFAULTS } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
+import { type NamedServer, namespaceResultLinks } from './namespace.ts';
+import { type WorkspacePrompts, workspacePrompts } from './prompts-resources.ts';
 import { CHILD_ENV, CLIENT_NAME, exactEnvTransport, poolRowOf, UnreachableServerError } from './server-rows.ts';
 
 /** What a workspace's tools are read from. */
@@ -16,7 +18,7 @@ export interface WorkspaceToolsDeps {
   box: SecretBox;
 }
 
-/** Every workspace's tools, over one pool of connections to the servers, kept open and shared between requests. */
+/** Every workspace's MCP offer, over one pool of connections to the servers, kept open and shared between requests. */
 export interface WorkspaceTools {
   /**
    * Finds a workspace.
@@ -24,12 +26,30 @@ export interface WorkspaceTools {
    * @returns Its id, or null when no workspace has that slug.
    */
   workspaceId(workspaceSlug: string): Promise<string | null>;
-  /** The workspace's tools: its servers' as `<server>__<tool>`. */
-  list(workspaceId: string): Promise<Tool[]>;
-  /** Calls one of the workspace's tools. A failure is answered as a result with `isError`, never thrown. */
-  call(workspaceId: string, name: string, args: unknown, signal: AbortSignal): Promise<CallToolResult>;
+  /**
+   * Readies the workspace's servers for one request: reconciles the pool with the servers as stored, so a changed
+   * row is redialled and a deleted one closed, then connects the workspace's servers that are not yet.
+   *
+   * @returns What the workspace offers that request.
+   */
+  open(workspaceId: string): Promise<WorkspaceOffer>;
   /** Closes every server's connection and child. Called once, on shutdown. */
   close(): Promise<void>;
+}
+
+/** What a workspace offers one request: its own servers' tools, prompts and resources, and nothing else. */
+export interface WorkspaceOffer extends WorkspacePrompts {
+  /**
+   * `tools` always; `prompts` and `resources` only when one of the workspace's connected servers declared them.
+   */
+  capabilities: ServerCapabilities;
+  /** The workspace's tools: its servers' as `<server>__<tool>`. */
+  listTools(): Tool[];
+  /**
+   * Calls one of the workspace's tools. A failure is answered as a result with `isError`, never thrown. The URIs the
+   * result links to or embeds come back as `<server>__<uri>`.
+   */
+  callTool(name: string, args: unknown, signal: AbortSignal): Promise<CallToolResult>;
 }
 
 /**
@@ -87,21 +107,52 @@ export function createWorkspaceTools({ db, box }: WorkspaceToolsDeps): Workspace
   });
 
   /**
-   * Reconciles the pool with the servers as stored, so a changed row is redialled and a deleted one closed, then
-   * connects the workspace's servers that are not yet. A server that fails to connect is left out of the answer.
+   * Readies the workspace's servers. One that fails to connect stays in the answer, and offers nothing until it
+   * connects.
    *
    * @param workspaceId - The workspace.
-   * @returns The ids of the workspace's servers.
+   * @returns The workspace's servers, by id and name.
    */
-  const readyServers = async (workspaceId: string): Promise<string[]> => {
+  const readyServers = async (workspaceId: string): Promise<NamedServer[]> => {
     await pool.sync();
     const rows = await db
       .select({ serverId: workspaceServers.serverId })
       .from(workspaceServers)
       .where(eq(workspaceServers.workspaceId, workspaceId));
-    const ids = rows.map(({ serverId }) => serverId);
-    await Promise.all(ids.map((id) => pool.use(id, async () => undefined).catch(() => undefined)));
-    return ids;
+    const ids = new Set(rows.map(({ serverId }) => serverId));
+    await Promise.all([...ids].map((id) => pool.use(id, async () => undefined).catch(() => undefined)));
+    return pool
+      .state()
+      .filter(({ id }) => ids.has(id))
+      .map(({ id, slug }) => ({ id, name: slug }));
+  };
+
+  /**
+   * Lists the tools of some servers as the door offers them.
+   *
+   * @param scope - The servers' ids.
+   * @returns Their tools.
+   */
+  const toolsOf = (scope: string[]): Tool[] => {
+    const inScope = new Set(scope);
+    return pool
+      .state()
+      .filter(({ id }) => inScope.has(id))
+      .flatMap(({ tools }) => tools)
+      .flatMap(({ qualified }) => {
+        const info = pool.describe(qualified, { servers: scope });
+        if (info === undefined) {
+          return [];
+        }
+        const tool: Tool = {
+          name: info.qualified,
+          description: info.description,
+          inputSchema: { ...info.inputSchema, type: 'object' },
+          ...(info.title === undefined ? {} : { title: info.title }),
+          ...(info.annotations === undefined ? {} : { annotations: info.annotations }),
+        };
+        return [tool];
+      });
   };
 
   return {
@@ -113,36 +164,25 @@ export function createWorkspaceTools({ db, box }: WorkspaceToolsDeps): Workspace
       return workspace?.id ?? null;
     },
 
-    list: async (workspaceId) => {
-      const ids = await readyServers(workspaceId);
-      const scope = new Set(ids);
-      return pool
-        .state()
-        .filter(({ id }) => scope.has(id))
-        .flatMap(({ tools }) => tools)
-        .flatMap(({ qualified }) => {
-          const info = pool.describe(qualified, { servers: ids });
-          if (info === undefined) {
-            return [];
+    open: async (workspaceId) => {
+      const servers = await readyServers(workspaceId);
+      const scope = servers.map(({ id }) => id);
+      const declare = (capability: 'prompts' | 'resources') =>
+        serversWith(pool.state(), capability).some(({ id }) => scope.includes(id)) ? { [capability]: {} } : {};
+      return {
+        ...workspacePrompts(pool, servers),
+        capabilities: { tools: {}, ...declare('prompts'), ...declare('resources') },
+        listTools: () => toolsOf(scope),
+        callTool: async (name, args, signal) => {
+          try {
+            const result = await pool.call(name, args, { servers: scope, raw: true, signal });
+            const owner = servers.find(({ id }) => id === pool.describe(name, { servers: scope })?.serverId);
+            return owner === undefined ? result : namespaceResultLinks(owner.name, result);
+          } catch (error) {
+            return failedResult(error);
           }
-          const tool: Tool = {
-            name: info.qualified,
-            description: info.description,
-            inputSchema: { ...info.inputSchema, type: 'object' },
-            ...(info.title === undefined ? {} : { title: info.title }),
-            ...(info.annotations === undefined ? {} : { annotations: info.annotations }),
-          };
-          return [tool];
-        });
-    },
-
-    call: async (workspaceId, name, args, signal) => {
-      try {
-        const ids = await readyServers(workspaceId);
-        return await pool.call(name, args, { servers: ids, raw: true, signal });
-      } catch (error) {
-        return failedResult(error);
-      }
+        },
+      };
     },
 
     close: () => pool.shutdown(),

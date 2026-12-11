@@ -241,20 +241,55 @@ export function fitSize(box: { width: number; height: number }, cell: { width: n
 /** A run, as far as Attach reads it. */
 export interface AttachableRun {
   harness: string;
-  /** Whether its Claude Code is still open on its worker, as the app last heard. */
+  /** The run's status, as served. */
+  status: string;
+  /** Whether its terminal is still open on its worker, as the app last heard. */
   terminalOpen: boolean;
 }
 
-/** The harness whose terminal can be attached to. */
-const CLAUDE = 'claude';
+/** The harnesses whose runs have a terminal Attach reaches. */
+export const TerminalHarness = {
+  /** Claude Code runs in its terminal, which the worker keeps open between the task's runs. */
+  Claude: 'claude',
+  /** opencode's TUI, which the worker opens on the run's session at the first size or keys Attach sends. */
+  OpenCode: 'opencode',
+} as const;
+export type TerminalHarness = (typeof TerminalHarness)[keyof typeof TerminalHarness];
+
+/** The status of a run that is going. */
+const RUNNING = 'running';
 
 /**
- * Whether the Machines page offers Attach on a run: a `claude` run whose Claude Code is still open, running or kept
- * open after the run for the task's next one.
+ * Whether a harness's runs have a terminal Attach reaches.
+ *
+ * @param harness - The harness.
+ * @returns Whether it is one.
+ */
+function hasTerminal(harness: string): harness is TerminalHarness {
+  return Object.values(TerminalHarness).some((name) => name === harness);
+}
+
+/**
+ * Whether the Machines page offers Attach on a run: one whose terminal is still open, running or kept open after the
+ * run for the task's next one, or an `opencode` run that is going, whose TUI the worker opens once Attach sends its
+ * size.
  *
  * @param run - The run.
  * @returns Whether to show Attach.
  */
 export function canAttach(run: AttachableRun | undefined): boolean {
-  return run?.harness === CLAUDE && run.terminalOpen;
+  if (run === undefined || !hasTerminal(run.harness)) {
+    return false;
+  }
+  return run.terminalOpen || (run.harness === TerminalHarness.OpenCode && run.status === RUNNING);
+}
+
+/**
+ * What a run's terminal is called, for the Attach button and dialog.
+ *
+ * @param harness - The run's harness.
+ * @returns "opencode" for an opencode run, otherwise "Claude Code".
+ */
+export function terminalNameOf(harness: string): string {
+  return harness === TerminalHarness.OpenCode ? 'opencode' : 'Claude Code';
 }
