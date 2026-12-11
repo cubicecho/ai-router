@@ -5,6 +5,7 @@ import { providers } from '../../server/db/tables/providers.ts';
 import { usage } from '../../server/db/tables/usage.ts';
 import { workspaces } from '../../server/db/tables/workspaces.ts';
 import { createModelsDoor, MODELS_PATH } from '../../server/models/door.ts';
+import { createPoolBalancer } from '../../server/pools/balancer.ts';
 import { createModelLists } from '../../server/providers/model-lists.ts';
 import { createUsageLog, type UsageLog } from '../../server/usage/log.ts';
 import { closeTestDb, createTestBox, createTestDb, portOf, resetTestDb, type TestDb } from '../helpers.ts';
@@ -75,7 +76,10 @@ describe('usage counts on /v1', () => {
     refusing = await startFakeProvider({ refuseStreamOptions: true });
     log = createUsageLog(db);
     const modelLists = createModelLists(box);
-    const app = express().use(MODELS_PATH, createModelsDoor({ db, box, modelLists, usage: log }));
+    const app = express().use(
+      MODELS_PATH,
+      createModelsDoor({ db, box, modelLists, usage: log, pools: createPoolBalancer() }),
+    );
     server = app.listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
     base = `http://127.0.0.1:${portOf(server)}`;

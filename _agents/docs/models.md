@@ -18,6 +18,38 @@ Any model of any provider answers, listed or not.
 The provider's name is the part before the first `/`, so a model name may itself hold a slash
 (`openrouter/meta-llama/llama-3-70b` is `meta-llama/llama-3-70b` at `openrouter`).
 
+A pool's name is a model too, such as `fast`: it has no `/`, so it never reads as a `<provider>/<model>` (see "Pools").
+
+## Pools
+
+A pool is one model name over several targets, each a provider's model (`lab/qwen3:32b`, `gpu/qwen3:32b`), in order.
+Settings → Pools makes them; GraphQL writes them with `savePool(id, name, strategy, affinity, maxLoadFactor, enabled,
+targets)`, which replaces the targets in one transaction, and deletes them with `deletePool`. A pool's name is letters,
+digits, dashes and underscores, and no provider’s; it has at most 32 targets (`POOLS_DEFAULTS.maxTargets`).
+
+A `POST` whose `model` names a pool that is on goes to one of its targets whose provider is on, with `model` set to
+that target's model; everything else is as for a `<provider>/<model>`. Which target:
+
+- **Strategy**, for a call no sticky key decides: `least_busy` (the fewest calls in flight, the first in order on a
+  tie), `round_robin` (each in turn, in order) or `random`.
+- **Affinity** `sticky`: calls that share a key go to the target the key ranks highest (rendezvous hashing, so a
+  target leaving moves only its own keys). The key is the `X-Session-Id` header, else the body's `prompt_cache_key`,
+  else its `user`, else a hash of its system messages and first user message, so a conversation stays where its
+  provider has its prefix cached. A call with none of these is placed by the strategy. `none` places every call by the
+  strategy.
+- **`max_load_factor`** (at least 1, or none): a sticky call passes over a target already holding more than that many
+  times the pool's average in flight (counting the call), to the next its key ranks.
+
+Each target's calls in flight and how its last call ended (`failed` for a 5xx or a 429, the door's own 502 and 504
+included) are kept in memory, per provider and model, and read by `poolLoad(name)`; the Pools page shows them live.
+A restart starts them at zero. The outcome is only shown: a target that failed is still picked, and a call that fails
+is never sent to another target (llm-router doesn't either). A pool turned off is left out and answers 404
+`model_not_found`; a pool whose targets' providers are all off (or that has none) answers 503 `no_target`.
+
+`GET /v1/models` lists every pool that is on after the providers' models, `owned_by: "pool"`, and `GET
+/v1/models/<pool>` answers it alone. A pool's name can be picked as an `agent-core` or `opencode` runner's model.
+`GET /v1/props` takes no pool.
+
 ## Providers turned off, and their headers
 
 A provider can be turned off on the Providers page (its `enabled` column) without deleting it. One that is off is
@@ -91,7 +123,8 @@ segment is encoded again before it is sent, so an encoded `/` stays inside its s
 ## Usage
 
 Every `POST` answered with a 2xx is counted, per UTC day, provider, model (the provider's own name for it) and
-workspace, in the `usage` table: one more call, and the input and output tokens the provider's own `usage` reported.
+workspace, in the `usage` table (a call that named a pool counts under the provider and model that answered it; the
+pool itself is not recorded): one more call, and the input and output tokens the provider's own `usage` reported.
 Nothing is tokenized. The door reads `usage.prompt_tokens` and `usage.completion_tokens` (chat completions,
 completions, embeddings) or `usage.input_tokens` and `usage.output_tokens` (the Responses API), from a JSON answer, from
 a stream's last chunk that carries them, or from a Responses stream's `response.completed` event. A stream is read a
@@ -123,9 +156,10 @@ Every refusal the door makes itself is OpenAI's envelope,
 | --- | --- | --- |
 | 400 | `invalid_request` | The body is not JSON, has no `model` string, or the path has a `.` or `..` segment; `GET /v1/props` has no `model`. |
 | 404 | `not_found` | Any method and path other than the above, such as `GET /v1/embeddings`. |
-| 404 | `model_not_found` | The name is no `<provider>/<model>`, or no provider that is on has that name. |
+| 404 | `model_not_found` | The name is no `<provider>/<model>` of a provider that is on, nor the name of a pool that is on. |
 | 413 | `request_too_large` | The body is over 32 MB. |
 | 502 | `upstream_failed` | The provider could not be reached. |
+| 503 | `no_target` | The pool named has no target whose provider is on. |
 | 504 | `upstream_timeout` | The provider sent no headers within 10 minutes (10 seconds for `/props`). A stream then runs as long as it runs. |
 
 ## Testing a provider

@@ -2,6 +2,9 @@ import { errorMessage } from '@cubicecho/server-kit/graphql';
 import express, { type Response as ExpressResponse, type NextFunction, type Request, Router } from 'express';
 import type { DB } from '../db/client.ts';
 import { MODELS_DOOR_DEFAULTS, type ModelsDoorSettings, USAGE_DEFAULTS } from '../defaults.ts';
+import { affinityKey, SESSION_HEADER } from '../pools/affinity.ts';
+import { outcomeOf, type PoolBalancer } from '../pools/balancer.ts';
+import { findPoolRoute, isPoolName, listPoolNames, type PoolRoute } from '../pools/pool-route.ts';
 import { propsUrl } from '../providers/ask-models.ts';
 import type { ModelLists } from '../providers/model-lists.ts';
 import { providerHeaders } from '../providers/reach.ts';
@@ -9,13 +12,20 @@ import type { SecretBox } from '../secrets/secret-box.ts';
 import type { UsageLog } from '../usage/log.ts';
 import { DoorFailure, refuse } from './failures.ts';
 import { forwardToProvider, relayFromProvider } from './forward.ts';
-import { findListedModel, findProviderModel, type ListedModel, listProviderModels } from './provider-models.ts';
+import {
+  findListedModel,
+  findProviderModel,
+  type ListedModel,
+  listProviderModels,
+  type ProviderModel,
+} from './provider-models.ts';
 import { createStreamUsageRefusals } from './stream-usage.ts';
 
 // The app's /v1: OpenAI's API, for apps. Every model is `<provider>/<model>`, and any JSON POST that names one (chat
 // completions, embeddings, responses) goes straight to its provider, at the same path under its base URL. llama.cpp's
 // `/props` is answered too, by the provider the model names. Every answered call is counted (`usage/`); under
 // `/v1/w/<workspace>` the same door counts its calls to that workspace, which is the `modelsUrl` a run is handed.
+// A pool's name is a model too: a call that names one goes to one of its targets (`pools/`).
 
 /** Where the models door is mounted. */
 export const MODELS_PATH = '/v1';
@@ -32,7 +42,12 @@ export interface ModelsDoorDeps {
   modelLists: ModelLists;
   /** Where answered calls are counted. */
   usage: UsageLog;
+  /** Picks a pool's target for each call that names a pool, and counts what each target has in flight. */
+  pools: PoolBalancer;
 }
+
+/** What `/v1/models` says owns a pool. */
+const POOL_OWNER = 'pool';
 
 /** body-parser's error types for a body over the limit, and one that is not JSON. */
 const BodyError = { TooLarge: 'entity.too.large', NotJson: 'entity.parse.failed' } as const;
@@ -69,6 +84,16 @@ function isModelBody(body: unknown): body is ModelBody {
 function modelObject({ id, ownedBy, contextLength }: ListedModel): Record<string, unknown> {
   const object = { id, object: 'model', created: 0, owned_by: ownedBy };
   return contextLength === null ? object : { ...object, context_length: contextLength };
+}
+
+/**
+ * A pool as `/v1/models` lists it.
+ *
+ * @param name - The pool's name.
+ * @returns The model.
+ */
+function poolModel(name: string): ListedModel {
+  return { id: name, ownedBy: POOL_OWNER, contextLength: null };
 }
 
 /**
@@ -125,15 +150,50 @@ function providerPath(segments: readonly string[], originalUrl: string): string 
 }
 
 /**
+ * Sends a call that names a pool to one of its targets, holding the target's slot until the answer ends.
+ *
+ * @param balancer - Picks the target and holds its slot.
+ * @param poolRoute - The pool and its targets whose provider is on.
+ * @param key - The call's affinity key, if it has one.
+ * @param forward - Sends the call to a target.
+ * @param response - The caller's response, not started.
+ *
+ * @remarks
+ * The target's outcome is read off the status the caller was answered with. A call is never sent to a second target:
+ * a target that fails is the caller's failure, as a provider's is.
+ */
+async function forwardToPool(
+  balancer: PoolBalancer,
+  { pool, candidates }: PoolRoute,
+  key: string | undefined,
+  forward: (target: ProviderModel) => Promise<void>,
+  response: ExpressResponse,
+): Promise<void> {
+  if (candidates.length === 0) {
+    const said = `The pool "${pool.name}" has no target whose provider is on.`;
+    refuse(response, DoorFailure.NoTarget, said, 'model');
+    return;
+  }
+  const lease = balancer.acquire(pool, candidates, key);
+  try {
+    await forward(lease);
+  } finally {
+    // A caller that left before any answer leaves nothing to tell the target by.
+    lease.finish(response.headersSent ? outcomeOf(response.statusCode) : null);
+  }
+}
+
+/**
  * Builds the app's `/v1`, mounted at {@link MODELS_PATH}, and again under {@link WORKSPACE_MODELS_PATH}.
  *
- * @param deps - The database, the box that opens providers' keys, the model lists and the usage log.
+ * @param deps - The database, the box that opens providers' keys, the model lists, the usage log and the pools'
+ *   balancer.
  * @param overrides - The door's settings, for a test.
  * @returns The router: `GET /models`, `GET /models/<id>`, `GET /props` and every JSON `POST` that names a model, with OpenAI's
  *   error envelope on every refusal.
  */
 export function createModelsDoor(
-  { db, box, modelLists, usage }: ModelsDoorDeps,
+  { db, box, modelLists, usage, pools }: ModelsDoorDeps,
   overrides: Partial<ModelsDoorSettings> = {},
 ): Router {
   const { bodyLimit, propsTimeoutSeconds } = { ...MODELS_DOOR_DEFAULTS, ...overrides };
@@ -141,13 +201,14 @@ export function createModelsDoor(
   const router = Router();
 
   router.get('/models', async (_request, response) => {
-    const models = await listProviderModels(db, modelLists);
-    response.json({ object: 'list', data: models.map(modelObject) });
+    const [models, poolNames] = await Promise.all([listProviderModels(db, modelLists), listPoolNames(db)]);
+    response.json({ object: 'list', data: [...models, ...poolNames.map(poolModel)].map(modelObject) });
   });
 
   router.get('/models/*id', async (request, response) => {
     const id = request.params.id.join('/');
-    const model = await findListedModel(db, modelLists, id);
+    const isPool = await isPoolName(db, id);
+    const model = isPool ? poolModel(id) : await findListedModel(db, modelLists, id);
     if (model === undefined) {
       const said = `The model "${id}" is not listed. The models are on GET /v1/models.`;
       refuse(response, DoorFailure.ModelNotFound, said);
@@ -188,22 +249,30 @@ export function createModelsDoor(
     }
     const body: unknown = request.body;
     if (!isModelBody(body)) {
-      const said = 'The body must be a JSON object with a "model" string: <provider>/<model>.';
+      const said = 'The body must be a JSON object with a "model" string: <provider>/<model>, or a pool.';
       refuse(response, DoorFailure.BadRequest, said, 'model');
       return;
     }
     const providerModel = await findProviderModel(db, body.model);
-    if (providerModel === undefined) {
-      const said = `The model "${body.model}" is no <provider>/<model> of a provider that is on. The models are on GET /v1/models.`;
+    const poolRoute = providerModel === undefined ? await findPoolRoute(db, body.model) : undefined;
+    const callerGone = callerGoneSignal(response);
+    const { maxReadBodyBytes } = USAGE_DEFAULTS;
+    const counting = { usage, refusals, workspaceSlug: workspaceOf(response), maxReadBodyBytes };
+    const forward = (target: ProviderModel): Promise<void> => {
+      const accept = request.get('accept');
+      const route = request.params.path.join('/');
+      return forwardToProvider({ ...target, path, route, body, accept, box, callerGone, counting }, response);
+    };
+    if (providerModel !== undefined) {
+      await forward(providerModel);
+      return;
+    }
+    if (poolRoute === undefined) {
+      const said = `The model "${body.model}" is no <provider>/<model> of a provider that is on, nor a pool that is on. The models are on GET /v1/models.`;
       refuse(response, DoorFailure.ModelNotFound, said, 'model');
       return;
     }
-    const callerGone = callerGoneSignal(response);
-    const accept = request.get('accept');
-    const route = request.params.path.join('/');
-    const { maxReadBodyBytes } = USAGE_DEFAULTS;
-    const counting = { usage, refusals, workspaceSlug: workspaceOf(response), maxReadBodyBytes };
-    await forwardToProvider({ ...providerModel, path, route, body, accept, box, callerGone, counting }, response);
+    await forwardToPool(pools, poolRoute, affinityKey(body, request.get(SESSION_HEADER)), forward, response);
   });
 
   router.use((request: Request, response: ExpressResponse) => {

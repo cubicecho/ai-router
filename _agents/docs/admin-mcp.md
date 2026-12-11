@@ -28,6 +28,7 @@ A curated list, not the whole generated CRUD. Tool names are the GraphQL fields 
 | `servers` | Whether each is on, the names of its env and headers, its runtime (state, pid, calls, last error) and its workspaces. |
 | `server_activity` | One server's newest calls, newest first (20 unless asked), by method and outcome. |
 | `providers` | With `hasApiKey` and `headerNames`. |
+| `pools`, `pool_load` | Each pool with its targets in order; a pool's targets' calls in flight and last outcome now. |
 | `machines`, `workers` | A machine's workers; a worker's machine, harnesses, whether it is online, and its workspaces. |
 | `tasks`, `runs` | Read-only: tasks are started on root `/mcp`. |
 | `usage_report` | What `/v1` answered, per day, provider, model and workspace. |
@@ -44,9 +45,10 @@ A curated list, not the whole generated CRUD. Tool names are the GraphQL fields 
 | `set_workspace_runners` | Replace a workspace's runners. |
 | `create_provider`, `update_provider` | A provider's name, base URL and whether it is on. |
 | `set_provider_api_key`, `set_provider_headers` | Set or remove a provider's key; replace its headers. Sealed at rest. |
+| `save_pool` | Make or change a pool, replacing its targets. |
 
 Left out on purpose: `setFeatures` (switching parts stays a person's choice, in Settings → General), deleting
-providers, machines, workers, tasks and runs, `callServerTool`, `readServerResource` and `getServerPrompt` (an agent
+providers, pools, machines, workers, tasks and runs, `callServerTool`, `readServerResource` and `getServerPrompt` (an agent
 reaches a server's tools through `/mcp/w/<workspace>`), and the bulk `*s` and `*Many` forms.
 
 ## Secrets

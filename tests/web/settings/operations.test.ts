@@ -10,6 +10,7 @@ import { closeTestDb, createTestBox, createTestDb, portOf, resetTestDb, type Tes
 const FILES = [
   'web/app/app.graphql',
   'web/providers/providers.graphql',
+  'web/pools/pools.graphql',
   'web/servers/servers.graphql',
   'web/machines/machines.graphql',
   'web/shell/status.graphql',
@@ -93,6 +94,7 @@ describe('the settings pages’ operations', () => {
   it('read every list within the cost cap', async () => {
     await expect(run('Providers')).resolves.toEqual({ providers: [] });
     await expect(run('Servers')).resolves.toEqual({ servers: [] });
+    await expect(run('Pools')).resolves.toEqual({ pools: [] });
     await expect(run('Machines')).resolves.toEqual({ machines: [], runs: [] });
     await expect(run('WorkspaceSettings', { slug: 'none' })).resolves.toMatchObject({ workspace: null });
   });
@@ -103,6 +105,31 @@ describe('the settings pages’ operations', () => {
     expect(setProviderApiKey.hasApiKey).toBe(true);
     const { setProviderApiKey: cleared } = await run('SetProviderApiKey', { id: createProvider.id, apiKey: null });
     expect(cleared.hasApiKey).toBe(false);
+  });
+
+  it('save a pool over a provider, read its load, and delete it', async () => {
+    const { createProvider } = await run('CreateProvider', { values: { name: 'ollama', baseUrl: 'http://o/v1' } });
+    const saved = {
+      id: null,
+      name: 'fast',
+      strategy: 'round_robin',
+      affinity: 'sticky',
+      maxLoadFactor: 1.5,
+      enabled: true,
+      targets: [{ providerId: createProvider.id, model: 'qwen3' }],
+    };
+    const { savePool } = await run('SavePool', saved);
+    expect(savePool).toMatchObject({
+      name: 'fast',
+      strategy: 'round_robin',
+      targets: [{ model: 'qwen3', position: 0 }],
+    });
+    const { poolLoad } = await run('PoolLoad', { name: 'fast' });
+    expect(poolLoad).toEqual([
+      expect.objectContaining({ providerName: 'ollama', model: 'qwen3', inFlight: 0, lastOutcome: null }),
+    ]);
+    await run('DeletePool', { id: savePool.id });
+    await expect(run('Pools')).resolves.toEqual({ pools: [] });
   });
 
   it('switch a server from a URL to a command, and replace its environment', async () => {

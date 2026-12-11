@@ -9,6 +9,7 @@ export type SettingsRunner = SettingsWorkspace['runners'][number];
 /** Everything the settings page reads besides the workspace: what it can pick from. */
 export interface SettingsChoices {
   providers: WorkspaceSettingsQuery['providers'];
+  pools: WorkspaceSettingsQuery['pools'];
   servers: WorkspaceSettingsQuery['servers'];
   machines: WorkspaceSettingsQuery['machines'];
 }

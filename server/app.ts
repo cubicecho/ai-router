@@ -12,6 +12,7 @@ import { createSchema } from './graphql/build-schema.ts';
 import type { GraphQLContext } from './graphql/context.ts';
 import { createGraphQLHandler, GRAPHQL_PATH } from './graphql/handler.ts';
 import { createModelsDoor, MODELS_PATH } from './models/door.ts';
+import { createPoolBalancer } from './pools/balancer.ts';
 import { createModelLists } from './providers/model-lists.ts';
 import { createRunDoors, RUNS_PATH } from './runs/doors.ts';
 import type { SecretBox } from './secrets/secret-box.ts';
@@ -65,6 +66,7 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features, u
   const runtime = tasks ?? createTaskRuntime({ db });
   const switches = features ?? createFeatureSwitches();
   const modelLists = createModelLists(box);
+  const pools = createPoolBalancer();
   const usageLog = usage ?? createUsageLog(db);
   // The built-in `agents` server: root `/mcp`'s two tools, served in-process by a workspace's `/mcp/w/<workspace>`.
   const builtin = createAgentsServer(runtime, AGENT_TOOLS_DEFAULTS);
@@ -75,6 +77,7 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features, u
     tasks: runtime,
     features: switches,
     modelLists,
+    pools,
     serverRuntimes: tools.runtimes,
     serverTrials: tools.trials,
     serverActivity: tools.activity,
@@ -101,7 +104,7 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features, u
   app.use(
     MODELS_PATH,
     featureGate(switches, Feature.Models),
-    createModelsDoor({ db, box, modelLists, usage: usageLog }),
+    createModelsDoor({ db, box, modelLists, usage: usageLog, pools }),
   );
   app.use(TOOLS_PATH, featureGate(switches, Feature.Tools), tools);
   const agentTools = createAgentToolsDoor(runtime);

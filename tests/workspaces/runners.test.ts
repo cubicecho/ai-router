@@ -1,5 +1,7 @@
 import { ErrorCode } from '@cubicecho/server-kit/graphql';
 import { eq } from 'drizzle-orm';
+import { poolTargets } from '../../server/db/tables/pool-targets.ts';
+import { pools } from '../../server/db/tables/pools.ts';
 import { providers } from '../../server/db/tables/providers.ts';
 import { tasks } from '../../server/db/tables/tasks.ts';
 import { workspaceRunners } from '../../server/db/tables/workspace-runners.ts';
@@ -98,9 +100,14 @@ describe('setWorkspaceRunners', () => {
       workspace: 'work',
       runners: [{ harness: 'opencode', model: 'qwen3' }],
     });
-    expect(onOpenCode).toMatchObject({
+    expect(onOpenCode).toMatchObject({ code: ErrorCode.BadUserInput, message: 'There is no pool named "qwen3".' });
+    const noModel = await client.expectError(SET_RUNNERS, {
+      workspace: 'work',
+      runners: [{ harness: 'opencode', model: 'ollama/' }],
+    });
+    expect(noModel).toMatchObject({
       code: ErrorCode.BadUserInput,
-      message: 'A runner on opencode names its model <provider>/<model>, not "qwen3".',
+      message: 'A runner on opencode names its model <provider>/<model> or a pool, not "ollama/".',
     });
     const harness = await client.expectError(SET_RUNNERS, {
       workspace: 'work',
@@ -123,6 +130,27 @@ describe('setWorkspaceRunners', () => {
     expect(off).toMatchObject({
       code: ErrorCode.BadUserInput,
       message: 'The provider "ollama" is turned off: turn it on to pick its models.',
+    });
+  });
+
+  it('takes a pool that is on as the model of a runner on /v1, and refuses one turned off', async () => {
+    const [ollama] = await db.select().from(providers).where(eq(providers.name, 'ollama'));
+    const [pool] = await db.insert(pools).values({ name: 'fast' }).returning();
+    await db
+      .insert(poolTargets)
+      .values({ poolId: pool?.id ?? '', providerId: ollama?.id ?? '', model: 'qwen3', position: 0 });
+    const workspace = await set([{ harness: 'agent-core', model: 'fast' }]);
+    expect(workspace.runners).toEqual([
+      expect.objectContaining({ name: 'fast', harness: 'agent-core', model: 'fast' }),
+    ]);
+    await db.update(pools).set({ enabled: false });
+    const off = await client.expectError(SET_RUNNERS, {
+      workspace: 'work',
+      runners: [{ harness: 'opencode', model: 'fast' }],
+    });
+    expect(off).toMatchObject({
+      code: ErrorCode.BadUserInput,
+      message: 'The pool "fast" is turned off: turn it on to pick it.',
     });
   });
 

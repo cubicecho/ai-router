@@ -3,6 +3,7 @@ import { HttpStatus } from '@cubicecho/server-kit/http';
 import express from 'express';
 import { providers } from '../../server/db/tables/providers.ts';
 import { createModelsDoor, MODELS_PATH } from '../../server/models/door.ts';
+import { createPoolBalancer } from '../../server/pools/balancer.ts';
 import { createModelLists } from '../../server/providers/model-lists.ts';
 import { createUsageLog, type UsageLog } from '../../server/usage/log.ts';
 import { closeTestDb, createTestBox, createTestDb, portOf, resetTestDb, type TestDb } from '../helpers.ts';
@@ -82,7 +83,10 @@ describe('the models door, /v1', () => {
     silentUrl = `http://127.0.0.1:${portOf(silent)}/v1`;
     const modelLists = createModelLists(box, { timeoutSeconds: LIST_TIMEOUT_SECONDS });
     usage = createUsageLog(db);
-    const app = express().use(MODELS_PATH, createModelsDoor({ db, box, modelLists, usage }));
+    const app = express().use(
+      MODELS_PATH,
+      createModelsDoor({ db, box, modelLists, usage, pools: createPoolBalancer() }),
+    );
     server = app.listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
     base = `http://127.0.0.1:${portOf(server)}`;
