@@ -34,6 +34,7 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
   let listening: Server;
   let base: string;
   let localId: string;
+  let remoteId: string;
 
   beforeAll(async () => {
     db = await createTestDb();
@@ -71,6 +72,7 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
       throw new Error('The fixtures were not inserted.');
     }
     localId = local.id;
+    remoteId = remote.id;
     await db.insert(workspaceServers).values([
       { workspaceId: alpha.id, serverId: local.id },
       { workspaceId: alpha.id, serverId: remote.id },
@@ -277,6 +279,41 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
           argument: { name: 'id', value: '' },
         }),
       ).rejects.toThrow(/no resource/);
+    });
+
+    it('leaves out a server turned off, its tools, prompts, resources and instructions, until it is on again', async () => {
+      /**
+       * Turns the remote server on or off.
+       *
+       * @param enabled - Whether it is on.
+       */
+      const turnRemote = async (enabled: boolean): Promise<void> => {
+        await db.update(servers).set({ enabled }).where(eq(servers.id, remoteId));
+      };
+      await turnRemote(false);
+      try {
+        const off = await connect({ fetch: (request) => fetch(request) }, { url: `${base}/mcp/w/alpha` });
+        const { tools } = await off.listTools();
+        const { prompts } = await off.listPrompts();
+        const { resources } = await off.listResources();
+        const instructions = off.getInstructions() ?? '';
+        const refused = await off.callTool({ name: 'remote__echo', arguments: { text: 'hi' } });
+        await off.close();
+        expect(tools.map(({ name }) => name).sort()).toEqual([
+          'local__ask',
+          'local__echo',
+          'local__link',
+          'local__secret',
+        ]);
+        expect(prompts.map(({ name }) => name)).toEqual(['local__greet']);
+        expect(resources.map(({ uri }) => uri)).toEqual([`local__${NOTES_URI}`]);
+        expect(instructions).not.toContain('## remote');
+        expect(refused.isError).toBe(true);
+      } finally {
+        await turnRemote(true);
+      }
+      const on = await client.callTool({ name: 'remote__echo', arguments: { text: 'again' } });
+      expect(textOf(on)).toBe('http: again');
     });
 
     it('restarts a command once its row changes', async () => {

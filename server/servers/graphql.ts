@@ -1,5 +1,6 @@
 import { type McpServerConfig, probe } from '@cubicecho/agent-mcp-pool';
 import { notFound } from '@cubicecho/server-kit/graphql';
+import type { WriteHookPayload } from '@vantreeseba/drizzle-graphql';
 import { eq } from 'drizzle-orm';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
 import { version } from '../config.ts';
@@ -14,6 +15,7 @@ import type { SealedEntries } from '../secrets/secret-box.ts';
 import { CHILD_ENV, CLIENT_NAME, poolRowOf, UnreachableServerError } from '../tools/server-rows.ts';
 import type { ServerRuntime } from '../tools/server-runtime.ts';
 import { extendTryIt } from './try-it.ts';
+import { refuseTurnedOff } from './turned-off.ts';
 
 const SERVERS_SDL = parse(`
   extend type Server {
@@ -63,7 +65,7 @@ const SERVERS_SDL = parse(`
     setServerHeaders(id: UUID!, headers: [SecretEntryInput!]!): Server!
     "Connects to a server as it is saved, lists its tools, and hangs up."
     testServer(id: ID!): ServerTest!
-    "Closes the server's connection and child in the app's pool, so the next request that needs it starts it afresh."
+    "Closes the server's connection and child in the app's pool, so the next request that needs it starts it afresh. Refused while it is turned off."
     restartServer(id: UUID!): ServerRuntime!
   }
 
@@ -195,13 +197,34 @@ async function testServer({ db, box }: GraphQLContext, id: string): Promise<Serv
  * @param context - The request's context.
  * @param id - The server.
  * @returns Its runtime after the restart.
+ * @throws NOT_FOUND when there is no such server, and CONFLICT when it is turned off.
  */
 async function restartServer({ db, serverRuntimes }: GraphQLContext, id: string): Promise<ServerRuntime> {
-  const [row] = await db.select({ id: servers.id }).from(servers).where(eq(servers.id, id));
+  const [row] = await db
+    .select({ id: servers.id, name: servers.name, enabled: servers.enabled })
+    .from(servers)
+    .where(eq(servers.id, id));
   if (row === undefined) {
     throw notFound('Server not found.');
   }
+  refuseTurnedOff(row);
   return serverRuntimes.restart(row.id);
+}
+
+/**
+ * Closes the instances of the servers a write turned off, once it has committed: the pooled one and every session
+ * handle's. A server turned on again needs nothing, since the next request that needs it starts it.
+ *
+ * @param payload - The write: its rows, each with its id and whether it is on, and the resolver's context.
+ */
+function closeTurnedOff({ rows, context, onCommit }: WriteHookPayload): void {
+  const { serverRuntimes }: GraphQLContext = context;
+  const ids: string[] = rows
+    .filter((row: Pick<Server, 'enabled'>) => !row.enabled)
+    .map((row: Pick<Server, 'id'>) => row.id);
+  onCommit(async () => {
+    await Promise.all(ids.map((id) => serverRuntimes.restart(id)));
+  });
 }
 
 /**
@@ -237,12 +260,20 @@ function extendServers(schema: GraphQLSchema): GraphQLSchema {
   return extendTryIt(extended);
 }
 
-/** Servers in the schema: generated CRUD without the sealed env and headers, and the mutations that set them. */
+/**
+ * Servers in the schema: generated CRUD without the sealed env and headers, and the mutations that set them. A write
+ * that turns a server off closes its instances.
+ */
 export const serversGraphQL: SchemaExtension = {
   concept: 'servers',
   hiddenColumns: { servers: ['envSealed', 'headersSealed'] },
   handWrittenTables: [],
-  writeHooks: {},
+  writeHooks: {
+    servers: {
+      update: { after: closeTurnedOff, columns: ['id', 'enabled'] },
+      updateMany: { after: closeTurnedOff, columns: ['id', 'enabled'] },
+    },
+  },
   constraintMessages: {
     uq_servers_name: 'A server with that name already exists.',
     ck_servers_reach: 'A url server needs its url, and a command server its command.',
