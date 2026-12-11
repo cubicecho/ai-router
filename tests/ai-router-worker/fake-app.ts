@@ -6,6 +6,7 @@ import {
   type Assignment,
   type ChannelMessage,
   type ChatMessage,
+  type ClaimAnswer,
   Harness,
   type Hello,
   helloSchema,
@@ -183,7 +184,14 @@ export async function startFakeApp(): Promise<FakeApp> {
       if (assignment === undefined) {
         response.writeHead(204).end();
       } else {
-        response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(assignment));
+        // On the wire, the doors are paths on the app: the worker puts them back under the address it dialed.
+        const { modelsUrl, mcpUrl, ...answer } = assignment;
+        const claimAnswer: ClaimAnswer = {
+          ...answer,
+          modelsPath: modelsUrl.slice(app.url.length),
+          mcpPath: mcpUrl.slice(app.url.length),
+        };
+        response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(claimAnswer));
       }
     } else if (request.method === 'POST' && runDoor !== null) {
       const [, runId = '', door] = runDoor;

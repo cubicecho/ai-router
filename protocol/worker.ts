@@ -155,8 +155,11 @@ export const channelMessageSchema = z.discriminatedUnion('type', [
 ]);
 export type ChannelMessage = z.infer<typeof channelMessageSchema>;
 
+/** A path on the app, such as `/v1/w/work`. The worker puts it under the address it reaches the app at. */
+const appPathSchema = z.string().startsWith('/');
+
 /** `POST /workers/:workerId/claim`'s answer: one task to run. 204 means there is none. */
-export const assignmentSchema = z.object({
+export const claimAnswerSchema = z.object({
   runId: z.string().min(1),
   taskId: z.string().min(1),
   workspace: z.string().min(1),
@@ -166,15 +169,27 @@ export const assignmentSchema = z.object({
   systemPrompt: z.string().nullable(),
   /** The task's conversation so far, ending with the newest user message. */
   messages: z.array(chatMessageSchema),
-  /** `<app>/v1/w/<workspace>`: where `agent-core` and opencode call models, each as `<provider>/<model>`, counted to the workspace. */
-  modelsUrl: z.url(),
-  /** `<app>/mcp/w/<workspace>`: the workspace's tools. */
-  mcpUrl: z.url(),
+  /** `/v1/w/<workspace>`: where `agent-core` and opencode call models, each as `<provider>/<model>`, counted to the workspace. */
+  modelsPath: appPathSchema,
+  /** `/mcp/w/<workspace>`: the workspace's tools. */
+  mcpPath: appPathSchema,
   /**
    * What the last run's `finish` returned; for `claude` and `opencode`, the session to resume. Null for such a run on
    * another worker than the task's last one of that harness, since the session lives on that worker.
    */
   harnessSession: z.string().nullable(),
+});
+export type ClaimAnswer = z.infer<typeof claimAnswerSchema>;
+
+/**
+ * A claimed task as the worker runs it, and hands to a harness's child: the claim's answer, its paths put under the
+ * address the worker reaches the app at (`AI_ROUTER_URL`), so a run calls the app the same way its worker does.
+ */
+export const assignmentSchema = claimAnswerSchema.omit({ modelsPath: true, mcpPath: true }).extend({
+  /** `<app>/v1/w/<workspace>`. */
+  modelsUrl: z.url(),
+  /** `<app>/mcp/w/<workspace>`. */
+  mcpUrl: z.url(),
 });
 export type Assignment = z.infer<typeof assignmentSchema>;
 

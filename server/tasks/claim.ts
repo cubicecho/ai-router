@@ -1,5 +1,5 @@
 import { and, count, eq, isNull, sql } from 'drizzle-orm';
-import { type Assignment, type Harness, SESSION_HARNESSES } from '../../protocol/worker.ts';
+import { type ClaimAnswer, type Harness, SESSION_HARNESSES } from '../../protocol/worker.ts';
 import { runs } from '../db/tables/runs.ts';
 import { tasks } from '../db/tables/tasks.ts';
 import { workers } from '../db/tables/workers.ts';
@@ -66,7 +66,7 @@ const pickTask = (workerId: string, online: readonly string[], graceMs: number, 
  * @param workerId - The worker claiming.
  * @returns The assignment, or undefined when there is no task it may take, it is at its limit, or it is unknown.
  */
-export async function claimTask(runtime: TaskRuntime, workerId: string): Promise<Assignment | undefined> {
+export async function claimTask(runtime: TaskRuntime, workerId: string): Promise<ClaimAnswer | undefined> {
   const claimed = await runtime.db.transaction(async (tx) => {
     // Locks the worker, so its own claims run one at a time and its limit holds.
     const [worker] = await tx.select().from(workers).where(eq(workers.id, workerId)).for('update');
@@ -123,9 +123,10 @@ export async function claimTask(runtime: TaskRuntime, workerId: string): Promise
     model: candidate.model,
     systemPrompt: candidate.systemPrompt,
     messages,
-    // Under the workspace, so the run's model calls are counted to it.
-    modelsUrl: `${runtime.publicUrl}/v1/w/${encodeURIComponent(candidate.slug)}`,
-    mcpUrl: `${runtime.publicUrl}/mcp/w/${encodeURIComponent(candidate.slug)}`,
+    // Under the workspace, so the run's model calls are counted to it. Paths: the worker puts them under the address
+    // it reaches the app at.
+    modelsPath: `/v1/w/${encodeURIComponent(candidate.slug)}`,
+    mcpPath: `/mcp/w/${encodeURIComponent(candidate.slug)}`,
     harnessSession: candidate.harnessSession,
   };
 }
