@@ -1,6 +1,7 @@
 # A workspace's tools: `/mcp/w/<workspace>`
 
-Each workspace has one MCP endpoint that offers the tools of the servers the workspace allows, and nothing else (the
+Each workspace has one MCP endpoint that offers the tools, prompts and resources of the servers the workspace allows,
+and nothing else (the
 tasks' and agents' tools are on root `/mcp`). Point any MCP client at it. There is no auth: use it only on a network
 you trust.
 
@@ -15,7 +16,11 @@ claude mcp add --transport http ai-router-default http://<host>:3000/mcp/w/defau
   (per request, `server/discover` for liveness) and a 2025-era client (the `initialize` handshake, served without
   sessions). A 2025-era client can't be asked questions mid-call and its `notifications/cancelled` does not stop a
   running call; a 2026-07-28 client cancels by ending its request.
-- **Methods:** `tools/list` and `tools/call`. No prompts or resources yet.
+- **Methods:** `tools/list` and `tools/call`; `prompts/list` and `prompts/get`; `resources/list`,
+  `resources/templates/list` and `resources/read`. Not yet: subscriptions, completions, list-changed notifications
+  and the servers' instructions.
+- **Capabilities:** `tools` always. `prompts` and `resources` only when one of the workspace's servers that is
+  connected declared them; without them the methods answer "method not found".
 
 ## Tool names
 
@@ -27,6 +32,20 @@ may not split back at the first `__`. A call goes to the server that offers the 
 allow is never reached, even by a name a client remembers.
 
 A server that fails to start or connect is left out of the list until it works again; its error is in the app's log.
+
+## Prompt names and resource URIs
+
+They carry their server the same way, but are never cut or changed: a prompt is `<server>__<prompt>`
+(`github__review`), and a resource's URI is `<server>__<uri>` (`files__file:///notes.md`), as is a template's
+`uriTemplate`, so a URI expanded from it reads back from the same server. A get or read goes to the workspace's server
+whose name is in front (the longest, if two match); a name no server of the workspace is in front of is refused with
+invalid params, so another workspace's server is never reached.
+
+What reads back is namespaced too: the `uri` of each of `resources/read`'s contents, and in a `tools/call` result the
+`uri` of every `resource_link` and embedded `resource`, so a client can read a link straight back through the door.
+A tool's `structuredContent` is left as the server gave it.
+
+A server whose listing fails is left out of that listing; its error is in the app's log.
 
 ## What a server can be
 

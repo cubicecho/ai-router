@@ -27,8 +27,10 @@ export type ToolsDoor = Router & {
 };
 
 /**
- * Builds a workspace's MCP door: one Streamable HTTP endpoint serving both protocol eras, whose tools are the tools of
- * the workspace's servers, each as `<server>__<tool>`. A call goes to the server that owns the tool.
+ * Builds a workspace's MCP door: one Streamable HTTP endpoint serving both protocol eras, whose tools, prompts and
+ * resources are the workspace's servers', each as `<server>__<tool>`, `<server>__<prompt>` and `<server>__<uri>`. A
+ * call, get or read goes to the server whose name is in front. Prompts and resources are declared only when one of
+ * the workspace's servers declared them.
  *
  * @param deps - The database and the secret box.
  * @returns The router, mounted at {@link TOOLS_PATH}, with `close` for shutdown.
@@ -42,15 +44,33 @@ export function createToolsDoor({ db, box }: ToolsDoorDeps): ToolsDoor {
     name: CLIENT_NAME,
     version: version(),
     capabilities: { tools: {} },
-    register: (mcp, request) => {
+    register: async (mcp, request) => {
       const workspaceId = request.nodeRequest === undefined ? undefined : workspaceOf.get(request.nodeRequest);
       if (workspaceId === undefined) {
         return;
       }
-      mcp.server.setRequestHandler('tools/list', async () => ({ tools: await workspaceTools.list(workspaceId) }));
-      mcp.server.setRequestHandler('tools/call', (call, ctx) =>
-        workspaceTools.call(workspaceId, call.params.name, call.params.arguments, ctx.mcpReq.signal),
+      const offer = await workspaceTools.open(workspaceId);
+      const server = mcp.server;
+      server.registerCapabilities(offer.capabilities);
+      server.setRequestHandler('tools/list', () => ({ tools: offer.listTools() }));
+      server.setRequestHandler('tools/call', (call, ctx) =>
+        offer.callTool(call.params.name, call.params.arguments, ctx.mcpReq.signal),
       );
+      if (offer.capabilities.prompts !== undefined) {
+        server.setRequestHandler('prompts/list', async () => ({ prompts: await offer.listPrompts() }));
+        server.setRequestHandler('prompts/get', (get, ctx) =>
+          offer.getPrompt(get.params.name, get.params.arguments, ctx.mcpReq.signal),
+        );
+      }
+      if (offer.capabilities.resources !== undefined) {
+        server.setRequestHandler('resources/list', async () => ({ resources: await offer.listResources() }));
+        server.setRequestHandler('resources/templates/list', async () => ({
+          resourceTemplates: await offer.listResourceTemplates(),
+        }));
+        server.setRequestHandler('resources/read', (read, ctx) =>
+          offer.readResource(read.params.uri, ctx.mcpReq.signal),
+        );
+      }
     },
   });
   const mcp = createMcpHttpHandler(factory, { maxRequestBodyBytes: TOOLS_DEFAULTS.maxRequestBodyBytes }, (error) =>
