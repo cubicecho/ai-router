@@ -31,8 +31,10 @@ type AttachState = (typeof AttachState)[keyof typeof AttachState];
 
 /** What an attached terminal is given. */
 export interface AttachedTerminalProps {
-  /** The `claude` run whose terminal it is. */
+  /** The run whose terminal it is. */
   runId: string;
+  /** What the terminal is called: Claude Code, or opencode. */
+  terminalName: string;
   /** The run it followed before this one, when a later run took the terminal over while it was open. */
   tookOverFrom: string | null;
 }
@@ -60,7 +62,7 @@ function measureCell(host: HTMLElement): { width: number; height: number } {
  * A run's terminal, live, that a person types into: what the run printed (the recent part first), then what it
  * prints; each key sent to it, and the box's size whenever it changes.
  */
-export function AttachedTerminal({ runId, tookOverFrom }: AttachedTerminalProps) {
+export function AttachedTerminal({ runId, terminalName, tookOverFrom }: AttachedTerminalProps) {
   const host = useRef<HTMLDivElement | null>(null);
   const [state, setState] = useState<AttachState>(AttachState.Connecting);
   const [problem, setProblem] = useState<AttachAnswer | null>(null);
@@ -139,7 +141,7 @@ export function AttachedTerminal({ runId, tookOverFrom }: AttachedTerminalProps)
         {state === AttachState.Connecting ? 'Attaching…' : null}
         {state === AttachState.Attached
           ? tookOverFrom === null
-            ? 'Attached. What you type goes straight to Claude Code.'
+            ? `Attached. What you type goes straight to ${terminalName}.`
             : 'A later run took this terminal over. You are attached to it now.'
           : null}
         {state === AttachState.Ended ? 'The terminal closed: the worker let it go.' : null}

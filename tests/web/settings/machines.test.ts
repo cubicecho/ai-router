@@ -46,22 +46,28 @@ describe('takeoverOf', () => {
   const run = (id: string, taskId: string, harness = 'claude', terminalOpen = true) => ({
     id,
     harness,
+    status: 'running',
     terminalOpen,
     task: { id: taskId },
   });
 
   it('finds the running claude run of the same task that took the terminal over', () => {
-    const attached = { runId: 'r1', taskId: 't1' };
+    const attached = { runId: 'r1', harness: 'claude', taskId: 't1' };
     expect(takeoverOf(attached, [run('r1', 't1')])).toBeUndefined();
     expect(takeoverOf(attached, [run('r9', 't2'), run('r2', 't1')])).toBe('r2');
   });
 
   it('skips a run whose terminal is not open, or that is not claude', () => {
-    const attached = { runId: 'r1', taskId: 't1' };
+    const attached = { runId: 'r1', harness: 'claude', taskId: 't1' };
     expect(takeoverOf(attached, [run('r2', 't1', 'claude', false), run('r3', 't1', 'agent-core')])).toBeUndefined();
   });
 
+  it('follows a later running opencode run of the task, whose TUI opens once Attach sends its size', () => {
+    const attached = { runId: 'r1', harness: 'opencode', taskId: 't1' };
+    expect(takeoverOf(attached, [run('r2', 't1', 'opencode', false)])).toBe('r2');
+  });
+
   it('follows nothing for a run whose task was not read', () => {
-    expect(takeoverOf({ runId: 'r1', taskId: null }, [run('r2', 't1')])).toBeUndefined();
+    expect(takeoverOf({ runId: 'r1', harness: 'claude', taskId: null }, [run('r2', 't1')])).toBeUndefined();
   });
 });

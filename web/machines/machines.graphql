@@ -20,7 +20,8 @@ query Machines {
     workerId
     model
     harness
-    # Whether Attach can reach its Claude Code.
+    status
+    # Whether Attach can reach its terminal: Claude Code, or opencode's TUI once someone attached.
     terminalOpen
     task {
       id
