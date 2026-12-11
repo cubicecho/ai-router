@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BOTH_ERAS, type Client } from '@cubicecho/mcp-host/testing';
-import { AgentTool } from '../../server/agent-tools/vocabulary.ts';
+import { AgentTool, McpTaskStatus } from '../../server/agent-tools/vocabulary.ts';
 import { AGENTS_SERVER_NAME } from '../../server/consts.ts';
 import { ensureAgentsServer } from '../../server/servers/builtin.ts';
 import { namespaced } from '../../server/tools/namespace.ts';
+import { connectTasksClient } from '../agent-tools/tasks-client.ts';
 import { closeTestDb, createTestDb, type TestDb } from '../helpers.ts';
 import { startTestApp, type TestApp } from '../tasks/fixtures.ts';
 import { createWorkspace, gql, readTask, setRunners, transcriptOf } from './graphql.ts';
@@ -134,6 +135,37 @@ describe.each(BOTH_ERAS)('end to end through the built-in agents server, %s era'
       const offered = tools.map((tool) => tool.function.name);
       expect(offered).toContain(ECHO_TOOL);
       expect(offered.some((name) => name.includes(AgentTool.Run))).toBe(false);
+    },
+    2 * TASK_TIMEOUT_MS,
+  );
+});
+
+describe('end to end through the built-in agents server, for a client that takes MCP tasks', () => {
+  it(
+    'answers run_agent with a task handle, which tasks/get follows to the answer',
+    async () => {
+      const client = await connectTasksClient(
+        { fetch: (request) => fetch(request) },
+        { url: `${app.base}/mcp/w/boss`, runTool: RUN_TOOL },
+      );
+      const started = await client.runAgent({ agent: 'code/model-1', message: 'Answer.' });
+      expect(started).toMatchObject({ resultType: 'task', status: McpTaskStatus.Working });
+      const taskId = String(started.taskId);
+      const done = await vi.waitFor(
+        async () => {
+          const got = await client.get(taskId);
+          if (got.status === McpTaskStatus.Working) {
+            throw new Error('Still working.');
+          }
+          return got;
+        },
+        { timeout: TASK_TIMEOUT_MS, interval: 100 },
+      );
+      await client.close();
+      expect(done, `The worker said:\n${workerOutput}`).toMatchObject({
+        status: McpTaskStatus.Completed,
+        result: { isError: false, content: [{ type: 'text', text: expect.stringMatching(/^Answer \d+$/) }] },
+      });
     },
     2 * TASK_TIMEOUT_MS,
   );

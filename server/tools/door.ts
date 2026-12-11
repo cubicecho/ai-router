@@ -61,8 +61,9 @@ export type ToolsDoor = Router & {
  * call, get, read or completion goes to the server whose name is in front. Prompts, resources and completions are
  * declared only when one of the workspace's servers declared them. Its instructions are the connected servers' own, a `## <server>` section
  * each. The built-in `agents` server, when the workspace has it on, is served in-process: its tools are called
- * directly, never dialled. A server isolated by handle gives each client an instance of its own through `<server>__open_session`
- * (`session-handles.ts`).
+ * directly, never dialled, and the door declares MCP's Tasks extension (`io.modelcontextprotocol/tasks`), so a client
+ * that declared it gets a task handle from `agents__run_agent` and follows it with `tasks/*`. A server isolated by
+ * handle gives each client an instance of its own through `<server>__open_session` (`session-handles.ts`).
  *
  * A 2025-era client is served in a session, bound to the workspace it opened it through. A question a server asks in
  * the middle of a call goes to the client whose call caused it: on that call's stream for a 2025-era client, as
@@ -85,8 +86,11 @@ export function createToolsDoor(
   const questions = createQuestionRelay(questionWaitMs);
   /** What the route readied for a request, read back by the server built for it. */
   const offerOf = new WeakMap<object, WorkspaceOffer>();
-  /** A server factory per merged instructions: an instance's instructions are fixed when it is built. */
-  const factories = new Map<string | undefined, McpServerFactory>();
+  /**
+   * A server factory per merged instructions and extensions: an instance's instructions and extensions are fixed when
+   * it is built.
+   */
+  const factories = new Map<string, McpServerFactory>();
 
   /**
    * Fills an instance with what the request's workspace offers. A 2025-era session's instance is filled once, from the
@@ -111,12 +115,13 @@ export function createToolsDoor(
     server.setRequestHandler('tools/call', (call, ctx) => {
       const { name, arguments: args } = call.params;
       const serving = offer();
-      const canAsk = asksForms(server.getClientCapabilities());
+      const client = server.getClientCapabilities();
+      const canAsk = asksForms(client);
       if (isLegacy) {
         const onElicit = canAsk
           ? askOnSession((question, signal) => ctx.mcpReq.elicitInput(question, { signal, timeout: questionWaitMs }))
           : undefined;
-        return serving.callTool(name, args, ctx.mcpReq.signal, onElicit);
+        return serving.callTool(name, args, ctx.mcpReq.signal, onElicit, client);
       }
       // Raw, as the door sets no `requestState` hook: `questions.ts` looks it up, so a forged one finds nothing.
       const requestState = ctx.mcpReq.requestState();
@@ -127,7 +132,7 @@ export function createToolsDoor(
         inputResponses: ctx.mcpReq.inputResponses,
       };
       return questions.call(serving.workspaceId, name, round, (onElicit, signal) =>
-        serving.callTool(name, args, signal, onElicit),
+        serving.callTool(name, args, signal, onElicit, client),
       );
     });
     if (opened.capabilities.prompts !== undefined) {
@@ -156,13 +161,15 @@ export function createToolsDoor(
   };
 
   /**
-   * Finds the factory of servers that tell clients these instructions, building it the first time.
+   * Finds the factory of servers that tell clients an offer's instructions and declare its extensions, building it the
+   * first time.
    *
-   * @param instructions - The workspace's merged instructions.
+   * @param offer - The workspace's offer.
    * @returns The factory.
    */
-  const factoryFor = (instructions: string | undefined): McpServerFactory => {
-    const kept = factories.get(instructions);
+  const factoryFor = ({ instructions, extensions }: WorkspaceOffer): McpServerFactory => {
+    const key = JSON.stringify([instructions ?? null, extensions.map(({ id }) => id)]);
+    const kept = factories.get(key);
     if (kept !== undefined) {
       return kept;
     }
@@ -175,9 +182,10 @@ export function createToolsDoor(
       version: version(),
       capabilities: { tools: {} },
       ...(instructions === undefined ? {} : { instructions }),
+      extensions: [...extensions],
       register,
     });
-    factories.set(instructions, factory);
+    factories.set(key, factory);
     return factory;
   };
 
@@ -238,7 +246,7 @@ export function createToolsDoor(
       }
       const offer = await workspaceTools.open(id);
       offerOf.set(request, offer);
-      chosen.set(request, factoryFor(offer.instructions));
+      chosen.set(request, factoryFor(offer));
       notifications.saw(offer);
       await notifications.holdListen(request.body, offer, (release) => {
         if (response.destroyed) {

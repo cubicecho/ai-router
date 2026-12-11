@@ -7,7 +7,7 @@ import {
   type ServerCapabilities,
   serversWith,
 } from '@cubicecho/agent-mcp-pool';
-import type { CallToolResult, Tool } from '@cubicecho/mcp-host';
+import type { CallToolResult, McpExtension, McpServer, Tool } from '@cubicecho/mcp-host';
 import { and, eq } from 'drizzle-orm';
 import { version } from '../config.ts';
 import type { DB } from '../db/client.ts';
@@ -39,18 +39,28 @@ import {
   withSessionTools,
 } from './session-handles.ts';
 
+/** What a client declared it takes, as the server instance serving its request read it. */
+export type ClientCapabilities = ReturnType<McpServer['server']['getClientCapabilities']>;
+
 /** A server the app serves itself, in-process, never dialled: the built-in `agents` server. */
 export interface InProcessServer {
   /** Its tools, by the names it gives them. */
   tools: readonly Tool[];
   /** What a workspace's merged instructions say of it, under its name. */
   instructions: string;
+  /** The protocol extensions its tools need, declared by the door of a workspace that has it on. */
+  extensions: readonly McpExtension[];
   /**
    * Calls one of its tools. A refusal or a failure is a result with `isError`.
    *
    * @returns The tool's result.
    */
-  call(name: string, args: unknown, signal: AbortSignal): Promise<CallToolResult>;
+  call(
+    name: string,
+    args: unknown,
+    signal: AbortSignal,
+    client: ClientCapabilities | undefined,
+  ): Promise<CallToolResult>;
 }
 
 /** What a workspace's tools are read from. */
@@ -109,6 +119,8 @@ export interface WorkspaceOffer extends WorkspacePrompts {
    * Undefined when none did.
    */
   instructions: string | undefined;
+  /** The protocol extensions the workspace's door declares: the built-in server's when it is on, else none. */
+  extensions: readonly McpExtension[];
   /**
    * The workspace's tools: its servers' as `<server>__<tool>`, the built-in server's among them when it is on. A
    * server isolated by handle adds `<server>__open_session` and `<server>__close_session`, and each of its tools
@@ -119,9 +131,16 @@ export interface WorkspaceOffer extends WorkspacePrompts {
    * Calls one of the workspace's tools. A failure is answered as a result with `isError`, never thrown. The URIs the
    * result links to or embeds come back as `<server>__<uri>`. A tool of a server isolated by handle runs on the
    * instance of the handle it names, which must have been opened through this workspace. A question its server asks
-   * goes to `onElicit` when the pool can tell it came from this call, and is declined otherwise.
+   * goes to `onElicit` when the pool can tell it came from this call, and is declined otherwise. The built-in server
+   * reads the calling `client`'s capabilities, to answer a client that takes MCP tasks with one.
    */
-  callTool(name: string, args: unknown, signal: AbortSignal, onElicit?: ElicitHandler): Promise<CallToolResult>;
+  callTool(
+    name: string,
+    args: unknown,
+    signal: AbortSignal,
+    onElicit?: ElicitHandler,
+    client?: ClientCapabilities,
+  ): Promise<CallToolResult>;
 }
 
 /** What a try's own instance is named by, in its pool key, so a log can tell it from a session handle's. */
@@ -517,15 +536,16 @@ export function createWorkspaceTools(
           ...declare('logging'),
         },
         instructions: instructionsOf(servers, isolated, agents),
+        extensions: agents === undefined || builtin === undefined ? [] : builtin.extensions,
         listTools: () => [...builtinToolsOf(agents), ...toolsOf(servers, isolated)],
-        callTool: async (name, args, signal, onElicit) => {
+        callTool: async (name, args, signal, onElicit, client) => {
           const asking = askingOf(signal, onElicit);
           try {
             // Routed among every server, so a longer name that starts like the built-in server's still wins.
             const routed = agents === undefined ? undefined : routeName(name, [agents, ...servers]);
             if (builtin !== undefined && routed !== undefined && routed.server.id === agents?.id) {
               runtimes.countCall(routed.server.id);
-              return await builtin.call(routed.name, args, signal);
+              return await builtin.call(routed.name, args, signal, client);
             }
             const session = routeName(name, isolatedServers);
             const isSessionTool = session?.name === OPEN_SESSION_TOOL || session?.name === CLOSE_SESSION_TOOL;

@@ -49,12 +49,12 @@ export function recordOffer(offer: WorkspaceOffer, log: ActivityLog, workspace: 
     return log.track(routed.server.id, call, run);
   };
 
-  const callTool: WorkspaceOffer['callTool'] = (name, args, signal, onElicit) =>
+  const callTool: WorkspaceOffer['callTool'] = (name, args, signal, onElicit, client) =>
     tracked(
       name,
       ActivityMethod.ToolsCall,
       (target) => ({ name: target, arguments: args }),
-      () => offer.callTool(name, args, signal, onElicit),
+      () => offer.callTool(name, args, signal, onElicit, client),
     );
   const getPrompt: WorkspaceOffer['getPrompt'] = (name, args, signal) =>
     tracked(

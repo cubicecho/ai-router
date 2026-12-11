@@ -10,7 +10,7 @@ import { TaskStatus } from '../tasks/vocabulary.ts';
 import type { InProcessServer } from '../tools/workspace-tools.ts';
 import { type McpTaskView, readMcpTask, type TaskAnchor } from './mcp-task.ts';
 import { type AgentTask, checkTask, continueTask, findTask, giveMessage, stopAgentTask } from './run-agent.ts';
-import { createTaskResult } from './tasks-extension.ts';
+import { createTaskResult, createTasksExtension, declaresTasks } from './tasks-extension.ts';
 import { AgentTool, McpTaskStatus } from './vocabulary.ts';
 
 // `list_agents` and `run_agent`: what root `/mcp` serves, and what the tools door serves in-process as the built-in
@@ -324,7 +324,8 @@ export const AGENT_TOOL_LIST: readonly Tool[] = Object.freeze([
 
 /**
  * Builds the built-in `agents` server, as the tools door serves it in-process: the two tools over a runtime, called
- * by name. Its clients don't take Tasks yet, so a start answers the task id at once.
+ * by name, and root `/mcp`'s Tasks extension for the door to declare. A client that declared the extension gets a task
+ * handle from `run_agent`; any other gets the task id at once.
  *
  * @param runtime - The runtime its tasks live in.
  * @param settings - The waits and what task results advertise.
@@ -334,7 +335,8 @@ export function createAgentsServer(runtime: TaskRuntime, settings: AgentToolsSet
   return {
     tools: AGENT_TOOL_LIST,
     instructions: AGENTS_SERVER_INSTRUCTIONS,
-    call: async (name, args, signal) => {
+    extensions: [createTasksExtension(runtime, settings)],
+    call: async (name, args, signal, client) => {
       if (name === AgentTool.List) {
         return listAgentsResult(runtime);
       }
@@ -345,7 +347,7 @@ export function createAgentsServer(runtime: TaskRuntime, settings: AgentToolsSet
       if (!parsed.success) {
         return said(`${AgentTool.Run}'s arguments don't fit: ${z.prettifyError(parsed.error)}`, undefined, true);
       }
-      return runAgentResult(runtime, settings, { takesTasks: false, signal }, parsed.data);
+      return runAgentResult(runtime, settings, { takesTasks: declaresTasks(client), signal }, parsed.data);
     },
   };
 }
