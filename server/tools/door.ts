@@ -16,6 +16,7 @@ import type { SecretBox } from '../secrets/secret-box.ts';
 import { askOnSession, asksForms, createQuestionRelay } from './questions.ts';
 import { CLIENT_NAME } from './server-rows.ts';
 import type { ServerRuntimes } from './server-runtime.ts';
+import type { ServerTrials } from './server-trials.ts';
 import { createWorkspaceTools, type WorkspaceOffer } from './workspace-tools.ts';
 
 /** Where the tools door is mounted; `:workspace` is the workspace's slug. */
@@ -32,10 +33,12 @@ export interface ToolsDoorDeps {
   box: SecretBox;
 }
 
-/** The `/mcp/w/<workspace>` router, its servers' runtimes, and how to close what it keeps open. */
+/** The `/mcp/w/<workspace>` router, its servers' runtimes and trials, and how to close what it keeps open. */
 export type ToolsDoor = Router & {
   /** Each server's runtime in the door's pool, and its restart: what `Server.runtime` and `restartServer` read. */
   runtimes: ServerRuntimes;
+  /** Lists and tries a server's tools, resources and prompts on the door's pool: what a server's page reads. */
+  trials: ServerTrials;
   /** Ends open MCP exchanges, then closes every server's connection and child. Called once, on shutdown. */
   close: () => Promise<void>;
 };
@@ -213,6 +216,7 @@ export function createToolsDoor({ db, box }: ToolsDoorDeps, overrides: Partial<T
 
   return Object.assign(router, {
     runtimes: workspaceTools.runtimes,
+    trials: workspaceTools.trials,
     close: async () => {
       questions.close();
       await mcp.close();

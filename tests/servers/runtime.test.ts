@@ -27,7 +27,7 @@ describe('Server.runtime and restartServer', () => {
   beforeAll(async () => {
     db = await createTestDb();
     tools = createWorkspaceTools({ db, box });
-    client = createClient(db, box, undefined, undefined, tools.runtimes);
+    client = createClient(db, box, undefined, undefined, tools);
   });
   afterAll(async () => {
     await tools.close();

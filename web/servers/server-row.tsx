@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import {
   DeleteServerDocument,
@@ -80,7 +81,8 @@ function runtimeOf(runtime: ServerRuntimeFieldsFragment): string {
 }
 
 /**
- * One server: what it is doing, how it is reached, the names of its secrets, and Test, Restart, Edit and Delete.
+ * One server: what it is doing, how it is reached, the names of its secrets, and Try (its page), Test, Restart, Edit
+ * and Delete.
  *
  * @param props - The server and its edit.
  * @returns The row, and the test's dialog.
@@ -146,6 +148,12 @@ export function ServerRow({ server, onEdit }: ServerRowProps) {
         }
         actionSlot={
           <>
+            <Button
+              variant="outline"
+              size="sm"
+              linkSlot={<Link to="/settings/servers/$id" params={{ id: server.id }} />}
+              content="Try"
+            />
             <Button variant="outline" size="sm" loading={test.isPending} onClick={runTest} content="Test" />
             <Button
               variant="outline"

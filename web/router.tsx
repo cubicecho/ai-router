@@ -96,6 +96,13 @@ const serversRoute = createRoute({
   component: lazyRouteComponent(() => import('@/routes/servers'), 'ServersRoute'),
 });
 
+/** One server's page: what it offers, to try by hand. Under Settings, so the MCP servers tab stays chosen. */
+const serverDetailRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'servers/$id',
+  component: lazyRouteComponent(() => import('@/routes/server-detail'), 'ServerDetailRoute'),
+});
+
 const machinesRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: 'machines',
@@ -137,7 +144,14 @@ export const router = createRouter({
         workspaceGeneralRoute,
         oldWorkspaceSettingsRoute,
       ]),
-      settingsRoute.addChildren([settingsIndexRoute, generalRoute, providersRoute, serversRoute, machinesRoute]),
+      settingsRoute.addChildren([
+        settingsIndexRoute,
+        generalRoute,
+        providersRoute,
+        serversRoute,
+        serverDetailRoute,
+        machinesRoute,
+      ]),
       ...movedRoutes,
       ...oldWorkspaceListRoutes,
     ]),

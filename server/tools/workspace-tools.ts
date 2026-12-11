@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import {
   type CallOptions,
   type ElicitHandler,
@@ -21,10 +22,12 @@ import { type NamedServer, namespaced, namespaceResultLinks, routeName } from '.
 import { type WorkspacePrompts, workspacePrompts } from './prompts-resources.ts';
 import { CHILD_ENV, CLIENT_NAME, exactEnvTransport, poolRowOf, UnreachableServerError } from './server-rows.ts';
 import { createServerRuntimes, type ServerRuntimes } from './server-runtime.ts';
+import { createServerTrials, type ServerTrials } from './server-trials.ts';
 import {
   CLOSE_SESSION_TOOL,
   clashesWithSessions,
   createHandleLedger,
+  handleKey,
   OPEN_SESSION_TOOL,
   SESSION_HANDLE_ARG,
   sessionInstructions,
@@ -60,6 +63,8 @@ export interface WorkspaceTools {
   open(workspaceId: string): Promise<WorkspaceOffer>;
   /** Each server's runtime in the pool, its open session handles counted, and its restart. */
   runtimes: ServerRuntimes;
+  /** Lists and tries a server's tools, resources and prompts on the pool, as a server's page does. */
+  trials: ServerTrials;
   /** Closes every server's connection and child, and every session handle. Called once, on shutdown. */
   close(): Promise<void>;
 }
@@ -91,6 +96,11 @@ export interface WorkspaceOffer extends WorkspacePrompts {
    */
   callTool(name: string, args: unknown, signal: AbortSignal, onElicit?: ElicitHandler): Promise<CallToolResult>;
 }
+
+/** What a try's own instance is named by, in its pool key, so a log can tell it from a session handle's. */
+const TRIAL_PREFIX = 'try_';
+/** Random bytes in a try's name: only enough that two tries at once never share an instance. */
+const TRIAL_BYTES = 9;
 
 /**
  * Words a failure for the client.
@@ -136,6 +146,8 @@ export function createWorkspaceTools(
       : { signal, onElicit, pauseTimeoutOnElicit: true, elicitTimeoutMs: questionWaitMs };
   /** Each isolated server's row as last read, as its handles' instances are dialled from it. */
   let isolatedRows = new Map<string, McpServerConfig>();
+  /** The instances tries opened of servers isolated by handle: each pool key, with its server and the try's name. */
+  const trialInstances = new Map<string, { serverId: string; name: string }>();
   // An expired handle's instance is closed by the next reconcile, which no longer loads it.
   const handles = createHandleLedger(settings, () => {
     pool.sync().catch((error: unknown) => console.error('[tools] closing an expired session failed:', error));
@@ -173,7 +185,13 @@ export function createWorkspaceTools(
         ? []
         : [{ ...config, id: key, slug: `session-${handle}`, label: `${config.label} (session)`, idleTimeoutMs: 0 }];
     });
-    return [...configs, ...sessions];
+    const tries = [...trialInstances].flatMap(([key, { serverId, name }]): McpServerConfig[] => {
+      const config = isolatedRows.get(serverId);
+      return config === undefined
+        ? []
+        : [{ ...config, id: key, slug: `trial-${name}`, label: `${config.label} (try)`, idleTimeoutMs: 0 }];
+    });
+    return [...configs, ...sessions, ...tries];
   };
 
   const pool = new McpPool({
@@ -205,6 +223,23 @@ export function createWorkspaceTools(
     closeServer: async (serverId) => {
       handles.closeServer(serverId);
       await pool.sync();
+    },
+  });
+
+  const trials = createServerTrials({
+    pool,
+    callTimeoutMs,
+    withOwnInstance: async (serverId, run) => {
+      const name = `${TRIAL_PREFIX}${randomBytes(TRIAL_BYTES).toString('base64url')}`;
+      const key = handleKey(serverId, name);
+      trialInstances.set(key, { serverId, name });
+      try {
+        await pool.sync();
+        return await run(key);
+      } finally {
+        trialInstances.delete(key);
+        await pool.sync();
+      }
     },
   });
 
@@ -422,6 +457,8 @@ export function createWorkspaceTools(
     },
 
     runtimes,
+
+    trials,
 
     close: () => {
       handles.clear();
