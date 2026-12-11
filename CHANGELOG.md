@@ -1,3 +1,13 @@
+# [0.40.0](https://github.com/cubicecho/ai-router/compare/v0.39.0...v0.40.0) (2026-12-11)
+
+
+### Features
+
+* **providers:** turn a provider on and off, and send sealed headers of its own ([2768ff7](https://github.com/cubicecho/ai-router/commit/2768ff72887b2b14613113030de7ac34356f9406)), closes [#119](https://github.com/cubicecho/ai-router/issues/119)
+* **servers:** paste a config when adding a server ([e631d1f](https://github.com/cubicecho/ai-router/commit/e631d1ff34b4a01af9b6b6c48101fc69b1d9c7f3))
+* **servers:** read a pasted MCP config into server fields ([32f874b](https://github.com/cubicecho/ai-router/commit/32f874b900daf9b2a4086dda8a0070618f6e0309))
+* **web:** a provider's on switch and its headers on the Providers page ([da98e1e](https://github.com/cubicecho/ai-router/commit/da98e1e48323d67188d74c2b1b29427ea6dd5eda)), closes [#119](https://github.com/cubicecho/ai-router/issues/119)
+
 # [0.39.0](https://github.com/cubicecho/ai-router/compare/v0.38.0...v0.39.0) (2026-12-11)
 
 
