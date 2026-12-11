@@ -1,3 +1,11 @@
+# [0.39.0](https://github.com/cubicecho/ai-router/compare/v0.38.0...v0.39.0) (2026-12-11)
+
+
+### Features
+
+* **models:** keep provider model lists for a minute, say why one is skipped, and serve llama.cpp's /props ([075eaeb](https://github.com/cubicecho/ai-router/commit/075eaebc2c2fccf59bbe45ab8852c0c607b30ba4))
+* **web:** show each provider's models on /v1, or why it is left out ([fe753cb](https://github.com/cubicecho/ai-router/commit/fe753cb672bd829c6064d89f9a71cfd14504b0e8))
+
 # [0.38.0](https://github.com/cubicecho/ai-router/compare/v0.37.0...v0.38.0) (2026-12-11)
 
 
