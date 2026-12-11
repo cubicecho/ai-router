@@ -2,8 +2,12 @@
 // without a browser.
 
 /** The harnesses a runner can run on, in the order the page shows them. */
-export const HARNESSES = ['claude', 'agent-core'] as const;
+export const HARNESSES = ['claude', 'agent-core', 'opencode'] as const;
 export type HarnessValue = (typeof HARNESSES)[number];
+
+/** The harnesses that call models on the app's `/v1`, so a runner on one names its model `<provider>/<model>`. */
+export const ROUTER_MODEL_HARNESSES = ['agent-core', 'opencode'] as const satisfies readonly HarnessValue[];
+export type RouterModelHarness = (typeof ROUTER_MODEL_HARNESSES)[number];
 
 /** What `claude` runs when a worker offers it with no list of its own: Claude Code's `--model` names. */
 export const CLAUDE_MODELS = ['sonnet', 'opus', 'haiku'] as const;
@@ -71,7 +75,7 @@ export function pickOf(key: string): RunnerPick | null {
 }
 
 /**
- * A workspace model as `/v1` and an `agent-core` runner name it.
+ * A workspace model as `/v1`, and an `agent-core` or `opencode` runner, name it.
  *
  * @param providerName - The provider's name.
  * @param model - The provider's own name for the model.
@@ -82,7 +86,7 @@ export function workspaceModelName(providerName: string, model: string): string 
 }
 
 /**
- * The provider an `agent-core` model names: what comes before its first slash.
+ * The provider a model on `/v1` names: what comes before its first slash.
  *
  * @param model - `<provider>/<model>`.
  * @returns The provider's name, or null when it names none.
@@ -135,6 +139,23 @@ export function harnessScope(workers: readonly WorkerChoice[], harness: HarnessV
     return { isOffered: true, models: null };
   }
   return { isOffered: offers.length > 0, models: new Set(offers.flatMap(({ models }) => models)) };
+}
+
+/**
+ * A provider's models as `/v1` names them, narrowed to what the workers in scope name when they name any.
+ *
+ * @param providerName - The provider.
+ * @param models - The provider's own names for its models, as it listed them.
+ * @param scope - What the workers in scope run on the harness.
+ * @returns The models, none when no worker offers the harness.
+ */
+export function routerModelsOf(providerName: string, models: readonly string[], scope: HarnessScope): string[] {
+  if (!scope.isOffered) {
+    return [];
+  }
+  return models
+    .map((model) => workspaceModelName(providerName, model))
+    .filter((model) => scope.models === null || scope.models.has(model));
 }
 
 /**

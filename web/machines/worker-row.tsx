@@ -5,7 +5,7 @@ import { Monitor } from '@/components/ui/icons';
 import { StatusBadge, type StatusLook } from '@/components/ui/status-badge';
 import { formatAgo, formatCount, joinStats } from '@/lib/format';
 import { harnessesOf, harnessText, workspacesOf } from '@/machines/worker-facts';
-import { canAttach } from '@/terminal/attach-client';
+import { canAttach, terminalNameOf } from '@/terminal/attach-client';
 
 /** One worker, as the Machines query answers it. */
 export type MachineWorker = MachinesQuery['machines'][number]['workers'][number];
@@ -26,7 +26,7 @@ export interface WorkerRowProps {
   runs: readonly RunningRun[];
   /** The time ages are counted from, in epoch milliseconds. */
   now: number;
-  /** Opens Attach on one of its runs: a `claude` run with its Claude Code open. */
+  /** Opens Attach on one of its runs: a `claude` run with its Claude Code open, or a running `opencode` one. */
   onAttach: (run: RunningRun) => void;
 }
 
@@ -49,8 +49,8 @@ function factsOf(worker: MachineWorker, running: number, now: number): string {
 }
 
 /**
- * One worker: online or not, its facts, its harnesses and their models, and the tasks it is running, each `claude`
- * one with Attach while its terminal is open.
+ * One worker: online or not, its facts, its harnesses and their models, and the tasks it is running, with Attach on
+ * each one whose terminal it reaches.
  *
  * @param props - The worker, its runs, the time, and what Attach does.
  * @returns The row.
@@ -81,7 +81,7 @@ export function WorkerRow({ worker, runs, now, onAttach }: WorkerRowProps) {
                     iconSlot={<Monitor />}
                     content="Attach"
                     aria-label={`Attach to “${title}”`}
-                    hint="Open its Claude Code terminal, live, to watch and type into."
+                    hint={`Open its ${terminalNameOf(run.harness)} terminal, live, to watch and type into.`}
                     onClick={() => onAttach(run)}
                   />
                 ) : null}
