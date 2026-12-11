@@ -1,0 +1,3 @@
+CREATE UNIQUE INDEX "uq_servers_builtin" ON "servers" ("kind") WHERE "kind" = 'builtin';--> statement-breakpoint
+ALTER TABLE "servers" DROP CONSTRAINT "ck_servers_kind", ADD CONSTRAINT "ck_servers_kind" CHECK ("kind" in ('url', 'command', 'builtin'));--> statement-breakpoint
+ALTER TABLE "servers" DROP CONSTRAINT "ck_servers_reach", ADD CONSTRAINT "ck_servers_reach" CHECK (("kind" = 'url' and "url" is not null) or ("kind" = 'command' and "command" is not null) or ("kind" = 'builtin' and "url" is null and "command" is null));

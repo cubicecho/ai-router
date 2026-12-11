@@ -38,7 +38,7 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 | **Target load** | What one pool target has in flight now, and how its last call ended (`failed` for a 5xx or a 429, or a provider that couldn't be reached), kept in memory per provider and model, so pools that share a target share its load. Read by `poolLoad`. | `server/pools/balancer.ts` |
 | **Model list** | What a provider answered when asked for its models: the models (a llama.cpp provider's running ones with the window it serves them in), or why it was skipped (`timeout`, `refused_key`, `unreachable`, `bad_answer`). Kept in memory for a minute, a failure too, and dropped when the provider's row, key or headers are written, or it is deleted. `/v1/models` and `providerModels` read it, for providers that are on; `testProvider` asks anew. | `ModelListSkip` in `server/providers/vocabulary.ts`; `server/providers/model-lists.ts` |
 | **Usage** | What `/v1` answered, counted per UTC day, provider, model and workspace: the answered (2xx) calls and the input and output tokens the provider's own `usage` reported (never tokenized). One row each, added to by every call; a call through `/v1/w/<workspace>` counts to that workspace, any other to none. Read through `usageReport`, deleted by `resetUsage`, and deleted with its provider or workspace. | `usage`; `server/usage/` |
-| **Server** | An MCP server: a URL, or a command the app runs with its arguments, with a sealed environment and sealed headers, and whether it is on. Its isolation says whether its clients share one instance of it (`none`) or each opens its own by session handle (`handle`). One turned off is left out of every workspace's `/mcp/w/<workspace>` though its links stay, its instances are closed when it is turned off, and it refuses Restart and tries; turned on again, the next request that needs it starts it. Being linked to a workspace is its on and off per workspace. | `servers`; `ServerIsolation` in `server/servers/vocabulary.ts` |
+| **Server** | An MCP server, and whether it is on. Its kind says how the app reaches it: `url` (over HTTP, with sealed headers), `command` (a command the app runs with its arguments and a sealed environment), or `builtin`, the one built-in `agents` server: ai-router's own `list_agents` and `run_agent`, made by every start, served by the app in-process, and never edited or deleted (only turned on or off). Its isolation says whether its clients share one instance of it (`none`) or each opens its own by session handle (`handle`). One turned off is left out of every workspace's `/mcp/w/<workspace>` though its links stay, its instances are closed when it is turned off, and it refuses Restart and tries; turned on again, the next request that needs it starts it. Being linked to a workspace is its on and off per workspace. | `servers`; `ServerKind`, `ServerIsolation` in `server/servers/vocabulary.ts`; `server/servers/builtin.ts` |
 | **Session handle** | An instance of a server isolated by handle, opened by one client through `<server>__open_session` on a workspace's `/mcp/w/<workspace>` and named by the random handle it answers. Every other tool of the server takes the handle as `session_handle`, and its calls run on that instance alone. Kept in memory. | `server/tools/session-handles.ts` |
 | **Part** | One of the three things an install switches on and off: `models` (`/v1`), `tools` (`/mcp/w/<workspace>`) and `agents` (root `/mcp`, `/workers`, `/runs`). Agents need both of the others; at least one stays on. A part that is off keeps its doors mounted and answers 404 on them; the schema doesn't change, and the web app hides the part's tabs and lines. Kept in the `settings` row, read at boot into an in-memory holder, and written through `setFeatures`. | `Feature` in `server/app/vocabulary.ts`; `server/app/` |
 | **Sealing key** | What secrets are sealed with: `AI_ROUTER_SECRET_KEY`, or one the first start made and keeps in the `settings` row. | `server/secrets/` |
@@ -47,6 +47,8 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 
 - **A person**, through the web app and `/graphql`: sets workspaces, providers, servers and runners up, and watches
   the machines (Attach is on the Machines page). There is no auth: whoever reaches the port is this actor.
+- **An agent setting the app up**, through `/admin/mcp`: the same management as a person, over the same schema, as a
+  curated list of MCP tools (`server/admin-mcp/tools.ts`). It writes sealed values and reads only their names.
 - **An app**, through `/v1` (every provider's models as `<provider>/<model>`, and every pool that is on by its name), `/mcp/w/<workspace>` (a workspace's
   servers' tools, prompts and resources) and root `/mcp` (`list_agents`, and `run_agent` to start, check on, steer,
   continue or stop a task; MCP tasks for a client that declares the extension). Hanging up never stops a task;
@@ -144,7 +146,13 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 - A pool's name has no `/` and is no provider's (`savePool` refuses one), so it never reads as a `<provider>/<model>`.
   Pools and their targets are written only by `savePool`; the generated API reads and deletes them.
 - A call that names a pool is sent to one target only: a target that fails is the caller's failure, never retried.
-- A `url` server has a URL; a `command` server has a command (`ck_servers_reach`).
+- A `url` server has a URL; a `command` server has a command; the `builtin` server has neither (`ck_servers_reach`).
+- There is at most one `builtin` server (`uq_servers_builtin`), called `agents`; every start makes it when it is
+  missing. GraphQL refuses every write that reaches it (create, update, delete, env, headers, restart, try) but
+  turning it on or off (`enabled`); a workspace switches it on and off like any server, and it is off until switched
+  on.
+- A workspace that has the `agents` server on (linked, and the server turned on) starts agents and runs none: `run_agent` refuses its agents (a start or
+  a message) and `list_agents` leaves them out, so a run never sees `run_agent`.
 - A session handle is used only through the workspace it was opened in, and only for its own server; a refusal reads
   the same whether the handle exists or not. A handle is random bytes, never an id. At most
   `TOOLS_DEFAULTS.maxHandlesPerServer` (16) are open on one server. Two handles never share an instance.
@@ -184,6 +192,6 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 
 ## Glossary
 
-- **Door:** an HTTP entry point other than `/graphql`: `/v1`, `/mcp/w/<workspace>`, `/mcp`, `/workers/*`, `/runs/*`.
+- **Door:** an HTTP entry point other than `/graphql`: `/v1`, `/mcp/w/<workspace>`, `/mcp`, `/admin/mcp`, `/workers/*`, `/runs/*`.
 - **Sealed:** encrypted at rest with the sealing key (AES-256-GCM). Owner: `server/secrets/secret-box.ts`.
 - **Step:** one of the four build steps in the design. Step 1 is the app, its tables, its schema and the UI shell.

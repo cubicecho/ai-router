@@ -1,8 +1,8 @@
 # A workspace's tools: `/mcp/w/<workspace>`
 
 Each workspace has one MCP endpoint that offers the tools, prompts and resources of the servers the workspace allows,
-and nothing else (the
-tasks' and agents' tools are on root `/mcp`). Point any MCP client at it. There is no auth: use it only on a network
+and nothing else. The agents' tools are on root `/mcp`, and on a workspace's endpoint too once it switches the
+built-in `agents` server on (below). Point any MCP client at it. There is no auth: use it only on a network
 you trust.
 
 ```sh
@@ -137,6 +137,7 @@ A server is set up once on the Servers page (or `createServer` over GraphQL) and
 | --- | --- | --- |
 | `url` | MCP over Streamable HTTP at `url` | `headers`, sent on every request (`setServerHeaders`) |
 | `command` | The app runs `command` with `args` as a child and speaks MCP over its stdio | `env` (`setServerEnv`) |
+| `builtin` | Served by the app in-process: the `agents` server, never dialled | none |
 
 - Secrets are sealed in the database and opened only to dial the server.
 - A command's child gets a short base environment (`PATH`, `HOME` and the like), then its own `env`. It sees none of
@@ -170,11 +171,34 @@ A server is set up once on the Servers page (or `createServer` over GraphQL) and
   request that needs it starts it afresh. It answers the runtime after the close, `stopped`. The Servers page shows each server's state as a badge,
   its pid, start, counts and last error, asking again every few seconds, with Restart beside Test.
 
+## The built-in `agents` server
+
+Every start makes one server of kind `builtin`, called `agents`, when there is none: ai-router's own `list_agents`
+and `run_agent` ([mcp.md](mcp.md)), the same code root `/mcp` serves. It has no URL, command, env or headers.
+
+- **Off until switched on**, per workspace, as any server: the workspace's Servers card, or `createWorkspaceServer`.
+  Once on, the workspace's endpoint offers `agents__list_agents` and `agents__run_agent`, called in-process (never
+  through the pool), and its instructions gain an `## agents` section on run_agent's flow: start, then check, steer
+  or stop by the task id.
+- **It can't be added, edited or deleted, only turned on or off.** GraphQL refuses a write that reaches it
+  (`createServer` of kind `builtin`, `updateServer` of it or into it other than its `enabled` alone, `deleteServer`,
+  `setServerEnv`, `setServerHeaders`) with `BAD_USER_INPUT`, as it does `restartServer` and the tries below. Turned
+  off, it is left out of every workspace, as any server is, and the rule below no longer holds for its workspaces.
+  `testServer` answers its two tools. Its `runtime` is `running` while it is on and `stopped` while off, with no pid
+  or `startedAt`; its calls count as any server's.
+- **A workspace that has it on starts agents and runs none.** `run_agent` refuses that workspace's agents, a start or
+  a message to one of its tasks, with `isError`, and `list_agents` leaves them out, so a run, which gets its own
+  workspace's tools, never sees `run_agent`. A check or a stop still works.
+- The Servers page shows it read-only with a "Built in" badge, its on/off switch and Test; its page has no tries.
+- A server already called `agents` keeps its name, and the built-in one is not made until it is renamed (the start
+  logs it).
+
 ## Trying a server
 
 GraphQL lists what a server offers and tries one thing at a time on it, through
 the tools door's pool (`server/tools/server-trials.ts`), never a second connection:
 
+- The built-in `agents` server has no tries: call its tools through a workspace's endpoint.
 - `serverCapabilities(id)` lists its tools (name, title, description, `inputSchema` as JSON), resources, resource
   templates and prompts (with their arguments) from its shared instance, starting it when it is stopped. A server
   that can't be reached answers empty lists and `error`.

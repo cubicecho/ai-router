@@ -1,11 +1,15 @@
 import { checkHealth, createStaticHandler, HTTP_DEFAULTS, HttpStatus } from '@cubicecho/server-kit/http';
 import express, { type Express } from 'express';
+import { ADMIN_MCP_PATH, createAdminMcpDoor } from './admin-mcp/door.ts';
 import { AGENT_TOOLS_PATH, createAgentToolsDoor } from './agent-tools/door.ts';
+import { createAgentsServer } from './agent-tools/tools.ts';
 import { createFeatureSwitches, type FeatureSwitches, featureGate } from './app/features.ts';
 import { Feature } from './app/vocabulary.ts';
 import { version } from './config.ts';
 import type { DB } from './db/client.ts';
 import { AGENT_TOOLS_DEFAULTS, LISTEN_DEFAULTS } from './defaults.ts';
+import { createSchema } from './graphql/build-schema.ts';
+import type { GraphQLContext } from './graphql/context.ts';
 import { createGraphQLHandler, GRAPHQL_PATH } from './graphql/handler.ts';
 import { createModelsDoor, MODELS_PATH } from './models/door.ts';
 import { createPoolBalancer } from './pools/balancer.ts';
@@ -51,7 +55,7 @@ export type App = Express & {
 };
 
 /**
- * Builds the Express app: /graphql, /healthz, the doors, and the web app.
+ * Builds the Express app: /graphql, /admin/mcp, /healthz, the doors, and the web app.
  *
  * @param deps - What the app talks to.
  * @returns The app, not listening, with {@link App.closeDoors} for shutdown.
@@ -64,11 +68,12 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features, u
   const modelLists = createModelLists(box);
   const pools = createPoolBalancer();
   const usageLog = usage ?? createUsageLog(db);
-  const tools = createToolsDoor({ db, box });
-  const graphql = createGraphQLHandler({
+  // The built-in `agents` server: root `/mcp`'s two tools, served in-process by a workspace's `/mcp/w/<workspace>`.
+  const builtin = createAgentsServer(runtime, AGENT_TOOLS_DEFAULTS);
+  const tools = createToolsDoor({ db, box, builtin });
+  const context: GraphQLContext = {
     db,
     box,
-    isProduction,
     tasks: runtime,
     features: switches,
     modelLists,
@@ -77,13 +82,20 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features, u
     serverTrials: tools.trials,
     serverActivity: tools.activity,
     serverSignals: tools.signals,
-  });
+  };
+  const schema = createSchema(db);
+  const graphql = createGraphQLHandler({ schema, context, isProduction });
+  const adminMcp = createAdminMcpDoor({ schema, context });
   const agentsGate = featureGate(switches, Feature.Agents);
 
   // Yoga reads a body Express already parsed, so the size cap goes here. Over it: 413.
   app.use(GRAPHQL_PATH, express.json({ limit: HTTP_DEFAULTS.bodyLimit }));
   // `all`, not `use`: a mounted `use` strips the path, and Yoga matches its endpoint itself.
   app.all(GRAPHQL_PATH, (request, response) => graphql(request, response));
+  // Management, as /graphql is: on whatever parts are on.
+  app.all(ADMIN_MCP_PATH, express.json({ limit: HTTP_DEFAULTS.bodyLimit }), (request, response) =>
+    adminMcp(request, response),
+  );
   // Before the static handler, whose SPA fallback would answer 200 while the database is down.
   app.get(HEALTH_PATH, async (_request, response) => {
     const health = await checkHealth(db, version());
@@ -110,6 +122,7 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features, u
   }
   const closeDoors = async (): Promise<void> => {
     await agentTools.close();
+    await adminMcp.close();
     await tools.close();
     await usageLog.settle();
   };

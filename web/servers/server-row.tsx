@@ -14,6 +14,7 @@ import { ConfirmButton } from '@/components/confirm-button';
 import { DialogLayout } from '@/components/dialog-layout';
 import { ListItem } from '@/components/list-item';
 import { LoadError } from '@/components/load-state';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { StatusBadge, type StatusLook } from '@/components/ui/status-badge';
 import { Switch } from '@/components/ui/switch';
@@ -46,9 +47,12 @@ export interface ServerRowProps {
  * How a server is reached, in one line.
  *
  * @param server - The server.
- * @returns Its URL, or its command line.
+ * @returns Its URL, its command line, or that the app serves it.
  */
 export function reachOf(server: ServerFieldsFragment): string {
+  if (server.kind === 'builtin') {
+    return 'Served by the app: list_agents and run_agent';
+  }
   if (server.kind === 'url') {
     return server.url ?? '';
   }
@@ -62,6 +66,9 @@ export function reachOf(server: ServerFieldsFragment): string {
  * @returns Such as "Headers: Authorization", or null when it has none.
  */
 function secretsOf(server: ServerFieldsFragment): string | null {
+  if (server.kind === 'builtin') {
+    return null;
+  }
   const [label, names] = server.kind === 'url' ? ['Headers', server.headerNames] : ['Env', server.envNames];
   return names.length === 0 ? null : `${label}: ${names.join(', ')}`;
 }
@@ -83,9 +90,16 @@ function runtimeOf(runtime: ServerRuntimeFieldsFragment): string {
   );
 }
 
+/** How each kind is named on its row. */
+const KIND_LABELS = { url: 'URL', command: 'Command', builtin: 'Built in' } as const satisfies Record<
+  ServerFieldsFragment['kind'],
+  string
+>;
+
 /**
  * One server: what it is doing, how it is reached, the names of its secrets, whether it is on, and a switch that turns
- * it on or off beside Try (its page), Test, Restart, Edit and Delete. Try and Restart wait while it is off.
+ * it on or off beside Try (its page), Test, Restart, Edit and Delete. Try and Restart wait while it is off. The built-in
+ * server is read-only: its switch and Test alone, and a "Built in" badge.
  *
  * @param props - The server and its edit.
  * @returns The row, and the test's dialog.
@@ -129,6 +143,7 @@ export function ServerRow({ server, onEdit }: ServerRowProps) {
     test.mutate();
   };
   const { runtime } = server;
+  const isBuiltin = server.kind === 'builtin';
   const isIdle = runtime.state === 'stopped' && runtime.lastError === null && runtime.handles === 0;
   const tested =
     test.data === undefined ? null : test.data.ok ? formatCount(test.data.tools.length, 'tool') : 'Test failed';
@@ -138,13 +153,18 @@ export function ServerRow({ server, onEdit }: ServerRowProps) {
       <ListItem
         title={server.name}
         titleClassName="font-mono"
-        meta={<StatusBadge status={runtime.state} statuses={STATES} />}
+        meta={
+          <>
+            {isBuiltin ? <Badge variant="secondary">Built in</Badge> : null}
+            <StatusBadge status={runtime.state} statuses={STATES} />
+          </>
+        }
         description={
           <span className="grid gap-0.5">
             <span>
               {joinStats(
                 isEnabled ? null : 'Off',
-                server.kind === 'url' ? 'URL' : 'Command',
+                isBuiltin ? null : KIND_LABELS[server.kind],
                 reachOf(server),
                 secretsOf(server),
                 server.isolation === 'handle' ? 'Per session' : null,
@@ -167,31 +187,37 @@ export function ServerRow({ server, onEdit }: ServerRowProps) {
               aria-label={`${server.name} turned on`}
               onCheckedChange={(checked) => turn.mutate(checked)}
             />
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!isEnabled}
-              linkSlot={<Link to="/settings/servers/$id" params={{ id: server.id }} />}
-              content="Try"
-            />
-            <Button variant="outline" size="sm" loading={test.isPending} onClick={runTest} content="Test" />
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={isIdle || !isEnabled}
-              loading={restart.isPending}
-              onClick={() => restart.mutate()}
-              content="Restart"
-            />
-            <Button variant="outline" size="sm" onClick={onEdit} content="Edit" />
-            <ConfirmButton
-              size="sm"
-              title={`Delete ${server.name}?`}
-              description="Every workspace that uses it loses its tools, and the app stops it if it is running."
-              loading={remove.isPending}
-              onConfirm={() => remove.mutate()}
-              content="Delete"
-            />
+            {isBuiltin ? (
+              <Button variant="outline" size="sm" loading={test.isPending} onClick={runTest} content="Test" />
+            ) : (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!isEnabled}
+                  linkSlot={<Link to="/settings/servers/$id" params={{ id: server.id }} />}
+                  content="Try"
+                />
+                <Button variant="outline" size="sm" loading={test.isPending} onClick={runTest} content="Test" />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={isIdle || !isEnabled}
+                  loading={restart.isPending}
+                  onClick={() => restart.mutate()}
+                  content="Restart"
+                />
+                <Button variant="outline" size="sm" onClick={onEdit} content="Edit" />
+                <ConfirmButton
+                  size="sm"
+                  title={`Delete ${server.name}?`}
+                  description="Every workspace that uses it loses its tools, and the app stops it if it is running."
+                  loading={remove.isPending}
+                  onConfirm={() => remove.mutate()}
+                  content="Delete"
+                />
+              </>
+            )}
           </>
         }
       />

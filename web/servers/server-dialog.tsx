@@ -150,7 +150,7 @@ function secretsError(
 export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) {
   const invalidate = useInvalidate();
   const isEdit = server !== null;
-  const initialKind: ServerKindValue = server?.kind ?? 'url';
+  const initialKind: ServerKindValue = server?.kind === 'command' ? 'command' : 'url';
   const save = useMutation({
     mutationFn: (values: ServerSave) => saveServer(server, values),
     meta: { success: 'Saved' },

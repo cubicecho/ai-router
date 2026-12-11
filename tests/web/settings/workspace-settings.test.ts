@@ -1,4 +1,4 @@
-import { workspaceDoors } from '../../../web/workspaces/settings/doors.ts';
+import { adminDoor, workspaceDoors } from '../../../web/workspaces/settings/doors.ts';
 import {
   claudeModelsOf,
   harnessScope,
@@ -11,6 +11,15 @@ import {
   workspaceModelName,
 } from '../../../web/workspaces/settings/runner-options.ts';
 import { slugError, slugFromName } from '../../../web/workspaces/settings/slug.ts';
+
+describe('adminDoor', () => {
+  it('builds /admin/mcp with its label', () => {
+    expect(adminDoor('http://ai-router.lan:3000/')).toEqual({
+      url: 'http://ai-router.lan:3000/admin/mcp',
+      label: 'ai-router-admin',
+    });
+  });
+});
 
 describe('workspaceDoors', () => {
   const qwen = { name: 'qwen4' };
