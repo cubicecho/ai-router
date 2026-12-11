@@ -1,3 +1,11 @@
+# [0.41.0](https://github.com/cubicecho/ai-router/compare/v0.40.0...v0.41.0) (2026-12-11)
+
+
+### Features
+
+* **servers:** serve a server's runtime and restart it ([f4bf8c1](https://github.com/cubicecho/ai-router/commit/f4bf8c175dbb7341297ef96f42ae8245033c1348))
+* **web:** show each server's runtime on the Servers page, with Restart ([a74d267](https://github.com/cubicecho/ai-router/commit/a74d26755e8bec7376564ede9d4fcd2d37d560f6))
+
 # [0.40.0](https://github.com/cubicecho/ai-router/compare/v0.39.0...v0.40.0) (2026-12-11)
 
 
