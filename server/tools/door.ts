@@ -5,13 +5,15 @@ import {
   type HostRequestContext,
   type McpServer,
   type McpServerFactory,
+  ProtocolEra,
 } from '@cubicecho/mcp-host';
 import { HttpStatus } from '@cubicecho/server-kit/http';
 import express, { type Request, type Response, Router } from 'express';
 import { version } from '../config.ts';
 import type { DB } from '../db/client.ts';
-import { TOOLS_DEFAULTS } from '../defaults.ts';
+import { TOOLS_DEFAULTS, type ToolsSettings } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
+import { askOnSession, asksForms, createQuestionRelay } from './questions.ts';
 import { CLIENT_NAME } from './server-rows.ts';
 import type { ServerRuntimes } from './server-runtime.ts';
 import { createWorkspaceTools, type WorkspaceOffer } from './workspace-tools.ts';
@@ -46,13 +48,19 @@ export type ToolsDoor = Router & {
  * each. A server isolated by handle gives each client an instance of its own through `<server>__open_session`
  * (`session-handles.ts`).
  *
- * A 2025-era client is served in a session, bound to the workspace it opened it through.
+ * A 2025-era client is served in a session, bound to the workspace it opened it through. A question a server asks in
+ * the middle of a call goes to the client whose call caused it: on that call's stream for a 2025-era client, as
+ * `input_required` for a 2026-07-28 one (`questions.ts`). A client that didn't declare form elicitation has its
+ * server's questions declined.
  *
  * @param deps - The database and the secret box.
+ * @param overrides - Tools settings to use instead of the defaults, such as a short question wait in a test.
  * @returns The router, mounted at {@link TOOLS_PATH}, with its servers' runtimes and `close` for shutdown.
  */
-export function createToolsDoor({ db, box }: ToolsDoorDeps): ToolsDoor {
-  const workspaceTools = createWorkspaceTools({ db, box });
+export function createToolsDoor({ db, box }: ToolsDoorDeps, overrides: Partial<ToolsSettings> = {}): ToolsDoor {
+  const { questionWaitMs } = { ...TOOLS_DEFAULTS, ...overrides };
+  const workspaceTools = createWorkspaceTools({ db, box }, overrides);
+  const questions = createQuestionRelay(questionWaitMs);
   /** What the route readied for a request, read back by the server built for it. */
   const offerOf = new WeakMap<object, WorkspaceOffer>();
   /** The workspace each open 2025-era session was opened through. */
@@ -76,15 +84,35 @@ export function createToolsDoor({ db, box }: ToolsDoorDeps): ToolsDoor {
       sessionWorkspaces.set(request.session.id, opened.workspaceId);
     }
     const server = mcp.server;
+    const isLegacy = request.era === ProtocolEra.Legacy;
     const offer = (): WorkspaceOffer => {
       const serving = currentNodeRequest();
       return (serving === undefined ? undefined : offerOf.get(serving)) ?? opened;
     };
     server.registerCapabilities(opened.capabilities);
     server.setRequestHandler('tools/list', () => ({ tools: offer().listTools() }));
-    server.setRequestHandler('tools/call', (call, ctx) =>
-      offer().callTool(call.params.name, call.params.arguments, ctx.mcpReq.signal),
-    );
+    server.setRequestHandler('tools/call', (call, ctx) => {
+      const { name, arguments: args } = call.params;
+      const serving = offer();
+      const canAsk = asksForms(server.getClientCapabilities());
+      if (isLegacy) {
+        const onElicit = canAsk
+          ? askOnSession((question, signal) => ctx.mcpReq.elicitInput(question, { signal, timeout: questionWaitMs }))
+          : undefined;
+        return serving.callTool(name, args, ctx.mcpReq.signal, onElicit);
+      }
+      // Raw, as the door sets no `requestState` hook: `questions.ts` looks it up, so a forged one finds nothing.
+      const requestState = ctx.mcpReq.requestState();
+      const round = {
+        signal: ctx.mcpReq.signal,
+        canAsk,
+        requestState: typeof requestState === 'string' ? requestState : undefined,
+        inputResponses: ctx.mcpReq.inputResponses,
+      };
+      return questions.call(serving.workspaceId, name, round, (onElicit, signal) =>
+        serving.callTool(name, args, signal, onElicit),
+      );
+    });
     if (opened.capabilities.prompts !== undefined) {
       server.setRequestHandler('prompts/list', async () => ({ prompts: await offer().listPrompts() }));
       server.setRequestHandler('prompts/get', (get, ctx) =>
@@ -144,7 +172,7 @@ export function createToolsDoor({ db, box }: ToolsDoorDeps): ToolsDoor {
       }
       return factory(context);
     },
-    // In a session a 2025-era client's cancel reaches the call it stops, and it can be sent requests mid-call.
+    // In a session a 2025-era client can be asked a server's question, and its cancel reaches the call it stops.
     { maxRequestBodyBytes: TOOLS_DEFAULTS.maxRequestBodyBytes, legacy: 'sessions' },
     (error) => console.error('[tools] /mcp/w failed:', error),
   );
@@ -186,6 +214,7 @@ export function createToolsDoor({ db, box }: ToolsDoorDeps): ToolsDoor {
   return Object.assign(router, {
     runtimes: workspaceTools.runtimes,
     close: async () => {
+      questions.close();
       await mcp.close();
       await workspaceTools.close();
     },

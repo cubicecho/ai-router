@@ -121,6 +121,11 @@ export interface ToolsSettings {
   maxHandlesPerServer: number;
   /** How much of a server's last error `Server.runtime` keeps, from its end, in characters. */
   runtimeErrorChars: number;
+  /**
+   * How long a server's question waits for the client of the call that caused it to answer. Past it the server is
+   * answered `cancel`, and a call waiting on a 2026-07-28 client's retry is stopped.
+   */
+  questionWaitMs: number;
 }
 
 /** The tools' defaults. */
@@ -136,6 +141,8 @@ export const TOOLS_DEFAULTS: Readonly<ToolsSettings> = Object.freeze({
   handleIdleMs: 1_800_000,
   maxHandlesPerServer: 16,
   runtimeErrorChars: 2000,
+  // 10 minutes.
+  questionWaitMs: 600_000,
 });
 
 /** How the app keeps its workers. */

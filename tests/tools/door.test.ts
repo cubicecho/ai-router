@@ -138,9 +138,11 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
     it('lists the workspace’s servers’ tools by server, and nothing else', async () => {
       const { tools } = await client.listTools();
       expect(tools.map(({ name }) => name).sort()).toEqual([
+        'local__ask',
         'local__echo',
         'local__link',
         'local__secret',
+        'remote__ask',
         'remote__echo',
         'remote__link',
         'remote__secret',
@@ -171,7 +173,12 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
       const beta = await connect({ fetch: (request) => fetch(request) }, { url: `${base}/mcp/w/beta` });
       const { tools } = await beta.listTools();
       await beta.close();
-      expect(tools.map(({ name }) => name).sort()).toEqual(['other__echo', 'other__link', 'other__secret']);
+      expect(tools.map(({ name }) => name).sort()).toEqual([
+        'other__ask',
+        'other__echo',
+        'other__link',
+        'other__secret',
+      ]);
     });
 
     it('declares prompts, resources and completions when the workspace’s servers do, and not otherwise', async () => {
