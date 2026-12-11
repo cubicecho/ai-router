@@ -4,6 +4,7 @@ import { Feature, type Features, isShownWith } from '@/app/features';
 export const SETTINGS_TABS = [
   { value: 'general', to: '/settings/general', label: 'General', shownWith: [] },
   { value: 'providers', to: '/settings/providers', label: 'Providers', shownWith: [Feature.Models] },
+  { value: 'pools', to: '/settings/pools', label: 'Pools', shownWith: [Feature.Models] },
   { value: 'servers', to: '/settings/servers', label: 'MCP servers', shownWith: [Feature.Tools] },
   { value: 'machines', to: '/settings/machines', label: 'Machines', shownWith: [Feature.Agents] },
 ] as const;

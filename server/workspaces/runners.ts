@@ -2,6 +2,7 @@ import { badInput, notFound } from '@cubicecho/server-kit/graphql';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { Harness, ROUTER_MODEL_HARNESSES } from '../../protocol/worker.ts';
 import type { DB, Transaction } from '../db/client.ts';
+import { pools } from '../db/tables/pools.ts';
 import { providers } from '../db/tables/providers.ts';
 import { type WorkspaceRunner, workspaceRunners } from '../db/tables/workspace-runners.ts';
 import { type Workspace, workspaces } from '../db/tables/workspaces.ts';
@@ -107,40 +108,73 @@ export function runnerNames(picks: readonly RunnerPick[]): string[] {
 }
 
 /**
- * Checks that each new pick on a harness that calls `/v1` (agent-core, opencode) names a provider that exists and is
- * on. Its model is `<provider name>/<model>`, split at the first slash as `/v1` splits it. A runner kept from before is
- * not checked, so turning a provider off never stops a workspace from saving its other runners.
+ * Checks that the names a set of new picks refer to are of rows that exist and are on.
  *
- * @param tx - The transaction.
- * @param picks - The new picks.
- * @throws BAD_USER_INPUT for a model that names no provider, or a provider that doesn't exist or is off.
+ * @param names - The names the picks refer to.
+ * @param rows - The rows found by those names, with whether each is on.
+ * @param what - What the rows are, for the message: `provider` or `pool`.
+ * @param picked - What turning one on lets a person pick, for the message.
+ * @throws BAD_USER_INPUT for a name no row has, or a row that is off.
  */
-async function checkProviders(tx: Transaction, picks: readonly CheckedPick[]): Promise<void> {
-  const named = picks
-    .filter(({ harness }) => ROUTER_MODEL_HARNESSES.includes(harness))
-    .map(({ harness, model }) => {
-      const slash = model.indexOf('/');
-      if (slash <= 0 || slash === model.length - 1) {
-        throw badInput(`A runner on ${harness} names its model <provider>/<model>, not "${model}".`);
-      }
-      return model.slice(0, slash);
-    });
-  if (named.length === 0) {
-    return;
-  }
-  const names = [...new Set(named)];
-  const rows = await tx
-    .select({ name: providers.name, enabled: providers.enabled })
-    .from(providers)
-    .where(inArray(providers.name, names));
+function checkNamed(
+  names: readonly string[],
+  rows: readonly { name: string; enabled: boolean }[],
+  what: string,
+  picked: string,
+): void {
   const enabledByName = new Map(rows.map((row) => [row.name, row.enabled]));
   const unknown = names.find((name) => !enabledByName.has(name));
   if (unknown !== undefined) {
-    throw badInput(`There is no provider named "${unknown}".`);
+    throw badInput(`There is no ${what} named "${unknown}".`);
   }
   const off = names.find((name) => enabledByName.get(name) === false);
   if (off !== undefined) {
-    throw badInput(`The provider "${off}" is turned off: turn it on to pick its models.`);
+    throw badInput(`The ${what} "${off}" is turned off: turn it on to pick ${picked}.`);
+  }
+}
+
+/**
+ * Checks that each new pick on a harness that calls `/v1` (agent-core, opencode) names a provider or a pool that exists
+ * and is on. Its model is `<provider name>/<model>`, split at the first slash as `/v1` splits it, or a pool's name,
+ * which has no slash. A runner kept from before is not checked, so turning a provider or a pool off never stops a
+ * workspace from saving its other runners.
+ *
+ * @param tx - The transaction.
+ * @param picks - The new picks.
+ * @throws BAD_USER_INPUT for a model that names neither, or a provider or pool that doesn't exist or is off.
+ */
+async function checkRouterModels(tx: Transaction, picks: readonly CheckedPick[]): Promise<void> {
+  const providerNames = new Set<string>();
+  const poolNames = new Set<string>();
+  for (const { harness, model } of picks) {
+    if (!ROUTER_MODEL_HARNESSES.includes(harness)) {
+      continue;
+    }
+    const slash = model.indexOf('/');
+    if (slash < 0) {
+      poolNames.add(model);
+      continue;
+    }
+    if (slash === 0 || slash === model.length - 1) {
+      throw badInput(`A runner on ${harness} names its model <provider>/<model> or a pool, not "${model}".`);
+    }
+    providerNames.add(model.slice(0, slash));
+  }
+  if (providerNames.size > 0) {
+    const names = [...providerNames];
+    const rows = await tx
+      .select({ name: providers.name, enabled: providers.enabled })
+      .from(providers)
+      .where(inArray(providers.name, names));
+    checkNamed(names, rows, 'provider', 'its models');
+  }
+  if (poolNames.size > 0) {
+    const names = [...poolNames];
+    const rows = await tx
+      .select({ name: pools.name, enabled: pools.enabled })
+      .from(pools)
+      .where(inArray(pools.name, names));
+    checkNamed(names, rows, 'pool', 'it');
   }
 }
 
@@ -152,8 +186,8 @@ async function checkProviders(tx: Transaction, picks: readonly CheckedPick[]): P
  * @param db - The database.
  * @param input - The workspace and the picks.
  * @returns The workspace.
- * @throws NOT_FOUND for an unknown workspace; BAD_USER_INPUT for an unknown harness, an unknown provider or one that is
- *   off for a new pick, or an empty model.
+ * @throws NOT_FOUND for an unknown workspace; BAD_USER_INPUT for an unknown harness, an unknown provider or pool or one
+ *   that is off for a new pick, or an empty model.
  */
 export async function setWorkspaceRunners(db: DB, input: SetWorkspaceRunnersInput): Promise<Workspace> {
   const picks = checkedPicks(input.runners);
@@ -176,7 +210,7 @@ export async function setWorkspaceRunners(db: DB, input: SetWorkspaceRunnersInpu
         kept.set(key, row);
       }
     }
-    await checkProviders(
+    await checkRouterModels(
       tx,
       picks.filter((pick) => !kept.has(keyOf(pick))),
     );

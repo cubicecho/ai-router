@@ -38,9 +38,9 @@ describe('settingsTabsFor', () => {
     expect(settingsTabsFor(ALL_FEATURES_ON)).toEqual([...SETTINGS_TABS]);
   });
 
-  it('shows General and Providers alone while only models is on', () => {
+  it('shows General, Providers and Pools alone while only models is on', () => {
     const tabs = settingsTabsFor({ models: true, tools: false, agents: false });
-    expect(tabs.map((tab) => tab.value)).toEqual(['general', 'providers']);
+    expect(tabs.map((tab) => tab.value)).toEqual(['general', 'providers', 'pools']);
   });
 
   it('shows MCP servers and not Machines while tools is on without agents', () => {

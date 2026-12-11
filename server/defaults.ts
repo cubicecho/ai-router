@@ -81,6 +81,17 @@ export const MODELS_DOOR_DEFAULTS: Readonly<ModelsDoorSettings> = Object.freeze(
   propsTimeoutSeconds: 10,
 });
 
+/** Pools on `/v1`. */
+export interface PoolsSettings {
+  /** The most targets one pool may have. The web app reads a pool's targets up to this many. */
+  maxTargets: number;
+}
+
+/** The pools' defaults. */
+export const POOLS_DEFAULTS: Readonly<PoolsSettings> = Object.freeze({
+  maxTargets: 32,
+});
+
 /** Counting what `/v1` answers. */
 export interface UsageSettings {
   /** The largest JSON answer read for its token counts, in bytes. A larger one is relayed and counted as a call only. */
@@ -143,6 +154,10 @@ export interface ToolsSettings {
    * answered `cancel`, and a call waiting on a 2026-07-28 client's retry is stopped.
    */
   questionWaitMs: number;
+  /** How many of a server's newest calls its activity log keeps in memory; the oldest goes first. */
+  activityEntries: number;
+  /** How much of each value an activity entry keeps (params, result, error, target), in characters. */
+  activityValueChars: number;
 }
 
 /** The tools' defaults. */
@@ -160,6 +175,8 @@ export const TOOLS_DEFAULTS: Readonly<ToolsSettings> = Object.freeze({
   runtimeErrorChars: 2000,
   // 10 minutes.
   questionWaitMs: 600_000,
+  activityEntries: 200,
+  activityValueChars: 8000,
 });
 
 /** How the app keeps its workers. */

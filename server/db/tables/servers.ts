@@ -1,11 +1,13 @@
 import { id, timestamps } from '@cubicecho/server-kit/columns';
 import { sql } from 'drizzle-orm';
-import { check, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { boolean, check, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import type { SealedEntries } from '../../secrets/secret-box.ts';
 import { ServerIsolation, ServerKind } from '../../servers/vocabulary.ts';
 import { isWordOf, wordsOf } from '../vocabulary-column.ts';
 
-/** An MCP server: a URL, or a command the app runs, with its secrets. */
+/** An MCP server: a URL, or a command the app runs, with its secrets, and whether it is on; or the app's own built-in
+ * `agents` server.
+ */
 export const servers = pgTable(
   'servers',
   {
@@ -27,15 +29,21 @@ export const servers = pgTable(
     isolation: text('isolation', { enum: wordsOf(ServerIsolation) })
       .notNull()
       .default(ServerIsolation.None),
+    /** Whether it is on. One turned off is left out of every workspace's `/mcp`, and the app runs no instance of it. */
+    enabled: boolean('enabled').notNull().default(true),
     ...timestamps(),
   },
   (table) => [
     uniqueIndex('uq_servers_name').on(table.name),
+    // There is one built-in server.
+    uniqueIndex('uq_servers_builtin')
+      .on(table.kind)
+      .where(sql`${table.kind} = ${sql.raw(`'${ServerKind.Builtin}'`)}`),
     check('ck_servers_kind', isWordOf(table.kind, ServerKind)),
     check('ck_servers_isolation', isWordOf(table.isolation, ServerIsolation)),
     check(
       'ck_servers_reach',
-      sql`(${table.kind} = ${sql.raw(`'${ServerKind.Url}'`)} and ${table.url} is not null) or (${table.kind} = ${sql.raw(`'${ServerKind.Command}'`)} and ${table.command} is not null)`,
+      sql`(${table.kind} = ${sql.raw(`'${ServerKind.Url}'`)} and ${table.url} is not null) or (${table.kind} = ${sql.raw(`'${ServerKind.Command}'`)} and ${table.command} is not null) or (${table.kind} = ${sql.raw(`'${ServerKind.Builtin}'`)} and ${table.url} is null and ${table.command} is null)`,
     ),
   ],
 );

@@ -41,7 +41,7 @@ describe('a workspace’s overrides of its servers', () => {
     fixture = await startHttpFixture();
     const [alpha] = await db.insert(workspaces).values({ slug: 'alpha', name: 'Alpha' }).returning();
     const [beta] = await db.insert(workspaces).values({ slug: 'beta', name: 'Beta' }).returning();
-    const [local, remote, argued, moved] = await db
+    const [local, remote, argued, moved, off] = await db
       .insert(servers)
       .values([
         {
@@ -59,6 +59,7 @@ describe('a workspace’s overrides of its servers', () => {
         },
         { name: 'argued', kind: 'command', command: process.execPath, args: ['-e', 'process.exit(1)'] },
         { name: 'moved', kind: 'url', url: DEAD_URL },
+        { name: 'off', kind: 'url', url: fixture.url, enabled: false },
       ])
       .returning();
     if (
@@ -67,7 +68,8 @@ describe('a workspace’s overrides of its servers', () => {
       local === undefined ||
       remote === undefined ||
       argued === undefined ||
-      moved === undefined
+      moved === undefined ||
+      off === undefined
     ) {
       throw new Error('The fixtures were not inserted.');
     }
@@ -82,6 +84,11 @@ describe('a workspace’s overrides of its servers', () => {
       },
       { workspaceId: alpha.id, serverId: argued.id, args: [STDIO_FIXTURE] },
       { workspaceId: alpha.id, serverId: moved.id, url: fixture.url },
+      {
+        workspaceId: alpha.id,
+        serverId: off.id,
+        headersSealed: sealEntries(box, { [FIXTURE_HEADER]: 'alpha-header' }),
+      },
       { workspaceId: beta.id, serverId: local.id },
       { workspaceId: beta.id, serverId: remote.id },
       { workspaceId: beta.id, serverId: argued.id },
@@ -142,6 +149,17 @@ describe('a workspace’s overrides of its servers', () => {
       expect(betaTools.map(({ name }) => name)).not.toContain('moved__echo');
       expect(textOf(argued)).toBe('stdio: hi');
       expect(textOf(moved)).toBe('http: hi');
+    });
+
+    it('leaves a server turned off out of the workspace, overrides or not', async () => {
+      const { tools } = await alpha.listTools();
+      expect(tools.map(({ name }) => name).filter((name) => name.startsWith('off__'))).toEqual([]);
+    });
+
+    it('records a call on a workspace’s own instance in its server’s activity', async () => {
+      const before = door.activity.list(localId).length;
+      await alpha.callTool({ name: 'local__echo', arguments: { text: 'logged' } });
+      await vi.waitFor(() => expect(door.activity.list(localId).length).toBe(before + 1));
     });
 
     it('counts calls on a workspace’s own instance under its server, and restarts it with the server', async () => {

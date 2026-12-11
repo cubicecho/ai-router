@@ -12,6 +12,8 @@ export const DoorFailure = {
   ...ModelFailure,
   /** The door itself failed. */
   Internal: { status: HttpStatus.InternalServerError, type: OpenAiErrorType.Api, code: 'internal_error' },
+  /** A pool was named whose targets' providers are all off, or which has no targets. */
+  NoTarget: { status: HttpStatus.ServiceUnavailable, type: OpenAiErrorType.Api, code: 'no_target' },
 } as const satisfies Record<string, OpenAiFailure>;
 
 /**

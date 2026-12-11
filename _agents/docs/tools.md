@@ -1,8 +1,8 @@
 # A workspace's tools: `/mcp/w/<workspace>`
 
 Each workspace has one MCP endpoint that offers the tools, prompts and resources of the servers the workspace allows,
-and nothing else (the
-tasks' and agents' tools are on root `/mcp`). Point any MCP client at it. There is no auth: use it only on a network
+and nothing else. The agents' tools are on root `/mcp`, and on a workspace's endpoint too once it switches the
+built-in `agents` server on (below). Point any MCP client at it. There is no auth: use it only on a network
 you trust.
 
 ```sh
@@ -137,6 +137,7 @@ A server is set up once on the Servers page (or `createServer` over GraphQL) and
 | --- | --- | --- |
 | `url` | MCP over Streamable HTTP at `url` | `headers`, sent on every request (`setServerHeaders`) |
 | `command` | The app runs `command` with `args` as a child and speaks MCP over its stdio | `env` (`setServerEnv`) |
+| `builtin` | Served by the app in-process: the `agents` server, never dialled | none |
 
 - Secrets are sealed in the database and opened only to dial the server.
 - A command's child gets a short base environment (`PATH`, `HOME` and the like), then its own `env`. It sees none of
@@ -145,6 +146,13 @@ A server is set up once on the Servers page (or `createServer` over GraphQL) and
 - A server is started the first time a workspace's `/mcp/w/<workspace>` needs it, then shared by every workspace and
   request, except a workspace that overrides it (below). A child that crashes is restarted on a later request. Changing a server's row (its url, headers,
   command, args or env) restarts it; deleting it stops it.
+- A server is on (`enabled`) when made. Turned off (the switch on its row of the Servers page, or `updateServer` with
+  `enabled: false`), it is left out of every workspace's `/mcp/w/<workspace>`: its tools, prompts, resources,
+  instructions and completions, as if it were not linked, though its links stay. Its instance and its session handles
+  are closed as the write lands, its runtime reads `stopped`, and `restartServer` and its tries are refused with
+  `CONFLICT` ("<name> is turned off"); `testServer` still tests it as saved. Turned on again, the next request that
+  needs it starts it. A workspace's Servers card is the on and off per workspace: it says which servers are turned off
+  for every workspace.
 - A `command` server's child is stopped once it has gone unused for `TOOLS_DEFAULTS.commandIdleMs` (5 minutes), and
   the next request that needs it starts it again; its tools are still listed while it is stopped. The clock runs from
   the start of the last call and also waits out `callTimeoutMs`, so a call still running is never cut off: a quiet
@@ -162,6 +170,28 @@ A server is set up once on the Servers page (or `createServer` over GraphQL) and
 - `restartServer(id)` closes the server's connection and child in the pool, with its session handles and theirs and its workspaces' own instances (below), and clears its `lastError`; the next
   request that needs it starts it afresh. It answers the runtime after the close, `stopped`. The Servers page shows each server's state as a badge,
   its pid, start, counts and last error, asking again every few seconds, with Restart beside Test.
+
+## The built-in `agents` server
+
+Every start makes one server of kind `builtin`, called `agents`, when there is none: ai-router's own `list_agents`
+and `run_agent` ([mcp.md](mcp.md)), the same code root `/mcp` serves. It has no URL, command, env or headers.
+
+- **Off until switched on**, per workspace, as any server: the workspace's Servers card, or `createWorkspaceServer`.
+  Once on, the workspace's endpoint offers `agents__list_agents` and `agents__run_agent`, called in-process (never
+  through the pool), and its instructions gain an `## agents` section on run_agent's flow: start, then check, steer
+  or stop by the task id.
+- **It can't be added, edited or deleted, only turned on or off.** GraphQL refuses a write that reaches it
+  (`createServer` of kind `builtin`, `updateServer` of it or into it other than its `enabled` alone, `deleteServer`,
+  `setServerEnv`, `setServerHeaders`) with `BAD_USER_INPUT`, as it does `restartServer` and the tries below. Turned
+  off, it is left out of every workspace, as any server is, and the rule below no longer holds for its workspaces.
+  `testServer` answers its two tools. Its `runtime` is `running` while it is on and `stopped` while off, with no pid
+  or `startedAt`; its calls count as any server's.
+- **A workspace that has it on starts agents and runs none.** `run_agent` refuses that workspace's agents, a start or
+  a message to one of its tasks, with `isError`, and `list_agents` leaves them out, so a run, which gets its own
+  workspace's tools, never sees `run_agent`. A check or a stop still works.
+- The Servers page shows it read-only with a "Built in" badge, its on/off switch and Test; its page has no tries.
+- A server already called `agents` keeps its name, and the built-in one is not made until it is renamed (the start
+  logs it).
 
 ## A workspace's overrides of a server
 
@@ -184,6 +214,9 @@ A workspace's link to a server (`workspace_servers`) can override the server's c
 - Changing the server or the link's overrides restarts that instance on the next request; unlinking the server
   closes it. `Server.runtime` counts calls on a link's own instance and its session handles under the server, and
   `restartServer` closes the link's instance too. Trying a server (below) uses the server's own config.
+- A server turned off (`enabled: false`) stays out of a workspace whatever its link overrides, and the built-in
+  `agents` server takes no overrides: the three mutations refuse it with `BAD_USER_INPUT`.
+- A call on a link's own instance is recorded in the server's activity, as a call on the shared instance is.
 - The workspace's Servers card has an Overrides button beside each server it uses: the url or arguments, the stored
   headers or variables kept, replaced or removed one at a time, and new ones added.
 
@@ -192,6 +225,7 @@ A workspace's link to a server (`workspace_servers`) can override the server's c
 GraphQL lists what a server offers and tries one thing at a time on it, through
 the tools door's pool (`server/tools/server-trials.ts`), never a second connection:
 
+- The built-in `agents` server has no tries: call its tools through a workspace's endpoint.
 - `serverCapabilities(id)` lists its tools (name, title, description, `inputSchema` as JSON), resources, resource
   templates and prompts (with their arguments) from its shared instance, starting it when it is stopped. A server
   that can't be reached answers empty lists and `error`.
@@ -209,6 +243,27 @@ the tools door's pool (`server/tools/server-trials.ts`), never a second connecti
   schema has no `properties`), a prompt's arguments or a template's `{variables}`; Run shows the result as JSON with
   its duration, and an error in place.
 
+## A server's activity
+
+Each server keeps an activity log of its newest calls (`server/tools/activity-log.ts`), in memory only, so a restart
+loses it. It records every `tools/call`, `resources/read`, `prompts/get` and `completion/complete` a workspace's door
+sends the server, and every try from its page (`server/tools/recorded-calls.ts`, around the door's offer and the
+trials). Listing what a server offers is not recorded, nor a name no server of the workspace is in front of.
+
+- An entry holds when, via (`workspace`, with the workspace's slug, or `try`), the method, the target (the tool's or
+  prompt's name or the resource's URI as the server knows it), whether it worked (a tool's `isError` result is a
+  failure), the duration, what the server was asked, and its result or error. A run's agent reaches the door as any
+  other client does, so its calls are `workspace`.
+- Each value is a copy capped at `TOOLS_DEFAULTS.activityValueChars` (8000) characters of JSON; a longer one is kept
+  as its JSON cut short, as a string. Only what the call carried is kept, never the server's row, so its sealed env and
+  headers are never in it.
+- A server keeps its newest `TOOLS_DEFAULTS.activityEntries` (200); the oldest goes first. A call on a session
+  handle's instance or a try's own instance counts as its server's.
+- `Server.activity(limit, method, ok)` reads it newest first; a method it doesn't record is `BAD_USER_INPUT`.
+  `clearServerActivity(id)` forgets it and answers how many entries there were.
+- The server's page has an Activity tab: the calls, filtered by method and outcome and asked for again every few
+  seconds; pick one to see its request and response as JSON. Clear asks first, then says how many it cleared.
+
 ## Session handles
 
 Some servers keep state per client: playwright-mcp keeps one browser page per connection. Shared, two clients would
@@ -224,7 +279,7 @@ drive the same page. A server whose `isolation` is `handle` gives each client an
   the answer is the same for each, so a handle can't be probed.
 - A handle is random (24 bytes) and belongs to the workspace it was opened through. It is closed, with its instance,
   by `close_session`, after `TOOLS_DEFAULTS.handleIdleMs` (30 minutes) without a call, when the server's row changes
-  or is deleted or its isolation goes back to `none`, by `restartServer`, and at shutdown. Handles live in memory, so a restart closes
+  or is deleted or its isolation goes back to `none`, when it is turned off, by `restartServer`, and at shutdown. Handles live in memory, so a restart closes
   them all.
 - At most `TOOLS_DEFAULTS.maxHandlesPerServer` (16) handles are open on one server across every workspace; another
   `open_session` is refused until one closes.

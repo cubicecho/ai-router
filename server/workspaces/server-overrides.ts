@@ -1,11 +1,14 @@
 import { badInput, notFound } from '@cubicecho/server-kit/graphql';
 import { and, eq } from 'drizzle-orm';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
+import type { DB } from '../db/client.ts';
+import { servers } from '../db/tables/servers.ts';
 import { type WorkspaceServer, workspaceServers } from '../db/tables/workspace-servers.ts';
 import type { GraphQLContext } from '../graphql/context.ts';
 import { objectType } from '../graphql/object-type.ts';
 import { type SecretEntry, sealedAfter } from '../graphql/secret-entries.ts';
 import type { SealedEntries } from '../secrets/secret-box.ts';
+import { refuseBuiltin } from '../servers/builtin.ts';
 
 // A workspace's overrides of a server it uses: sealed env and headers set over the server's name by name, written
 // only by `setWorkspaceServerEnv` and `setWorkspaceServerHeaders` and served only as names, and plain args and url in
@@ -69,6 +72,20 @@ function linkWhere({ workspaceId, serverId }: LinkArgs) {
 }
 
 /**
+ * Refuses overrides of the built-in server, which is served by the app itself and never dialled.
+ *
+ * @param db - The database, or the write's transaction.
+ * @param serverId - The server.
+ * @throws BAD_USER_INPUT for the built-in server.
+ */
+async function refuseBuiltinLink(db: Pick<DB, 'select'>, serverId: string): Promise<void> {
+  const [server] = await db.select({ kind: servers.kind }).from(servers).where(eq(servers.id, serverId));
+  if (server !== undefined) {
+    refuseBuiltin(server.kind, 'overridden by a workspace');
+  }
+}
+
+/**
  * Reads the names of one sealed column, from the parent row when it carries it, otherwise from the database.
  *
  * @param parent - The link as resolved.
@@ -109,6 +126,7 @@ async function replaceSealed(
   column: SealedColumn,
   entries: SecretEntry[],
 ): Promise<WorkspaceServer> {
+  await refuseBuiltinLink(db, link.serverId);
   const written = await db.transaction(async (tx) => {
     // Locked, so two writes that keep values never lose one another's.
     const [current] = await tx
@@ -164,6 +182,7 @@ async function setOverrides(
   { db, serverSignals }: GraphQLContext,
   { args, url, ...link }: OverridesArgs,
 ): Promise<WorkspaceServer> {
+  await refuseBuiltinLink(db, link.serverId);
   const [row] = await db
     .update(workspaceServers)
     .set({ args: args ?? null, url: checkedUrl(url) })

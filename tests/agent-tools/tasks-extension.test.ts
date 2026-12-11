@@ -157,7 +157,7 @@ describe('the Tasks extension on root /mcp', () => {
     const run = await claimNext(worker);
     await worker.finish(run.runId, { outcome: RunOutcome.Idle, messages: [{ role: 'assistant', content: 'Done.' }] });
 
-    const runtime = createTaskRuntime({ db, publicUrl: 'http://127.0.0.1:1' });
+    const runtime = createTaskRuntime({ db });
     const restarted = createAgentToolsDoor(runtime);
     const later = await connectTasksClient(restarted);
     expect(await later.get(taskId)).toMatchObject({

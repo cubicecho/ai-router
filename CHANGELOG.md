@@ -1,3 +1,56 @@
+# [0.51.0](https://github.com/cubicecho/ai-router/compare/v0.50.0...v0.51.0) (2026-12-11)
+
+
+### Features
+
+* deploy-docker-worker skill ([6aa1c03](https://github.com/cubicecho/ai-router/commit/6aa1c03813b1c487e12b5d8e120cfaca9c924983))
+* runs reach the app at their worker's AI_ROUTER_URL ([652a520](https://github.com/cubicecho/ai-router/commit/652a520adabdf47db3ab607fa1a20df448702991))
+
+
+### BREAKING CHANGES
+
+* AI_ROUTER_PUBLIC_URL is removed. The claim's modelsUrl and mcpUrl are now modelsPath and
+mcpPath, so a worker must run the same release as the app.
+
+# [0.50.0](https://github.com/cubicecho/ai-router/compare/v0.49.0...v0.50.0) (2026-12-11)
+
+
+### Features
+
+* **servers:** the builtin server kind and its migration ([7f94777](https://github.com/cubicecho/ai-router/commit/7f9477758715b10c87af81ba65a8f6095e5f8848))
+* **tools:** the built-in agents server, made on every start and served in-process ([a4a96c8](https://github.com/cubicecho/ai-router/commit/a4a96c8c70c5a2cbd6c2ac53246fc277f8fec92d))
+* **web:** show the built-in agents server read-only, with a Built in badge ([9a8e4b8](https://github.com/cubicecho/ai-router/commit/9a8e4b898b012512b8e67f71174127b22dea7f40))
+
+# [0.49.0](https://github.com/cubicecho/ai-router/compare/v0.48.0...v0.49.0) (2026-12-11)
+
+
+### Bug Fixes
+
+* **admin-mcp:** servers answers its runtime and workspaces, not its activity log ([089acac](https://github.com/cubicecho/ai-router/commit/089acac531b4001ee69ee4aac3becd13d69bf62b))
+
+
+### Features
+
+* **admin-mcp:** serve the management API as MCP tools at /admin/mcp ([c294a7e](https://github.com/cubicecho/ai-router/commit/c294a7efb0eeeb25325cc500e229e0cb49478d11))
+* **admin-mcp:** servers' on switch, server_activity and clear_server_activity ([ce9243d](https://github.com/cubicecho/ai-router/commit/ce9243da77887b9ea7e254963e1c7cef2574e083))
+* **web:** show /admin/mcp and its claude mcp add command in Settings → General ([2c9c874](https://github.com/cubicecho/ai-router/commit/2c9c874cef2f733cce3ef9dd86c65df0a9322af0))
+
+# [0.48.0](https://github.com/cubicecho/ai-router/compare/v0.47.0...v0.48.0) (2026-12-11)
+
+
+### Features
+
+* **servers:** turn a server on and off without deleting it ([9883657](https://github.com/cubicecho/ai-router/commit/98836573860d3394629f2e4fef4229bd26a5ec69)), closes [#120](https://github.com/cubicecho/ai-router/issues/120)
+* **web:** a server's on switch on the Servers page ([5564933](https://github.com/cubicecho/ai-router/commit/55649337f782a5e7bab435578747b45dcfcc3e4e)), closes [#120](https://github.com/cubicecho/ai-router/issues/120)
+
+# [0.47.0](https://github.com/cubicecho/ai-router/compare/v0.46.0...v0.47.0) (2026-12-11)
+
+
+### Features
+
+* **tools:** keep each server's newest calls in an activity log ([bcb6bb8](https://github.com/cubicecho/ai-router/commit/bcb6bb88d3ab50bb2211564894d69cbdfe894cad))
+* **web:** an Activity tab on a server's page ([906e49c](https://github.com/cubicecho/ai-router/commit/906e49c47eae3bb118924e56d484a6ebecaa1a13))
+
 # [0.46.0](https://github.com/cubicecho/ai-router/compare/v0.45.0...v0.46.0) (2026-12-11)
 
 

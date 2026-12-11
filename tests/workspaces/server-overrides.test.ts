@@ -1,7 +1,11 @@
 import { ErrorCode } from '@cubicecho/server-kit/graphql';
+import { eq } from 'drizzle-orm';
 import { printType } from 'graphql';
+import { servers } from '../../server/db/tables/servers.ts';
 import { workspaceServers } from '../../server/db/tables/workspace-servers.ts';
 import { objectType } from '../../server/graphql/object-type.ts';
+import { ensureAgentsServer } from '../../server/servers/builtin.ts';
+import { ServerKind } from '../../server/servers/vocabulary.ts';
 import { createClient, schemaOf, type TestClient } from '../graphql-client.ts';
 import { closeTestDb, createTestBox, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
 
@@ -94,6 +98,20 @@ describe('a workspace’s overrides of a server, over GraphQL', () => {
     ]);
     const cleared = await client.expectOk(SET_OVERRIDES, { ...link, args: null, url: null });
     expect(cleared.setWorkspaceServerOverrides).toEqual({ args: null, url: null });
+  });
+
+  it('refuses overrides of the built-in agents server', async () => {
+    await ensureAgentsServer(db);
+    const [agents] = await db.select({ id: servers.id }).from(servers).where(eq(servers.kind, ServerKind.Builtin));
+    if (agents === undefined) {
+      throw new Error('The built-in server was not made.');
+    }
+    const builtinLink = { workspaceId: link.workspaceId, serverId: agents.id };
+    await client.expectOk(LINK, builtinLink);
+    const env = await client.expectError(SET_ENV, { ...builtinLink, env: [{ name: 'TOKEN', value: 'x' }] });
+    const plain = await client.expectError(SET_OVERRIDES, { ...builtinLink, args: ['x'] });
+    expect(env.code).toBe(ErrorCode.BadUserInput);
+    expect(plain.code).toBe(ErrorCode.BadUserInput);
   });
 
   it('refuses a url that is not http or https', async () => {

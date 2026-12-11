@@ -26,10 +26,11 @@ Tasks run on **workers**. To run one on the same machine, beside the app:
 docker compose --profile worker up    # the app, Postgres, and a worker
 ```
 
-For workers on other machines, several per machine, or the `claude` harness (Claude Code), build
-`Dockerfile.worker` and start from
-[`docker-compose.workers.example.yml`](https://github.com/cubicecho/ai-router/blob/main/docker-compose.workers.example.yml);
-set the app's `AI_ROUTER_PUBLIC_URL` to an address they reach it at. See
+For workers on other machines, run `ghcr.io/cubicecho/ai-router-worker` (the `agent-core` harness), or have an agent do
+it with the [`deploy-docker-worker`](https://github.com/cubicecho/ai-router/blob/main/skills/deploy-docker-worker/SKILL.md)
+skill. For several per machine or the `claude` harness (Claude Code), build `Dockerfile.worker` and start from
+[`docker-compose.workers.example.yml`](https://github.com/cubicecho/ai-router/blob/main/docker-compose.workers.example.yml).
+A worker's runs reach the app at the same address the worker does, its `AI_ROUTER_URL`. See
 [`_agents/docs/workers.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/workers.md).
 
 ## Configuration
@@ -39,7 +40,6 @@ set the app's `AI_ROUTER_PUBLIC_URL` to an address they reach it at. See
 | `DATABASE_URL` | required (compose sets it) | A `postgres://` URL. Postgres 18 or later. |
 | `AI_ROUTER_SECRET_KEY` | unset | Seals providers' API keys and headers, and servers' env and headers, at rest; at least 16 characters, such as `openssl rand -hex 32`. Unset, the first start makes one and keeps it in the database, so anyone with the database can open the secrets. Changing it leaves the secrets sealed before unreadable. |
 | `PORT` | `3000` | The port the app listens on. |
-| `AI_ROUTER_PUBLIC_URL` | `http://localhost:<PORT>` | The app as workers reach it. Each run calls `/v1` and its workspace's `/mcp/w/<workspace>` under it. |
 
 ## Parts
 
@@ -61,10 +61,11 @@ model router and the MCP router, turn agents off.
 | Path | What |
 | --- | --- |
 | `/` | The web app. |
-| `/graphql` | The GraphQL API the web app uses: workspaces, providers, servers, runners, machines and workers; tasks and runs read-only. |
+| `/graphql` | The GraphQL API the web app uses: workspaces, providers, pools, servers, runners, machines and workers; tasks and runs read-only. |
+| `/admin/mcp` | MCP: the management API as tools, for an agent to set the app up: workspaces, servers, providers and runners; machines, workers, tasks, runs and usage read-only. Secrets can be written, never read. See [`_agents/docs/admin-mcp.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/admin-mcp.md). |
 | `/healthz` | `{ ok, version }`; 503 when Postgres doesn't answer. |
-| `/v1` | OpenAI-compatible: every provider's models as `<provider>/<model>`, on `/models` and any JSON `POST` that names one (chat completions, embeddings, responses). See [`_agents/docs/models.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/models.md). |
-| `/mcp/w/<workspace>` | MCP: a workspace's servers' tools, prompts and resources. See [`_agents/docs/tools.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/tools.md). |
+| `/v1` | OpenAI-compatible: every provider's models as `<provider>/<model>`, and every pool (one name spread over several providers' models, least busy, round robin or random, sticky per session) by its name, on `/models` and any JSON `POST` that names one (chat completions, embeddings, responses). See [`_agents/docs/models.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/models.md). |
+| `/mcp/w/<workspace>` | MCP: a workspace's servers' tools, prompts and resources, with `agents__list_agents` and `agents__run_agent` once it switches the built-in `agents` server on. See [`_agents/docs/tools.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/tools.md). |
 | `/mcp` | MCP: the agents (`<workspace>/<runner>`) as `list_agents` and `run_agent`, each call a task run on a worker, with MCP's Tasks extension for clients that declare it. See [`_agents/docs/mcp.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/mcp.md). |
 | `/workers/*` | Where workers dial in. |
 | `/runs/:runId/*` | Attach: a `claude` run's terminal, live, and the keys typed into it. |

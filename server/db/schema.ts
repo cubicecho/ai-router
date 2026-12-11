@@ -1,5 +1,7 @@
 // Every table, for drizzle-kit, the relations and the tests. One table per file under tables/.
 export * from './tables/machines.ts';
+export * from './tables/pool-targets.ts';
+export * from './tables/pools.ts';
 export * from './tables/providers.ts';
 export * from './tables/run-events.ts';
 export * from './tables/runs.ts';

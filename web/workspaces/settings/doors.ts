@@ -27,6 +27,34 @@ export interface WorkspaceDoors<R extends AgentRunner = AgentRunner> {
   agents: WorkspaceAgent<R>[];
 }
 
+/** The management API as MCP tools, as an MCP client is pointed at it. */
+export interface AdminDoor {
+  /** `/admin/mcp`: MCP over Streamable HTTP. */
+  url: string;
+  /** What an MCP client files it under: `ai-router-admin`. */
+  label: string;
+}
+
+/**
+ * Drops the slashes at the end of an origin.
+ *
+ * @param origin - Where the app is, a slash at the end or not.
+ * @returns The origin without them.
+ */
+function baseOf(origin: string): string {
+  return origin.replace(/\/+$/, '');
+}
+
+/**
+ * Builds the management door.
+ *
+ * @param origin - Where the app is: such as `http://ai-router.lan:3000`, a slash at the end or not.
+ * @returns `<origin>/admin/mcp` with its label.
+ */
+export function adminDoor(origin: string): AdminDoor {
+  return { url: `${baseOf(origin)}/admin/mcp`, label: `${APP_NAME}-admin` };
+}
+
 /**
  * Builds a workspace's doors.
  *
@@ -41,7 +69,7 @@ export function workspaceDoors<R extends AgentRunner>(
   slug: string,
   runners: readonly R[],
 ): WorkspaceDoors<R> {
-  const base = origin.replace(/\/+$/, '');
+  const base = baseOf(origin);
   return {
     models: `${base}/v1`,
     tools: `${base}/mcp/w/${encodeURIComponent(slug)}`,

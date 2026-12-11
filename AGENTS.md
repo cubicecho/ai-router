@@ -14,9 +14,10 @@ in [`_agents/design/worker-protocol.md`](_agents/design/worker-protocol.md). Ste
 ## Stack
 
 Node 26 running TypeScript directly, Express 5, graphql-yoga, Drizzle (1.0 rc, `postgres` driver) on Postgres 18,
-`@vantreeseba/drizzle-graphql` for the generated schema, `@cubicecho/server-kit` for database boot, columns, errors,
-operation limits, health, shutdown and static files. React 19 on Vite, Tailwind v4, cubeui (vendored in
-`web/components/`), TanStack Router, Query and Form, GraphQL codegen. Vitest on PGlite with the real migrations.
+`@vantreeseba/drizzle-graphql` for the generated schema, `@cubicecho/graphql-mcp` for `/admin/mcp`,
+`@cubicecho/server-kit` for database boot, columns, errors, operation limits, health, shutdown and static files.
+React 19 on Vite, Tailwind v4, cubeui (vendored in `web/components/`), TanStack Router, Query and Form, GraphQL
+codegen. Vitest on PGlite with the real migrations.
 
 ## Layout
 
@@ -29,10 +30,11 @@ operation limits, health, shutdown and static files. React 19 on Vite, Tailwind 
 | `server/first-start.ts` | what every start does after migrating: the sealing key and the `default` workspace |
 | `server/db/` | `client.ts` (`DB`, `openDatabase`, `MIGRATIONS`), `schema.ts`, `relations.ts`, `tables/` (one table per file), `vocabulary-column.ts`, `errors.ts` |
 | `server/graphql/` | `build-schema.ts` (`createSchema`), `extensions.ts` (`SCHEMA_EXTENSIONS`), `schema-extension.ts` (the `SchemaExtension` type), `handler.ts`, `context.ts`, helpers |
-| `server/<concept>/` | `providers`, `servers`, `workspaces`, `tasks`, `runs`, `workers`, and `app` (the parts switched on and off, `featureGate`): each concept's `graphql.ts`, `vocabulary.ts`, doors and logic |
+| `server/<concept>/` | `providers`, `pools`, `servers`, `workspaces`, `tasks`, `runs`, `workers`, and `app` (the parts switched on and off, `featureGate`): each concept's `graphql.ts`, `vocabulary.ts`, doors and logic |
 | `server/models/`, `server/tools/` | the `/v1` door (every provider's models) and the `/mcp/w/<workspace>` door (a workspace's tools, prompts and resources) |
 | `server/agents/` | the agent catalogue (`catalogue.ts`): a workspace's runners as agents, for root `/mcp` |
 | `server/agent-tools/` | root `/mcp`: `list_agents`, `run_agent`, and MCP's Tasks extension as an `McpExtension` |
+| `server/admin-mcp/` | `/admin/mcp`: the management API as MCP tools, through `@cubicecho/graphql-mcp` over `/graphql`'s schema and context; `tools.ts` is the curated list |
 | `server/secrets/` | `secret-box.ts` (AES-256-GCM sealing), `sealing-key.ts` |
 | `server/http/` | what the doors share: `read-body.ts` (a zod-checked body, or 400), `event-stream.ts` (an SSE answer with a heartbeat) |
 | `drizzle/` | the generated migrations, committed |
@@ -42,12 +44,13 @@ operation limits, health, shutdown and static files. React 19 on Vite, Tailwind 
 | `tests/` | Vitest, in the same folders as `server/`: `helpers.ts` (PGlite), `graphql-client.ts`; `e2e/` runs the app on a port with the real worker, a scripted provider and the stdio MCP fixture |
 | `protocol/worker.ts` | the worker wire's zod schemas, shared with the worker. Not this step's |
 | `Dockerfile.worker`, `docker-compose.workers.example.yml` | the worker's image (`WITH_CLAUDE=1` adds Claude Code) and two workers on one machine; `docker-compose.yml`'s `worker` profile runs one beside the app |
+| `skills/` | agent skills for running ai-router, one folder each (`SKILL.md` and its files): `deploy-docker-worker` |
 | `ai-router-worker/`, `tests/ai-router-worker/` | the worker package, `@cubicecho/ai-router-worker`. Not this step's; it imports only itself, agent-core and `protocol/` |
 
 ## Adding to the GraphQL schema
 
 The CRUD is generated from the tables. Each concept folder owns one `SchemaExtension` in `server/<concept>/graphql.ts`
-(`providersGraphQL`, `serversGraphQL`, `workspacesGraphQL`, `tasksGraphQL`, `runsGraphQL`, `workersGraphQL`, `appGraphQL`):
+(`providersGraphQL`, `poolsGraphQL`, `serversGraphQL`, `workspacesGraphQL`, `tasksGraphQL`, `runsGraphQL`, `workersGraphQL`, `appGraphQL`):
 
 - `hiddenColumns`: columns kept off the generated types and inputs (every sealed secret);
 - `handWrittenTables`: tables with no generated create or update (the doors or hand-written mutations write them);
@@ -79,8 +82,9 @@ docker compose --profile worker up  # and a worker beside them
   before they are stored, never served, never logged. GraphQL serves only `hasApiKey`, `envNames` and `headerNames`,
   and writes them through `setProviderApiKey`, `setServerEnv` and `setServerHeaders`. A new secret column goes in its
   concept's `hiddenColumns`; `tests/providers/graphql.test.ts` checks the printed schema for sealed names.
-- **Workers only use the doors.** A run gets `modelsUrl` (`/v1`) and `mcpUrl` (`/mcp/w/<workspace>`),
-  never a provider key or a server config.
+- **Workers only use the doors.** A claim answers `modelsPath` (`/v1/w/<workspace>`) and `mcpPath`
+  (`/mcp/w/<workspace>`), which the worker puts under its own `AI_ROUTER_URL`; never a provider key or a server
+  config. The app never says its own address.
 - **Vocabularies are `as const` objects** in the concept's `vocabulary.ts` (`TaskStatus`, `RunStatus`, `Harness`,
   `MessageRole`, `ServerKind`). A stored one is a `text` column with `wordsOf(...)` and a `ck_<table>_<column>` check
   built by `isWordOf(...)`. Adding a word is a migration.

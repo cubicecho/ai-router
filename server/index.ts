@@ -38,9 +38,12 @@ try {
 // At boot, so `docker compose up` on a fresh volume is the whole install.
 await database.migrate();
 
-const { box, madeDefaultWorkspace } = await firstStart(database.db, config.secretKey);
+const { box, madeDefaultWorkspace, madeAgentsServer } = await firstStart(database.db, config.secretKey);
 if (madeDefaultWorkspace) {
   console.log('[workspaces] made the default workspace');
+}
+if (madeAgentsServer) {
+  console.log('[servers] made the built-in agents server');
 }
 if (config.secretKey === null) {
   console.log('[secrets] sealing with the key kept in the database; set AI_ROUTER_SECRET_KEY to keep it elsewhere');
@@ -48,7 +51,7 @@ if (config.secretKey === null) {
 
 const features = createFeatureSwitches(await loadFeatures(database.db));
 
-const tasks = createTaskRuntime({ db: database.db, publicUrl: config.publicUrl });
+const tasks = createTaskRuntime({ db: database.db });
 // Runs the last process left open: each one's worker gets its grace to dial in again and say it still holds them.
 const recovered = await recoverOpenRuns(tasks);
 if (recovered > 0) {
@@ -68,7 +71,6 @@ const app = createApp({
 });
 const server = app.listen(config.port, LISTEN_DEFAULTS.host, () => {
   console.log(`[server] ready on port ${config.port}, over ${database.location}. No auth: trusted networks only.`);
-  console.log(`[workers] runs reach this app at ${config.publicUrl}; set AI_ROUTER_PUBLIC_URL if workers can't`);
 });
 // Worker channels and the doors' event streams are SSE streams that never end on their own: `cutOff` ends them cleanly.
 stopOnSignals(server, {

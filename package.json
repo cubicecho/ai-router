@@ -1,6 +1,6 @@
 {
   "name": "ai-router",
-  "version": "0.46.0",
+  "version": "0.51.0",
   "private": true,
   "license": "MIT",
   "description": "One app where tasks get done: workspaces, tasks, the workers that run them, and the models and MCP servers they use.",
@@ -30,6 +30,7 @@
   "dependencies": {
     "@cubicecho/agent-core": "^9.0.0",
     "@cubicecho/agent-mcp-pool": "^5.1.0",
+    "@cubicecho/graphql-mcp": "^4.1.0",
     "@cubicecho/mcp-host": "^1.6.0",
     "@cubicecho/server-kit": "^0.32.0",
     "@modelcontextprotocol/client": "^2.4.0",

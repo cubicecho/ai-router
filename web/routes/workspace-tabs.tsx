@@ -17,8 +17,8 @@ export function WorkspaceConnectTab() {
 
 /** Models: the harness and model pairs its tasks run on, its runners. */
 export function WorkspaceModelsTab() {
-  const { workspace, providers, machines } = useLoadedWorkspace();
-  return <RunnersCard workspace={workspace} providers={providers} machines={machines} />;
+  const { workspace, providers, pools, machines } = useLoadedWorkspace();
+  return <RunnersCard workspace={workspace} providers={providers} pools={pools} machines={machines} />;
 }
 
 /** MCP servers: whose tools it offers. */

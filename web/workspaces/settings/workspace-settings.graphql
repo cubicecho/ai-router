@@ -27,6 +27,12 @@ query WorkspaceSettings($slug: String!) {
     id
     name
     kind
+    enabled
+  }
+  pools(orderBy: { name: { direction: asc, priority: 1 } }) {
+    id
+    name
+    enabled
   }
   machines(limit: 50, orderBy: { name: { direction: asc, priority: 1 } }) {
     id

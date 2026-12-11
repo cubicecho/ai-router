@@ -14,13 +14,11 @@ services:
       DATABASE_URL: postgres://ai-router:ai-router@postgres:5432/ai-router
       # Seals providers' keys and servers' secrets. Unset, the first start makes one and keeps it in Postgres.
       AI_ROUTER_SECRET_KEY: ${AI_ROUTER_SECRET_KEY:-}
-      # The app as workers reach it: each run calls the workspace's /v1 and /mcp under it. Unset: http://localhost:<port>.
-      AI_ROUTER_PUBLIC_URL: ${AI_ROUTER_PUBLIC_URL:-}
     ports:
       - "${PORT:-3000}:3000"
 
-  # A worker beside the app (the `worker` profile). It shares the app's network, so the app's default public URL,
-  # http://localhost:3000, reaches the app from it. More workers, and Claude Code: docker-compose.workers.example.yml.
+  # A worker beside the app (the `worker` profile). It shares the app's network, so it reaches the app at
+  # http://localhost:3000. More workers, and Claude Code: docker-compose.workers.example.yml.
   worker:
     profiles: [worker]
     image: ${AI_ROUTER_WORKER_IMAGE:-ai-router-worker}

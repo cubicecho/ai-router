@@ -12,6 +12,7 @@ import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { WORKSPACES_QUERY_KEYS } from '@/workspaces/query-keys';
@@ -35,6 +36,22 @@ interface ServerToggle {
 }
 
 /**
+ * What a server's switch means for the workspace.
+ *
+ * @param kind - The server's kind.
+ * @param isOn - Whether the workspace uses it.
+ * @returns The row's line.
+ */
+function describeUse(kind: SettingsChoices['servers'][number]['kind'], isOn: boolean): string {
+  if (kind === 'builtin') {
+    return isOn
+      ? "Used: its tasks start other workspaces' agents, so its own agents take no work"
+      : "Not used. On, its tasks can start other workspaces' agents, and its own agents take no work";
+  }
+  return isOn ? 'Used by this workspace' : 'Not used';
+}
+
+/**
  * Tells whether a link overrides anything of its server.
  *
  * @param link - The link's overrides, or undefined before they are read.
@@ -49,8 +66,19 @@ function isOverridden(link: LinkOverrides | undefined): boolean {
 }
 
 /**
- * Which MCP servers' tools the workspace offers at /mcp/w/<workspace>: a switch per server, and the overrides of each
- * one it uses.
+ * The server as its overrides dialog edits it, for a kind the app dials.
+ *
+ * @param server - The server.
+ * @returns It, or undefined for the built-in server, which takes no overrides.
+ */
+function overridable(server: SettingsChoices['servers'][number]): OverriddenServer | undefined {
+  const { id, name, kind } = server;
+  return kind === 'url' || kind === 'command' ? { id, name, kind } : undefined;
+}
+
+/**
+ * Which MCP servers' tools the workspace offers at /mcp/w/<workspace>: a switch per server, which are turned off for
+ * every workspace, and the overrides of each dialled one it uses.
  *
  * @param props - The workspace and every server.
  * @returns The card.
@@ -106,14 +134,18 @@ export function ServersCard({ workspace, servers }: ServersCardProps) {
                     ? toggle.variables.isOn
                     : used.has(server.id);
                 const link = linkOf.get(server.id);
-                const canOverride = isOn && link !== undefined;
-                const usedAs = isOverridden(link) ? 'Used by this workspace, with overrides' : 'Used by this workspace';
+                const dialled = overridable(server);
+                const canOverride = isOn && link !== undefined && dialled !== undefined;
                 return (
                   <ListItem
                     key={server.id}
                     title={server.name}
                     titleClassName="font-mono"
-                    description={isOn ? usedAs : 'Not used'}
+                    description={joinStats(
+                      describeUse(server.kind, isOn),
+                      isOn && isOverridden(link) ? 'With overrides' : null,
+                      server.enabled ? null : 'Turned off for every workspace',
+                    )}
                     actionSlot={
                       <>
                         {canOverride ? (
@@ -121,7 +153,7 @@ export function ServersCard({ workspace, servers }: ServersCardProps) {
                             variant="outline"
                             size="sm"
                             aria-label={`Overrides of ${server.name}`}
-                            onClick={() => setEditing({ id: server.id, name: server.name, kind: server.kind })}
+                            onClick={() => setEditing(dialled)}
                             content="Overrides"
                           />
                         ) : null}
