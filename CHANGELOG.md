@@ -1,3 +1,12 @@
+# [0.42.0](https://github.com/cubicecho/ai-router/compare/v0.41.0...v0.42.0) (2026-12-11)
+
+
+### Features
+
+* **servers:** an isolation setting on each server, none or handle ([b700561](https://github.com/cubicecho/ai-router/commit/b7005612764799eaf86287c52cd2dd54a1656590))
+* **tools:** session handles for a server isolated by handle ([bfc1883](https://github.com/cubicecho/ai-router/commit/bfc188300421fc6cff77c824835178267df5bae8))
+* **web:** choose a server's isolation in its edit dialog ([d18e544](https://github.com/cubicecho/ai-router/commit/d18e5441e67ded3d5dc6fd82a089c6592d8ef17d))
+
 # [0.41.0](https://github.com/cubicecho/ai-router/compare/v0.40.0...v0.41.0) (2026-12-11)
 
 
