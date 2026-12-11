@@ -6,6 +6,8 @@ export const ServerKind = {
   Url: 'url',
   /** A command the app starts, spoken to over stdio. */
   Command: 'command',
+  /** The app's own, served in-process by the tools door: the `agents` server. Made by every start, never edited. */
+  Builtin: 'builtin',
 } as const;
 export type ServerKind = (typeof ServerKind)[keyof typeof ServerKind];
 
@@ -33,3 +35,25 @@ export const ServerState = {
   Error: 'error',
 } as const;
 export type ServerState = (typeof ServerState)[keyof typeof ServerState];
+
+/** The MCP method of a call a server's activity log records. */
+export const ActivityMethod = {
+  /** A tool called. */
+  ToolsCall: 'tools/call',
+  /** A resource read. */
+  ResourcesRead: 'resources/read',
+  /** A prompt got. */
+  PromptsGet: 'prompts/get',
+  /** An argument of a prompt or a template completed. */
+  CompletionComplete: 'completion/complete',
+} as const;
+export type ActivityMethod = (typeof ActivityMethod)[keyof typeof ActivityMethod];
+
+/** Where a call a server's activity log records came from. */
+export const ActivityVia = {
+  /** A client of a workspace's `/mcp/w/<workspace>`, a run's agent among them. */
+  Workspace: 'workspace',
+  /** A try by hand from the server's page. */
+  Try: 'try',
+} as const;
+export type ActivityVia = (typeof ActivityVia)[keyof typeof ActivityVia];

@@ -38,9 +38,12 @@ try {
 // At boot, so `docker compose up` on a fresh volume is the whole install.
 await database.migrate();
 
-const { box, madeDefaultWorkspace } = await firstStart(database.db, config.secretKey);
+const { box, madeDefaultWorkspace, madeAgentsServer } = await firstStart(database.db, config.secretKey);
 if (madeDefaultWorkspace) {
   console.log('[workspaces] made the default workspace');
+}
+if (madeAgentsServer) {
+  console.log('[servers] made the built-in agents server');
 }
 if (config.secretKey === null) {
   console.log('[secrets] sealing with the key kept in the database; set AI_ROUTER_SECRET_KEY to keep it elsewhere');

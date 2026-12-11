@@ -1,4 +1,4 @@
-import { modelsSnippets, toolsSnippets } from '../../../web/workspaces/settings/connect-snippets.ts';
+import { claudeCodeCommand, modelsSnippets, toolsSnippets } from '../../../web/workspaces/settings/connect-snippets.ts';
 
 const MODELS = 'http://ai-router.lan:3000/v1';
 const TOOLS = 'http://ai-router.lan:3000/mcp/w/home';
@@ -29,6 +29,12 @@ describe('modelsSnippets', () => {
     expect(contentOf(snippets, 'env')).toContain(`OPENAI_BASE_URL=${MODELS}`);
     expect(contentOf(snippets, 'curl')).toBe(`curl ${MODELS}/models`);
     expect(contentOf(snippets, 'python')).toContain(`base_url="${MODELS}"`);
+  });
+});
+
+describe('claudeCodeCommand', () => {
+  it('adds the URL to Claude Code over HTTP, under the label', () => {
+    expect(claudeCodeCommand(TOOLS, 'ai-router-home')).toBe(`claude mcp add --transport http ai-router-home ${TOOLS}`);
   });
 });
 

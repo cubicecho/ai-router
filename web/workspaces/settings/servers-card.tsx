@@ -7,6 +7,7 @@ import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { WORKSPACES_QUERY_KEYS } from '@/workspaces/query-keys';
@@ -25,7 +26,24 @@ interface ServerToggle {
 }
 
 /**
- * Which MCP servers' tools the workspace offers at /mcp/w/<workspace>: a switch per server.
+ * What a server's switch means for the workspace.
+ *
+ * @param kind - The server's kind.
+ * @param isOn - Whether the workspace uses it.
+ * @returns The row's line.
+ */
+function describeUse(kind: SettingsChoices['servers'][number]['kind'], isOn: boolean): string {
+  if (kind === 'builtin') {
+    return isOn
+      ? "Used: its tasks start other workspaces' agents, so its own agents take no work"
+      : "Not used. On, its tasks can start other workspaces' agents, and its own agents take no work";
+  }
+  return isOn ? 'Used by this workspace' : 'Not used';
+}
+
+/**
+ * Which MCP servers' tools the workspace offers at /mcp/w/<workspace>: a switch per server, and which are turned off
+ * for every workspace.
  *
  * @param props - The workspace and every server.
  * @returns The card.
@@ -77,7 +95,10 @@ export function ServersCard({ workspace, servers }: ServersCardProps) {
                   key={server.id}
                   title={server.name}
                   titleClassName="font-mono"
-                  description={isOn ? 'Used by this workspace' : 'Not used'}
+                  description={joinStats(
+                    describeUse(server.kind, isOn),
+                    server.enabled ? null : 'Turned off for every workspace',
+                  )}
                   actionSlot={
                     <Switch
                       checked={isOn}

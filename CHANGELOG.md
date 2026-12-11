@@ -1,3 +1,55 @@
+# [0.49.0](https://github.com/cubicecho/ai-router/compare/v0.48.0...v0.49.0) (2026-12-11)
+
+
+### Bug Fixes
+
+* **admin-mcp:** servers answers its runtime and workspaces, not its activity log ([089acac](https://github.com/cubicecho/ai-router/commit/089acac531b4001ee69ee4aac3becd13d69bf62b))
+
+
+### Features
+
+* **admin-mcp:** serve the management API as MCP tools at /admin/mcp ([c294a7e](https://github.com/cubicecho/ai-router/commit/c294a7efb0eeeb25325cc500e229e0cb49478d11))
+* **admin-mcp:** servers' on switch, server_activity and clear_server_activity ([ce9243d](https://github.com/cubicecho/ai-router/commit/ce9243da77887b9ea7e254963e1c7cef2574e083))
+* **web:** show /admin/mcp and its claude mcp add command in Settings → General ([2c9c874](https://github.com/cubicecho/ai-router/commit/2c9c874cef2f733cce3ef9dd86c65df0a9322af0))
+
+# [0.48.0](https://github.com/cubicecho/ai-router/compare/v0.47.0...v0.48.0) (2026-12-11)
+
+
+### Features
+
+* **servers:** turn a server on and off without deleting it ([9883657](https://github.com/cubicecho/ai-router/commit/98836573860d3394629f2e4fef4229bd26a5ec69)), closes [#120](https://github.com/cubicecho/ai-router/issues/120)
+* **web:** a server's on switch on the Servers page ([5564933](https://github.com/cubicecho/ai-router/commit/55649337f782a5e7bab435578747b45dcfcc3e4e)), closes [#120](https://github.com/cubicecho/ai-router/issues/120)
+
+# [0.47.0](https://github.com/cubicecho/ai-router/compare/v0.46.0...v0.47.0) (2026-12-11)
+
+
+### Features
+
+* **tools:** keep each server's newest calls in an activity log ([bcb6bb8](https://github.com/cubicecho/ai-router/commit/bcb6bb88d3ab50bb2211564894d69cbdfe894cad))
+* **web:** an Activity tab on a server's page ([906e49c](https://github.com/cubicecho/ai-router/commit/906e49c47eae3bb118924e56d484a6ebecaa1a13))
+
+# [0.46.0](https://github.com/cubicecho/ai-router/compare/v0.45.0...v0.46.0) (2026-12-11)
+
+
+### Features
+
+* **tools:** hear the servers' notifications and hold subscriptions on them ([a1544c6](https://github.com/cubicecho/ai-router/commit/a1544c62114070386210f914b40b907097bf1fd3))
+* **tools:** relay notifications and resource subscriptions on /mcp/w ([aedfe9b](https://github.com/cubicecho/ai-router/commit/aedfe9b2af64d8af6bd3d24d44a3f893dcc349b9))
+
+# [0.45.0](https://github.com/cubicecho/ai-router/compare/v0.44.0...v0.45.0) (2026-12-11)
+
+
+### Code Refactoring
+
+* remove the /agents door ([2dac4af](https://github.com/cubicecho/ai-router/commit/2dac4af4424089649058db691e64e6456fd1760f))
+
+
+### BREAKING CHANGES
+
+* /agents/models, /agents/chat/completions and /agents/tasks/:id/stop are
+gone. Call run_agent on root /mcp, follow the task with tasks/get, and stop it with
+tasks/cancel.
+
 # [0.44.0](https://github.com/cubicecho/ai-router/compare/v0.43.0...v0.44.0) (2026-12-11)
 
 

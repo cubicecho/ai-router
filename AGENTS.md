@@ -14,9 +14,10 @@ in [`_agents/design/worker-protocol.md`](_agents/design/worker-protocol.md). Ste
 ## Stack
 
 Node 26 running TypeScript directly, Express 5, graphql-yoga, Drizzle (1.0 rc, `postgres` driver) on Postgres 18,
-`@vantreeseba/drizzle-graphql` for the generated schema, `@cubicecho/server-kit` for database boot, columns, errors,
-operation limits, health, shutdown and static files. React 19 on Vite, Tailwind v4, cubeui (vendored in
-`web/components/`), TanStack Router, Query and Form, GraphQL codegen. Vitest on PGlite with the real migrations.
+`@vantreeseba/drizzle-graphql` for the generated schema, `@cubicecho/graphql-mcp` for `/admin/mcp`,
+`@cubicecho/server-kit` for database boot, columns, errors, operation limits, health, shutdown and static files.
+React 19 on Vite, Tailwind v4, cubeui (vendored in `web/components/`), TanStack Router, Query and Form, GraphQL
+codegen. Vitest on PGlite with the real migrations.
 
 ## Layout
 
@@ -33,6 +34,7 @@ operation limits, health, shutdown and static files. React 19 on Vite, Tailwind 
 | `server/models/`, `server/tools/` | the `/v1` door (every provider's models) and the `/mcp/w/<workspace>` door (a workspace's tools, prompts and resources) |
 | `server/agents/` | the agent catalogue (`catalogue.ts`): a workspace's runners as agents, for root `/mcp` |
 | `server/agent-tools/` | root `/mcp`: `list_agents`, `run_agent`, and MCP's Tasks extension as an `McpExtension` |
+| `server/admin-mcp/` | `/admin/mcp`: the management API as MCP tools, through `@cubicecho/graphql-mcp` over `/graphql`'s schema and context; `tools.ts` is the curated list |
 | `server/secrets/` | `secret-box.ts` (AES-256-GCM sealing), `sealing-key.ts` |
 | `server/http/` | what the doors share: `read-body.ts` (a zod-checked body, or 400), `event-stream.ts` (an SSE answer with a heartbeat) |
 | `drizzle/` | the generated migrations, committed |

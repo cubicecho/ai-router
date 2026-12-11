@@ -6,7 +6,12 @@ on the work with `run_agent` itself. It serves 2026-07-28 clients and
 2025-era ones on the same URL. Only the exact path: a workspace's tools are at `/mcp/w/<workspace>`
 ([tools.md](tools.md)). No auth: trusted networks only.
 
-Code: `server/agent-tools/`. Tunables: `AGENT_TOOLS_DEFAULTS` in `server/defaults.ts`.
+The same two tools are a workspace's `agents__list_agents` and `agents__run_agent` on `/mcp/w/<workspace>` once it
+switches the built-in `agents` server on ([tools.md](tools.md)), served by the same code in-process. There a start
+always answers the task id at once: the Tasks extension is root `/mcp`'s for now.
+
+Code: `server/agent-tools/` (`tools.ts` holds the two tools, `door.ts` root `/mcp`). Tunables: `AGENT_TOOLS_DEFAULTS`
+in `server/defaults.ts`.
 
 ## Agents
 
@@ -15,12 +20,13 @@ An agent is a workspace's tools with one of its runners. It is not stored: it is
 Each is named `<workspace>/<runner>` and runs on that runner. The slug ends at the first `/`; a runner's name may hold
 more.
 
-A workspace with no runners has no agents.
+A workspace with no runners has no agents. A workspace that has the built-in `agents` server on starts agents and
+runs none: its agents take no work.
 
 ## The tools
 
-**`list_agents()`** answers every agent, as text (JSON) and as `structuredContent: { agents }`, each
-`{ name, workspace, runner, harness, model }`.
+**`list_agents()`** answers every agent that takes work, as text (JSON) and as `structuredContent: { agents }`, each
+`{ name, workspace, runner, harness, model }`. Agents of a workspace that has the `agents` server on are left out.
 
 **`run_agent({ agent?, message?, system?, task?, stop? })`**
 
@@ -33,6 +39,8 @@ A workspace with no runners has no agents.
 
 - `task` is an ai-router task id (an answer's `task.id`), or an MCP task id `<task>.<n>`, which names its ai-router
   task. With `agent` as well, the task must be that agent's workspace's.
+- An agent of a workspace that has the `agents` server on is refused, for a start and for a message to one of its
+  tasks: the result says it takes no work. Checking or stopping such a task still works.
 - An unknown agent (a bare `<workspace>` is none: there is no default runner), an unknown task, an empty message,
   missing arguments, a task whose runner was taken off, or a running task whose worker is offline is a result with
   `isError: true`.
