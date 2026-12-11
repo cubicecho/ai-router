@@ -1,3 +1,4 @@
+import { WorkspaceUsageCard } from '@/usage/workspace-usage-card';
 import { ConnectCard } from '@/workspaces/settings/connect-card';
 import { DeleteWorkspaceCard } from '@/workspaces/settings/delete-workspace-card';
 import { GeneralCard } from '@/workspaces/settings/general-card';
@@ -32,13 +33,14 @@ export function WorkspaceWorkersTab() {
   return <WorkersCard workspace={workspace} machines={machines} />;
 }
 
-/** General: its name, and deleting it. */
+/** General: its name, what its runs' model calls used, and deleting it. */
 export function WorkspaceGeneralTab() {
   const { workspace } = useLoadedWorkspace();
   return (
     <div className="flex flex-col gap-6">
       {/* Keyed by what it edits, so a save that changed it starts the form from the new value. */}
       <GeneralCard key={workspace.name} workspace={workspace} />
+      <WorkspaceUsageCard workspaceId={workspace.id} />
       <DeleteWorkspaceCard workspace={workspace} />
     </div>
   );

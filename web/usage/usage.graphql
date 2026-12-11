@@ -1,0 +1,17 @@
+query UsageReport($days: Int!) {
+  usageReport(days: $days) {
+    day
+    providerId
+    providerName
+    model
+    workspaceId
+    workspaceSlug
+    requests
+    inputTokens
+    outputTokens
+  }
+}
+
+mutation ResetUsage($providerId: UUID, $workspaceId: UUID) {
+  resetUsage(providerId: $providerId, workspaceId: $workspaceId)
+}

@@ -6,6 +6,10 @@ provider's models, by `<provider>/<model>`. Point an OpenAI client's base URL at
 
 Agents (a workspace's tools and one of its runners) are not models here: they are on `/agents`.
 
+The same door is served again under a workspace, at `/v1/w/<workspace>` (`http://ai-router.lan:3000/v1/w/default`):
+everything below holds there too, and the calls made through it are counted to that workspace (see "Usage"). It is
+the `modelsUrl` a run is handed, so a run's model calls count to its workspace.
+
 ## Model names
 
 Every `model` is `<provider>/<model>`, such as `ollama/qwen3:32b`: the provider named `ollama`, asked for `qwen3:32b`.
@@ -76,13 +80,39 @@ sent it:
 
 - its status and body, its own errors included;
 - a stream (`"stream": true`) passed through untouched, chunk by chunk, a usage chunk included when the provider sends
-  one (ask for it with `stream_options.include_usage`);
+  one (the door asks for it on a streamed completion: see "Usage");
 - of its headers, `content-type`, `cache-control`, `retry-after`, `retry-after-ms` and every `x-ratelimit-*`.
 
 The body may be up to 32 MB: a call carries the whole conversation.
 
 The path stays under the provider's base URL: a `.` or `..` segment, written or encoded, is refused, and every
 segment is encoded again before it is sent, so an encoded `/` stays inside its segment.
+
+## Usage
+
+Every `POST` answered with a 2xx is counted, per UTC day, provider, model (the provider's own name for it) and
+workspace, in the `usage` table: one more call, and the input and output tokens the provider's own `usage` reported.
+Nothing is tokenized. The door reads `usage.prompt_tokens` and `usage.completion_tokens` (chat completions,
+completions, embeddings) or `usage.input_tokens` and `usage.output_tokens` (the Responses API), from a JSON answer, from
+a stream's last chunk that carries them, or from a Responses stream's `response.completed` event. A stream is read a
+line at a time as it passes, never kept; a JSON answer over 8 MB (`USAGE_DEFAULTS.maxReadBodyBytes`) is relayed and
+counted as a call with no tokens, as is any answer that reports none. A refusal, the provider's or the door's, is not
+counted. The counts are written after the answer, off its path: a write that fails is logged and lost, never the call.
+
+**`stream_options.include_usage`.** A streamed `chat/completions` or `completions` reports its tokens only when asked,
+so the door adds `stream_options.include_usage: true` unless the caller set `include_usage` itself. The usage chunk
+(no `choices`, as OpenAI sends it) is passed on to the caller whether they asked or not, as llm-router does: OpenAI's
+clients skip it. A provider that refuses the field (a 4xx whose body names `stream_options` or `include_usage`) is sent
+the call again without it, and is not sent it again while the app runs, so its streams count calls but no tokens. A
+caller's own `stream_options` is never taken out: its refusal is relayed.
+
+**Workspaces.** A call through `/v1/w/<workspace>` counts to that workspace; a call on `/v1`, or through a slug no
+workspace has, counts to none. Deleting a provider or a workspace deletes its counts.
+
+GraphQL reads them with `usageReport(days: 30)`: one total per day, provider, model and workspace over the last days,
+today included, newest first (1 to 366 days). `resetUsage(providerId, workspaceId)` deletes them: every one, or only a
+provider's or a workspace's. The Providers page shows the last 30 days per provider and model, with Reset usage, and
+a workspace's General tab its total.
 
 ## Errors
 

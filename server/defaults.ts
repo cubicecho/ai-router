@@ -81,6 +81,23 @@ export const MODELS_DOOR_DEFAULTS: Readonly<ModelsDoorSettings> = Object.freeze(
   propsTimeoutSeconds: 10,
 });
 
+/** Counting what `/v1` answers. */
+export interface UsageSettings {
+  /** The largest JSON answer read for its token counts, in bytes. A larger one is relayed and counted as a call only. */
+  maxReadBodyBytes: number;
+  /** How many days `usageReport` covers when it is not told, today included. */
+  reportDays: number;
+  /** The most days `usageReport` covers. */
+  maxReportDays: number;
+}
+
+/** The usage counts' defaults. */
+export const USAGE_DEFAULTS: Readonly<UsageSettings> = Object.freeze({
+  maxReadBodyBytes: 8_388_608,
+  reportDays: 30,
+  maxReportDays: 366,
+});
+
 /** Each provider's model list, as `/v1/models` and `providerModels` read it. */
 export interface ModelListSettings {
   /**

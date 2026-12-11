@@ -166,7 +166,7 @@ export const assignmentSchema = z.object({
   systemPrompt: z.string().nullable(),
   /** The task's conversation so far, ending with the newest user message. */
   messages: z.array(chatMessageSchema),
-  /** `<app>/v1`: where `agent-core` calls models, each as `<provider>/<model>`. */
+  /** `<app>/v1/w/<workspace>`: where `agent-core` and opencode call models, each as `<provider>/<model>`, counted to the workspace. */
   modelsUrl: z.url(),
   /** `<app>/mcp/w/<workspace>`: the workspace's tools. */
   mcpUrl: z.url(),
