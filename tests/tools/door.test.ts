@@ -1,5 +1,6 @@
 import type { Server } from 'node:http';
 import path from 'node:path';
+import { ProtocolEra } from '@cubicecho/mcp-host';
 import { BOTH_ERAS, type Client } from '@cubicecho/mcp-host/testing';
 import { Client as SdkClient, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { eq } from 'drizzle-orm';
@@ -143,10 +144,12 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
         'local__ask',
         'local__echo',
         'local__link',
+        'local__names',
         'local__secret',
         'remote__ask',
         'remote__echo',
         'remote__link',
+        'remote__names',
         'remote__secret',
       ]);
       expect(tools.find(({ name }) => name === 'local__echo')?.description).toBe('Echoes its text.');
@@ -157,6 +160,15 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
       const remote = await client.callTool({ name: 'remote__echo', arguments: { text: 'hi' } });
       expect(textOf(local)).toBe('stdio: hi');
       expect(textOf(remote)).toBe('http: hi');
+    });
+
+    it('answers an array-output tool in the shape its listing gave this era', async () => {
+      const isLegacy = era === ProtocolEra.Legacy;
+      const { tools } = await client.listTools();
+      const listed = tools.find(({ name }) => name === 'local__names')?.outputSchema;
+      const result = await client.callTool({ name: 'local__names', arguments: {} });
+      expect(listed?.type).toBe(isLegacy ? 'object' : 'array');
+      expect(result.structuredContent).toEqual(isLegacy ? { result: ['stdio'] } : ['stdio']);
     });
 
     it('gives a command its env and a url server its headers, unsealed', async () => {
@@ -179,6 +191,7 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
         'other__ask',
         'other__echo',
         'other__link',
+        'other__names',
         'other__secret',
       ]);
     });
@@ -303,6 +316,7 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
           'local__ask',
           'local__echo',
           'local__link',
+          'local__names',
           'local__secret',
         ]);
         expect(prompts.map(({ name }) => name)).toEqual(['local__greet']);

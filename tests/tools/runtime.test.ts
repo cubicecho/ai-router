@@ -90,7 +90,7 @@ describe("a server's runtime", () => {
     const offer = await tools.open(workspaceId);
     await offer.callTool('local__echo', { text: 'hi' }, new AbortController().signal);
     const running = tools.runtimes.runtimeOf(localId);
-    expect(running).toMatchObject({ state: ServerState.Running, toolCount: 4, callCount: 1, lastError: null });
+    expect(running).toMatchObject({ state: ServerState.Running, toolCount: 5, callCount: 1, lastError: null });
     expect(running.pid).toEqual(expect.any(Number));
     expect(running.startedAt).not.toBeNull();
     expect(running.lastCallAt).not.toBeNull();
@@ -100,7 +100,7 @@ describe("a server's runtime", () => {
       timeout: STOP_WAIT_MS,
       interval: 50,
     });
-    expect(tools.runtimes.runtimeOf(localId)).toMatchObject({ pid: null, startedAt: null, toolCount: 4, callCount: 1 });
+    expect(tools.runtimes.runtimeOf(localId)).toMatchObject({ pid: null, startedAt: null, toolCount: 5, callCount: 1 });
     await vi.waitFor(() => expect(isRunning(firstPid)).toBe(false), { timeout: STOP_WAIT_MS, interval: 50 });
 
     await offer.callTool('local__echo', { text: 'again' }, new AbortController().signal);

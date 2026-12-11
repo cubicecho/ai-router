@@ -31,7 +31,7 @@
     "@cubicecho/agent-core": "^9.0.0",
     "@cubicecho/agent-mcp-pool": "^5.1.0",
     "@cubicecho/graphql-mcp": "^4.1.0",
-    "@cubicecho/mcp-host": "^1.6.0",
+    "@cubicecho/mcp-host": "^1.7.0",
     "@cubicecho/server-kit": "^0.32.0",
     "@modelcontextprotocol/client": "^2.4.0",
     "@vantreeseba/drizzle-graphql": "19.0.0",

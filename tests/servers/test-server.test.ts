@@ -50,6 +50,7 @@ describe('testServer', () => {
       tools: [
         { name: 'echo', description: 'Echoes its text.' },
         { name: 'secret', description: 'Answers the secret it was given.' },
+        { name: 'names', description: 'Names its fixture, as a list.' },
         { name: 'link', description: 'Links to the notes, and embeds them.' },
         { name: 'ask', description: 'Asks which colour, and answers what it heard.' },
       ],
@@ -64,7 +65,13 @@ describe('testServer', () => {
     });
     const { testServer } = await client.expectOk(TEST_SERVER, { id: createServer.id });
     expect(testServer.ok).toBe(true);
-    expect(testServer.tools.map(({ name }: { name: string }) => name)).toEqual(['echo', 'secret', 'link', 'ask']);
+    expect(testServer.tools.map(({ name }: { name: string }) => name)).toEqual([
+      'echo',
+      'secret',
+      'names',
+      'link',
+      'ask',
+    ]);
   });
 
   it('says why a server that does not start failed', async () => {
