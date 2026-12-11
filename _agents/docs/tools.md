@@ -59,10 +59,11 @@ them:
   score), or is the only match, its definition comes too, so no `load_tools` is needed. That is `detail: summary`, the
   default; `detail: name` answers names only, the cheapest look over many matches, and `detail: full` every match's
   definition. A query that shares no word with any tool answers that nothing matched. Its description ends with an
-  overview of the workspace's servers, each with its tool count and first four tools' names (40 servers at most, the
+  overview of the workspace's servers, each with its tool count and first four tools' full names (40 servers at most, the
   rest counted), so a client sees what there is to search for before it searches.
 - **`load_tools(names)`** answers the definitions (name, description, input schema) of up to 20 tools, and names the
-  ones that are no tool.
+  ones that are no tool. It and `call_tool` take a tool's bare name too (`refund_invoice` for
+  `billing__refund_invoice`) when only one server has a tool by it.
 - **`call_tool(name, arguments)`** calls a tool by its `<server>__<tool>` name, as a call in `list` mode would. It is
   recorded in the server's activity as the tool it calls. A tool called by its own name in `loader` mode is refused,
   pointing at `search_tools`.

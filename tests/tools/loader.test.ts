@@ -7,7 +7,13 @@ import { servers } from '../../server/db/tables/servers.ts';
 import { workspaceServers } from '../../server/db/tables/workspace-servers.ts';
 import { workspaces } from '../../server/db/tables/workspaces.ts';
 import { createToolsDoor, TOOLS_PATH, type ToolsDoor } from '../../server/tools/door.ts';
-import { CALL_TOOL, LOAD_TOOLS, LOADER_INSTRUCTIONS, SEARCH_TOOLS } from '../../server/tools/loader-offer.ts';
+import {
+  CALL_TOOL,
+  LOAD_TOOLS,
+  LOADER_INSTRUCTIONS,
+  SEARCH_TOOLS,
+  toolNamed,
+} from '../../server/tools/loader-offer.ts';
 import { ToolMode } from '../../server/workspaces/vocabulary.ts';
 import { fixtureInstructions } from '../fixtures/fixture-tools.ts';
 import { closeTestDb, createTestBox, createTestDb, portOf, type TestDb } from '../helpers.ts';
@@ -114,7 +120,9 @@ describe('a workspace’s /mcp/w/<workspace> in loader mode', () => {
     it('names the workspace’s servers and their first tools in search_tools’s description', async () => {
       const { tools } = await client.listTools();
       const description = tools.find(({ name }) => name === SEARCH_TOOLS)?.description ?? '';
-      expect(description).toMatch(/local \(5: echo, secret, names, link, …\); remote \(5: /);
+      expect(description).toMatch(
+        /local \(5: local__echo, local__secret, local__names, local__link, …\); remote \(5: /,
+      );
     });
 
     it('loads tools by name, and names those that are no tool', async () => {
@@ -155,5 +163,25 @@ describe('a workspace’s /mcp/w/<workspace> in loader mode', () => {
     await db.update(workspaces).set({ toolMode: ToolMode.Loader }).where(eq(workspaces.id, workspaceId));
     expect(tools.map(({ name }) => name)).toContain('local__echo');
     expect(tools.map(({ name }) => name)).not.toContain(SEARCH_TOOLS);
+  });
+});
+
+describe('toolNamed', () => {
+  const tools = ['billing__refund_invoice', 'billing__echo', 'ops__echo'].map((name) => ({
+    name,
+    inputSchema: { type: 'object' as const },
+  }));
+
+  it('finds a tool by its full name', () => {
+    expect(toolNamed(tools, 'ops__echo')?.name).toBe('ops__echo');
+  });
+
+  it('finds a tool by its bare name when one server alone has it', () => {
+    expect(toolNamed(tools, 'refund_invoice')?.name).toBe('billing__refund_invoice');
+  });
+
+  it('finds nothing for a bare name two servers share, or no tool has', () => {
+    expect(toolNamed(tools, 'echo')).toBeUndefined();
+    expect(toolNamed(tools, 'nowhere')).toBeUndefined();
   });
 });

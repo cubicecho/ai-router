@@ -71,3 +71,27 @@ and time, not on finding the tool.
 - Before the loader tools were marked `anthropic/alwaysLoad`, Claude Code searched for `call_tool` itself first: loader
   took 7.1–7.3 s, and loader-hook 6.0 s and two calls.
 - Ranking was BM25 written by hand then; it is MiniSearch now, which puts each task's target first among the 200 too.
+
+## Keeping servers warm, and the server overview (2026-12-11)
+
+`python3 warm.py [trials] [port]` times a loader door's first request on `bench-large` (20 command servers), on a
+fresh app each trial: cold, and with every server kept warm.
+
+| Servers | First request | Within the hook's 3 s timeout |
+|---|---|---|
+| cold | 4.8–5.0 s | no: the hook adds nothing |
+| kept warm | 0.28–0.31 s | yes, as fast as any later request |
+
+`BENCH_PROMPTS=vague` asks the same tasks without the target tool's words. Loader mode, 16 runs a row, every run
+passed:
+
+| `search_tools` description | Tool calls (20 / 200 tools) | Searches | Input tokens |
+|---|---|---|---|
+| no server overview | 2.0 / 2.06 | 1.0 / 1.06 | 51k / 52k |
+| overview, bare tool names | 2.75 / 2.5 | 1.75 / 1.5 | 65k / 61k |
+| overview, full names | 2.0 / 2.0 | 1.0 / 1.0 | 52k / 53k |
+
+Bare names in the overview sent the model to `load_tools(refund_invoice)`, which was no tool, and then to a search.
+With full names, half the runs load straight from the overview and call, with no search; the rest search. Either
+way it is two calls, so on these tasks the overview is level. The model turns a vague prompt into the tool's words
+before it searches, so search never failed to find the tool here.
