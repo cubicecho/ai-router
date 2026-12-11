@@ -25,6 +25,22 @@ interface ServerToggle {
 }
 
 /**
+ * What a server's switch means for the workspace.
+ *
+ * @param kind - The server's kind.
+ * @param isOn - Whether the workspace uses it.
+ * @returns The row's line.
+ */
+function describeUse(kind: SettingsChoices['servers'][number]['kind'], isOn: boolean): string {
+  if (kind === 'builtin') {
+    return isOn
+      ? "Used: its tasks start other workspaces' agents, so its own agents take no work"
+      : "Not used. On, its tasks can start other workspaces' agents, and its own agents take no work";
+  }
+  return isOn ? 'Used by this workspace' : 'Not used';
+}
+
+/**
  * Which MCP servers' tools the workspace offers at /mcp/w/<workspace>: a switch per server.
  *
  * @param props - The workspace and every server.
@@ -77,7 +93,7 @@ export function ServersCard({ workspace, servers }: ServersCardProps) {
                   key={server.id}
                   title={server.name}
                   titleClassName="font-mono"
-                  description={isOn ? 'Used by this workspace' : 'Not used'}
+                  description={describeUse(server.kind, isOn)}
                   actionSlot={
                     <Switch
                       checked={isOn}
