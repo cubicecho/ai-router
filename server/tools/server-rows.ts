@@ -51,6 +51,7 @@ function openEntries(box: SecretBox, sealed: SealedEntries): Record<string, stri
 
 /**
  * Turns a server row into the row agent-mcp-pool dials. The id is the server's, and its name namespaces its tools.
+ * A url row keeps its connection however long it goes unused; a command row takes the pool's idle clock.
  *
  * @param server - The server as stored.
  * @param box - The box its secrets were sealed with.
@@ -61,7 +62,14 @@ export function poolRowOf(server: Server, box: SecretBox): McpServerConfig {
   const base = { id: server.id, slug: server.name, label: server.name, enabled: true };
   try {
     if (server.kind === ServerKind.Url && server.url !== null) {
-      return { ...base, transport: 'http', url: server.url, headers: openEntries(box, server.headersSealed) };
+      // A url server costs nothing while it waits, so it is never stopped for idleness (0 is the pool's "never").
+      return {
+        ...base,
+        transport: 'http',
+        url: server.url,
+        headers: openEntries(box, server.headersSealed),
+        idleTimeoutMs: 0,
+      };
     }
     if (server.kind === ServerKind.Command && server.command !== null) {
       return {
