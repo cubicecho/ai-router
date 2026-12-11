@@ -1,10 +1,7 @@
-import { errorMessage } from '@cubicecho/server-kit/graphql';
-import { z } from 'zod';
-import { MS_PER_SECOND } from '../consts.ts';
 import type { Provider } from '../db/tables/providers.ts';
 import { PROVIDER_CALL_DEFAULTS, type ProviderCallSettings } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
-import { providerHeaders, providerUrl } from './reach.ts';
+import { askForModels } from './ask-models.ts';
 
 /** What a provider said when asked for its models. */
 export interface ProviderTest {
@@ -16,11 +13,8 @@ export interface ProviderTest {
   error: string | null;
 }
 
-/** OpenAI's model list, the part read here. */
-const modelListSchema = z.object({ data: z.array(z.object({ id: z.string() })) });
-
 /**
- * Asks a provider for its models, `GET <baseUrl>/models`, with its key.
+ * Asks a provider for its models now, `GET <baseUrl>/models`, with its key. The model lists' cache is not read.
  *
  * @param provider - The provider.
  * @param box - Opens its sealed key.
@@ -33,31 +27,6 @@ export async function testProvider(
   overrides: Partial<ProviderCallSettings> = {},
 ): Promise<ProviderTest> {
   const { testTimeoutSeconds } = { ...PROVIDER_CALL_DEFAULTS, ...overrides };
-  try {
-    const answer = await fetch(providerUrl(provider, 'models'), {
-      headers: providerHeaders(provider, box),
-      signal: AbortSignal.timeout(testTimeoutSeconds * MS_PER_SECOND),
-    });
-    if (!answer.ok) {
-      return failed(`The provider answered ${answer.status} ${answer.statusText}.`);
-    }
-    const parsed = modelListSchema.safeParse(await answer.json());
-    if (!parsed.success) {
-      return failed('The provider answered, but not with an OpenAI model list.');
-    }
-    return { ok: true, models: parsed.data.data.map((model) => model.id), error: null };
-  } catch (error) {
-    const isTimeout = error instanceof DOMException && error.name === 'TimeoutError';
-    return failed(isTimeout ? `Unreachable after ${testTimeoutSeconds}s` : errorMessage(error));
-  }
-}
-
-/**
- * A failed test.
- *
- * @param error - Why it failed.
- * @returns The test, with no models.
- */
-function failed(error: string): ProviderTest {
-  return { ok: false, models: [], error };
+  const { models, skipped } = await askForModels(provider, box, testTimeoutSeconds);
+  return { ok: skipped === null, models: models.map(({ id }) => id), error: skipped?.message ?? null };
 }

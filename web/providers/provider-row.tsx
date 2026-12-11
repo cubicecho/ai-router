@@ -1,6 +1,11 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { DeleteProviderDocument, type ProviderFieldsFragment, UpdateProviderDocument } from '@/__generated__/graphql';
+import {
+  DeleteProviderDocument,
+  type ProviderFieldsFragment,
+  type ProviderModelListFieldsFragment,
+  UpdateProviderDocument,
+} from '@/__generated__/graphql';
 import { ConfirmButton } from '@/components/confirm-button';
 import { DialogLayout } from '@/components/dialog-layout';
 import { ListItem } from '@/components/list-item';
@@ -12,6 +17,7 @@ import { formatCount, joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { testOutcome } from '@/lib/test-outcome';
+import { ModelListSkipBadge, modelListSummary } from '@/providers/model-list-skip';
 import { ProviderTestResult } from '@/providers/provider-test';
 import { PROVIDERS_QUERY_KEYS } from '@/providers/query-keys';
 import { useProviderTest } from '@/providers/use-provider-test';
@@ -20,18 +26,20 @@ import { WORKSPACES_QUERY_KEYS } from '@/workspaces/query-keys';
 /** What a provider's row is given. */
 export interface ProviderRowProps {
   provider: ProviderFieldsFragment;
+  /** Its models as `/v1/models` sees them; undefined while they load. */
+  modelList: ProviderModelListFieldsFragment | undefined;
   /** Opens the edit dialog on it. */
   onEdit: () => void;
 }
 
 /**
- * One provider: its address, whether it has a key and headers, whether it is on, its models once tested, and a switch
- * that turns it on or off beside Test, Edit and Delete.
+ * One provider: its address, whether it has a key and headers, whether it is on, its models on `/v1` or why they are
+ * left out (what a test answered, once tested), and a switch that turns it on or off beside Test, Edit and Delete.
  *
- * @param props - The provider and its edit.
+ * @param props - The provider, its model list and its edit.
  * @returns The row, and the test's dialog.
  */
-export function ProviderRow({ provider, onEdit }: ProviderRowProps) {
+export function ProviderRow({ provider, modelList, onEdit }: ProviderRowProps) {
   const invalidate = useInvalidate();
   const toast = useToast();
   const [isShowingTest, setIsShowingTest] = useState(false);
@@ -71,8 +79,9 @@ export function ProviderRow({ provider, onEdit }: ProviderRowProps) {
           provider.baseUrl,
           provider.hasApiKey ? 'Key set' : 'No key',
           provider.headerNames.length > 0 ? formatCount(provider.headerNames.length, 'header') : null,
-          tested,
+          tested ?? (isEnabled ? modelListSummary(modelList) : null),
         )}
+        meta={isEnabled ? <ModelListSkipBadge list={modelList} /> : undefined}
         actionSlot={
           <>
             <Switch

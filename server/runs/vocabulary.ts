@@ -10,6 +10,7 @@ export const RunStatus = {
   Completed: 'completed',
   /** The agent asked a person something. */
   NeedsYou: 'needs_you',
+  /** Its worker reported a failure, its worker went away, or it ran past the time limit. */
   Failed: 'failed',
   /** A person stopped it. Its `ended_at` stays null until its worker reports the finish, or goes away. */
   Cancelled: 'cancelled',

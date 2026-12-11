@@ -71,14 +71,31 @@ export const PROVIDER_CALL_DEFAULTS: Readonly<ProviderCallSettings> = Object.fre
 export interface ModelsDoorSettings {
   /** The largest chat body it takes, as `express.json` reads it. A call carries the whole conversation. */
   bodyLimit: string;
-  /** How long `/v1/models` waits for each provider's model list, in seconds. One that takes longer is left out. */
-  listTimeoutSeconds: number;
+  /** How long a provider may take to answer `/v1/props`, in seconds. */
+  propsTimeoutSeconds: number;
 }
 
 /** The models door's defaults. */
 export const MODELS_DOOR_DEFAULTS: Readonly<ModelsDoorSettings> = Object.freeze({
   bodyLimit: '32mb',
-  listTimeoutSeconds: 5,
+  propsTimeoutSeconds: 10,
+});
+
+/** Each provider's model list, as `/v1/models` and `providerModels` read it. */
+export interface ModelListSettings {
+  /**
+   * How long a provider may take to list its models, in seconds, and then each llama.cpp model's `/props`. One that
+   * takes longer is left out of `/v1/models`.
+   */
+  timeoutSeconds: number;
+  /** How long a provider's answer is kept in memory, a failure included, in seconds. */
+  cacheSeconds: number;
+}
+
+/** The model list defaults. */
+export const MODEL_LIST_DEFAULTS: Readonly<ModelListSettings> = Object.freeze({
+  timeoutSeconds: 5,
+  cacheSeconds: 60,
 });
 
 /** Reaching the MCP servers a workspace's `/mcp/w/<workspace>` offers tools from. */
@@ -87,18 +104,28 @@ export interface ToolsSettings {
   connectTimeoutMs: number;
   /** How long one tool call may take on a server. */
   callTimeoutMs: number;
+  /**
+   * How long a command server's child may go without a call before it is stopped; the next call starts it again. A
+   * url server is never stopped.
+   */
+  commandIdleMs: number;
   /** How long `testServer` waits for a server to connect and list its tools. */
   testTimeoutMs: number;
   /** The largest JSON-RPC body `/mcp/w/<workspace>` reads. */
   maxRequestBodyBytes: number;
+  /** How many distinct merged instructions `/mcp/w/<workspace>` keeps a server built for; the oldest goes first. */
+  maxInstructionVariants: number;
 }
 
 /** The tools' defaults. */
 export const TOOLS_DEFAULTS: Readonly<ToolsSettings> = Object.freeze({
   connectTimeoutMs: 15_000,
   callTimeoutMs: 300_000,
+  // 5 minutes.
+  commandIdleMs: 300_000,
   testTimeoutMs: 15_000,
   maxRequestBodyBytes: 4_194_304,
+  maxInstructionVariants: 64,
 });
 
 /** How the app keeps its workers. */
@@ -199,4 +226,32 @@ export const TERMINAL_DEFAULTS: Readonly<TerminalSettings> = Object.freeze({
   dropAfterQuietMs: 7_200_000,
   heartbeatMs: 15_000,
   bodyLimit: '64kb',
+});
+
+/** Run upkeep: the running time limit, and pruning old runs' events. */
+export interface RunSettings {
+  /**
+   * How long a run may stay `running` before the app stops it and fails it. Generous, because a `claude` or `opencode`
+   * run can work for a long time on one turn (2 hours).
+   */
+  maxRunningMs: number;
+  /** How often the app looks for runs past the time limit. */
+  timeLimitCheckMs: number;
+  /** How long a run's events are kept after it ended, in days. Its run, task and messages are kept for good. */
+  keepEventsDays: number;
+  /** How often the app deletes the events of runs that ended longer ago than that. */
+  pruneEveryMs: number;
+  /** How many events one delete takes, so a big prune never holds its locks long. */
+  pruneBatchSize: number;
+}
+
+/** The run upkeep defaults. */
+export const RUN_DEFAULTS: Readonly<RunSettings> = Object.freeze({
+  // 2 hours.
+  maxRunningMs: 7_200_000,
+  timeLimitCheckMs: 60_000,
+  keepEventsDays: 30,
+  // 6 hours.
+  pruneEveryMs: 21_600_000,
+  pruneBatchSize: 5000,
 });
