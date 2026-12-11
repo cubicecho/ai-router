@@ -84,3 +84,10 @@ A server is set up once on the Servers page (or `createServer` over GraphQL) and
   the start of the last call and also waits out `callTimeoutMs`, so a call still running is never cut off: a quiet
   child stops between 5 and 10 minutes after its last use. A `url` server is never stopped.
 - `testServer(id)` over GraphQL connects to the server as saved, lists its tools and hangs up: `{ ok, tools, error }`.
+- `Server.runtime` over GraphQL says what the server is doing in the pool now, computed and never stored: `state`
+  (`stopped`, `starting`, `running`, `error`), a command's `pid` and `startedAt` while it runs, `lastError` (the end
+  of the child's stderr or of why connecting failed, at most `TOOLS_DEFAULTS.runtimeErrorChars`), `toolCount`, and
+  `callCount` and `lastCallAt` since the app started. A `url` server has no pid; a command stopped for idleness, or
+  never needed yet, reads `stopped`.
+- `restartServer(id)` closes the server's connection and child in the pool and clears its `lastError`; the next
+  request that needs it starts it afresh. It answers the runtime after the close, `stopped`.

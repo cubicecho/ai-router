@@ -4,6 +4,8 @@ import { createSchema } from '../server/graphql/build-schema.ts';
 import type { GraphQLContext } from '../server/graphql/context.ts';
 import type { SecretBox } from '../server/secrets/secret-box.ts';
 import { createTaskRuntime, type TaskRuntime } from '../server/tasks/runtime.ts';
+import type { ServerRuntimes } from '../server/tools/server-runtime.ts';
+import { createWorkspaceTools } from '../server/tools/workspace-tools.ts';
 import type { TestDb } from './helpers.ts';
 
 // Runs operations against the served schema in-process, over the test database.
@@ -52,6 +54,7 @@ export function schemaOf(db: TestDb): GraphQLSchema {
  * @param box - The secret box mutations seal with.
  * @param [tasks] - The task runtime, for a test that follows its bus or channels; a fresh one otherwise.
  * @param [features] - The switches, for a test that reads them back; every part on otherwise.
+ * @param [serverRuntimes] - The servers' runtimes, for a test that runs servers; an unused pool's otherwise.
  * @returns The client.
  */
 export function createClient(
@@ -59,12 +62,14 @@ export function createClient(
   box: SecretBox,
   tasks?: TaskRuntime,
   features: FeatureSwitches = createFeatureSwitches(),
+  serverRuntimes?: ServerRuntimes,
 ): TestClient {
   const contextValue: GraphQLContext = {
     db,
     box,
     tasks: tasks ?? createTaskRuntime({ db, publicUrl: 'http://localhost:3000' }),
     features,
+    serverRuntimes: serverRuntimes ?? createWorkspaceTools({ db, box }).runtimes,
   };
   const run: TestClient['run'] = (query, variables) =>
     graphql({ schema: schemaOf(db), source: query, contextValue, variableValues: variables });

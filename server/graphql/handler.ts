@@ -4,6 +4,7 @@ import type { FeatureSwitches } from '../app/features.ts';
 import type { DB } from '../db/client.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import type { TaskRuntime } from '../tasks/runtime.ts';
+import type { ServerRuntimes } from '../tools/server-runtime.ts';
 import { createSchema } from './build-schema.ts';
 import type { GraphQLContext } from './context.ts';
 
@@ -20,16 +21,19 @@ export interface GraphQLHandlerDeps {
   tasks: TaskRuntime;
   /** Which parts of the app are on. */
   features: FeatureSwitches;
+  /** The servers' runtimes in the tools door's pool. */
+  serverRuntimes: ServerRuntimes;
 }
 
 /**
  * Builds the Yoga handler for /graphql.
  *
- * @param deps - The database, the secret box, whether this is production, the task runtime and the switches.
+ * @param deps - The database, the secret box, whether this is production, the task runtime, the switches and the
+ *   servers' runtimes.
  * @returns The Yoga instance, callable as Express middleware.
  */
-export function createGraphQLHandler({ db, box, isProduction, tasks, features }: GraphQLHandlerDeps) {
-  const context: GraphQLContext = { db, box, tasks, features };
+export function createGraphQLHandler({ db, box, isProduction, tasks, features, serverRuntimes }: GraphQLHandlerDeps) {
+  const context: GraphQLContext = { db, box, tasks, features, serverRuntimes };
   return createYoga<Record<string, unknown>, GraphQLContext>({
     schema: createSchema(db),
     graphqlEndpoint: GRAPHQL_PATH,

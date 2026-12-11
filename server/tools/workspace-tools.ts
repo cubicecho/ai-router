@@ -12,6 +12,7 @@ import { mergeInstructions } from './instructions.ts';
 import { type NamedServer, namespaceResultLinks } from './namespace.ts';
 import { type WorkspacePrompts, workspacePrompts } from './prompts-resources.ts';
 import { CHILD_ENV, CLIENT_NAME, exactEnvTransport, poolRowOf, UnreachableServerError } from './server-rows.ts';
+import { createServerRuntimes, type ServerRuntimes } from './server-runtime.ts';
 
 /** What a workspace's tools are read from. */
 export interface WorkspaceToolsDeps {
@@ -37,6 +38,8 @@ export interface WorkspaceTools {
    * @returns What the workspace offers that request.
    */
   open(workspaceId: string): Promise<WorkspaceOffer>;
+  /** Each server's runtime in the pool, and its restart. */
+  runtimes: ServerRuntimes;
   /** Closes every server's connection and child. Called once, on shutdown. */
   close(): Promise<void>;
 }
@@ -84,7 +87,7 @@ export function createWorkspaceTools(
   { db, box }: WorkspaceToolsDeps,
   overrides: Partial<ToolsSettings> = {},
 ): WorkspaceTools {
-  const { connectTimeoutMs, callTimeoutMs, commandIdleMs } = { ...TOOLS_DEFAULTS, ...overrides };
+  const { connectTimeoutMs, callTimeoutMs, commandIdleMs, runtimeErrorChars } = { ...TOOLS_DEFAULTS, ...overrides };
   /**
    * Reads every server as a row to dial. A row that can't be opened is left out, so the rest still work.
    *
@@ -124,6 +127,8 @@ export function createWorkspaceTools(
       error: (message) => console.error(`[tools] ${message}`),
     },
   });
+
+  const runtimes = createServerRuntimes(pool, runtimeErrorChars);
 
   /**
    * Readies the workspace's servers. One that fails to connect stays in the answer, and offers nothing until it
@@ -221,6 +226,8 @@ export function createWorkspaceTools(
         },
       };
     },
+
+    runtimes,
 
     close: () => pool.shutdown(),
   };
