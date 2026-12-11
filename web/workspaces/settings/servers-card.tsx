@@ -7,6 +7,7 @@ import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { WORKSPACES_QUERY_KEYS } from '@/workspaces/query-keys';
@@ -25,7 +26,8 @@ interface ServerToggle {
 }
 
 /**
- * Which MCP servers' tools the workspace offers at /mcp/w/<workspace>: a switch per server.
+ * Which MCP servers' tools the workspace offers at /mcp/w/<workspace>: a switch per server, and which are turned off
+ * for every workspace.
  *
  * @param props - The workspace and every server.
  * @returns The card.
@@ -77,7 +79,10 @@ export function ServersCard({ workspace, servers }: ServersCardProps) {
                   key={server.id}
                   title={server.name}
                   titleClassName="font-mono"
-                  description={isOn ? 'Used by this workspace' : 'Not used'}
+                  description={joinStats(
+                    isOn ? 'Used by this workspace' : 'Not used',
+                    server.enabled ? null : 'Turned off for every workspace',
+                  )}
                   actionSlot={
                     <Switch
                       checked={isOn}

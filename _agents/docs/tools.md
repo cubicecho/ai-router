@@ -145,6 +145,13 @@ A server is set up once on the Servers page (or `createServer` over GraphQL) and
 - A server is started the first time a workspace's `/mcp/w/<workspace>` needs it, then shared by every workspace and
   request. A child that crashes is restarted on a later request. Changing a server's row (its url, headers,
   command, args or env) restarts it; deleting it stops it.
+- A server is on (`enabled`) when made. Turned off (the switch on its row of the Servers page, or `updateServer` with
+  `enabled: false`), it is left out of every workspace's `/mcp/w/<workspace>`: its tools, prompts, resources,
+  instructions and completions, as if it were not linked, though its links stay. Its instance and its session handles
+  are closed as the write lands, its runtime reads `stopped`, and `restartServer` and its tries are refused with
+  `CONFLICT` ("<name> is turned off"); `testServer` still tests it as saved. Turned on again, the next request that
+  needs it starts it. A workspace's Servers card is the on and off per workspace: it says which servers are turned off
+  for every workspace.
 - A `command` server's child is stopped once it has gone unused for `TOOLS_DEFAULTS.commandIdleMs` (5 minutes), and
   the next request that needs it starts it again; its tools are still listed while it is stopped. The clock runs from
   the start of the last call and also waits out `callTimeoutMs`, so a call still running is never cut off: a quiet
@@ -221,7 +228,7 @@ drive the same page. A server whose `isolation` is `handle` gives each client an
   the answer is the same for each, so a handle can't be probed.
 - A handle is random (24 bytes) and belongs to the workspace it was opened through. It is closed, with its instance,
   by `close_session`, after `TOOLS_DEFAULTS.handleIdleMs` (30 minutes) without a call, when the server's row changes
-  or is deleted or its isolation goes back to `none`, by `restartServer`, and at shutdown. Handles live in memory, so a restart closes
+  or is deleted or its isolation goes back to `none`, when it is turned off, by `restartServer`, and at shutdown. Handles live in memory, so a restart closes
   them all.
 - At most `TOOLS_DEFAULTS.maxHandlesPerServer` (16) handles are open on one server across every workspace; another
   `open_session` is refused until one closes.
