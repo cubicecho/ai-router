@@ -2214,6 +2214,9 @@ input ServersIsolationEnumFilter {
 }
 
 enum ServersKindEnum {
+  """Value: builtin"""
+  builtin
+
   """Value: command"""
   command
 

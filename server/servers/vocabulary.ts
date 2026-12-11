@@ -6,6 +6,8 @@ export const ServerKind = {
   Url: 'url',
   /** A command the app starts, spoken to over stdio. */
   Command: 'command',
+  /** The app's own, served in-process by the tools door: the `agents` server. Made by every start, never edited. */
+  Builtin: 'builtin',
 } as const;
 export type ServerKind = (typeof ServerKind)[keyof typeof ServerKind];
 

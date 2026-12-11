@@ -1,0 +1,115 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "6347166e-ce0b-49dd-bae6-cb10cd9c088a",
+  "prevIds": [
+    "c9dea61a-4182-405d-b118-8738e06ba460"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "servers",
+        "uq_servers_builtin"
+      ],
+      "writes": [
+        "s|idx|public.uq_servers_builtin",
+        "n|idx|public.uq_servers_builtin",
+        "e|idx|public.uq_servers_builtin",
+        "n|rel|public.uq_servers_builtin"
+      ],
+      "reads": [
+        "n|tbl|public.servers",
+        "n|sch|public",
+        "n|col|public.servers.kind"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "servers"
+      ],
+      "writes": [
+        "s|ck|public.servers.ck_servers_kind"
+      ],
+      "reads": [
+        "n|tbl|public.servers",
+        "n|sch|public",
+        "n|col|public.servers.kind",
+        "n|col|public.servers.url",
+        "n|col|public.servers.command",
+        "e|col|public.servers.kind",
+        "e|col|public.servers.url",
+        "e|col|public.servers.command"
+      ],
+      "sqlHash": "206f743cc8504791"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "servers"
+      ],
+      "writes": [
+        "s|ck|public.servers.ck_servers_reach"
+      ],
+      "reads": [
+        "n|tbl|public.servers",
+        "n|sch|public",
+        "n|col|public.servers.kind",
+        "n|col|public.servers.url",
+        "n|col|public.servers.command",
+        "e|col|public.servers.kind",
+        "e|col|public.servers.url",
+        "e|col|public.servers.command"
+      ],
+      "sqlHash": "4a4f41931b98a182"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "servers",
+        "name": "uq_servers_builtin",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "kind",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"kind\" = 'builtin'",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"servers\",\"ck_servers_kind\"]",
+      "set": {
+        "value": "\"kind\" in ('url', 'command', 'builtin')"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"servers\",\"ck_servers_reach\"]",
+      "set": {
+        "value": "(\"kind\" = 'url' and \"url\" is not null) or (\"kind\" = 'command' and \"command\" is not null) or (\"kind\" = 'builtin' and \"url\" is null and \"command\" is null)"
+      }
+    }
+  ]
+}

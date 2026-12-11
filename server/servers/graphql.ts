@@ -245,7 +245,8 @@ export const serversGraphQL: SchemaExtension = {
   writeHooks: {},
   constraintMessages: {
     uq_servers_name: 'A server with that name already exists.',
-    ck_servers_reach: 'A url server needs its url, and a command server its command.',
+    ck_servers_reach: 'A url server needs its url, a command server its command, and the built-in server has neither.',
+    uq_servers_builtin: 'There is only one built-in server.',
   },
   extend: extendServers,
 };
