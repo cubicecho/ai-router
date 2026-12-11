@@ -98,6 +98,10 @@ export interface ToolsSettings {
   maxRequestBodyBytes: number;
   /** How many distinct merged instructions `/mcp/w/<workspace>` keeps a server built for; the oldest goes first. */
   maxInstructionVariants: number;
+  /** How long a session handle may go without a call before it is closed, with the instance it holds. */
+  handleIdleMs: number;
+  /** How many session handles may be open on one server at once, across every workspace. */
+  maxHandlesPerServer: number;
 }
 
 /** The tools' defaults. */
@@ -109,6 +113,9 @@ export const TOOLS_DEFAULTS: Readonly<ToolsSettings> = Object.freeze({
   testTimeoutMs: 15_000,
   maxRequestBodyBytes: 4_194_304,
   maxInstructionVariants: 64,
+  // 30 minutes.
+  handleIdleMs: 1_800_000,
+  maxHandlesPerServer: 16,
 });
 
 /** How the app keeps its workers. */
