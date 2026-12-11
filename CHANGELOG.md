@@ -1,3 +1,10 @@
+# [0.56.0](https://github.com/cubicecho/ai-router/compare/v0.55.0...v0.56.0) (2026-12-11)
+
+
+### Features
+
+* **tools:** search detail levels and a server overview, and servers kept warm ([e1a71e7](https://github.com/cubicecho/ai-router/commit/e1a71e7e815dc6522b77759455eac2525d7498cf))
+
 # [0.55.0](https://github.com/cubicecho/ai-router/compare/v0.54.1...v0.55.0) (2026-12-11)
 
 
