@@ -71,7 +71,7 @@ export function createClient(
   const contextValue: GraphQLContext = {
     db,
     box,
-    tasks: tasks ?? createTaskRuntime({ db, publicUrl: 'http://localhost:3000' }),
+    tasks: tasks ?? createTaskRuntime({ db }),
     features,
     modelLists: createModelLists(box),
     pools,

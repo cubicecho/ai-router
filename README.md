@@ -26,10 +26,11 @@ Tasks run on **workers**. To run one on the same machine, beside the app:
 docker compose --profile worker up    # the app, Postgres, and a worker
 ```
 
-For workers on other machines, several per machine, or the `claude` harness (Claude Code), build
-`Dockerfile.worker` and start from
-[`docker-compose.workers.example.yml`](https://github.com/cubicecho/ai-router/blob/main/docker-compose.workers.example.yml);
-set the app's `AI_ROUTER_PUBLIC_URL` to an address they reach it at. See
+For workers on other machines, run `ghcr.io/cubicecho/ai-router-worker` (the `agent-core` harness), or have an agent do
+it with the [`deploy-docker-worker`](https://github.com/cubicecho/ai-router/blob/main/skills/deploy-docker-worker/SKILL.md)
+skill. For several per machine or the `claude` harness (Claude Code), build `Dockerfile.worker` and start from
+[`docker-compose.workers.example.yml`](https://github.com/cubicecho/ai-router/blob/main/docker-compose.workers.example.yml).
+A worker's runs reach the app at the same address the worker does, its `AI_ROUTER_URL`. See
 [`_agents/docs/workers.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/workers.md).
 
 ## Configuration
@@ -39,7 +40,6 @@ set the app's `AI_ROUTER_PUBLIC_URL` to an address they reach it at. See
 | `DATABASE_URL` | required (compose sets it) | A `postgres://` URL. Postgres 18 or later. |
 | `AI_ROUTER_SECRET_KEY` | unset | Seals providers' API keys and headers, and servers' env and headers, at rest; at least 16 characters, such as `openssl rand -hex 32`. Unset, the first start makes one and keeps it in the database, so anyone with the database can open the secrets. Changing it leaves the secrets sealed before unreadable. |
 | `PORT` | `3000` | The port the app listens on. |
-| `AI_ROUTER_PUBLIC_URL` | `http://localhost:<PORT>` | The app as workers reach it. Each run calls `/v1` and its workspace's `/mcp/w/<workspace>` under it. |
 
 ## Parts
 

@@ -5,8 +5,7 @@
 #   sign-in in CLAUDE_CONFIG_HOST_DIR (./claude-config). Make that folder first, owned by the container's user
 #   (`mkdir claude-config && sudo chown 1000:1000 claude-config`), then sign in there once:
 #   `docker compose -f docker-compose.workers.example.yml run --rm worker-2 claude`.
-# - The app's AI_ROUTER_PUBLIC_URL must be an address these containers reach: each run calls the workspace's /v1 and /mcp
-#   under it.
+# - AI_ROUTER_URL must be an address these containers reach: each run also calls the workspace's /v1 and /mcp under it.
 # - Both mount the host's /etc/machine-id, so the app shows them under one machine.
 # No auth: run workers only on a network you trust.
 name: ai-router-workers

@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   type Assignment,
-  assignmentSchema,
+  claimAnswerSchema,
   type Hello,
   type HelloAnswer,
   helloAnswerSchema,
@@ -50,7 +50,7 @@ export interface Doors {
    * Asks for one task to run.
    *
    * @param workerId - The id the hello answered.
-   * @returns The assignment, or undefined when there is none.
+   * @returns The assignment, its paths put under `appUrl`, or undefined when there is none.
    * @throws When the app refuses or can't be reached.
    */
   claim(workerId: string): Promise<Assignment | undefined>;
@@ -146,7 +146,8 @@ export function createDoors(
         await response.body?.cancel();
         throw new Error(`the app refused the claim: ${response.status}`);
       }
-      return assignmentSchema.parse(await response.json());
+      const { modelsPath, mcpPath, ...answer } = claimAnswerSchema.parse(await response.json());
+      return { ...answer, modelsUrl: `${appUrl}${modelsPath}`, mcpUrl: `${appUrl}${mcpPath}` };
     },
     events: (runId, batch) =>
       deliver(`${batch.events.length} of run ${runId}'s events`, WORKER_DOORS.events(runId), batch),
