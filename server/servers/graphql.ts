@@ -1,30 +1,19 @@
 import { type McpServerConfig, probe } from '@cubicecho/agent-mcp-pool';
-import { badInput, notFound } from '@cubicecho/server-kit/graphql';
+import { notFound } from '@cubicecho/server-kit/graphql';
 import { eq } from 'drizzle-orm';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
 import { version } from '../config.ts';
-import { type SealedEntries, type Server, servers } from '../db/tables/servers.ts';
+import { type Server, servers } from '../db/tables/servers.ts';
 import { TOOLS_DEFAULTS } from '../defaults.ts';
 import type { GraphQLContext } from '../graphql/context.ts';
 import { objectType } from '../graphql/object-type.ts';
 import type { SchemaExtension } from '../graphql/schema-extension.ts';
+import { type SecretEntry, sealedAfter } from '../graphql/secret-entries.ts';
 import { selectedId } from '../graphql/selected-id.ts';
-import type { SecretBox } from '../secrets/secret-box.ts';
+import type { SealedEntries } from '../secrets/secret-box.ts';
 import { CHILD_ENV, CLIENT_NAME, poolRowOf, UnreachableServerError } from '../tools/server-rows.ts';
 
 const SERVERS_SDL = parse(`
-  """
-  A name and its value, sealed at rest; the value is never served. Give a new value, or keep the one stored under the
-  name.
-  """
-  input SecretEntryInput {
-    name: String!
-    "The new value. Left out only with keep."
-    value: String
-    "Keeps the value stored under this name, unread. The name must have one."
-    keep: Boolean = false
-  }
-
   extend type Server {
     "The names of the command's environment variables. Their values are sealed and never served."
     envNames: [String!]!
@@ -58,13 +47,6 @@ const SERVERS_SDL = parse(`
   }
 `);
 
-/** One entry of `SecretEntryInput`. */
-interface SecretEntry {
-  name: string;
-  value?: string | null;
-  keep?: boolean | null;
-}
-
 /** What `testServer` answers. */
 interface ServerTest {
   ok: boolean;
@@ -94,35 +76,6 @@ async function sealedNames(parent: SelectedServer, column: SealedColumn, { db }:
     entries = row?.entries ?? {};
   }
   return Object.keys(entries).sort();
-}
-
-/**
- * The sealed entries a write leaves: each kept name with the value stored under it, still sealed and never opened, and
- * each other name with its new value sealed. A name left out is gone.
- *
- * @param box - Seals the new values.
- * @param stored - What the column holds now.
- * @param entries - What the write gives.
- * @returns The column's new value.
- * @throws BAD_USER_INPUT for a kept name with nothing stored, or a name with neither a value nor keep.
- */
-function sealedAfter(box: SecretBox, stored: SealedEntries, entries: readonly SecretEntry[]): SealedEntries {
-  const next: SealedEntries = {};
-  for (const { name, value, keep } of entries) {
-    const storedValue = stored[name];
-    if (keep === true) {
-      if (storedValue === undefined) {
-        throw badInput(`${name} has no stored value to keep: give it one.`);
-      }
-      next[name] = storedValue;
-      continue;
-    }
-    if (value == null) {
-      throw badInput(`${name} needs a value, or keep to leave the stored one.`);
-    }
-    next[name] = box.seal(value);
-  }
-  return next;
 }
 
 /**

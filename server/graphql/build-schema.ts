@@ -1,10 +1,11 @@
 import { badInput, OPERATION_LIMIT_DEFAULTS } from '@cubicecho/server-kit/graphql';
 import { buildSchema, defaultErrorMapper } from '@vantreeseba/drizzle-graphql';
-import { GraphQLObjectType, GraphQLSchema } from 'graphql';
+import { extendSchema, GraphQLObjectType, GraphQLSchema } from 'graphql';
 import type { DB } from '../db/client.ts';
 import { violatedConstraint } from '../db/errors.ts';
 import { SCHEMA_EXTENSIONS } from './extensions.ts';
 import type { SchemaExtension } from './schema-extension.ts';
+import { SECRET_ENTRY_SDL } from './secret-entries.ts';
 
 /** Tables only the server reads: the `settings` row holds the sealing key. */
 const SERVER_TABLES = ['settings'];
@@ -38,7 +39,7 @@ function mapDatabaseError(messages: Readonly<Record<string, string>>): (error: u
 
 /**
  * Builds the served schema: drizzle-graphql's generated CRUD over every table but `settings`, shaped by each
- * concept's {@link SchemaExtension}, then each concept's hand-written fields.
+ * concept's {@link SchemaExtension}, then the input types concepts share, then each concept's hand-written fields.
  *
  * @param db - The database the resolvers query. Tests pass PGlite.
  * @param extensions - The concepts' parts, `SCHEMA_EXTENSIONS` unless a test says otherwise.
@@ -68,5 +69,6 @@ export function createSchema(db: DB, extensions: readonly SchemaExtension[] = SC
     onWrite: Object.assign({}, ...extensions.map((extension) => extension.writeHooks)),
     onError: mapDatabaseError(Object.assign({}, ...extensions.map((extension) => extension.constraintMessages))),
   });
-  return extensions.reduce((schema, extension) => extension.extend(schema), withMutationRoot(generated));
+  const shared = extendSchema(withMutationRoot(generated), SECRET_ENTRY_SDL);
+  return extensions.reduce((schema, extension) => extension.extend(schema), shared);
 }
