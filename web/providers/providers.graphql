@@ -11,6 +11,26 @@ query Providers {
   }
 }
 
+fragment ProviderModelListFields on ProviderModelList {
+  provider {
+    id
+  }
+  models {
+    id
+    contextLength
+  }
+  skipped {
+    reason
+    message
+  }
+}
+
+query ProviderModels($refresh: Boolean!) {
+  providerModels(refresh: $refresh) {
+    ...ProviderModelListFields
+  }
+}
+
 query TestProvider($id: UUID!) {
   testProvider(id: $id) {
     ok

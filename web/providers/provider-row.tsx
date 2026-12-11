@@ -1,6 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { DeleteProviderDocument, type ProviderFieldsFragment } from '@/__generated__/graphql';
+import {
+  DeleteProviderDocument,
+  type ProviderFieldsFragment,
+  type ProviderModelListFieldsFragment,
+} from '@/__generated__/graphql';
 import { ConfirmButton } from '@/components/confirm-button';
 import { DialogLayout } from '@/components/dialog-layout';
 import { ListItem } from '@/components/list-item';
@@ -11,6 +15,7 @@ import { formatCount, joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { testOutcome } from '@/lib/test-outcome';
+import { ModelListSkipBadge, modelListSummary } from '@/providers/model-list-skip';
 import { ProviderTestResult } from '@/providers/provider-test';
 import { PROVIDERS_QUERY_KEYS } from '@/providers/query-keys';
 import { useProviderTest } from '@/providers/use-provider-test';
@@ -18,17 +23,20 @@ import { useProviderTest } from '@/providers/use-provider-test';
 /** What a provider's row is given. */
 export interface ProviderRowProps {
   provider: ProviderFieldsFragment;
+  /** Its models as `/v1/models` sees them; undefined while they load. */
+  modelList: ProviderModelListFieldsFragment | undefined;
   /** Opens the edit dialog on it. */
   onEdit: () => void;
 }
 
 /**
- * One provider: its address, whether it has a key, its models once tested, and Test, Edit and Delete.
+ * One provider: its address, whether it has a key, its models on `/v1` or why they are left out (what a test
+ * answered, once tested), and Test, Edit and Delete.
  *
- * @param props - The provider and its edit.
+ * @param props - The provider, its model list and its edit.
  * @returns The row, and the test's dialog.
  */
-export function ProviderRow({ provider, onEdit }: ProviderRowProps) {
+export function ProviderRow({ provider, modelList, onEdit }: ProviderRowProps) {
   const invalidate = useInvalidate();
   const toast = useToast();
   const [isShowingTest, setIsShowingTest] = useState(false);
@@ -54,7 +62,12 @@ export function ProviderRow({ provider, onEdit }: ProviderRowProps) {
       <ListItem
         title={provider.name}
         titleClassName="font-mono"
-        description={joinStats(provider.baseUrl, provider.hasApiKey ? 'Key set' : 'No key', tested)}
+        description={joinStats(
+          provider.baseUrl,
+          provider.hasApiKey ? 'Key set' : 'No key',
+          tested ?? modelListSummary(modelList),
+        )}
+        meta={<ModelListSkipBadge list={modelList} />}
         actionSlot={
           <>
             <Button
