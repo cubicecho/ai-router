@@ -1,8 +1,8 @@
 import { asc, eq } from 'drizzle-orm';
 import type { DB } from '../db/client.ts';
 import { type Provider, providers } from '../db/tables/providers.ts';
-import { testProvider } from '../providers/test-provider.ts';
-import type { SecretBox } from '../secrets/secret-box.ts';
+import type { ProviderModelEntry } from '../providers/ask-models.ts';
+import type { ModelLists } from '../providers/model-lists.ts';
 
 // The `<provider>/<model>` names on /v1: every provider's models, and the provider a name names.
 
@@ -19,6 +19,8 @@ export interface ListedModel {
   id: string;
   /** The provider's name. */
   ownedBy: string;
+  /** The window it is served in, in tokens, when its provider says (llama.cpp); null otherwise. */
+  contextLength: number | null;
 }
 
 /** What separates a provider's name from its model's in a `/v1` model name. */
@@ -46,46 +48,45 @@ export async function findProviderModel(db: DB, name: string): Promise<ProviderM
 }
 
 /**
- * Asks every provider for its models, all at once, each with its own key.
+ * Every provider's models, each provider's list read through the model lists, all at once.
  *
  * @param db - The database.
- * @param box - Opens each provider's key, for its own call only.
- * @param timeoutSeconds - How long each provider may take. One that fails or takes longer is left out.
- * @returns The models, by provider name, each in the order its provider listed them.
+ * @param modelLists - Each provider's list, kept for a while.
+ * @returns The models, by provider name, each in the order its provider listed them. A provider that was skipped
+ *   (it failed, refused its key or took too long) is left out.
  */
-export async function listProviderModels(db: DB, box: SecretBox, timeoutSeconds: number): Promise<ListedModel[]> {
+export async function listProviderModels(db: DB, modelLists: ModelLists): Promise<ListedModel[]> {
   const rows = await db.select().from(providers).orderBy(asc(providers.name));
-  const answers = await Promise.all(
-    rows.map((provider) => testProvider(provider, box, { testTimeoutSeconds: timeoutSeconds })),
-  );
-  return rows.flatMap((provider, index) =>
-    (answers[index]?.models ?? []).map((model) => ({
-      id: `${provider.name}${PROVIDER_SEPARATOR}${model}`,
-      ownedBy: provider.name,
-    })),
-  );
+  const lists = await Promise.all(rows.map((provider) => modelLists.read(provider)));
+  return rows.flatMap((provider, index) => (lists[index]?.models ?? []).map((model) => listedModel(provider, model)));
 }
 
 /**
- * Finds one model as `/v1/models` lists it, asking only the provider its name names.
+ * Finds one model as `/v1/models` lists it, reading only the list of the provider its name names.
  *
  * @param db - The database.
- * @param box - Opens the provider's key.
+ * @param modelLists - Each provider's list, kept for a while.
  * @param name - `<provider>/<model>`.
- * @param timeoutSeconds - How long the provider may take to list its models.
- * @returns The model; undefined when no provider has that name, or the provider doesn't list it or fails to answer.
+ * @returns The model; undefined when no provider has that name, or the provider doesn't list it or was skipped.
  */
-export async function findListedModel(
-  db: DB,
-  box: SecretBox,
-  name: string,
-  timeoutSeconds: number,
-): Promise<ListedModel | undefined> {
+export async function findListedModel(db: DB, modelLists: ModelLists, name: string): Promise<ListedModel | undefined> {
   const providerModel = await findProviderModel(db, name);
   if (providerModel === undefined) {
     return undefined;
   }
   const { provider, model } = providerModel;
-  const { models } = await testProvider(provider, box, { testTimeoutSeconds: timeoutSeconds });
-  return models.includes(model) ? { id: name, ownedBy: provider.name } : undefined;
+  const { models } = await modelLists.read(provider);
+  const entry = models.find(({ id }) => id === model);
+  return entry === undefined ? undefined : listedModel(provider, entry);
+}
+
+/**
+ * A provider's model as `/v1/models` lists it.
+ *
+ * @param provider - The provider.
+ * @param entry - The model as the provider lists it.
+ * @returns The model, named `<provider>/<model>`.
+ */
+function listedModel(provider: Provider, { id, contextLength }: ProviderModelEntry): ListedModel {
+  return { id: `${provider.name}${PROVIDER_SEPARATOR}${id}`, ownedBy: provider.name, contextLength };
 }

@@ -3,10 +3,13 @@ import { HttpStatus } from '@cubicecho/server-kit/http';
 import express from 'express';
 import { providers } from '../../server/db/tables/providers.ts';
 import { createModelsDoor, MODELS_PATH } from '../../server/models/door.ts';
+import { createModelLists } from '../../server/providers/model-lists.ts';
 import { closeTestDb, createTestBox, createTestDb, portOf, resetTestDb, type TestDb } from '../helpers.ts';
 import {
+  FAKE_LOADED_MODEL,
   FAKE_PROVIDER_KEY,
   FAKE_PROVIDER_MODELS,
+  FAKE_SERVED_WINDOW,
   FAKE_STREAM_CHUNKS,
   type FakeProvider,
   startFakeProvider,
@@ -19,6 +22,7 @@ describe('the models door, /v1', () => {
   const box = createTestBox();
   let db: TestDb;
   let provider: FakeProvider;
+  let llama: FakeProvider;
   let silent: Server;
   let silentUrl: string;
   let server: Server;
@@ -68,11 +72,13 @@ describe('the models door, /v1', () => {
   beforeAll(async () => {
     db = await createTestDb();
     provider = await startFakeProvider();
+    llama = await startFakeProvider({ llamaCpp: true });
     // A provider that takes every call and never answers.
     silent = createServer(() => undefined).listen(0, '127.0.0.1');
     await new Promise((resolve) => silent.once('listening', resolve));
     silentUrl = `http://127.0.0.1:${portOf(silent)}/v1`;
-    const app = express().use(MODELS_PATH, createModelsDoor({ db, box }, { listTimeoutSeconds: LIST_TIMEOUT_SECONDS }));
+    const modelLists = createModelLists(box, { timeoutSeconds: LIST_TIMEOUT_SECONDS });
+    const app = express().use(MODELS_PATH, createModelsDoor({ db, box, modelLists }));
     server = app.listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
     base = `http://127.0.0.1:${portOf(server)}`;
@@ -82,11 +88,14 @@ describe('the models door, /v1', () => {
     silent.closeAllConnections();
     await new Promise((resolve) => silent.close(resolve));
     await provider.close();
+    await llama.close();
     await closeTestDb(db);
   });
   beforeEach(async () => {
     await resetTestDb(db);
     provider.calls.length = 0;
+    provider.gets.length = 0;
+    llama.gets.length = 0;
     await db
       .insert(providers)
       .values({ name: 'ollama', baseUrl: `${provider.baseUrl}/`, apiKeySealed: box.seal(FAKE_PROVIDER_KEY) });
@@ -225,6 +234,55 @@ describe('the models door, /v1', () => {
     const response = await fetch(`${base}/v1/models/${id}`);
     expect(response.status).toBe(HttpStatus.NotFound);
     expect(await response.json()).toMatchObject({ error: { code: 'model_not_found' } });
+  });
+
+  it('asks a provider for its models once a minute, not on every list', async () => {
+    await fetch(`${base}/v1/models`);
+    await fetch(`${base}/v1/models`);
+    await fetch(`${base}/v1/models/ollama/qwen3:32b`);
+    expect(provider.gets).toEqual(['/v1/models']);
+  });
+
+  it("lists a llama.cpp provider's running models with the window it serves them in", async () => {
+    await db
+      .insert(providers)
+      .values({ name: 'llama', baseUrl: llama.baseUrl, apiKeySealed: box.seal(FAKE_PROVIDER_KEY) });
+    const response = await fetch(`${base}/v1/models`);
+    const { data } = (await response.json()) as { data: Array<{ id: string; context_length?: number }> };
+    const llamaModels = data.filter(({ id }) => id.startsWith('llama/'));
+    expect(llamaModels).toEqual([
+      expect.objectContaining({ id: `llama/${FAKE_LOADED_MODEL}`, context_length: FAKE_SERVED_WINDOW }),
+      expect.not.objectContaining({ context_length: expect.anything() }),
+    ]);
+    expect(data.find(({ id }) => id === 'ollama/qwen3:32b')).not.toHaveProperty('context_length');
+    expect(llama.gets).toEqual(['/v1/models', `/props?model=${encodeURIComponent(FAKE_LOADED_MODEL)}`]);
+  });
+
+  it("answers GET /v1/props with the provider's own /props, at the root beside its /v1", async () => {
+    await db
+      .insert(providers)
+      .values({ name: 'llama', baseUrl: `${llama.baseUrl}/`, apiKeySealed: box.seal(FAKE_PROVIDER_KEY) });
+    const response = await fetch(`${base}/v1/props?model=${encodeURIComponent('llama/qwen3:32b')}`);
+    expect(response.status).toBe(HttpStatus.Ok);
+    expect(await response.json()).toEqual({
+      model_path: '/models/qwen3:32b.gguf',
+      default_generation_settings: { n_ctx: FAKE_SERVED_WINDOW },
+    });
+    expect(llama.gets).toEqual([`/props?model=${encodeURIComponent('qwen3:32b')}`]);
+  });
+
+  it("relays a provider's own refusal of /props", async () => {
+    const response = await fetch(`${base}/v1/props?model=ollama/qwen3:32b`);
+    expect(response.status).toBe(HttpStatus.NotFound);
+  });
+
+  it.each([
+    ['an unknown provider', '?model=lab/qwen3:32b', HttpStatus.NotFound, 'model_not_found'],
+    ['no model', '', HttpStatus.BadRequest, 'invalid_request'],
+  ])('refuses GET /v1/props for %s', async (_case, query, status, code) => {
+    const response = await fetch(`${base}/v1/props${query}`);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ error: { code, param: 'model' } });
   });
 
   it('answers 404 in OpenAI words for a path it does not serve', async () => {
