@@ -180,6 +180,10 @@ and `run_agent` ([mcp.md](mcp.md)), the same code root `/mcp` serves. It has no 
   Once on, the workspace's endpoint offers `agents__list_agents` and `agents__run_agent`, called in-process (never
   through the pool), and its instructions gain an `## agents` section on run_agent's flow: start, then check, steer
   or stop by the task id.
+- **The endpoint takes MCP tasks while it is on.** It declares root `/mcp`'s Tasks extension
+  (`io.modelcontextprotocol/tasks`, [mcp.md](mcp.md)), so a client that declared it gets a task handle from
+  `agents__run_agent` and follows it with `tasks/get`, `tasks/update` and `tasks/cancel`. A client that didn't gets
+  the task id at once, as before. A workspace without the server declares no extension.
 - **It can't be added, edited or deleted, only turned on or off.** GraphQL refuses a write that reaches it
   (`createServer` of kind `builtin`, `updateServer` of it or into it other than its `enabled` alone, `deleteServer`,
   `setServerEnv`, `setServerHeaders`) with `BAD_USER_INPUT`, as it does `restartServer` and the tries below. Turned
