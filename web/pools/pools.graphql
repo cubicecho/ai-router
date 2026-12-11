@@ -1,0 +1,61 @@
+fragment PoolFields on Pool {
+  id
+  name
+  enabled
+  strategy
+  affinity
+  maxLoadFactor
+  targets(orderBy: { position: { direction: asc, priority: 1 } }) {
+    id
+    providerId
+    model
+    position
+  }
+}
+
+query Pools {
+  pools(orderBy: { name: { direction: asc, priority: 1 } }) {
+    ...PoolFields
+  }
+}
+
+query PoolLoad($name: String!) {
+  poolLoad(name: $name) {
+    providerId
+    providerName
+    model
+    position
+    providerEnabled
+    inFlight
+    lastOutcome
+    lastOutcomeAt
+  }
+}
+
+mutation SavePool(
+  $id: UUID
+  $name: String!
+  $strategy: PoolsStrategyEnum!
+  $affinity: PoolsAffinityEnum!
+  $maxLoadFactor: Float
+  $enabled: Boolean!
+  $targets: [PoolTargetInput!]!
+) {
+  savePool(
+    id: $id
+    name: $name
+    strategy: $strategy
+    affinity: $affinity
+    maxLoadFactor: $maxLoadFactor
+    enabled: $enabled
+    targets: $targets
+  ) {
+    ...PoolFields
+  }
+}
+
+mutation DeletePool($id: UUID!) {
+  deletePool(where: { id: { eq: $id } }) {
+    id
+  }
+}

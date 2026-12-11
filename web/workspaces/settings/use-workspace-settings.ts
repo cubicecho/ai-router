@@ -31,5 +31,5 @@ export function useLoadedWorkspace(): { workspace: SettingsWorkspace } & Setting
   if (data === undefined || workspace == null) {
     throw new Error('A workspace tab was shown before its workspace was read.');
   }
-  return { workspace, providers: data.providers, servers: data.servers, machines: data.machines };
+  return { workspace, providers: data.providers, pools: data.pools, servers: data.servers, machines: data.machines };
 }

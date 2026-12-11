@@ -35,6 +35,7 @@ import type { SettingsChoices, SettingsWorkspace } from '@/workspaces/settings/t
 export interface RunnersCardProps {
   workspace: SettingsWorkspace;
   providers: SettingsChoices['providers'];
+  pools: SettingsChoices['pools'];
   machines: SettingsChoices['machines'];
 }
 
@@ -74,6 +75,8 @@ interface RouterModelSectionProps {
   /** What the workers in scope run on it. */
   scope: HarnessScope;
   providers: SettingsChoices['providers'];
+  /** The pools, whose names are models on `/v1` too. */
+  pools: SettingsChoices['pools'];
   /** Each provider's answer, by its index in `providers`. */
   modelsOf: (index: number) => ProviderModels;
   /** What is picked on this harness. */
@@ -87,6 +90,9 @@ const NOT_OFFERED = 'No picked worker offers this.';
 
 /** What a pick is told as when its provider is turned off. */
 const PROVIDER_OFF = 'Its provider is turned off, so tasks on it fail.';
+
+/** What a pick is told as when its pool is turned off. */
+const POOL_OFF = 'Its pool is turned off, so tasks on it fail.';
 
 /** The scope while no worker has dialled in: everything, so a workspace can be set up before one does. */
 const ANYTHING: HarnessScope = { isOffered: true, models: null };
@@ -179,14 +185,35 @@ function providerStatus(answer: ProviderModels) {
 
 /**
  * One harness that calls models on the app's `/v1`: a section per provider with its models, each provider asked on its
- * own with its own Try again, then the picks whose provider is gone.
+ * own with its own Try again, then the pools that are on, then the picks whose provider or pool is gone.
  *
- * @param props - The harness, what the workers run on it, the providers and their answers, and its picks.
+ * @param props - The harness, what the workers run on it, the providers and their answers, the pools, and its picks.
  * @returns The section.
  */
-function RouterModelSection({ harness, about, scope, providers, modelsOf, picks, rowsOf }: RouterModelSectionProps) {
+function RouterModelSection({
+  harness,
+  about,
+  scope,
+  providers,
+  pools,
+  modelsOf,
+  picks,
+  rowsOf,
+}: RouterModelSectionProps) {
   const providerNames = new Set(providers.map((provider) => provider.name));
-  const orphans = picks.filter((pick) => !providerNames.has(providerNameOf(pick.model) ?? ''));
+  const poolNames = new Set(pools.map((pool) => pool.name));
+  const isPoolPick = (pick: RunnerPick) => providerNameOf(pick.model) === null;
+  const orphans = picks.filter((pick) =>
+    isPoolPick(pick) ? !poolNames.has(pick.model) : !providerNames.has(providerNameOf(pick.model) ?? ''),
+  );
+  const poolPicks = picks.filter((pick) => isPoolPick(pick) && poolNames.has(pick.model));
+  const onPools = pools.filter((pool) => pool.enabled).map((pool) => pool.name);
+  const poolOptions = optionsOf(
+    scope.isOffered ? onPools.filter((name) => scope.models === null || scope.models.has(name)) : [],
+    harness,
+    poolPicks,
+    scope.isOffered ? POOL_OFF : NOT_OFFERED,
+  );
   return (
     <Section
       level={3}
@@ -241,11 +268,19 @@ function RouterModelSection({ harness, about, scope, providers, modelsOf, picks,
               />
             );
           })}
+          {poolOptions.length === 0 ? null : (
+            <Section
+              level={4}
+              title="Pools"
+              description="Each spreads its calls over several providers' models."
+              contentSlot={rowsOf(poolOptions)}
+            />
+          )}
           {orphans.length === 0 ? null : (
             <Section
               level={4}
-              title="Gone providers"
-              description="Their provider was deleted or renamed. Switch them off."
+              title="Gone providers and pools"
+              description="Their provider or pool was deleted or renamed. Switch them off."
               contentSlot={rowsOf(orphans.map((pick) => ({ pick, warning: null })))}
             />
           )}
@@ -261,10 +296,10 @@ function RouterModelSection({ harness, about, scope, providers, modelsOf, picks,
  * both. `opencode` shows only while a worker in scope offers it, or a pick on it is left to switch off. A switch saves
  * at once, replacing the set.
  *
- * @param props - The workspace, the providers, and every machine with its workers.
+ * @param props - The workspace, the providers, the pools, and every machine with its workers.
  * @returns The card.
  */
-export function RunnersCard({ workspace, providers, machines }: RunnersCardProps) {
+export function RunnersCard({ workspace, providers, pools, machines }: RunnersCardProps) {
   const invalidate = useInvalidate();
   const workers = machines.flatMap((machine) => machine.workers);
   const inScope = workersInScope(workers, new Set(workspace.workers.map((worker) => worker.id)));
@@ -370,6 +405,7 @@ export function RunnersCard({ workspace, providers, machines }: RunnersCardProps
             about="Our loop, calling the model through the app’s /v1."
             scope={agentScope}
             providers={providers}
+            pools={pools}
             modelsOf={modelsOf}
             picks={agentPicks}
             rowsOf={rowsOf}
@@ -380,6 +416,7 @@ export function RunnersCard({ workspace, providers, machines }: RunnersCardProps
               about="opencode on its worker, calling the model through the app’s /v1."
               scope={opencodeScope}
               providers={providers}
+              pools={pools}
               modelsOf={modelsOf}
               picks={opencodePicks}
               rowsOf={rowsOf}

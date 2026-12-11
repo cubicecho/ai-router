@@ -33,6 +33,17 @@ export const SERVERS_PAGE_DEFAULTS: Readonly<ServersPageSettings> = Object.freez
   pollSeconds: 5,
 });
 
+/** How the Pools page keeps up with each target's load: it is kept in the server's memory, so it asks again. */
+export interface PoolsPageSettings {
+  /** How often an opened pool asks for its targets' load again, in seconds. */
+  loadPollSeconds: number;
+}
+
+/** The Pools page's defaults. */
+export const POOLS_PAGE_DEFAULTS: Readonly<PoolsPageSettings> = Object.freeze({
+  loadPollSeconds: 2,
+});
+
 /** How the sidebar's status line keeps up. */
 export interface StatusLineSettings {
   /** How often it asks again how many workers are online, in seconds. */
