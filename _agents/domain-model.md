@@ -52,7 +52,8 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 - **A person attached to a terminal**, through `/runs/:runId/*`: reads it, and sends keys and its size to the run's
   worker.
 - **A worker**, through `/workers/*`. It reaches models and tools only through its workspace's `/v1/w/<workspace>`
-  and `/mcp/w/<workspace>`, under `AI_ROUTER_PUBLIC_URL`, never with a provider's key or a server's config.
+  and `/mcp/w/<workspace>`, under the address it reaches the app at (`AI_ROUTER_URL`), never with a provider's key or
+  a server's config.
 - **A person switching parts**, through Settings → General and `setFeatures`: the doors follow at once.
 - **The server at boot**: migrates, makes the sealing key and the `default` workspace, and gives the worker of each run
   left open its grace.

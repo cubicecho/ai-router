@@ -97,8 +97,8 @@ describe('a task, start to finish', () => {
       model: 'prov-work/model-1',
       systemPrompt: 'Be brief.',
       messages: [{ role: 'user', content: 'Say hello.\nAnd more.' }],
-      modelsUrl: `${app.base}/v1/w/work`,
-      mcpUrl: `${app.base}/mcp/w/work`,
+      modelsPath: '/v1/w/work',
+      mcpPath: '/mcp/w/work',
       harnessSession: null,
     });
     if (first === undefined) {
@@ -424,7 +424,7 @@ describe('when a worker goes away', () => {
     const task = await startTask(app.tasks, { workspace: 'work', message: 'go', runnerId });
     await worker.claim();
     // A new process over the same database.
-    const rebooted = createTaskRuntime({ db, publicUrl: app.base, workerSettings: { reconnectGraceMs: 50 } });
+    const rebooted = createTaskRuntime({ db, workerSettings: { reconnectGraceMs: 50 } });
     expect(await recoverOpenRuns(rebooted)).toBe(1);
     await vi.waitFor(async () => expect((await taskRow(task.id))?.status).toBe(TaskStatus.Queued));
     rebooted.stop();

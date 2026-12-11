@@ -5,11 +5,13 @@ inferred types). The worker imports nothing else from the app. There is no auth 
 
 ## The worker is a client of the app's own doors
 
-A run never gets provider keys or MCP server configs. Its assignment carries two URLs on the app:
+A run never gets provider keys or MCP server configs. Its claim answer carries two paths on the app, which the worker
+puts under the address it reaches the app at (`AI_ROUTER_URL`), so the app never has to know its own address. The
+harnesses get the resulting URLs as `modelsUrl` and `mcpUrl`:
 
-- **`modelsUrl`** is `<app>/v1/w/<workspace>`: `/v1` served again under the workspace, so its calls are counted to it.
+- **`modelsPath`** is `/v1/w/<workspace>`: `/v1` served again under the workspace, so its calls are counted to it.
   The `agent-core` and `opencode` harnesses call models here, the same way any app would, each as `<provider>/<model>`.
-- **`mcpUrl`** is `<app>/mcp/w/<workspace>`. Every harness reaches its workspace's tools here. `claude` gets it through
+- **`mcpPath`** is `/mcp/w/<workspace>`. Every harness reaches its workspace's tools here. `claude` gets it through
   `--mcp-config`, as its only MCP server.
 
 So MCP and models are set up once, on the app, and every worker and harness uses them.
@@ -39,8 +41,8 @@ So MCP and models are set up once, on the app, and every worker and harness uses
 - `{ type: 'release', runId }`: the task of this finished `claude` run was closed or stopped. The worker stops the
   Claude Code it kept open after the run, unless a later run of the task is in it now, and posts `terminal/closed`.
 
-`Assignment`:
-`{ runId, taskId, workspace, harness, model, systemPrompt: string | null, messages: ChatMessage[], modelsUrl, mcpUrl,
+`ClaimAnswer`:
+`{ runId, taskId, workspace, harness, model, systemPrompt: string | null, messages: ChatMessage[], modelsPath, mcpPath,
 harnessSession: string | null }`.
 
 - `messages` is the task's conversation so far, in OpenAI chat format, ending with the newest user message.

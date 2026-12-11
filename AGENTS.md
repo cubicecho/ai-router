@@ -42,6 +42,7 @@ operation limits, health, shutdown and static files. React 19 on Vite, Tailwind 
 | `tests/` | Vitest, in the same folders as `server/`: `helpers.ts` (PGlite), `graphql-client.ts`; `e2e/` runs the app on a port with the real worker, a scripted provider and the stdio MCP fixture |
 | `protocol/worker.ts` | the worker wire's zod schemas, shared with the worker. Not this step's |
 | `Dockerfile.worker`, `docker-compose.workers.example.yml` | the worker's image (`WITH_CLAUDE=1` adds Claude Code) and two workers on one machine; `docker-compose.yml`'s `worker` profile runs one beside the app |
+| `skills/` | agent skills for running ai-router, one folder each (`SKILL.md` and its files): `deploy-docker-worker` |
 | `ai-router-worker/`, `tests/ai-router-worker/` | the worker package, `@cubicecho/ai-router-worker`. Not this step's; it imports only itself, agent-core and `protocol/` |
 
 ## Adding to the GraphQL schema
@@ -79,8 +80,9 @@ docker compose --profile worker up  # and a worker beside them
   before they are stored, never served, never logged. GraphQL serves only `hasApiKey`, `envNames` and `headerNames`,
   and writes them through `setProviderApiKey`, `setServerEnv` and `setServerHeaders`. A new secret column goes in its
   concept's `hiddenColumns`; `tests/providers/graphql.test.ts` checks the printed schema for sealed names.
-- **Workers only use the doors.** A run gets `modelsUrl` (`/v1`) and `mcpUrl` (`/mcp/w/<workspace>`),
-  never a provider key or a server config.
+- **Workers only use the doors.** A claim answers `modelsPath` (`/v1/w/<workspace>`) and `mcpPath`
+  (`/mcp/w/<workspace>`), which the worker puts under its own `AI_ROUTER_URL`; never a provider key or a server
+  config. The app never says its own address.
 - **Vocabularies are `as const` objects** in the concept's `vocabulary.ts` (`TaskStatus`, `RunStatus`, `Harness`,
   `MessageRole`, `ServerKind`). A stored one is a `text` column with `wordsOf(...)` and a `ck_<table>_<column>` check
   built by `isWordOf(...)`. Adding a word is a migration.

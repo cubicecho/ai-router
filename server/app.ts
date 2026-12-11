@@ -5,7 +5,7 @@ import { createFeatureSwitches, type FeatureSwitches, featureGate } from './app/
 import { Feature } from './app/vocabulary.ts';
 import { version } from './config.ts';
 import type { DB } from './db/client.ts';
-import { AGENT_TOOLS_DEFAULTS, LISTEN_DEFAULTS } from './defaults.ts';
+import { AGENT_TOOLS_DEFAULTS } from './defaults.ts';
 import { createGraphQLHandler, GRAPHQL_PATH } from './graphql/handler.ts';
 import { createModelsDoor, MODELS_PATH } from './models/door.ts';
 import { createModelLists } from './providers/model-lists.ts';
@@ -28,7 +28,7 @@ export interface AppDeps {
   staticDir?: string;
   /**
    * Tasks, runs and workers: the live bus and the open channels. `index.ts` makes it, to recover runs at boot and end
-   * the streams at shutdown. Left out, the app makes one whose workers reach it at `http://localhost:<default port>`.
+   * the streams at shutdown. Left out, the app makes one.
    */
   tasks?: TaskRuntime;
   /**
@@ -58,7 +58,7 @@ export type App = Express & {
 export function createApp({ db, box, isProduction, staticDir, tasks, features, usage }: AppDeps): App {
   const app = express();
   app.disable('x-powered-by');
-  const runtime = tasks ?? createTaskRuntime({ db, publicUrl: `http://localhost:${LISTEN_DEFAULTS.port}` });
+  const runtime = tasks ?? createTaskRuntime({ db });
   const switches = features ?? createFeatureSwitches();
   const modelLists = createModelLists(box);
   const usageLog = usage ?? createUsageLog(db);
