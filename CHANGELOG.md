@@ -1,3 +1,25 @@
+# [0.49.0](https://github.com/cubicecho/ai-router/compare/v0.48.0...v0.49.0) (2026-12-11)
+
+
+### Bug Fixes
+
+* **admin-mcp:** servers answers its runtime and workspaces, not its activity log ([089acac](https://github.com/cubicecho/ai-router/commit/089acac531b4001ee69ee4aac3becd13d69bf62b))
+
+
+### Features
+
+* **admin-mcp:** serve the management API as MCP tools at /admin/mcp ([c294a7e](https://github.com/cubicecho/ai-router/commit/c294a7efb0eeeb25325cc500e229e0cb49478d11))
+* **admin-mcp:** servers' on switch, server_activity and clear_server_activity ([ce9243d](https://github.com/cubicecho/ai-router/commit/ce9243da77887b9ea7e254963e1c7cef2574e083))
+* **web:** show /admin/mcp and its claude mcp add command in Settings → General ([2c9c874](https://github.com/cubicecho/ai-router/commit/2c9c874cef2f733cce3ef9dd86c65df0a9322af0))
+
+# [0.48.0](https://github.com/cubicecho/ai-router/compare/v0.47.0...v0.48.0) (2026-12-11)
+
+
+### Features
+
+* **servers:** turn a server on and off without deleting it ([9883657](https://github.com/cubicecho/ai-router/commit/98836573860d3394629f2e4fef4229bd26a5ec69)), closes [#120](https://github.com/cubicecho/ai-router/issues/120)
+* **web:** a server's on switch on the Servers page ([5564933](https://github.com/cubicecho/ai-router/commit/55649337f782a5e7bab435578747b45dcfcc3e4e)), closes [#120](https://github.com/cubicecho/ai-router/issues/120)
+
 # [0.47.0](https://github.com/cubicecho/ai-router/compare/v0.46.0...v0.47.0) (2026-12-11)
 
 
