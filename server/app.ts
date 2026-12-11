@@ -65,6 +65,7 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features }:
     features: switches,
     modelLists,
     serverRuntimes: tools.runtimes,
+    serverTrials: tools.trials,
   });
   const agentsGate = featureGate(switches, Feature.Agents);
 

@@ -4,6 +4,7 @@ import type { ModelLists } from '../providers/model-lists.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import type { TaskRuntime } from '../tasks/runtime.ts';
 import type { ServerRuntimes } from '../tools/server-runtime.ts';
+import type { ServerTrials } from '../tools/server-trials.ts';
 
 /** What every resolver reads. There is no caller: the MVP has no auth. */
 export interface GraphQLContext {
@@ -18,4 +19,6 @@ export interface GraphQLContext {
   modelLists: ModelLists;
   /** The servers' runtimes in the tools door's pool: what `Server.runtime` reads and `restartServer` restarts. */
   serverRuntimes: ServerRuntimes;
+  /** Lists and tries the servers on the tools door's pool: what `serverCapabilities` and the try mutations use. */
+  serverTrials: ServerTrials;
 }
