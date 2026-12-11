@@ -98,7 +98,7 @@ describe('the Tasks extension on a workspace’s /mcp/w/<workspace>', () => {
     expect(await client.get(taskId)).toMatchObject({ taskId, status: McpTaskStatus.Working });
 
     const first = await claimNext(worker);
-    expect(first.mcpUrl).toBe(`${app.base}/mcp/w/code`);
+    expect(first.mcpPath).toBe('/mcp/w/code');
     await worker.finish(first.runId, {
       outcome: RunOutcome.NeedsYou,
       messages: [{ role: 'assistant', content: 'Which file?' }],
