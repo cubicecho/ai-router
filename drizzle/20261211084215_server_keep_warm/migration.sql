@@ -1,0 +1,1 @@
+ALTER TABLE "servers" ADD COLUMN "keep_warm" boolean DEFAULT false NOT NULL;

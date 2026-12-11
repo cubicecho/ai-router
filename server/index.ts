@@ -71,6 +71,15 @@ const app = createApp({
 });
 const server = app.listen(config.port, LISTEN_DEFAULTS.host, () => {
   console.log(`[server] ready on port ${config.port}, over ${database.location}. No auth: trusted networks only.`);
+  // After listening, so a slow server's start never holds the app up.
+  app
+    .warmServers()
+    .then((count) => {
+      if (count > 0) {
+        console.log(`[servers] warmed ${count} kept warm`);
+      }
+    })
+    .catch((error: unknown) => console.error('[servers] warming failed:', error));
 });
 // Worker channels and the doors' event streams are SSE streams that never end on their own: `cutOff` ends them cleanly.
 stopOnSignals(server, {

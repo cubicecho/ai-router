@@ -1,3 +1,4 @@
+import { SEPARATOR } from '@cubicecho/agent-mcp-pool';
 import type { CallToolResult, Tool } from '@cubicecho/mcp-host';
 import { z } from 'zod';
 import { TOOL_LOADER_DEFAULTS, type ToolLoaderSettings } from '../defaults.ts';
@@ -21,25 +22,67 @@ const ALWAYS_LOAD = { 'anthropic/alwaysLoad': true };
 /** What a loader door tells its clients, ahead of its servers' own instructions. */
 export const LOADER_INSTRUCTIONS = `This endpoint holds many tools but lists only three. At the start of every task, before answering, call \`${SEARCH_TOOLS}\` with what the task is about, even when you think you know the answer: the tool you need is not in your tool list. \`${LOAD_TOOLS}\` gives the full definition of the tools it found, and \`${CALL_TOOL}\` calls one by name with its arguments. A tool whose definition is already in your context can be called with \`${CALL_TOOL}\` straight away.`;
 
+/** How much `search_tools` says about each match. */
+export const SearchDetail = {
+  /** Names only: the cheapest look over many matches. */
+  Name: 'name',
+  /** `name: description`, and a clear winner's definition. The default. */
+  Summary: 'summary',
+  /** Every match's definition, ready for `call_tool` with no `load_tools`. */
+  Full: 'full',
+} as const;
+export type SearchDetail = (typeof SearchDetail)[keyof typeof SearchDetail];
+
 const searchArgs = z.object({
   query: z.string().min(1),
   limit: z.number().int().positive().optional(),
-  schemas: z.boolean().optional(),
+  detail: z.enum([SearchDetail.Name, SearchDetail.Summary, SearchDetail.Full]).optional(),
 });
 const loadArgs = z.object({ names: z.array(z.string()).min(1) });
 const callArgs = z.object({ name: z.string().min(1), arguments: z.record(z.string(), z.unknown()).optional() });
 
 /**
+ * Says which servers a workspace's tools come from, so a client sees what there is to search for: each server with its
+ * tool count and its first few tools' names, as one line.
+ *
+ * @param tools - The workspace's tools, each `<server>__<tool>`.
+ * @param settings - How many servers, and names of each, to give.
+ * @returns The overview, or an empty string for a workspace with no tools.
+ */
+export function overviewOf(
+  tools: readonly Tool[],
+  { overviewServers, overviewNamesPerServer }: ToolLoaderSettings,
+): string {
+  const byServer = new Map<string, string[]>();
+  for (const { name } of tools) {
+    const split = name.indexOf(SEPARATOR);
+    const [server, tool] = split === -1 ? ['', name] : [name.slice(0, split), name.slice(split + SEPARATOR.length)];
+    byServer.set(server, [...(byServer.get(server) ?? []), tool]);
+  }
+  const servers = [...byServer].sort(([a], [b]) => a.localeCompare(b));
+  const listed = servers.slice(0, overviewServers).map(([server, names]) => {
+    const shown = names.slice(0, overviewNamesPerServer).join(', ');
+    const more = names.length > overviewNamesPerServer ? ', …' : '';
+    return `${server === '' ? '(no server)' : server} (${names.length}: ${shown}${more})`;
+  });
+  const rest = servers.length - listed.length;
+  return listed.length === 0 ? '' : `${listed.join('; ')}${rest > 0 ? `; and ${rest} more servers` : ''}`;
+}
+
+/**
  * Lists the three tools a loader door offers in place of the workspace's.
  *
  * @param settings - The loader's settings, for the limits the definitions state.
+ * @param overview - What the workspace's servers offer, from {@link overviewOf}.
  * @returns Their definitions.
  */
-function loaderTools({ searchLimit, maxPerCall }: ToolLoaderSettings): Tool[] {
+function loaderTools(settings: ToolLoaderSettings, overview: string): Tool[] {
+  const { searchLimit, maxPerCall } = settings;
+  const servers = overview === '' ? '' : ` Servers here, with their tool counts and first tools: ${overview}.`;
   return [
     {
       name: SEARCH_TOOLS,
-      description: `Find this endpoint's tools by what a task is about. Answers the best matches, best first, one per line as \`name: description\`. When one match clearly beats the rest, its full definition comes with it, ready for \`${CALL_TOOL}\`.`,
+      description: `Find this endpoint's tools by what a task is about. Answers the best matches, best first, one per line as \`name: description\`. When one match clearly beats the rest, its full definition comes with it, ready for \`${CALL_TOOL}\`.${servers}`,
       inputSchema: {
         type: 'object',
         properties: {
@@ -48,7 +91,12 @@ function loaderTools({ searchLimit, maxPerCall }: ToolLoaderSettings): Tool[] {
             type: 'integer',
             description: `Most matches to answer: ${searchLimit} unless given, ${maxPerCall} at most.`,
           },
-          schemas: { type: 'boolean', description: 'Give every match its full definition, not only a clear winner.' },
+          detail: {
+            type: 'string',
+            enum: [SearchDetail.Name, SearchDetail.Summary, SearchDetail.Full],
+            description:
+              "`name`: names only. `summary` (the default): name and description, and a clear winner's definition. `full`: every match's definition.",
+          },
         },
         required: ['query'],
       },
@@ -124,7 +172,7 @@ function isClearWinner(matches: readonly ToolMatch[], ratio: number): boolean {
  * @param tools - The workspace's tools.
  * @param args - The call's arguments.
  * @param settings - The loader's settings.
- * @returns The matches, best first, with the definitions of the clear winner or of all when `schemas` asked.
+ * @returns The matches, best first, as the call's `detail` asks.
  */
 function search(
   tools: readonly Tool[],
@@ -136,9 +184,12 @@ function search(
   if (matches.length === 0) {
     return answered(`No tool matches "${args.query}". Try other words for what the task does.`, { tools: [] });
   }
-  const loaded =
-    args.schemas === true ? matches : isClearWinner(matches, settings.autoLoadRatio) ? matches.slice(0, 1) : [];
-  const lines = matches.map(({ tool }) => `${tool.name}: ${tool.description ?? ''}`);
+  const detail = args.detail ?? SearchDetail.Summary;
+  const winner = isClearWinner(matches, settings.autoLoadRatio) ? matches.slice(0, 1) : [];
+  const loaded = detail === SearchDetail.Full ? matches : detail === SearchDetail.Summary ? winner : [];
+  const lines = matches.map(({ tool }) =>
+    detail === SearchDetail.Name ? tool.name : `${tool.name}: ${tool.description ?? ''}`,
+  );
   const definitions = loaded.map(({ tool }) => definitionOf(tool));
   const text = [
     lines.join('\n'),
@@ -148,7 +199,7 @@ function search(
   return answered(text, {
     tools: matches.map(({ tool }) => ({
       name: tool.name,
-      description: tool.description ?? '',
+      ...(detail === SearchDetail.Name ? {} : { description: tool.description ?? '' }),
       ...(loadedNames.has(tool.name) ? { inputSchema: tool.inputSchema } : {}),
     })),
   });
@@ -193,7 +244,7 @@ function load(tools: readonly Tool[], args: z.infer<typeof loadArgs>, settings: 
  */
 export function loaderOffer(offer: WorkspaceOffer, overrides: Partial<ToolLoaderSettings> = {}): WorkspaceOffer {
   const settings = { ...TOOL_LOADER_DEFAULTS, ...overrides };
-  const tools = loaderTools(settings);
+  const tools = loaderTools(settings, overviewOf(offer.listTools(), settings));
   const refused = (name: string, error: z.ZodError): CallToolResult =>
     answered(`${name}: ${z.prettifyError(error)}`, { error: z.prettifyError(error) }, true);
   return {

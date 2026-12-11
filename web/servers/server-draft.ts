@@ -11,6 +11,8 @@ export interface ServerDraft {
   name: string;
   kind: ServerKindValue;
   isolation: ServerIsolationValue;
+  /** Whether the app starts it at boot, and never stops a command server of it for idleness. */
+  keepWarm: boolean;
   url: string;
   command: string;
   /** The arguments, one per line. */
@@ -22,6 +24,7 @@ export interface ServerValues {
   name: string;
   kind: ServerKindValue;
   isolation: ServerIsolationValue;
+  keepWarm: boolean;
   url: string | null;
   command: string | null;
   args: string[];
@@ -90,14 +93,15 @@ export function textFromArgs(args: unknown): string {
  */
 export function serverValuesOf(draft: ServerDraft): ServerValues {
   const name = draft.name.trim();
-  const { isolation } = draft;
+  const { isolation, keepWarm } = draft;
   if (draft.kind === 'url') {
-    return { name, kind: 'url', isolation, url: draft.url.trim(), command: null, args: [] };
+    return { name, kind: 'url', isolation, keepWarm, url: draft.url.trim(), command: null, args: [] };
   }
   return {
     name,
     kind: 'command',
     isolation,
+    keepWarm,
     url: null,
     command: draft.command.trim(),
     args: argsFromText(draft.argsText),

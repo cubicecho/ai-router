@@ -101,12 +101,20 @@ describe('a workspace’s /mcp/w/<workspace> in loader mode', () => {
       expect(textOf(ties)).not.toContain('Loaded');
     });
 
-    it('gives every match its definition when asked for schemas', async () => {
-      const result = await client.callTool({ name: SEARCH_TOOLS, arguments: { query: 'echo text', schemas: true } });
+    it('gives every match its definition at full detail, and names only at name detail', async () => {
+      const result = await client.callTool({ name: SEARCH_TOOLS, arguments: { query: 'echo text', detail: 'full' } });
       const text = textOf(result);
       expect(text).toContain('Loaded');
       expect(text).toContain('"name":"local__echo"');
       expect(text).toContain('"name":"remote__echo"');
+      const names = textOf(await client.callTool({ name: SEARCH_TOOLS, arguments: { query: 'echo', detail: 'name' } }));
+      expect(names.split('\n').sort()).toEqual(['local__echo', 'remote__echo']);
+    });
+
+    it('names the workspace’s servers and their first tools in search_tools’s description', async () => {
+      const { tools } = await client.listTools();
+      const description = tools.find(({ name }) => name === SEARCH_TOOLS)?.description ?? '';
+      expect(description).toMatch(/local \(5: echo, secret, names, link, …\); remote \(5: /);
     });
 
     it('loads tools by name, and names those that are no tool', async () => {

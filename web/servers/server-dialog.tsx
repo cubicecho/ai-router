@@ -6,7 +6,7 @@ import {
   SetServerHeadersDocument,
   UpdateServerDocument,
 } from '@/__generated__/graphql';
-import { InputField, SelectField, TextareaField, useAppForm } from '@/components/app-form';
+import { InputField, SelectField, SwitchField, TextareaField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { formWrapperSlot } from '@/components/form-wrapper';
 import { KeyValueRowsField } from '@/components/key-value-rows-field';
@@ -119,6 +119,7 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
       name: server?.name ?? '',
       kind: initialKind as string,
       isolation: (server?.isolation ?? 'none') as string,
+      keepWarm: server?.keepWarm ?? false,
       url: server?.url ?? '',
       command: server?.command ?? '',
       argsText: textFromArgs(server?.args),
@@ -265,6 +266,12 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
             label="Instances"
             options={ISOLATION_OPTIONS}
             description="Per session suits a server that keeps state per client, such as a browser: its tools take a session_handle, and two sessions never share a page."
+          />
+          <SwitchField
+            form={form}
+            name="keepWarm"
+            label="Keep warm"
+            description="Start it when the app starts, not on a workspace's first request, and never stop a command server for being idle. No request waits on its start."
           />
         </>
       }

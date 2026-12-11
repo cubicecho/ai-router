@@ -10,7 +10,7 @@ import {
   type ToolInfo,
 } from '@cubicecho/agent-mcp-pool';
 import type { CallToolResult, McpExtension, McpServer, Tool } from '@cubicecho/mcp-host';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { version } from '../config.ts';
 import type { DB } from '../db/client.ts';
 import { type Server, servers } from '../db/tables/servers.ts';
@@ -97,6 +97,14 @@ export interface WorkspaceTools {
    * @returns What the workspace offers that request, every call it sends a server recorded in that server's activity.
    */
   open(workspaceId: string): Promise<WorkspaceOffer>;
+  /**
+   * Starts every server kept warm that is on and linked to a workspace, each instance its links use, so no request
+   * waits on its start. A server isolated by handle is skipped: its clients each open their own. One that fails stays
+   * down until a request tries it again.
+   *
+   * @returns How many instances are running once it is done.
+   */
+  warm(): Promise<number>;
   /** Each server's runtime in the pool, its open session handles counted, and its restart. */
   runtimes: ServerRuntimes;
   /** Lists and tries a server's tools, resources and prompts on the pool, as a server's page does. Tries are recorded. */
@@ -382,6 +390,55 @@ export function createWorkspaceTools(
   };
 
   /**
+   * Starts the servers kept warm; see {@link WorkspaceTools.warm}.
+   *
+   * @returns How many of their instances are running.
+   */
+  const warm = async (): Promise<number> => {
+    await pool.sync();
+    const links = await db
+      .select({
+        serverId: workspaceServers.serverId,
+        workspaceId: workspaceServers.workspaceId,
+        envSealed: workspaceServers.envSealed,
+        headersSealed: workspaceServers.headersSealed,
+        args: workspaceServers.args,
+        url: workspaceServers.url,
+      })
+      .from(workspaceServers)
+      .innerJoin(servers, eq(servers.id, workspaceServers.serverId))
+      .where(
+        and(
+          eq(servers.keepWarm, true),
+          eq(servers.enabled, true),
+          ne(servers.kind, ServerKind.Builtin),
+          eq(servers.isolation, ServerIsolation.None),
+        ),
+      );
+    const keys = [
+      ...new Set(links.map((link) => (hasOverrides(link) ? linkKey(link.serverId, link.workspaceId) : link.serverId))),
+    ];
+    const started = await Promise.all(
+      keys.map((key) =>
+        pool
+          .use(key, async () => true)
+          .catch((error: unknown) => {
+            console.error(`[tools] could not warm ${key}:`, error instanceof Error ? error.message : error);
+            return false;
+          }),
+      ),
+    );
+    return started.filter(Boolean).length;
+  };
+
+  // A server turned to keep warm, or linked while it is, starts at once rather than on its first request.
+  signals.listen((signal) => {
+    if (signal.kind === 'rows-changed') {
+      warm().catch((error: unknown) => console.error('[tools] warming servers failed:', error));
+    }
+  });
+
+  /**
    * Finds one of the workspace's tools by the name the door offers it under: `<server>__<tool>`, qualified as the
    * pool qualifies a server's own. A link's own instance has a slug of its own, so its tools are found by their names.
    *
@@ -643,6 +700,8 @@ export function createWorkspaceTools(
       // Wraps the recorded offer, so the calls `call_tool` makes are recorded as the tools they call.
       return workspace?.toolMode === ToolMode.Loader ? loaderOffer(recorded) : recorded;
     },
+
+    warm,
 
     runtimes,
 

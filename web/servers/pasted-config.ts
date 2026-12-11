@@ -4,9 +4,9 @@ import type { ServerDraft } from './server-draft.ts';
 
 /**
  * One server read from a pasted config, as the server dialog fills its fields from it. A paste says nothing of
- * isolation, so the dialog keeps the one chosen.
+ * isolation or keeping warm, so the dialog keeps the ones chosen.
  */
-export interface PastedServer extends Omit<ServerDraft, 'isolation'> {
+export interface PastedServer extends Omit<ServerDraft, 'isolation' | 'keepWarm'> {
   /** Its headers for a URL, its environment for a command: the rows the secrets editor starts with. */
   secrets: KeyValueRow[];
 }

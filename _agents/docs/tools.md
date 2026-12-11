@@ -52,12 +52,15 @@ A workspace's tool mode says how its endpoint offers its tools. In `list` mode, 
 above. In `loader` mode it lists three tools, whatever the workspace holds, and every tool above is reached through
 them:
 
-- **`search_tools(query, limit?, schemas?)`** ranks the workspace's tools against what a task is about (MiniSearch, as the
+- **`search_tools(query, limit?, detail?)`** ranks the workspace's tools against what a task is about (MiniSearch, as the
   skills server ranks skills: BM25+ over each tool's name, description and parameters, its name counting most, with
   prefix and typo-tolerant matching) and answers the best, best first, as
   `name: description` lines: 8 unless `limit` says, 20 at most. When the best clearly beats the second (twice its
-  score), or is the only match, its definition comes too, so no `load_tools` is needed; `schemas: true` gives every
-  match's. A query that shares no word with any tool answers that nothing matched.
+  score), or is the only match, its definition comes too, so no `load_tools` is needed. That is `detail: summary`, the
+  default; `detail: name` answers names only, the cheapest look over many matches, and `detail: full` every match's
+  definition. A query that shares no word with any tool answers that nothing matched. Its description ends with an
+  overview of the workspace's servers, each with its tool count and first four tools' names (40 servers at most, the
+  rest counted), so a client sees what there is to search for before it searches.
 - **`load_tools(names)`** answers the definitions (name, description, input schema) of up to 20 tools, and names the
   ones that are no tool.
 - **`call_tool(name, arguments)`** calls a tool by its `<server>__<tool>` name, as a call in `list` mode would. It is
@@ -202,6 +205,11 @@ A server is set up once on the Servers page (or `createServer` over GraphQL) and
   the next request that needs it starts it again; its tools are still listed while it is stopped. The clock runs from
   the start of the last call and also waits out `callTimeoutMs`, so a call still running is never cut off: a quiet
   child stops between 5 and 10 minutes after its last use. A `url` server is never stopped.
+- A server kept warm (`keepWarm`, the Servers page's "Keep warm") is started when the app starts, and again whenever
+  its row or its links change, instead of on a workspace's first request, so no request waits on its start; a
+  `command` one is never stopped for idleness. Each instance its links use is started (the server's own, and a
+  workspace's own when a link overrides its settings); one isolated by `handle` is not, as its clients each open
+  their own. One that fails to start stays down until a request tries it again.
 - A server's `isolation` says whether its clients share one instance (`none`, the default) or each opens its own by
   session handle (`handle`, below). It is set on the Servers page (Instances) or with `createServer` and
   `updateServer`.

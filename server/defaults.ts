@@ -224,6 +224,10 @@ export interface ToolLoaderSettings {
    * its schema too, saving the `load_tools` call. One match alone is always given.
    */
   autoLoadRatio: number;
+  /** How many servers the overview in `search_tools`'s description names; the rest are counted. */
+  overviewServers: number;
+  /** How many of each server's tools the overview names. */
+  overviewNamesPerServer: number;
 }
 
 /** The loader mode's defaults. */
@@ -231,6 +235,8 @@ export const TOOL_LOADER_DEFAULTS: Readonly<ToolLoaderSettings> = Object.freeze(
   searchLimit: 8,
   maxPerCall: 20,
   autoLoadRatio: 2,
+  overviewServers: 40,
+  overviewNamesPerServer: 4,
 });
 
 /** Root `/mcp`: the agents as tools, and MCP tasks over ai-router's tasks. */

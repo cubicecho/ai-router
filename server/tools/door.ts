@@ -51,6 +51,8 @@ export type ToolsDoor = Router & {
   activity: ActivityLog;
   /** What the servers say unasked; `rowsChanged` is what a write to the servers or their links calls. */
   signals: ServerSignals;
+  /** Starts every server kept warm, so no request waits on its start: called at boot. */
+  warm: () => Promise<number>;
   /** Ends open MCP exchanges, then closes every server's connection and child. Called once, on shutdown. */
   close: () => Promise<void>;
 };
@@ -264,6 +266,7 @@ export function createToolsDoor(
     trials: workspaceTools.trials,
     activity: workspaceTools.activity,
     signals: workspaceTools.signals,
+    warm: workspaceTools.warm,
     close: async () => {
       questions.close();
       await notifications.close();
