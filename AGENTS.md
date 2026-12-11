@@ -29,7 +29,7 @@ operation limits, health, shutdown and static files. React 19 on Vite, Tailwind 
 | `server/first-start.ts` | what every start does after migrating: the sealing key and the `default` workspace |
 | `server/db/` | `client.ts` (`DB`, `openDatabase`, `MIGRATIONS`), `schema.ts`, `relations.ts`, `tables/` (one table per file), `vocabulary-column.ts`, `errors.ts` |
 | `server/graphql/` | `build-schema.ts` (`createSchema`), `extensions.ts` (`SCHEMA_EXTENSIONS`), `schema-extension.ts` (the `SchemaExtension` type), `handler.ts`, `context.ts`, helpers |
-| `server/<concept>/` | `providers`, `servers`, `workspaces`, `tasks`, `runs`, `workers`, and `app` (the parts switched on and off, `featureGate`): each concept's `graphql.ts`, `vocabulary.ts`, doors and logic |
+| `server/<concept>/` | `providers`, `pools`, `servers`, `workspaces`, `tasks`, `runs`, `workers`, and `app` (the parts switched on and off, `featureGate`): each concept's `graphql.ts`, `vocabulary.ts`, doors and logic |
 | `server/models/`, `server/tools/` | the `/v1` door (every provider's models) and the `/mcp/w/<workspace>` door (a workspace's tools, prompts and resources) |
 | `server/agents/` | the agent catalogue (`catalogue.ts`): a workspace's runners as agents, for root `/mcp` |
 | `server/agent-tools/` | root `/mcp`: `list_agents`, `run_agent`, and MCP's Tasks extension as an `McpExtension` |
@@ -47,7 +47,7 @@ operation limits, health, shutdown and static files. React 19 on Vite, Tailwind 
 ## Adding to the GraphQL schema
 
 The CRUD is generated from the tables. Each concept folder owns one `SchemaExtension` in `server/<concept>/graphql.ts`
-(`providersGraphQL`, `serversGraphQL`, `workspacesGraphQL`, `tasksGraphQL`, `runsGraphQL`, `workersGraphQL`, `appGraphQL`):
+(`providersGraphQL`, `poolsGraphQL`, `serversGraphQL`, `workspacesGraphQL`, `tasksGraphQL`, `runsGraphQL`, `workersGraphQL`, `appGraphQL`):
 
 - `hiddenColumns`: columns kept off the generated types and inputs (every sealed secret);
 - `handWrittenTables`: tables with no generated create or update (the doors or hand-written mutations write them);

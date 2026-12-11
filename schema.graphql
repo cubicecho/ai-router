@@ -608,6 +608,10 @@ type Mutation {
   createWorkspaces(values: [CreateWorkspaceInput!]!): [Workspace!]!
   deleteMachine(where: MachineFilters!): Machine
   deleteMachines(where: MachineFilters): [Machine!]!
+  deletePool(where: PoolFilters!): Pool
+  deletePoolTarget(where: PoolTargetFilters!): PoolTarget
+  deletePoolTargets(where: PoolTargetFilters): [PoolTarget!]!
+  deletePools(where: PoolFilters): [Pool!]!
   deleteProvider(where: ProviderFilters!): Provider
   deleteProviders(where: ProviderFilters): [Provider!]!
   deleteRun(where: RunFilters!): Run
@@ -648,6 +652,24 @@ type Mutation {
   Closes the server's connection and child in the app's pool, so the next request that needs it starts it afresh.
   """
   restartServer(id: UUID!): ServerRuntime!
+
+  """
+  Makes a pool (no id) or changes one, and replaces its targets with the ones given, in order, in one transaction.
+  Its name is a model on /v1: letters, digits, dashes and underscores, and no provider's name.
+  """
+  savePool(
+    affinity: PoolsAffinityEnum!
+    enabled: Boolean!
+    id: UUID
+
+    """
+    How far over the pool's average in-flight a sticky request's target may run. At least 1; null for no bound.
+    """
+    maxLoadFactor: Float
+    name: String!
+    strategy: PoolsStrategyEnum!
+    targets: [PoolTargetInput!]!
+  ): Pool!
 
   """
   Switches the parts on and off. Agents need models and tools, one part stays on, and agents stay on while runs are open.
@@ -735,6 +757,555 @@ enum OrderNulls {
 
   """NULL values sort after all non-NULL values"""
   last
+}
+
+type Pool {
+  affinity: PoolsAffinityEnum!
+  createdAt: DateTime!
+
+  """
+  Opaque cursor of this row's position in the query's ordering. Pass it as `after` to resume from here. Only set on rows returned by a list query.
+  """
+  cursor: String
+  enabled: Boolean!
+  id: UUID!
+  maxLoadFactor: Float
+  name: String!
+  strategy: PoolsStrategyEnum!
+  targets(
+    """
+    Keyset pagination: only return related rows strictly after this cursor (a row's `cursor` field from a previous page of this relation, under the same orderBy).
+    """
+    after: String
+    distinct: [PoolTargetDistinctColumn!]
+    limit: Int
+    offset: Int
+    orderBy: PoolTargetOrderBy
+    where: PoolTargetFilters
+  ): [PoolTarget!]!
+  targetsAggregate(where: PoolTargetFilters): PoolTargetAggregate!
+  updatedAt: DateTime!
+}
+
+type PoolAggregate {
+  avg: PoolAvgAggregate
+  count: Int!
+  countDistinct: PoolCountDistinctAggregate
+  countNonNull: PoolCountNonNullAggregate
+  max: PoolMaxAggregate
+  min: PoolMinAggregate
+  sum: PoolSumAggregate
+}
+
+type PoolAvgAggregate {
+  maxLoadFactor: Float
+}
+
+input PoolAvgHaving {
+  maxLoadFactor: AggregateNumberFilter
+}
+
+type PoolCountDistinctAggregate {
+  affinity: Int!
+  createdAt: Int!
+  id: Int!
+  maxLoadFactor: Int!
+  name: Int!
+  strategy: Int!
+  updatedAt: Int!
+}
+
+input PoolCountDistinctHaving {
+  affinity: AggregateNumberFilter
+  createdAt: AggregateNumberFilter
+  id: AggregateNumberFilter
+  maxLoadFactor: AggregateNumberFilter
+  name: AggregateNumberFilter
+  strategy: AggregateNumberFilter
+  updatedAt: AggregateNumberFilter
+}
+
+type PoolCountNonNullAggregate {
+  affinity: Int!
+  createdAt: Int!
+  enabled: Int!
+  id: Int!
+  maxLoadFactor: Int!
+  name: Int!
+  strategy: Int!
+  updatedAt: Int!
+}
+
+input PoolCountNonNullHaving {
+  affinity: AggregateNumberFilter
+  createdAt: AggregateNumberFilter
+  enabled: AggregateNumberFilter
+  id: AggregateNumberFilter
+  maxLoadFactor: AggregateNumberFilter
+  name: AggregateNumberFilter
+  strategy: AggregateNumberFilter
+  updatedAt: AggregateNumberFilter
+}
+
+"""Columns of Pool that a query can be made distinct on"""
+enum PoolDistinctColumn {
+  affinity
+  createdAt
+  enabled
+  id
+  maxLoadFactor
+  name
+  strategy
+  updatedAt
+}
+
+input PoolFilters {
+  """Every branch matches"""
+  AND: [PoolFilters!]
+
+  """Negates the nested filters"""
+  NOT: PoolFilters
+
+  """At least one branch matches; ANDed with any sibling fields"""
+  OR: [PoolFilters!]
+  affinity: PoolsAffinityEnumFilter
+  createdAt: DateTimeFilter
+  enabled: BooleanFilter
+  id: IdFilter
+  maxLoadFactor: FloatFilter
+  name: StringFilter
+  strategy: PoolsStrategyEnumFilter
+  targets: PoolTargetListRelationFilter
+  updatedAt: DateTimeFilter
+}
+
+type PoolGroupBy {
+  avg: PoolAvgAggregate
+  count: Int!
+  countDistinct: PoolCountDistinctAggregate
+  countNonNull: PoolCountNonNullAggregate
+  group: PoolGroupKeys!
+  max: PoolMaxAggregate
+  min: PoolMinAggregate
+  sum: PoolSumAggregate
+}
+
+"""Columns of Pool that a query can group by"""
+enum PoolGroupByColumn {
+  affinity
+  createdAt
+  enabled
+  id
+  maxLoadFactor
+  name
+  strategy
+  updatedAt
+}
+
+"""
+The grouped column values of one Pool group. A column the query did not group by is null.
+"""
+type PoolGroupKeys {
+  affinity: PoolsAffinityEnum
+  createdAt: DateTime
+  enabled: Boolean
+  id: UUID
+  maxLoadFactor: Float
+  name: String
+  strategy: PoolsStrategyEnum
+  updatedAt: DateTime
+}
+
+"""Filters Pool groups by their aggregated values"""
+input PoolHaving {
+  avg: PoolAvgHaving
+
+  """Filters groups by how many rows they contain"""
+  count: AggregateNumberFilter
+  countDistinct: PoolCountDistinctHaving
+  countNonNull: PoolCountNonNullHaving
+  max: PoolMaxHaving
+  min: PoolMinHaving
+  sum: PoolSumHaving
+}
+
+type PoolMaxAggregate {
+  affinity: PoolsAffinityEnum
+  createdAt: DateTime
+  maxLoadFactor: Float
+  name: String
+  strategy: PoolsStrategyEnum
+  updatedAt: DateTime
+}
+
+input PoolMaxHaving {
+  maxLoadFactor: AggregateNumberFilter
+}
+
+type PoolMinAggregate {
+  affinity: PoolsAffinityEnum
+  createdAt: DateTime
+  maxLoadFactor: Float
+  name: String
+  strategy: PoolsStrategyEnum
+  updatedAt: DateTime
+}
+
+input PoolMinHaving {
+  maxLoadFactor: AggregateNumberFilter
+}
+
+input PoolOrderBy {
+  affinity: InnerOrder
+  createdAt: InnerOrder
+  enabled: InnerOrder
+  id: InnerOrder
+  maxLoadFactor: InnerOrder
+  name: InnerOrder
+  strategy: InnerOrder
+  updatedAt: InnerOrder
+}
+
+type PoolSumAggregate {
+  maxLoadFactor: Float
+}
+
+input PoolSumHaving {
+  maxLoadFactor: AggregateNumberFilter
+}
+
+type PoolTarget {
+  createdAt: DateTime!
+
+  """
+  Opaque cursor of this row's position in the query's ordering. Pass it as `after` to resume from here. Only set on rows returned by a list query.
+  """
+  cursor: String
+  id: UUID!
+  model: String!
+  pool(where: PoolFilters): Pool
+  poolId: UUID!
+  position: Int!
+  provider(where: ProviderFilters): Provider
+  providerId: UUID!
+  updatedAt: DateTime!
+}
+
+type PoolTargetAggregate {
+  avg: PoolTargetAvgAggregate
+  count: Int!
+  countDistinct: PoolTargetCountDistinctAggregate
+  countNonNull: PoolTargetCountNonNullAggregate
+  max: PoolTargetMaxAggregate
+  min: PoolTargetMinAggregate
+  sum: PoolTargetSumAggregate
+}
+
+type PoolTargetAvgAggregate {
+  position: Float
+}
+
+input PoolTargetAvgHaving {
+  position: AggregateNumberFilter
+}
+
+type PoolTargetCountDistinctAggregate {
+  createdAt: Int!
+  id: Int!
+  model: Int!
+  poolId: Int!
+  position: Int!
+  providerId: Int!
+  updatedAt: Int!
+}
+
+input PoolTargetCountDistinctHaving {
+  createdAt: AggregateNumberFilter
+  id: AggregateNumberFilter
+  model: AggregateNumberFilter
+  poolId: AggregateNumberFilter
+  position: AggregateNumberFilter
+  providerId: AggregateNumberFilter
+  updatedAt: AggregateNumberFilter
+}
+
+type PoolTargetCountNonNullAggregate {
+  createdAt: Int!
+  id: Int!
+  model: Int!
+  poolId: Int!
+  position: Int!
+  providerId: Int!
+  updatedAt: Int!
+}
+
+input PoolTargetCountNonNullHaving {
+  createdAt: AggregateNumberFilter
+  id: AggregateNumberFilter
+  model: AggregateNumberFilter
+  poolId: AggregateNumberFilter
+  position: AggregateNumberFilter
+  providerId: AggregateNumberFilter
+  updatedAt: AggregateNumberFilter
+}
+
+"""Columns of PoolTarget that a query can be made distinct on"""
+enum PoolTargetDistinctColumn {
+  createdAt
+  id
+  model
+  poolId
+  position
+  providerId
+  updatedAt
+}
+
+input PoolTargetFilters {
+  """Every branch matches"""
+  AND: [PoolTargetFilters!]
+
+  """Negates the nested filters"""
+  NOT: PoolTargetFilters
+
+  """At least one branch matches; ANDed with any sibling fields"""
+  OR: [PoolTargetFilters!]
+  createdAt: DateTimeFilter
+  id: IdFilter
+  model: StringFilter
+
+  """Matches rows whose pool matches these filters"""
+  pool: PoolFilters
+  poolId: IdFilter
+  position: IntFilter
+
+  """Matches rows whose provider matches these filters"""
+  provider: ProviderFilters
+  providerId: IdFilter
+  updatedAt: DateTimeFilter
+}
+
+type PoolTargetGroupBy {
+  avg: PoolTargetAvgAggregate
+  count: Int!
+  countDistinct: PoolTargetCountDistinctAggregate
+  countNonNull: PoolTargetCountNonNullAggregate
+  group: PoolTargetGroupKeys!
+  max: PoolTargetMaxAggregate
+  min: PoolTargetMinAggregate
+  sum: PoolTargetSumAggregate
+}
+
+"""Columns of PoolTarget that a query can group by"""
+enum PoolTargetGroupByColumn {
+  createdAt
+  id
+  model
+  poolId
+  position
+  providerId
+  updatedAt
+}
+
+"""
+The grouped column values of one PoolTarget group. A column the query did not group by is null.
+"""
+type PoolTargetGroupKeys {
+  createdAt: DateTime
+  id: UUID
+  model: String
+  poolId: UUID
+  position: Int
+  providerId: UUID
+  updatedAt: DateTime
+}
+
+"""Filters PoolTarget groups by their aggregated values"""
+input PoolTargetHaving {
+  avg: PoolTargetAvgHaving
+
+  """Filters groups by how many rows they contain"""
+  count: AggregateNumberFilter
+  countDistinct: PoolTargetCountDistinctHaving
+  countNonNull: PoolTargetCountNonNullHaving
+  max: PoolTargetMaxHaving
+  min: PoolTargetMinHaving
+  sum: PoolTargetSumHaving
+}
+
+"""One target of a pool, as savePool takes it."""
+input PoolTargetInput {
+  """The model as the provider names it, such as qwen3:32b."""
+  model: String!
+  providerId: UUID!
+}
+
+input PoolTargetListRelationFilter {
+  """Every related row matches"""
+  every: PoolTargetFilters
+
+  """No related row matches"""
+  none: PoolTargetFilters
+
+  """At least one related row matches"""
+  some: PoolTargetFilters
+}
+
+"""
+One target of a pool as /v1 sees it now. Kept in memory: a restart starts every count at zero.
+"""
+type PoolTargetLoad {
+  """
+  The requests sent to it whose answer has not ended. Counted across every pool that lists it.
+  """
+  inFlight: Int!
+
+  """
+  How the last request sent to it went: failed for a 5xx or a 429. Null when none has ended since the app started.
+  """
+  lastOutcome: PoolTargetOutcome
+
+  """When that request ended."""
+  lastOutcomeAt: DateTime
+
+  """The model as the provider names it."""
+  model: String!
+
+  """Its place in the pool's order, from 0."""
+  position: Int!
+
+  """Whether its provider is on. A target whose provider is off is skipped."""
+  providerEnabled: Boolean!
+  providerId: UUID!
+  providerName: String!
+}
+
+type PoolTargetMaxAggregate {
+  createdAt: DateTime
+  model: String
+  position: Int
+  updatedAt: DateTime
+}
+
+input PoolTargetMaxHaving {
+  position: AggregateNumberFilter
+}
+
+type PoolTargetMinAggregate {
+  createdAt: DateTime
+  model: String
+  position: Int
+  updatedAt: DateTime
+}
+
+input PoolTargetMinHaving {
+  position: AggregateNumberFilter
+}
+
+input PoolTargetOrderBy {
+  createdAt: InnerOrder
+  id: InnerOrder
+  model: InnerOrder
+
+  """Order by columns of the related pool row"""
+  pool: PoolOrderBy
+  poolId: InnerOrder
+  position: InnerOrder
+
+  """Order by columns of the related provider row"""
+  provider: ProviderOrderBy
+  providerId: InnerOrder
+  updatedAt: InnerOrder
+}
+
+"""How the last request sent to a pool's target went."""
+enum PoolTargetOutcome {
+  failed
+  ok
+}
+
+type PoolTargetSumAggregate {
+  position: Float
+}
+
+input PoolTargetSumHaving {
+  position: AggregateNumberFilter
+}
+
+enum PoolsAffinityEnum {
+  """Value: none"""
+  none
+
+  """Value: sticky"""
+  sticky
+}
+
+input PoolsAffinityEnumFilter {
+  """Every branch matches"""
+  AND: [PoolsAffinityEnumFilter!]
+
+  """Negates the nested operators"""
+  NOT: PoolsAffinityEnumFilter
+
+  """At least one branch matches; ANDed with any sibling operators"""
+  OR: [PoolsAffinityEnumFilter!]
+
+  """Equal to"""
+  eq: PoolsAffinityEnum
+
+  """Matches any one of these values (SQL `IN`)"""
+  inArray: [PoolsAffinityEnum!]
+
+  """When true, matches rows where the column is not NULL"""
+  isNotNull: Boolean
+
+  """When true, matches rows where the column is NULL"""
+  isNull: Boolean
+
+  """Not equal to"""
+  ne: PoolsAffinityEnum
+
+  """Matches none of these values (SQL `NOT IN`)"""
+  notInArray: [PoolsAffinityEnum!]
+}
+
+enum PoolsStrategyEnum {
+  """Value: least_busy"""
+  least_busy
+
+  """Value: random"""
+  random
+
+  """Value: round_robin"""
+  round_robin
+}
+
+input PoolsStrategyEnumFilter {
+  """Every branch matches"""
+  AND: [PoolsStrategyEnumFilter!]
+
+  """Negates the nested operators"""
+  NOT: PoolsStrategyEnumFilter
+
+  """At least one branch matches; ANDed with any sibling operators"""
+  OR: [PoolsStrategyEnumFilter!]
+
+  """Equal to"""
+  eq: PoolsStrategyEnum
+
+  """Matches any one of these values (SQL `IN`)"""
+  inArray: [PoolsStrategyEnum!]
+
+  """When true, matches rows where the column is not NULL"""
+  isNotNull: Boolean
+
+  """When true, matches rows where the column is NULL"""
+  isNull: Boolean
+
+  """Not equal to"""
+  ne: PoolsStrategyEnum
+
+  """Matches none of these values (SQL `NOT IN`)"""
+  notInArray: [PoolsStrategyEnum!]
 }
 
 type Provider {
@@ -959,6 +1530,61 @@ type Query {
     """Filters the rows before they are grouped."""
     where: MachineFilters
   ): [MachineGroupBy!]!
+  pool(offset: Int, orderBy: PoolOrderBy, where: PoolFilters): Pool
+
+  """
+  Each target of a pool, in order, with its requests in flight and how its last request went.
+  """
+  poolLoad(name: String!): [PoolTargetLoad!]!
+  poolTarget(offset: Int, orderBy: PoolTargetOrderBy, where: PoolTargetFilters): PoolTarget
+  poolTargets(
+    """
+    Keyset pagination: only return rows strictly after this cursor (a row's `cursor` field from a previous page, under the same orderBy).
+    """
+    after: String
+    distinct: [PoolTargetDistinctColumn!]
+    limit: Int
+    offset: Int
+    orderBy: PoolTargetOrderBy
+    where: PoolTargetFilters
+  ): [PoolTarget!]!
+  poolTargetsAggregate(where: PoolTargetFilters): PoolTargetAggregate!
+  poolTargetsGroupBy(
+    """
+    Columns to group by. One result row per distinct combination of their values.
+    """
+    groupBy: [PoolTargetGroupByColumn!]!
+
+    """Filters the groups after they are aggregated."""
+    having: PoolTargetHaving
+
+    """Filters the rows before they are grouped."""
+    where: PoolTargetFilters
+  ): [PoolTargetGroupBy!]!
+  pools(
+    """
+    Keyset pagination: only return rows strictly after this cursor (a row's `cursor` field from a previous page, under the same orderBy).
+    """
+    after: String
+    distinct: [PoolDistinctColumn!]
+    limit: Int
+    offset: Int
+    orderBy: PoolOrderBy
+    where: PoolFilters
+  ): [Pool!]!
+  poolsAggregate(where: PoolFilters): PoolAggregate!
+  poolsGroupBy(
+    """
+    Columns to group by. One result row per distinct combination of their values.
+    """
+    groupBy: [PoolGroupByColumn!]!
+
+    """Filters the groups after they are aggregated."""
+    having: PoolHaving
+
+    """Filters the rows before they are grouped."""
+    where: PoolFilters
+  ): [PoolGroupBy!]!
   provider(offset: Int, orderBy: ProviderOrderBy, where: ProviderFilters): Provider
 
   """

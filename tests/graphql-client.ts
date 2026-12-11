@@ -2,6 +2,7 @@ import { type ExecutionResult, type GraphQLSchema, graphql } from 'graphql';
 import { createFeatureSwitches, type FeatureSwitches } from '../server/app/features.ts';
 import { createSchema } from '../server/graphql/build-schema.ts';
 import type { GraphQLContext } from '../server/graphql/context.ts';
+import { createPoolBalancer, type PoolBalancer } from '../server/pools/balancer.ts';
 import { createModelLists } from '../server/providers/model-lists.ts';
 import type { SecretBox } from '../server/secrets/secret-box.ts';
 import { createTaskRuntime, type TaskRuntime } from '../server/tasks/runtime.ts';
@@ -55,6 +56,7 @@ export function schemaOf(db: TestDb): GraphQLSchema {
  * @param [tasks] - The task runtime, for a test that follows its bus or channels; a fresh one otherwise.
  * @param [features] - The switches, for a test that reads them back; every part on otherwise.
  * @param [tools] - The servers' runtimes and trials, for a test that runs servers; an unused pool's otherwise.
+ * @param [pools] - The pools' balancer, for a test that reads `poolLoad`; a fresh one otherwise.
  * @returns The client.
  */
 export function createClient(
@@ -63,6 +65,7 @@ export function createClient(
   tasks?: TaskRuntime,
   features: FeatureSwitches = createFeatureSwitches(),
   tools: Pick<WorkspaceTools, 'runtimes' | 'trials'> = createWorkspaceTools({ db, box }),
+  pools: PoolBalancer = createPoolBalancer(),
 ): TestClient {
   const contextValue: GraphQLContext = {
     db,
@@ -70,6 +73,7 @@ export function createClient(
     tasks: tasks ?? createTaskRuntime({ db, publicUrl: 'http://localhost:3000' }),
     features,
     modelLists: createModelLists(box),
+    pools,
     serverRuntimes: tools.runtimes,
     serverTrials: tools.trials,
   };

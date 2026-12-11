@@ -1,5 +1,6 @@
 import type { FeatureSwitches } from '../app/features.ts';
 import type { DB } from '../db/client.ts';
+import type { PoolBalancer } from '../pools/balancer.ts';
 import type { ModelLists } from '../providers/model-lists.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import type { TaskRuntime } from '../tasks/runtime.ts';
@@ -17,6 +18,8 @@ export interface GraphQLContext {
   features: FeatureSwitches;
   /** Each provider's model list, shared with `/v1/models`: what `providerModels` reads and a provider's write drops. */
   modelLists: ModelLists;
+  /** The pools' balancer, shared with `/v1`: what `poolLoad` reads. */
+  pools: PoolBalancer;
   /** The servers' runtimes in the tools door's pool: what `Server.runtime` reads and `restartServer` restarts. */
   serverRuntimes: ServerRuntimes;
   /** Lists and tries the servers on the tools door's pool: what `serverCapabilities` and the try mutations use. */

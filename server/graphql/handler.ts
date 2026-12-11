@@ -2,6 +2,7 @@ import { graphqlLogger, REQUEST_ID, useOperationLimits } from '@cubicecho/server
 import { createYoga } from 'graphql-yoga';
 import type { FeatureSwitches } from '../app/features.ts';
 import type { DB } from '../db/client.ts';
+import type { PoolBalancer } from '../pools/balancer.ts';
 import type { ModelLists } from '../providers/model-lists.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import type { TaskRuntime } from '../tasks/runtime.ts';
@@ -25,6 +26,8 @@ export interface GraphQLHandlerDeps {
   features: FeatureSwitches;
   /** Each provider's model list, the one `/v1/models` reads. */
   modelLists: ModelLists;
+  /** The pools' balancer, the one `/v1` picks targets with. */
+  pools: PoolBalancer;
   /** The servers' runtimes in the tools door's pool. */
   serverRuntimes: ServerRuntimes;
   /** The servers' trials on the tools door's pool. */
@@ -35,7 +38,7 @@ export interface GraphQLHandlerDeps {
  * Builds the Yoga handler for /graphql.
  *
  * @param deps - The database, the secret box, whether this is production, the task runtime, the switches, the
- *   model lists, and the servers' runtimes and trials.
+ *   model lists, the pools' balancer, and the servers' runtimes and trials.
  * @returns The Yoga instance, callable as Express middleware.
  */
 export function createGraphQLHandler({
@@ -45,10 +48,11 @@ export function createGraphQLHandler({
   tasks,
   features,
   modelLists,
+  pools,
   serverRuntimes,
   serverTrials,
 }: GraphQLHandlerDeps) {
-  const context: GraphQLContext = { db, box, tasks, features, modelLists, serverRuntimes, serverTrials };
+  const context: GraphQLContext = { db, box, tasks, features, modelLists, pools, serverRuntimes, serverTrials };
   return createYoga<Record<string, unknown>, GraphQLContext>({
     schema: createSchema(db),
     graphqlEndpoint: GRAPHQL_PATH,

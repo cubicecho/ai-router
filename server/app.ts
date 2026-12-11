@@ -8,6 +8,7 @@ import type { DB } from './db/client.ts';
 import { AGENT_TOOLS_DEFAULTS, LISTEN_DEFAULTS } from './defaults.ts';
 import { createGraphQLHandler, GRAPHQL_PATH } from './graphql/handler.ts';
 import { createModelsDoor, MODELS_PATH } from './models/door.ts';
+import { createPoolBalancer } from './pools/balancer.ts';
 import { createModelLists } from './providers/model-lists.ts';
 import { createRunDoors, RUNS_PATH } from './runs/doors.ts';
 import type { SecretBox } from './secrets/secret-box.ts';
@@ -61,6 +62,7 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features, u
   const runtime = tasks ?? createTaskRuntime({ db, publicUrl: `http://localhost:${LISTEN_DEFAULTS.port}` });
   const switches = features ?? createFeatureSwitches();
   const modelLists = createModelLists(box);
+  const pools = createPoolBalancer();
   const usageLog = usage ?? createUsageLog(db);
   const tools = createToolsDoor({ db, box });
   const graphql = createGraphQLHandler({
@@ -70,6 +72,7 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features, u
     tasks: runtime,
     features: switches,
     modelLists,
+    pools,
     serverRuntimes: tools.runtimes,
     serverTrials: tools.trials,
   });
@@ -87,7 +90,7 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features, u
   app.use(
     MODELS_PATH,
     featureGate(switches, Feature.Models),
-    createModelsDoor({ db, box, modelLists, usage: usageLog }),
+    createModelsDoor({ db, box, modelLists, usage: usageLog, pools }),
   );
   app.use(TOOLS_PATH, featureGate(switches, Feature.Tools), tools);
   const agentTools = createAgentToolsDoor(runtime);
