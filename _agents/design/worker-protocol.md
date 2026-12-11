@@ -18,7 +18,7 @@ So MCP and models are set up once, on the app, and every worker and harness uses
 
 | Door | Who calls | What |
 | --- | --- | --- |
-| `POST /workers/hello` | worker | `Hello`: `{ name, machine, version, harnesses: [{ name, models: string[] }], workspaces: string[] \| null, maxConcurrentRuns, runs: string[] }`. `workspaces: null` means any workspace. `runs` lists the runs it still holds. The answer is `{ workerId }`, and the app ends any run it gave this worker that isn't in `runs`, as its worker going away would end it. |
+| `POST /workers/hello` | worker | `Hello`: `{ name, machine, version, harnesses: [{ name, models: string[] }], workspaces: string[] \| null, maxConcurrentRuns, runs: string[], localServers: string[] }`. `workspaces: null` means any workspace. `runs` lists the runs it still holds. `localServers` names its own MCP servers (`WORKER_SERVERS`), only their names; left out, it is none. The answer is `{ workerId }`, and the app ends any run it gave this worker that isn't in `runs`, as its worker going away would end it. |
 | `GET /workers/:workerId/channel` | worker | An SSE stream of `ChannelMessage`s (below). A heartbeat comes every 15 s. The worker counts as online while this is open. |
 | `POST /workers/:workerId/claim` | worker | Asks for one queued task it can run, the oldest eligible one. The answer is `Assignment`, or 204 when there is none. The claim is atomic (`FOR UPDATE SKIP LOCKED`). |
 | `POST /workers/runs/:runId/events` | worker | `{ events: RunEventInput[] }`. The app numbers them (`seq`), stores them, and publishes them live. 204, or 404 for a run the app doesn't hold. |

@@ -1,5 +1,11 @@
 import { takeoverOf } from '../../../web/machines/attached-run.ts';
-import { harnessesOf, harnessText, workerCommandsFor, workspacesOf } from '../../../web/machines/worker-facts.ts';
+import {
+  harnessesOf,
+  harnessText,
+  localServersOf,
+  workerCommandsFor,
+  workspacesOf,
+} from '../../../web/machines/worker-facts.ts';
 
 describe('harnessesOf', () => {
   it('reads what a worker said at hello', () => {
@@ -25,6 +31,13 @@ describe('workspacesOf', () => {
   it('reads null as any workspace', () => {
     expect(workspacesOf(null)).toBeNull();
     expect(workspacesOf(['default', 3])).toEqual(['default']);
+  });
+});
+
+describe('localServersOf', () => {
+  it('reads the names a worker said, and anything else as none', () => {
+    expect(localServersOf(['git', 3, 'files'])).toEqual(['git', 'files']);
+    expect(localServersOf(null)).toEqual([]);
   });
 });
 

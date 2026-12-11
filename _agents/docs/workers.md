@@ -18,6 +18,7 @@ AI_ROUTER_URL=http://ai-router.lan:3000 npm run ai-router-worker
 | `WORKER_WORKSPACES` | any workspace | The workspace slugs it serves, comma-separated. |
 | `WORKER_MAX_RUNS` | `1` | The most runs at once. |
 | `WORKER_ROOT` | the current directory | Every run's working directory. |
+| `WORKER_SERVERS` | none | A JSON file (`mcpServers` shape) of the worker's own MCP servers. See below. |
 | `WORKER_ENABLE_CLAUDE` | off | `1` offers the `claude` harness when `claude` is on `PATH`. |
 | `WORKER_CLAUDE_IDLE_CLOSE_MS` | `3600000` (1 hour) | How long Claude Code is kept open after a run, for the task's next one. |
 | `WORKER_CLAUDE_MAX_KEPT_SESSIONS` | `4` | The most Claude Codes kept open between runs; one more stops the one kept longest. |
@@ -25,6 +26,13 @@ AI_ROUTER_URL=http://ai-router.lan:3000 npm run ai-router-worker
 **On the app,** set `AI_ROUTER_PUBLIC_URL` to the address workers reach it at (default `http://localhost:<PORT>`).
 Each run gets `<AI_ROUTER_PUBLIC_URL>/v1` and `<AI_ROUTER_PUBLIC_URL>/mcp/w/<workspace>`, and calls models and tools
 there; it never gets a provider key or a server's config.
+
+**A worker's own servers.** `WORKER_SERVERS` names a JSON file of MCP servers that belong to the worker's machine (git,
+its files), in the familiar `mcpServers` shape, with `${WORKER_ROOT}` filled in
+([`servers.example.json`](../../ai-router-worker/servers.example.json)). Its runs get their tools beside the
+workspace's: `agent-core` dials them itself, as `<server>__<tool>`, and keeps the workspace's tool on a name clash;
+`claude` and `opencode` get them in their own MCP config. The hello says only their names (`localServers`), which the
+app keeps on the worker's row (`Worker.localServers`) for the Machines page. Their config never reaches the app.
 
 ## Docker, and several per machine
 

@@ -25,6 +25,8 @@ export const workers = pgTable(
     harnesses: jsonb('harnesses').$type<OfferedHarness[]>().notNull().default(sql`'[]'::jsonb`),
     /** The slugs of the workspaces it serves. Null for any workspace. */
     workspaces: jsonb('workspaces').$type<string[]>(),
+    /** The names of its own MCP servers, from its hello. Only the names: their config stays on the worker. */
+    localServers: jsonb('local_servers').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     /** The most runs it holds at once. */
     maxConcurrentRuns: integer('max_concurrent_runs').notNull(),
     /** When its channel last answered. Null before it ever dialled in. */

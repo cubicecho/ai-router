@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Monitor } from '@/components/ui/icons';
 import { StatusBadge, type StatusLook } from '@/components/ui/status-badge';
 import { formatAgo, formatCount, joinStats } from '@/lib/format';
-import { harnessesOf, harnessText, workspacesOf } from '@/machines/worker-facts';
+import { harnessesOf, harnessText, localServersOf, workspacesOf } from '@/machines/worker-facts';
 import { canAttach } from '@/terminal/attach-client';
 
 /** One worker, as the Machines query answers it. */
@@ -49,7 +49,7 @@ function factsOf(worker: MachineWorker, running: number, now: number): string {
 }
 
 /**
- * One worker: online or not, its facts, its harnesses and their models, and the tasks it is running, each `claude`
+ * One worker: online or not, its facts, its harnesses and their models, its own MCP servers, and the tasks it is running, each `claude`
  * one with Attach while its terminal is open.
  *
  * @param props - The worker, its runs, the time, and what Attach does.
@@ -57,6 +57,7 @@ function factsOf(worker: MachineWorker, running: number, now: number): string {
  */
 export function WorkerRow({ worker, runs, now, onAttach }: WorkerRowProps) {
   const harnesses = harnessesOf(worker.harnesses);
+  const localServers = localServersOf(worker.localServers);
   return (
     <ListItem
       title={worker.name}
@@ -68,6 +69,7 @@ export function WorkerRow({ worker, runs, now, onAttach }: WorkerRowProps) {
           <span>
             {harnesses.length === 0 ? 'No harnesses' : harnesses.map((harness) => harnessText(harness)).join(' · ')}
           </span>
+          {localServers.length === 0 ? null : <span>{`Its own servers: ${localServers.join(', ')}`}</span>}
           {runs.map((run) => {
             const title = run.task?.title ?? 'a task';
             const where = run.task?.workspace ? ` in ${run.task.workspace.name}` : '';
