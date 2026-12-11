@@ -6,6 +6,7 @@ import {
   pickKey,
   pickOf,
   providerNameOf,
+  routerModelsOf,
   workersInScope,
   workspaceModelName,
 } from '../../../web/workspaces/settings/runner-options.ts';
@@ -64,6 +65,23 @@ describe('runner options', () => {
   it('reads an empty list as any model, and a missing harness as not offered', () => {
     expect(harnessScope([claudeOnly, agentAny], 'agent-core')).toEqual({ isOffered: true, models: null });
     expect(harnessScope([claudeOnly], 'agent-core')).toEqual({ isOffered: false, models: new Set() });
+  });
+
+  it('reads opencode as a harness, offered by the workers that name it', () => {
+    const opencode = worker('w3', [{ name: 'opencode', models: [] }]);
+    expect(offeredHarnesses(opencode.harnesses)).toEqual([{ name: 'opencode', models: [] }]);
+    expect(harnessScope([claudeOnly, opencode], 'opencode')).toEqual({ isOffered: true, models: null });
+    expect(harnessScope([claudeOnly, agentAny], 'opencode').isOffered).toBe(false);
+    const pick = { harness: 'opencode' as const, model: workspaceModelName('ollama', 'qwen3:32b') };
+    expect(pickOf(pickKey(pick))).toEqual(pick);
+  });
+
+  it('names a provider’s models as /v1 does, narrowed to what the workers name', () => {
+    const any = { isOffered: true, models: null };
+    expect(routerModelsOf('ollama', ['qwen3', 'llama4'], any)).toEqual(['ollama/qwen3', 'ollama/llama4']);
+    const named = { isOffered: true, models: new Set(['ollama/llama4']) };
+    expect(routerModelsOf('ollama', ['qwen3', 'llama4'], named)).toEqual(['ollama/llama4']);
+    expect(routerModelsOf('ollama', ['qwen3'], { isOffered: false, models: new Set<string>() })).toEqual([]);
   });
 
   it('skips what a worker reported malformed', () => {

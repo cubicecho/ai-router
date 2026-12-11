@@ -1,3 +1,22 @@
+# [0.34.0](https://github.com/cubicecho/ai-router/compare/v0.33.0...v0.34.0) (2026-12-11)
+
+
+### Features
+
+* edit a server's env and headers one key at a time ([dd62c1b](https://github.com/cubicecho/ai-router/commit/dd62c1b7588d1156a2afb8bff8dc7c72f0c64474))
+* switch the models, tools and agents parts on and off ([7492aea](https://github.com/cubicecho/ai-router/commit/7492aeaee02399bb2e08de608a11f00dc76885ed))
+* the opencode harness word, and session affinity for every harness that keeps one ([38a5db7](https://github.com/cubicecho/ai-router/commit/38a5db765c7c0e57a8ccddceda8623f564d07651))
+* **web:** a Connect card with client snippets for each part ([2952676](https://github.com/cubicecho/ai-router/commit/2952676faea7c7243e6505c9b61ea11bf9a3be33))
+* **web:** a toast for every action's outcome ([c2ad7a9](https://github.com/cubicecho/ai-router/commit/c2ad7a99a0ea03a41aa3fa4fe5ccc1d6cb287258))
+* **web:** empty states that link to where the thing is made ([bcbe103](https://github.com/cubicecho/ai-router/commit/bcbe103de7889bae2eafe77ee20b63785af94178))
+* **web:** list workspaces in one place, the sidebar ([22b9d2c](https://github.com/cubicecho/ai-router/commit/22b9d2c6796fc0c21ad3787dac19dc3e4a20f144))
+* **web:** one save pattern for a workspace's servers, workers and runners ([0e04ac0](https://github.com/cubicecho/ai-router/commit/0e04ac031248b7886d8c3184313aece37d4d6299))
+* **web:** search the Providers, MCP servers and Machines lists ([a43e2cc](https://github.com/cubicecho/ai-router/commit/a43e2ccc6da43b17bab2bfd35af7125d73a122b4))
+* **web:** shell polish: tooltips, a theme picker, a status line and a provider test timeout ([1b20913](https://github.com/cubicecho/ai-router/commit/1b209136e557e65fc671aeeba3449a18ac047b7f))
+* **worker:** an opencode run sends the run's system prompt in place of opencode's ([4b43b8a](https://github.com/cubicecho/ai-router/commit/4b43b8af2867529a140d665b12f1927a173f9802))
+* **worker:** opencode's attached terminal stays open between a task's runs ([f667ab2](https://github.com/cubicecho/ai-router/commit/f667ab253a37fe0cddbf38f191d18fbbd7569e3a))
+* **worker:** the opencode harness, over the HTTP API of one opencode serve per worker ([3c54c4d](https://github.com/cubicecho/ai-router/commit/3c54c4d2b8698c8acc0642d95d26955716671d3d))
+
 # [0.33.0](https://github.com/cubicecho/ai-router/compare/v0.32.1...v0.33.0) (2026-12-09)
 
 ### Bug Fixes

@@ -1,7 +1,9 @@
+import { ROUTER_MODEL_HARNESSES } from '@/workspaces/settings/runner-options';
+
 /** A harness a worker offers, with the models it said it runs on it. */
 export interface OfferedHarness {
   name: string;
-  /** Empty means any model the workspace offers. */
+  /** Empty means any model: on `claude`, any Claude Code takes; on agent-core and opencode, any on the workspace's `/v1`. */
   models: string[];
 }
 
@@ -25,13 +27,24 @@ export function harnessesOf(value: unknown): OfferedHarness[] {
 }
 
 /**
+ * Whether a harness calls models on the app's `/v1`, so "any model" is any the workspace offers there.
+ *
+ * @param name - The harness.
+ * @returns Whether it is agent-core or opencode.
+ */
+function callsRouterModels(name: string): boolean {
+  return ROUTER_MODEL_HARNESSES.some((harness) => harness === name);
+}
+
+/**
  * Says one harness and its models.
  *
  * @param harness - The harness.
- * @returns Such as "claude: sonnet, opus, haiku", or "agent-core: any model".
+ * @returns Such as "claude: sonnet, opus, haiku", "claude: any model" or "opencode: any /v1 model".
  */
 export function harnessText(harness: OfferedHarness): string {
-  const models = harness.models.length === 0 ? 'any model' : harness.models.join(', ');
+  const anyModel = callsRouterModels(harness.name) ? 'any /v1 model' : 'any model';
+  const models = harness.models.length === 0 ? anyModel : harness.models.join(', ');
   return `${harness.name}: ${models}`;
 }
 

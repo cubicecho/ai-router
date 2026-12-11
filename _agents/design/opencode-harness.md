@@ -178,8 +178,9 @@ when the app releases the task's run, after `idleCloseMs` with no run in it (key
 `maxKeptSessions` are kept (the one kept longest goes), when the task's next run is in another session, and when the
 server or the worker stops; each close is told to the app. The settings are claude's (`KeptTerminalSettings`), read
 from `WORKER_OPENCODE_IDLE_CLOSE_MS` and `WORKER_OPENCODE_MAX_KEPT_SESSIONS`, with the same defaults (1 hour, 4). A
-terminal is opened only by someone attaching while a run goes; a finished run with none gets none. The web app's
-Attach button and harness labels for `opencode` wait for the UI branch.
+terminal is opened only by someone attaching while a run goes; a finished run with none gets none. So the Machines
+page offers Attach on an `opencode` run while it runs, before `Run.terminalOpen` is true, and on one whose terminal is
+kept open; the dialog's first resize opens the TUI.
 
 ## Offering it
 
