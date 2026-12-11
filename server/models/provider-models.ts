@@ -65,3 +65,27 @@ export async function listProviderModels(db: DB, box: SecretBox, timeoutSeconds:
     })),
   );
 }
+
+/**
+ * Finds one model as `/v1/models` lists it, asking only the provider its name names.
+ *
+ * @param db - The database.
+ * @param box - Opens the provider's key.
+ * @param name - `<provider>/<model>`.
+ * @param timeoutSeconds - How long the provider may take to list its models.
+ * @returns The model; undefined when no provider has that name, or the provider doesn't list it or fails to answer.
+ */
+export async function findListedModel(
+  db: DB,
+  box: SecretBox,
+  name: string,
+  timeoutSeconds: number,
+): Promise<ListedModel | undefined> {
+  const providerModel = await findProviderModel(db, name);
+  if (providerModel === undefined) {
+    return undefined;
+  }
+  const { provider, model } = providerModel;
+  const { models } = await testProvider(provider, box, { testTimeoutSeconds: timeoutSeconds });
+  return models.includes(model) ? { id: name, ownedBy: provider.name } : undefined;
+}

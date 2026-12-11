@@ -1,6 +1,6 @@
 # The models door: `/v1`
 
-The app serves OpenAI's chat completions and model list at `/v1`, for apps, as llm-router's plain `/v1` does: every
+The app serves OpenAI's API at `/v1`, for apps, as llm-router's plain `/v1` does: every
 provider's models, by `<provider>/<model>`. Point an OpenAI client's base URL at it, such as
 `http://ai-router.lan:3000/v1`. There is no key: use it only on a network you trust.
 
@@ -19,15 +19,24 @@ The provider's name is the part before the first `/`, so a model name may itself
 OpenAI's list: every provider's models, as each provider lists them, named `<provider>/<model>`, `owned_by` the
 provider's name. The providers are asked all at once (`GET <baseUrl>/models`, each with its own key as a bearer
 token), and each may take 5 seconds (`MODELS_DOOR_DEFAULTS.listTimeoutSeconds`). A provider that fails, refuses its
-key or takes longer is left out of the list; its models still answer on `/chat/completions`.
+key or takes longer is left out of the list; its models still answer on every `POST`.
 
 ```json
 { "object": "list", "data": [{ "id": "ollama/qwen3:32b", "object": "model", "created": 0, "owned_by": "ollama" }] }
 ```
 
-## `POST /v1/chat/completions`
+## `GET /v1/models/<id>`
 
-The call is sent to the provider's `<baseUrl>/chat/completions` with the provider's key as a bearer token and `model`
+One model, in the same shape, such as `GET /v1/models/ollama/qwen3:32b`. Only the provider the id names is asked for
+its list, with the same timeout. A model it doesn't list, an unknown provider, and a provider that fails to answer
+are all 404 `model_not_found`.
+
+## `POST /v1/<path>`
+
+Any `POST` whose JSON body has a `model` string is sent on: `chat/completions`, `embeddings`, `responses`,
+`completions`, and whatever else the provider speaks. Agents' runs call `/v1/chat/completions` here too.
+
+The call is sent to the provider's `<baseUrl>/<path>` (with the caller's query) with the provider's key as a bearer token and `model`
 set to the provider's own name for it; the rest of the body goes as it came. The answer comes back as the provider
 sent it:
 
@@ -38,6 +47,9 @@ sent it:
 
 The body may be up to 32 MB: a call carries the whole conversation.
 
+The path stays under the provider's base URL: a `.` or `..` segment, written or encoded, is refused, and every
+segment is encoded again before it is sent, so an encoded `/` stays inside its segment.
+
 ## Errors
 
 Every refusal the door makes itself is OpenAI's envelope,
@@ -45,8 +57,8 @@ Every refusal the door makes itself is OpenAI's envelope,
 
 | Status | `code` | When |
 | --- | --- | --- |
-| 400 | `invalid_request` | The body is not JSON, or has no `model` string. |
-| 404 | `not_found` | The path is not one of the two above. |
+| 400 | `invalid_request` | The body is not JSON, has no `model` string, or the path has a `.` or `..` segment. |
+| 404 | `not_found` | Any method and path other than the above, such as `GET /v1/embeddings`. |
 | 404 | `model_not_found` | The name is no `<provider>/<model>`, or no provider has that name. |
 | 413 | `request_too_large` | The body is over 32 MB. |
 | 502 | `upstream_failed` | The provider could not be reached. |

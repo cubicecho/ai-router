@@ -8,12 +8,11 @@ import type { SecretBox } from '../secrets/secret-box.ts';
 import { DoorFailure, refuse } from './failures.ts';
 import { relayAnswer } from './relay.ts';
 
-/** The provider's path for a chat completion, under its base URL. */
-const CHAT_COMPLETIONS_PATH = 'chat/completions';
-
-/** One chat call sent on to a provider. */
+/** One call sent on to a provider. */
 export interface ProviderCall {
   provider: Provider;
+  /** Where under the provider's base URL the call goes, such as `chat/completions`: encoded, with any query. */
+  path: string;
   /** The model as the provider names it; it replaces the body's `<provider>/<model>`. */
   model: string;
   /** The caller's body, as it came. */
@@ -27,10 +26,10 @@ export interface ProviderCall {
 }
 
 /**
- * Sends a chat completion on to its provider, and relays the answer: a stream untouched, a JSON answer as it came,
+ * Sends a call (a chat completion, embeddings, a response) on to its provider, and relays the answer: a stream untouched, a JSON answer as it came,
  * a provider's own error included.
  *
- * @param call - The provider, the model, the body and the caller's signal.
+ * @param call - The provider, the path, the model, the body and the caller's signal.
  * @param response - The caller's response, not started.
  *
  * @remarks
@@ -44,7 +43,7 @@ export async function forwardToProvider(call: ProviderCall, response: ExpressRes
   const timer = setTimeout(() => deadline.abort(), responseTimeoutSeconds * MS_PER_SECOND);
   let answer: Response;
   try {
-    answer = await fetch(providerUrl(provider, CHAT_COMPLETIONS_PATH), {
+    answer = await fetch(providerUrl(provider, call.path), {
       method: 'POST',
       headers: {
         ...providerHeaders(provider, call.box),
