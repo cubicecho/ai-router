@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { DB } from '../db/client.ts';
 import { type Provider, providers } from '../db/tables/providers.ts';
 import { testProvider } from '../providers/test-provider.ts';
@@ -29,7 +29,8 @@ const PROVIDER_SEPARATOR = '/';
  *
  * @param db - The database.
  * @param name - The `model` a caller sent. The provider's name is the part before the first `/`.
- * @returns The provider and the model; undefined when the name is no `<provider>/<model>` or no provider has that name.
+ * @returns The provider and the model; undefined when the name is no `<provider>/<model>`, or no provider that is on
+ *   has that name.
  */
 export async function findProviderModel(db: DB, name: string): Promise<ProviderModel | undefined> {
   const separator = name.indexOf(PROVIDER_SEPARATOR);
@@ -41,12 +42,12 @@ export async function findProviderModel(db: DB, name: string): Promise<ProviderM
   const [provider] = await db
     .select()
     .from(providers)
-    .where(eq(providers.name, name.slice(0, separator)));
+    .where(and(eq(providers.name, name.slice(0, separator)), eq(providers.enabled, true)));
   return provider === undefined ? undefined : { provider, model };
 }
 
 /**
- * Asks every provider for its models, all at once, each with its own key.
+ * Asks every provider that is on for its models, all at once, each with its own key and headers.
  *
  * @param db - The database.
  * @param box - Opens each provider's key, for its own call only.
@@ -54,7 +55,7 @@ export async function findProviderModel(db: DB, name: string): Promise<ProviderM
  * @returns The models, by provider name, each in the order its provider listed them.
  */
 export async function listProviderModels(db: DB, box: SecretBox, timeoutSeconds: number): Promise<ListedModel[]> {
-  const rows = await db.select().from(providers).orderBy(asc(providers.name));
+  const rows = await db.select().from(providers).where(eq(providers.enabled, true)).orderBy(asc(providers.name));
   const answers = await Promise.all(
     rows.map((provider) => testProvider(provider, box, { testTimeoutSeconds: timeoutSeconds })),
   );

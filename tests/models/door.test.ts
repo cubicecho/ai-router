@@ -87,6 +87,7 @@ describe('the models door, /v1', () => {
   beforeEach(async () => {
     await resetTestDb(db);
     provider.calls.length = 0;
+    provider.headers.length = 0;
     await db
       .insert(providers)
       .values({ name: 'ollama', baseUrl: `${provider.baseUrl}/`, apiKeySealed: box.seal(FAKE_PROVIDER_KEY) });
@@ -225,6 +226,52 @@ describe('the models door, /v1', () => {
     const response = await fetch(`${base}/v1/models/${id}`);
     expect(response.status).toBe(HttpStatus.NotFound);
     expect(await response.json()).toMatchObject({ error: { code: 'model_not_found' } });
+  });
+
+  describe('a provider turned off', () => {
+    beforeEach(() => db.update(providers).set({ enabled: false }));
+
+    it('is left out of GET /v1/models, and is not asked', async () => {
+      const response = await fetch(`${base}/v1/models`);
+      expect(await response.json()).toEqual({ object: 'list', data: [] });
+      expect(provider.headers).toEqual([]);
+    });
+
+    it('answers model_not_found for its models, and calls it for nothing', async () => {
+      const response = await chat({ model: 'ollama/qwen3:32b', messages: [] });
+      expect(response.status).toBe(HttpStatus.NotFound);
+      expect(await response.json()).toMatchObject({ error: { code: 'model_not_found', param: 'model' } });
+      const one = await fetch(`${base}/v1/models/ollama/qwen3:32b`);
+      expect(one.status).toBe(HttpStatus.NotFound);
+      expect(provider.headers).toEqual([]);
+    });
+  });
+
+  describe("a provider's own headers", () => {
+    beforeEach(() =>
+      db.update(providers).set({ headersSealed: { 'x-team': box.seal('lab'), 'openai-project': box.seal('p1') } }),
+    );
+
+    it('are sent with the key on every forward and every model list', async () => {
+      await chat({ model: 'ollama/qwen3:32b', messages: [] });
+      await fetch(`${base}/v1/models`);
+      await fetch(`${base}/v1/models/ollama/qwen3:32b`);
+      expect(provider.headers).toHaveLength(3);
+      for (const sent of provider.headers) {
+        expect(sent).toMatchObject({
+          authorization: `Bearer ${FAKE_PROVIDER_KEY}`,
+          'x-team': 'lab',
+          'openai-project': 'p1',
+        });
+      }
+    });
+
+    it('replace the key when one is named authorization', async () => {
+      await db.update(providers).set({ headersSealed: { authorization: box.seal('Bearer other') } });
+      const response = await chat({ model: 'ollama/qwen3:32b', messages: [] });
+      expect(response.status).toBe(HttpStatus.Unauthorized);
+      expect(provider.headers[0]?.authorization).toBe('Bearer other');
+    });
   });
 
   it('answers 404 in OpenAI words for a path it does not serve', async () => {

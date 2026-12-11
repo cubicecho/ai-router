@@ -1,4 +1,4 @@
-import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { createServer, type IncomingHttpHeaders, type IncomingMessage, type Server } from 'node:http';
 import { HttpStatus } from '@cubicecho/server-kit/http';
 import { portOf } from '../helpers.ts';
 
@@ -31,6 +31,8 @@ export interface FakeProvider {
   baseUrl: string;
   /** Every POST under `/v1`, in order. */
   calls: ReceivedCall[];
+  /** The headers of every request it was sent, the model lists included, in order. */
+  headers: IncomingHttpHeaders[];
   close: () => Promise<void>;
 }
 
@@ -61,7 +63,9 @@ async function readJson(request: IncomingMessage): Promise<Record<string, unknow
  */
 export async function startFakeProvider(): Promise<FakeProvider> {
   const calls: ReceivedCall[] = [];
+  const headers: IncomingHttpHeaders[] = [];
   const server: Server = createServer(async (request, response) => {
+    headers.push(request.headers);
     const isAuthorized = request.headers.authorization === `Bearer ${FAKE_PROVIDER_KEY}`;
     if (!isAuthorized) {
       response
@@ -117,6 +121,7 @@ export async function startFakeProvider(): Promise<FakeProvider> {
   return {
     baseUrl: `http://127.0.0.1:${portOf(server)}/v1`,
     calls,
+    headers,
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };
 }
