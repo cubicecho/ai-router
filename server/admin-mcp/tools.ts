@@ -5,13 +5,12 @@ import { MCP_DEFAULTS } from '@cubicecho/server-kit/mcp';
 // /graphql itself serves every field to anyone who reaches the port.
 
 /**
- * The GraphQL fields served as tools. Reads of the setup (workspaces, servers, providers, machines and workers), tasks,
- * runs and usage read-only, and the writes that set the app up. Never a field that answers with a sealed value: none
- * of the schema does, and the printed-schema test holds that.
+ * The GraphQL fields served as tools, beside {@link ADMIN_OPERATIONS}. Reads of the setup (workspaces, providers,
+ * machines and workers), tasks, runs and usage read-only, and the writes that set the app up. Never a field that
+ * answers with a sealed value: none of the schema does, and the printed-schema test holds that.
  */
 export const ADMIN_TOOLS: readonly string[] = Object.freeze([
   'Query.workspaces',
-  'Query.servers',
   'Query.providers',
   'Query.machines',
   'Query.workers',
@@ -39,10 +38,42 @@ export const ADMIN_TOOLS: readonly string[] = Object.freeze([
 ]);
 
 /**
- * The fields answered one level deeper than the kit's depth: what each row is linked to (a workspace's servers, runners
- * and workers, a server's runtime and workspaces, a machine's workers, a worker's machine), and a server test's tools.
+ * The tools written by hand: `servers`, with its runtime and workspaces but not its activity, whose recent calls would
+ * fill the answer.
  */
-const NESTED_READS: ReadonlySet<string> = new Set(['workspaces', 'servers', 'machines', 'workers', 'testServer']);
+export const ADMIN_OPERATIONS = `
+# Every MCP server: how it is reached, the names of its env and headers (never their values), its runtime and the
+# workspaces it is in. Set env with \`set_server_env\` and headers with \`set_server_headers\`.
+query servers(
+  # Which servers: such as \`{ name: { eq: "notes" } }\`.
+  $where: ServerFilters
+  $orderBy: ServerOrderBy
+  $limit: Int
+  $offset: Int
+) {
+  servers(where: $where, orderBy: $orderBy, limit: $limit, offset: $offset) {
+    id
+    name
+    kind
+    command
+    args
+    url
+    isolation
+    envNames
+    headerNames
+    createdAt
+    updatedAt
+    runtime { state pid startedAt toolCount callCount handles lastCallAt lastError }
+    workspaces { id slug name }
+  }
+}
+`;
+
+/**
+ * The fields answered one level deeper than the kit's depth: what each row is linked to (a workspace's servers, runners
+ * and workers, a machine's workers, a worker's machine), and a server test's tools.
+ */
+const NESTED_READS: ReadonlySet<string> = new Set(['workspaces', 'machines', 'workers', 'testServer']);
 
 /** How deep a tool's answer goes: one level below its rows for {@link NESTED_READS}, the kit's depth otherwise. */
 export const ADMIN_SELECTION_DEPTH: SelectionDepth = (field) =>
@@ -52,8 +83,6 @@ export const ADMIN_SELECTION_DEPTH: SelectionDepth = (field) =>
 export const ADMIN_HINTS: Readonly<Record<string, string>> = Object.freeze({
   workspaces:
     'Every workspace: the servers whose tools it serves at /mcp/w/<slug>, its runners (the agents on root /mcp), and the workers listed in it. Link a server with `create_workspace_server`; replace its runners with `set_workspace_runners`.',
-  servers:
-    'Every MCP server: how it is reached, the names of its env and headers (never their values), its runtime, and the workspaces it is in. Set env with `set_server_env` and headers with `set_server_headers`.',
   providers:
     'Every model provider: its base URL, whether a key is set (`hasApiKey`) and its header names, never the values. Set a key with `set_provider_api_key`; check one with `test_provider`.',
   machines: 'Every machine workers run on, with its workers.',

@@ -125,6 +125,7 @@ describe.each(BOTH_ERAS)('/admin/mcp, %s era', (_era, connect) => {
         workspaces: [expect.objectContaining({ slug: 'home' })],
       }),
     ]);
+    expect(listed.data.servers[0]).not.toHaveProperty('activity');
   });
 
   it('writes secrets and never answers with them', async () => {

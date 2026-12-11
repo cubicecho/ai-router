@@ -3,7 +3,7 @@ import { toolOptions } from '@cubicecho/server-kit/mcp';
 import type { GraphQLSchema } from 'graphql';
 import { version } from '../config.ts';
 import type { GraphQLContext } from '../graphql/context.ts';
-import { ADMIN_HINTS, ADMIN_SELECTION_DEPTH, ADMIN_TOOLS } from './tools.ts';
+import { ADMIN_HINTS, ADMIN_OPERATIONS, ADMIN_SELECTION_DEPTH, ADMIN_TOOLS } from './tools.ts';
 
 // `/admin/mcp`: the management API as MCP tools, over the schema and context /graphql serves, so an agent can set the
 // app up. Not root `/mcp`, which runs agents, nor `/mcp/w/<workspace>`, which serves a workspace's tools.
@@ -36,5 +36,6 @@ export function createAdminMcpDoor({ schema, context }: AdminMcpDoorDeps): McpHt
     version: version(),
     contextFromRequest: () => context,
     include: [...ADMIN_TOOLS],
+    operations: ADMIN_OPERATIONS,
   });
 }

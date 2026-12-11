@@ -57,7 +57,9 @@ holds them, or names a sealed column.
 ## Size
 
 graphql-mcp builds each tool's selection itself. The kit's `toolOptions` keep it to a row's own fields (depth 1);
-`workspaces`, `servers`, `machines`, `workers` and `test_server` go one level deeper, for what each row is linked to.
+`workspaces`, `machines`, `workers` and `test_server` go one level deeper, for what each row is linked to. `servers` is
+a hand-written operation (`ADMIN_OPERATIONS`): its runtime and workspaces, but not its `activity`, whose recent calls
+would fill the answer.
 The listing stays inside server-kit's `MCP_DEFAULTS` budgets, which the test checks.
 
 ## Parts
