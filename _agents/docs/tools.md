@@ -19,10 +19,12 @@ claude mcp add --transport http ai-router-default http://<host>:3000/mcp/w/defau
   with nothing in flight, and are gone after a restart, when the client initializes again. A 2025-era client cancels a
   call with `notifications/cancelled`; a 2026-07-28 client by ending its request.
 - **Methods:** `tools/list` and `tools/call`; `prompts/list` and `prompts/get`; `resources/list`,
-  `resources/templates/list` and `resources/read`; `completion/complete`. Not yet: subscriptions and list-changed
-  notifications.
-- **Capabilities:** `tools` always. `prompts`, `resources` and `completions` only when one of the workspace's servers
-  that is connected declared them; without them the methods answer "method not found".
+  `resources/templates/list` and `resources/read`; `completion/complete`. A 2025-era client also has
+  `resources/subscribe` and `resources/unsubscribe`, and `logging/setLevel`; a 2026-07-28 client has
+  `subscriptions/listen`. See [Notifications](#notifications).
+- **Capabilities:** `tools` always. `prompts`, `resources`, `completions` and `logging` only when one of the
+  workspace's servers that is connected declared them; without them the methods answer "method not found". Every list
+  says it changes (`listChanged`); `resources.subscribe` only when one of those servers takes subscriptions.
 
 ## Instructions
 
@@ -68,6 +70,42 @@ the question to the client whose call caused it, and gives the server that clien
 - The door's connections to the servers are shared by every client, so they declare form elicitation whatever the
   calling client declared; the door declines for a client that can't answer.
 - Prompts and resource reads don't pass questions on.
+
+## Notifications
+
+A workspace's clients are told what changes without asking, and only its own clients: each workspace is served by a
+handler of its own, so nothing reaches a client of another workspace.
+
+- **Lists.** When one of the workspace's servers says its tools, prompts or resources changed, the workspace's
+  clients get the same `notifications/<list>/list_changed`. A server's tools are re-listed by the pool first, so a
+  client's `tools/list` after the notification already has them. They also get all three when the workspace's servers
+  change: a server switched on or off for the workspace, or a server of it changed or deleted (through GraphQL,
+  once the write commits). A new server is in no workspace, so creating one tells nobody.
+- **Resource updates.** A client subscribes to a resource by its namespaced URI (`<server>__<uri>`). The door
+  subscribes to the server once for every client that wants that URI, and unsubscribes when the last one lets go:
+  unsubscribing, closing its session or its listen stream. A server's `notifications/resources/updated` reaches each
+  subscribed client with the URI namespaced again. A URI no server of the workspace is in front of is refused with
+  invalid params. A server reached again after its connection dropped is subscribed again.
+- **Log lines.** A server's `notifications/message` reaches the workspace's 2025-era clients, its `logger` named by
+  the server: `<server>` alone, or `<server>__<logger>` when the server named one. A client's `logging/setLevel` is
+  kept for it, and it hears only lines at or above it; the level is also sent to each of the workspace's servers on
+  the 2025 protocol that declared `logging`. A server is shared by every workspace, so it is sent the most verbose
+  level any client wants of it; once every client is gone it keeps the last one.
+
+How each era hears:
+
+- **A 2025-era client** hears in its session, on the GET stream it opens: list changes, the log lines at its level,
+  and the updates of the resources it subscribed to with `resources/subscribe`. A notification sent before that stream
+  is open is lost.
+- **A 2026-07-28 client** has no session: it opens a `subscriptions/listen` stream and names what it wants in the
+  filter (`toolsListChanged`, `promptsListChanged`, `resourcesListChanged`, `resourceSubscriptions` with namespaced
+  URIs). The door holds the stream's subscriptions for as long as it is open. It hears no log lines, as there is no
+  `logging/setLevel` on that revision; a client that holds no stream learns of a change by listing again.
+- **Downstream,** the door subscribes a 2025-era server with `resources/subscribe` and a 2026-07-28 one with a listen
+  stream of its own for the URI. A 2026-07-28 server is never sent a level, and agent-mcp-pool doesn't ask it for
+  logs per request yet (agent-mcp-pool#148), so its lines reach clients only when it sends them unasked.
+- Notifications of a session handle's instance: its log lines count as its server's; its list changes and updates
+  don't, since the lists and subscriptions are the shared instance's.
 
 ## Prompt names and resource URIs
 
@@ -153,6 +191,27 @@ the tools door's pool (`server/tools/server-trials.ts`), never a second connecti
   a string, number, integer, boolean or `enum`; JSON in a box for anything else, or for the whole arguments when the
   schema has no `properties`), a prompt's arguments or a template's `{variables}`; Run shows the result as JSON with
   its duration, and an error in place.
+
+## A server's activity
+
+Each server keeps an activity log of its newest calls (`server/tools/activity-log.ts`), in memory only, so a restart
+loses it. It records every `tools/call`, `resources/read`, `prompts/get` and `completion/complete` a workspace's door
+sends the server, and every try from its page (`server/tools/recorded-calls.ts`, around the door's offer and the
+trials). Listing what a server offers is not recorded, nor a name no server of the workspace is in front of.
+
+- An entry holds when, via (`workspace`, with the workspace's slug, or `try`), the method, the target (the tool's or
+  prompt's name or the resource's URI as the server knows it), whether it worked (a tool's `isError` result is a
+  failure), the duration, what the server was asked, and its result or error. A run's agent reaches the door as any
+  other client does, so its calls are `workspace`.
+- Each value is a copy capped at `TOOLS_DEFAULTS.activityValueChars` (8000) characters of JSON; a longer one is kept
+  as its JSON cut short, as a string. Only what the call carried is kept, never the server's row, so its sealed env and
+  headers are never in it.
+- A server keeps its newest `TOOLS_DEFAULTS.activityEntries` (200); the oldest goes first. A call on a session
+  handle's instance or a try's own instance counts as its server's.
+- `Server.activity(limit, method, ok)` reads it newest first; a method it doesn't record is `BAD_USER_INPUT`.
+  `clearServerActivity(id)` forgets it and answers how many entries there were.
+- The server's page has an Activity tab: the calls, filtered by method and outcome and asked for again every few
+  seconds; pick one to see its request and response as JSON. Clear asks first, then says how many it cleared.
 
 ## Session handles
 

@@ -12,7 +12,7 @@ import { SERVERS_QUERY_KEYS } from '@/servers/query-keys';
 import { reachOf } from '@/servers/server-row';
 import { SettingsTabLayout } from '@/shell/settings-tab-layout';
 
-/** One MCP server: what it offers, a tab each for its tools, resources and prompts, each to try by hand. */
+/** One MCP server: what it offers, a tab each for its tools, resources and prompts, each to try by hand, and its activity. */
 export function ServerDetailRoute() {
   const { id } = useParams({ from: '/app/settings/servers/$id' });
   const server = useQuery({

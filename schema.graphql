@@ -597,6 +597,9 @@ type Mutation {
   Calls one of a server's tools by hand. A server isolated by handle runs it on an instance of its own.
   """
   callServerTool(arguments: JSON, id: UUID!, name: String!): ServerTrial!
+
+  """Forgets a server's activity. Answers how many entries there were."""
+  clearServerActivity(id: UUID!): Int!
   createProvider(values: CreateProviderInput!): Provider!
   createProviders(values: [CreateProviderInput!]!): [Provider!]!
   createServer(values: CreateServerInput!): Server!
@@ -1819,6 +1822,12 @@ input SecretEntryInput {
 }
 
 type Server {
+  """
+  The server's newest calls through a workspace's door and tries by hand, newest first. Kept in memory, so lost
+  on restart, and never holding the server's sealed env or headers. Filtered by method (tools/call,
+  resources/read, prompts/get, completion/complete) and by outcome.
+  """
+  activity(limit: Int, method: String, ok: Boolean): [ServerActivity!]!
   args: JSON!
   command: String
   createdAt: DateTime!
@@ -1861,6 +1870,63 @@ type Server {
     where: WorkspaceFilters
   ): [Workspace!]!
   workspacesAggregate(where: WorkspaceFilters): WorkspaceAggregate!
+}
+
+"""One call in a server's activity. Each value is capped in size."""
+type ServerActivity {
+  """When the call was made."""
+  at: DateTime!
+
+  """How long it took, in milliseconds, an instance's start included."""
+  durationMs: Int!
+
+  """Why it failed. Null when it worked."""
+  error: String
+
+  """
+  Tells it from every other entry since the app started; a later call has a higher one.
+  """
+  id: Int!
+
+  """
+  The MCP method: tools/call, resources/read, prompts/get or completion/complete.
+  """
+  method: String!
+
+  """
+  Whether the server answered without an error. A tool's isError result is a failure.
+  """
+  ok: Boolean!
+
+  """
+  What the server was asked. A string when it was too long to keep whole.
+  """
+  params: JSON
+
+  """
+  What it answered. A string when it was too long to keep whole; null when it answered nothing.
+  """
+  result: JSON
+
+  """
+  The tool's or prompt's name, or the resource's URI, as the server knows it.
+  """
+  target: String!
+  via: ServerActivityVia!
+
+  """The slug of the workspace whose door it came through. Null for a try."""
+  workspace: String
+}
+
+"""Where a call in a server's activity came from."""
+enum ServerActivityVia {
+  """A try by hand from the server's page."""
+  try
+
+  """
+  A client of a workspace's /mcp/w/<workspace>, a run's agent among them.
+  """
+  workspace
 }
 
 type ServerAggregate {

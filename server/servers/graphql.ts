@@ -14,6 +14,7 @@ import { selectedId } from '../graphql/selected-id.ts';
 import type { SealedEntries } from '../secrets/secret-box.ts';
 import { CHILD_ENV, CLIENT_NAME, poolRowOf, UnreachableServerError } from '../tools/server-rows.ts';
 import type { ServerRuntime } from '../tools/server-runtime.ts';
+import { extendActivity } from './activity.ts';
 import { extendTryIt } from './try-it.ts';
 import { refuseTurnedOff } from './turned-off.ts';
 
@@ -127,12 +128,12 @@ async function sealedNames(parent: SelectedServer, column: SealedColumn, { db }:
  * @returns The server as written.
  */
 async function replaceSealed(
-  { db, box }: GraphQLContext,
+  { db, box, serverSignals }: GraphQLContext,
   id: string,
   column: SealedColumn,
   entries: SecretEntry[],
 ): Promise<Server> {
-  return db.transaction(async (tx) => {
+  const written = await db.transaction(async (tx) => {
     // Locked, so two writes that keep values never lose one another's.
     const [current] = await tx
       .select({ entries: servers[column] })
@@ -152,6 +153,20 @@ async function replaceSealed(
     }
     return row;
   });
+  serverSignals.rowsChanged({ serverIds: [written.id] });
+  return written;
+}
+
+/**
+ * Tells the tools door's clients that servers they may list changed, once the write commits. A new server is in no
+ * workspace yet, so only an update or a delete tells anyone.
+ *
+ * @param payload - The write: its rows, each with its id, and the resolver's context.
+ */
+function tellServersChanged({ rows, context, onCommit }: WriteHookPayload): void {
+  const { serverSignals }: GraphQLContext = context;
+  const serverIds: string[] = rows.map((row: Pick<Server, 'id'>) => row.id);
+  onCommit(() => serverSignals.rowsChanged({ serverIds }));
 }
 
 /**
@@ -228,6 +243,16 @@ function closeTurnedOff({ rows, context, onCommit }: WriteHookPayload): void {
 }
 
 /**
+ * After servers are updated: closes the instances of those turned off, then tells the tools door's clients.
+ *
+ * @param payload - The write: its rows, each with its id and whether it is on, and the resolver's context.
+ */
+function afterUpdate(payload: WriteHookPayload): void {
+  closeTurnedOff(payload);
+  tellServersChanged(payload);
+}
+
+/**
  * Adds the servers' hand-written fields.
  *
  * @param schema - The schema so far.
@@ -257,12 +282,12 @@ function extendServers(schema: GraphQLSchema): GraphQLSchema {
     args: { id: string; headers: SecretEntry[] },
     context: GraphQLContext,
   ) => replaceSealed(context, args.id, 'headersSealed', args.headers);
-  return extendTryIt(extended);
+  return extendActivity(extendTryIt(extended));
 }
 
 /**
  * Servers in the schema: generated CRUD without the sealed env and headers, and the mutations that set them. A write
- * that turns a server off closes its instances.
+ * that turns a server off closes its instances, and a change tells the tools door's clients.
  */
 export const serversGraphQL: SchemaExtension = {
   concept: 'servers',
@@ -270,8 +295,9 @@ export const serversGraphQL: SchemaExtension = {
   handWrittenTables: [],
   writeHooks: {
     servers: {
-      update: { after: closeTurnedOff, columns: ['id', 'enabled'] },
-      updateMany: { after: closeTurnedOff, columns: ['id', 'enabled'] },
+      update: { after: afterUpdate, columns: ['id', 'enabled'] },
+      updateMany: { after: afterUpdate, columns: ['id', 'enabled'] },
+      delete: { after: tellServersChanged, columns: ['id'] },
     },
   },
   constraintMessages: {
