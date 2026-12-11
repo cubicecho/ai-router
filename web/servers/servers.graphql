@@ -142,3 +142,30 @@ mutation GetServerPrompt($id: UUID!, $name: String!, $arguments: JSON) {
     ...ServerTrialFields
   }
 }
+
+fragment ServerActivityFields on ServerActivity {
+  id
+  at
+  via
+  workspace
+  method
+  target
+  ok
+  durationMs
+  params
+  result
+  error
+}
+
+query ServerActivity($id: UUID!, $method: String, $ok: Boolean) {
+  server(where: { id: { eq: $id } }) {
+    id
+    activity(method: $method, ok: $ok) {
+      ...ServerActivityFields
+    }
+  }
+}
+
+mutation ClearServerActivity($id: UUID!) {
+  clearServerActivity(id: $id)
+}

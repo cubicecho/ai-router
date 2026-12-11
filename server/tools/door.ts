@@ -16,6 +16,7 @@ import { version } from '../config.ts';
 import type { DB } from '../db/client.ts';
 import { TOOLS_DEFAULTS, type ToolsSettings } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
+import type { ActivityLog } from './activity-log.ts';
 import { createNotificationRelay } from './notifications.ts';
 import { askOnSession, asksForms, createQuestionRelay } from './questions.ts';
 import { CLIENT_NAME } from './server-rows.ts';
@@ -44,6 +45,8 @@ export type ToolsDoor = Router & {
   runtimes: ServerRuntimes;
   /** Lists and tries a server's tools, resources and prompts on the door's pool: what a server's page reads. */
   trials: ServerTrials;
+  /** Each server's newest calls through the door and its tries: what `Server.activity` reads. */
+  activity: ActivityLog;
   /** What the servers say unasked; `rowsChanged` is what a write to the servers or their links calls. */
   signals: ServerSignals;
   /** Ends open MCP exchanges, then closes every server's connection and child. Called once, on shutdown. */
@@ -245,6 +248,7 @@ export function createToolsDoor({ db, box }: ToolsDoorDeps, overrides: Partial<T
   return Object.assign(router, {
     runtimes: workspaceTools.runtimes,
     trials: workspaceTools.trials,
+    activity: workspaceTools.activity,
     signals: workspaceTools.signals,
     close: async () => {
       questions.close();

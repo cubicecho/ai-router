@@ -185,6 +185,27 @@ the tools door's pool (`server/tools/server-trials.ts`), never a second connecti
   schema has no `properties`), a prompt's arguments or a template's `{variables}`; Run shows the result as JSON with
   its duration, and an error in place.
 
+## A server's activity
+
+Each server keeps an activity log of its newest calls (`server/tools/activity-log.ts`), in memory only, so a restart
+loses it. It records every `tools/call`, `resources/read`, `prompts/get` and `completion/complete` a workspace's door
+sends the server, and every try from its page (`server/tools/recorded-calls.ts`, around the door's offer and the
+trials). Listing what a server offers is not recorded, nor a name no server of the workspace is in front of.
+
+- An entry holds when, via (`workspace`, with the workspace's slug, or `try`), the method, the target (the tool's or
+  prompt's name or the resource's URI as the server knows it), whether it worked (a tool's `isError` result is a
+  failure), the duration, what the server was asked, and its result or error. A run's agent reaches the door as any
+  other client does, so its calls are `workspace`.
+- Each value is a copy capped at `TOOLS_DEFAULTS.activityValueChars` (8000) characters of JSON; a longer one is kept
+  as its JSON cut short, as a string. Only what the call carried is kept, never the server's row, so its sealed env and
+  headers are never in it.
+- A server keeps its newest `TOOLS_DEFAULTS.activityEntries` (200); the oldest goes first. A call on a session
+  handle's instance or a try's own instance counts as its server's.
+- `Server.activity(limit, method, ok)` reads it newest first; a method it doesn't record is `BAD_USER_INPUT`.
+  `clearServerActivity(id)` forgets it and answers how many entries there were.
+- The server's page has an Activity tab: the calls, filtered by method and outcome and asked for again every few
+  seconds; pick one to see its request and response as JSON. Clear asks first, then says how many it cleared.
+
 ## Session handles
 
 Some servers keep state per client: playwright-mcp keeps one browser page per connection. Shared, two clients would

@@ -5,6 +5,7 @@ import type { DB } from '../db/client.ts';
 import type { ModelLists } from '../providers/model-lists.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import type { TaskRuntime } from '../tasks/runtime.ts';
+import type { ActivityLog } from '../tools/activity-log.ts';
 import type { ServerRuntimes } from '../tools/server-runtime.ts';
 import type { ServerSignals } from '../tools/server-signals.ts';
 import type { ServerTrials } from '../tools/server-trials.ts';
@@ -30,6 +31,8 @@ export interface GraphQLHandlerDeps {
   serverRuntimes: ServerRuntimes;
   /** The servers' trials on the tools door's pool. */
   serverTrials: ServerTrials;
+  /** The servers' activity logs on the tools door. */
+  serverActivity: ActivityLog;
   /** Where a write to the servers or their links tells the tools door. */
   serverSignals: Pick<ServerSignals, 'rowsChanged'>;
 }
@@ -38,7 +41,7 @@ export interface GraphQLHandlerDeps {
  * Builds the Yoga handler for /graphql.
  *
  * @param deps - The database, the secret box, whether this is production, the task runtime, the switches, the
- *   model lists, and the servers' runtimes, trials and signals.
+ *   model lists, and the servers' runtimes, trials, activity and signals.
  * @returns The Yoga instance, callable as Express middleware.
  */
 export function createGraphQLHandler({
@@ -50,9 +53,20 @@ export function createGraphQLHandler({
   modelLists,
   serverRuntimes,
   serverTrials,
+  serverActivity,
   serverSignals,
 }: GraphQLHandlerDeps) {
-  const context: GraphQLContext = { db, box, tasks, features, modelLists, serverRuntimes, serverTrials, serverSignals };
+  const context: GraphQLContext = {
+    db,
+    box,
+    tasks,
+    features,
+    modelLists,
+    serverRuntimes,
+    serverTrials,
+    serverActivity,
+    serverSignals,
+  };
   return createYoga<Record<string, unknown>, GraphQLContext>({
     schema: createSchema(db),
     graphqlEndpoint: GRAPHQL_PATH,

@@ -14,6 +14,7 @@ import { selectedId } from '../graphql/selected-id.ts';
 import type { SealedEntries } from '../secrets/secret-box.ts';
 import { CHILD_ENV, CLIENT_NAME, poolRowOf, UnreachableServerError } from '../tools/server-rows.ts';
 import type { ServerRuntime } from '../tools/server-runtime.ts';
+import { extendActivity } from './activity.ts';
 import { extendTryIt } from './try-it.ts';
 
 const SERVERS_SDL = parse(`
@@ -249,7 +250,7 @@ function extendServers(schema: GraphQLSchema): GraphQLSchema {
     args: { id: string; headers: SecretEntry[] },
     context: GraphQLContext,
   ) => replaceSealed(context, args.id, 'headersSealed', args.headers);
-  return extendTryIt(extended);
+  return extendActivity(extendTryIt(extended));
 }
 
 /**
