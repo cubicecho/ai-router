@@ -42,8 +42,24 @@ const loadArgs = z.object({ names: z.array(z.string()).min(1) });
 const callArgs = z.object({ name: z.string().min(1), arguments: z.record(z.string(), z.unknown()).optional() });
 
 /**
+ * Finds a tool by its full `<server>__<tool>` name, or by its bare name when only one server has a tool by it.
+ *
+ * @param tools - The workspace's tools.
+ * @param name - The name a client gave.
+ * @returns The tool, or undefined when none, or more than one, goes by it.
+ */
+export function toolNamed(tools: readonly Tool[], name: string): Tool | undefined {
+  const exact = tools.find((tool) => tool.name === name);
+  if (exact !== undefined) {
+    return exact;
+  }
+  const bare = tools.filter((tool) => tool.name.endsWith(`${SEPARATOR}${name}`));
+  return bare.length === 1 ? bare[0] : undefined;
+}
+
+/**
  * Says which servers a workspace's tools come from, so a client sees what there is to search for: each server with its
- * tool count and its first few tools' names, as one line.
+ * tool count and its first few tools' full names, ready for `load_tools` and `call_tool`, as one line.
  *
  * @param tools - The workspace's tools, each `<server>__<tool>`.
  * @param settings - How many servers, and names of each, to give.
@@ -56,8 +72,8 @@ export function overviewOf(
   const byServer = new Map<string, string[]>();
   for (const { name } of tools) {
     const split = name.indexOf(SEPARATOR);
-    const [server, tool] = split === -1 ? ['', name] : [name.slice(0, split), name.slice(split + SEPARATOR.length)];
-    byServer.set(server, [...(byServer.get(server) ?? []), tool]);
+    const server = split === -1 ? '' : name.slice(0, split);
+    byServer.set(server, [...(byServer.get(server) ?? []), name]);
   }
   const servers = [...byServer].sort(([a], [b]) => a.localeCompare(b));
   const listed = servers.slice(0, overviewServers).map(([server, names]) => {
@@ -215,9 +231,8 @@ function search(
  */
 function load(tools: readonly Tool[], args: z.infer<typeof loadArgs>, settings: ToolLoaderSettings): CallToolResult {
   const names = [...new Set(args.names)].slice(0, settings.maxPerCall);
-  const byName = new Map(tools.map((tool) => [tool.name, tool]));
-  const found = names.flatMap((name) => byName.get(name) ?? []);
-  const missing = names.filter((name) => byName.has(name) === false);
+  const found = [...new Set(names.flatMap((name) => toolNamed(tools, name) ?? []))];
+  const missing = names.filter((name) => toolNamed(tools, name) === undefined);
   const text = [
     ...found.map(definitionOf),
     ...(missing.length === 0
@@ -266,7 +281,9 @@ export function loaderOffer(offer: WorkspaceOffer, overrides: Partial<ToolLoader
         if (parsed.success === false) {
           return refused(name, parsed.error);
         }
-        return offer.callTool(parsed.data.name, parsed.data.arguments ?? {}, signal, onElicit, client);
+        // A bare name one server alone has is that server's tool; any other is passed on, for the offer to refuse.
+        const target = toolNamed(offer.listTools(), parsed.data.name)?.name ?? parsed.data.name;
+        return offer.callTool(target, parsed.data.arguments ?? {}, signal, onElicit, client);
       }
       return answered(
         `${name} is not a tool here. Call ${SEARCH_TOOLS} to find it, then ${CALL_TOOL} to call it.`,
