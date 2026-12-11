@@ -24,8 +24,7 @@ A workspace with no runners has no agents.
 **`run_agent({ agent, message, system?, task? })`**
 
 - Without `task`: a new task in the agent's workspace, on its runner, `system` as its `system_prompt` and `message` as its one message. Queued.
-- With `task` (an ai-router task id, from an answer's `task.id`): `message` continues it as `/agents` with
-  `X-Task-Id` does: a running task is steered, any other one gets the message and is queued. `system` is ignored.
+- With `task` (an ai-router task id, from an answer's `task.id`): `message` continues it: a running task is steered, any other one gets the message and is queued. `system` is ignored.
   The task must be the agent's workspace's.
 - An unknown agent, an empty message, a task of another workspace or a running task whose worker is offline is a
   result with `isError: true`.

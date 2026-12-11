@@ -1,7 +1,7 @@
 # Tasks
 
 A task is a session of work in a workspace: a title, its conversation, the caller's prompt, a runner and a status.
-Apps start, steer and follow tasks through `/agents` ([agents.md](agents.md)), where each call to an agent is a task.
+Apps and agents start, steer and follow tasks through root `/mcp` ([mcp.md](mcp.md)), where each call to an agent is a task.
 Workers claim them through `/workers` ([workers.md](workers.md)).
 
 ## Lifecycle
@@ -16,9 +16,9 @@ Workers claim them through `/workers` ([workers.md](workers.md)).
 
 | Action | Through | What happens |
 | --- | --- | --- |
-| Start | `POST /agents/chat/completions` (`startConversation` in `server/tasks/service.ts`) | A `queued` task with the call's conversation in order, its last a user message with text, and the call's system messages joined as its `systemPrompt`. The title is the last message's first line (up to 80 characters). The agent names the runner; the bare workspace leaves it to the workspace's. |
-| Send | the same, with `X-Task-Id` (`sendToTask`) | **Running:** the text goes to the run's worker as `input` (steering). It is not stored then: it comes back in the run's finish, with what the run added. Refused (CONFLICT) while the worker is offline. **Any other status:** the message is stored and the task is `queued`. |
-| Stop | `POST /agents/tasks/:id/stop` (`stopTask`) | Queued or running only. The task and its run are `cancelled`, and the worker gets `cancel`. A Claude Code kept open after its last `claude` run is released. |
+| Start | `run_agent` without `task` (`startConversation` in `server/tasks/service.ts`) | A `queued` task with the call's message as its conversation, and its `system` as its `systemPrompt`. The title is the last message's first line (up to 80 characters). The agent names the runner. |
+| Send | `run_agent` with `task`, or `tasks/update` answering a question (`sendToTask`) | **Running:** the text goes to the run's worker as `input` (steering). It is not stored then: it comes back in the run's finish, with what the run added. Refused (CONFLICT) while the worker is offline. **Any other status:** the message is stored and the task is `queued`. |
+| Stop | `tasks/cancel` (`stopTask`) | Queued or running only. The task and its run are `cancelled`, and the worker gets `cancel`. A Claude Code kept open after its last `claude` run is released. |
 | Close | `closeTask` | `done`. A running run is cancelled first, and a Claude Code kept open after its last `claude` run is released. |
 | Retry | `retryTask` | Failed or cancelled only: `queued`. |
 
@@ -58,8 +58,8 @@ When that worker is offline or deleted, any worker that may run the task takes i
 
 The run keeps the seq of the last message it was handed as `handedSeq`.
 
-A task runs on its own runner. **A task whose runner was taken off its workspace is never claimed.** The assignment carries the task's `systemPrompt` (null for none): the system messages
-of the `/agents` call that made it, which the harness puts before the conversation on every run.
+A task runs on its own runner. **A task whose runner was taken off its workspace is never claimed.** The assignment carries the task's `systemPrompt` (null for none): `run_agent`'s `system`
+from the call that made it, which the harness puts before the conversation on every run.
 
 **A run's finish** appends the messages it added, each with the run's id in `runId`, and sets the task from its outcome: `idle`, `needs_you` or `failed`.
 A finish with the error `cancelled` (the worker stopped it for the app) leaves the task `cancelled`. A stopped run
@@ -105,12 +105,6 @@ Runners have no generated create or update.
 
 `Worker.online` says whether a worker's channel is open, and `Run.terminalOpen` whether a run's terminal is
 ([attach.md](attach.md)). Both are in one process's memory: one replica only.
-
-## `/agents`: agents as models
-
-Runners are no longer models on a workspace's `/v1`. An agent (`<workspace>/<runner>`) is a model on
-`/agents`: a call makes a task from its whole conversation, or continues one by `X-Task-Id`, and its stream carries
-each run event as it is stored, then the answer. [agents.md](agents.md) has the wire.
 
 ## Root `/mcp`: agents as tools
 

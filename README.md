@@ -1,11 +1,10 @@
 # ai-router
 
 One router and remote agent provider. It serves every provider's models on `/v1` and a **workspace**'s MCP tools on
-`/mcp/w/<workspace>`, and offers each workspace's **agents** (its tools with one of its runners) to apps on `/agents`
-and root `/mcp`. An agent's loop runs on a **worker** on one of your machines; the app streams back each run event.
+`/mcp/w/<workspace>`, and offers each workspace's **agents** (its tools with one of its runners) to apps and agents
+on root `/mcp`. An agent's loop runs on a **worker** on one of your machines; the caller follows its task to the answer.
 
-**Status: rebuilding.** A greenfield rewrite: the app, its GraphQL API, `/v1`, `/mcp/w/<workspace>`, `/agents`, root
-`/mcp`, the worker (`@cubicecho/ai-router-worker`) and Attach are in. The
+**Status: rebuilding.** A greenfield rewrite: the app, its GraphQL API, `/v1`, `/mcp/w/<workspace>`, root `/mcp`, the worker (`@cubicecho/ai-router-worker`) and Attach are in. The
 design is in
 [`_agents/design/one-app.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/design/one-app.md).
 
@@ -51,7 +50,7 @@ install.
 | --- | --- | --- |
 | **Models** | `/v1` | — |
 | **Tools** | `/mcp/w/<workspace>` | — |
-| **Agents** | `/agents`, root `/mcp`, `/workers/*`, `/runs/*` | models and tools: each run reaches both through them |
+| **Agents** | root `/mcp`, `/workers/*`, `/runs/*` | models and tools: each run reaches both through them |
 
 A part that is off answers 404 on its doors, and the web app hides its settings; at least one part stays on, and
 agents can't be turned off while runs are open. Workspaces are shown while tools or agents is on. To run only the
@@ -66,8 +65,7 @@ model router and the MCP router, turn agents off.
 | `/healthz` | `{ ok, version }`; 503 when Postgres doesn't answer. |
 | `/v1` | OpenAI-compatible: every provider's models as `<provider>/<model>`, on `/models` and any JSON `POST` that names one (chat completions, embeddings, responses). See [`_agents/docs/models.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/models.md). |
 | `/mcp/w/<workspace>` | MCP: a workspace's servers' tools, prompts and resources. See [`_agents/docs/tools.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/tools.md). |
-| `/agents` | OpenAI-compatible agents (`<workspace>/<runner>`): each call is a task run on a worker, streamed with its run events. See [`_agents/docs/agents.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/agents.md). |
-| `/mcp` | MCP: `list_agents` and `run_agent`, with MCP's Tasks extension for clients that declare it. See [`_agents/docs/mcp.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/mcp.md). |
+| `/mcp` | MCP: the agents (`<workspace>/<runner>`) as `list_agents` and `run_agent`, each call a task run on a worker, with MCP's Tasks extension for clients that declare it. See [`_agents/docs/mcp.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/mcp.md). |
 | `/workers/*` | Where workers dial in. |
 | `/runs/:runId/*` | Attach: a `claude` run's terminal, live, and the keys typed into it. |
 
