@@ -136,7 +136,7 @@ input DateTimeFilter {
 Which parts of the app are on. A part that is off answers 404 on its doors; the schema stays the same.
 """
 type Features {
-  """/agents, root /mcp, /workers and /runs. Needs models and tools."""
+  """Root /mcp, /workers and /runs. Needs models and tools."""
   agents: Boolean!
 
   """/v1: every provider's models."""

@@ -13,7 +13,7 @@ function extendTasks(schema: GraphQLSchema): GraphQLSchema {
 
 /**
  * Tasks and their conversations in the schema: generated reads and deletes only. Tasks are made and moved through
- * `/agents` and root `/mcp`, which keep the conversation, the runs and the workers in step; a conversation is appended
+ * root `/mcp`, which keeps the conversation, the runs and the workers in step; a conversation is appended
  * to by the app alone, which numbers it.
  */
 export const tasksGraphQL: SchemaExtension = {

@@ -26,7 +26,7 @@ export const FEATURE_PARTS = [
   {
     feature: Feature.Agents,
     label: 'Agents',
-    description: 'Tasks run on workers with a workspace’s tools, at /agents and /mcp. Needs models and tools.',
+    description: 'Tasks run on workers with a workspace’s tools, at /mcp. Needs models and tools.',
   },
 ] as const;
 

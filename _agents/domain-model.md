@@ -8,20 +8,20 @@ so far, it says so.
 ## Purpose
 
 One router and one remote agent provider: apps reach every provider's models on `/v1`, a workspace's tools on
-`/mcp/w/<workspace>`, and its agents on `/agents` and root `/mcp`. An agent's loop runs on a worker on someone's
-machine, never in the app that asked; the app gets the run's events as ai-router stores them, and may keep them too.
+`/mcp/w/<workspace>`, and its agents on root `/mcp`. An agent's loop runs on a worker on someone's
+machine, never in the app that asked; the app follows its task by id until the answer comes back.
 The web app sets workspaces up and shows the machines; it doesn't start or show tasks.
 
 ## Concepts
 
 | Concept | What it is | Owner |
 | --- | --- | --- |
-| **Workspace** | Where tasks get done, named by a slug in the URL (`/mcp/w/<slug>`, `/agents` names). It has its tasks, the servers its tasks may use, its runners, and the workers that serve it. | `workspaces`; `server/workspaces/` |
+| **Workspace** | Where tasks get done, named by a slug in the URL (`/mcp/w/<slug>`, agent names). It has its tasks, the servers its tasks may use, its runners, and the workers that serve it. | `workspaces`; `server/workspaces/` |
 | **Workspace server** | A server whose tools a workspace may use. | `workspace_servers` |
 | **Runner** | A way a workspace's tasks run: a harness and a model (an agent-core or opencode one names its provider: `<provider>/<model>`), switched on in the workspace's Models tab from what its workers offer, each switch saving the set at once. It is named from the model (`sonnet`, `qwen3:32b`), with the harness added only to tell two apart. The set is replaced as a whole, and a runner switched on again keeps its id. Its `worker_id` and `machine_id` are left null: the claim still honours them, but nothing sets them. | `workspace_runners`; `server/workspaces/runners.ts` |
 | **Agent** | A workspace's tools with one of its runners, named `<workspace>/<runner>`; every task runs on the runner it was started on. Derived from its runners, never stored; a workspace with no runners has none. Calling one makes or continues a task. | `server/agents/catalogue.ts` |
 | **Workspace worker** | A worker picked to serve a workspace. With none picked, any worker that serves it does. | `workspace_workers` |
-| **Task** | A session of work in a workspace: a title, its conversation, an optional system prompt (the caller's: an `/agents` call's system messages or `run_agent`'s `system`, handed to each run before the conversation), a runner and a status. It lives on after it is done, and a new message reopens it. Started, sent to and stopped through `/agents` and root `/mcp`; closed and retried only in `server/tasks/service.ts`. `/graphql` only reads and deletes it. | `tasks`, `task_messages`; `server/tasks/` |
+| **Task** | A session of work in a workspace: a title, its conversation, an optional system prompt (the caller's: `run_agent`'s `system`, handed to each run before the conversation), a runner and a status. It lives on after it is done, and a new message reopens it. Started, sent to and stopped through root `/mcp`; closed and retried only in `server/tasks/service.ts`. `/graphql` only reads and deletes it. | `tasks`, `task_messages`; `server/tasks/` |
 | **Task status** | `queued` → `running` → `needs_you` / `idle` → `done` / `failed` / `cancelled`. | `TaskStatus` in `server/tasks/vocabulary.ts` |
 | **Message** | One entry of a task's conversation, numbered from 1, in OpenAI chat's shape, with a role (`system`, `user`, `assistant`, `tool`). One a run's finish stored (its answer, tool calls, the steering it took) is linked to that run; any other is a **prompt**, sent by a person or an app while no run held the task. | `task_messages` (`run_id`) |
 | **Run** | One pickup of a task by a worker, from its claim to the end of that turn, with its events, usage, worker and harness. It knows the last message it was handed at its claim (`handed_seq`), so each prompt is told before the first run handed it. Status `running` → `completed` / `needs_you` / `failed` / `cancelled`. It is **open** while `ended_at` is null. | `runs`, `run_events`; `server/runs/` |
@@ -29,7 +29,7 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 | **Worker** | A program on a machine that dials in, says which workspaces, harnesses and models it serves, and claims queued tasks. It may have MCP servers of its own (`WORKER_SERVERS`, such as git or its files), whose tools its runs get beside the workspace's; it says only their names. The package is `@cubicecho/ai-router-worker` in `ai-router-worker/`. Online while its channel is open. | `workers`; `server/workers/` |
 | **Channel** | A worker's open SSE stream from the app: `wake`, `input`, `keys`, `resize`, `cancel`, `release`. Kept in memory. | `server/workers/registry.ts` |
 | **MCP task** | A root `/mcp` `run_agent` call followed through MCP's Tasks extension (`io.modelcontextprotocol/tasks`): the task from the message the call gave it, id `<task>.<n>`, its status mapped from the task's runs. Read from stored rows, so it outlives a restart. | `server/agent-tools/` |
-| **Live bus** | What changed, in this process: tasks by workspace, run events by task, presence. The `/agents` streams and `run_agent`'s waits hear it. | `server/tasks/live.ts` |
+| **Live bus** | What changed, in this process: tasks by workspace, run events by task, presence. `run_agent`'s waits hear it. | `server/tasks/live.ts` |
 | **Terminal** | A `claude` or `opencode` run's terminal on its worker, as Attach shows it (for `opencode`, opencode's own TUI on the run's session, opened when someone attaches): the newest 256 KiB of its output, kept in memory for whoever attaches, and the people attached now. It outlives its run (the worker keeps Claude Code, or opencode's TUI, open for the task's next run), and a later run of the task takes it over. Open from its first output until its worker says the program in it exited. | `server/runs/terminals.ts`, the `/runs` doors |
 | **Machine** | A computer. It groups its workers. | `machines` |
 | **Harness** | What a run runs on: `agent-core` (our loop), `claude` (Claude Code in its terminal) or `opencode` (opencode, driven over the HTTP API of an `opencode serve` the worker runs; a spike, see [`design/opencode-harness.md`](design/opencode-harness.md)). `agent-core` and `opencode` call models through the app's `/v1`; `claude` and `opencode` keep their session on the worker. | `Harness` in `server/runs/vocabulary.ts` |
@@ -37,7 +37,7 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 | **Model list** | What a provider answered when asked for its models: the models (a llama.cpp provider's running ones with the window it serves them in), or why it was skipped (`timeout`, `refused_key`, `unreachable`, `bad_answer`). Kept in memory for a minute, a failure too, and dropped when the provider's row, key or headers are written, or it is deleted. `/v1/models` and `providerModels` read it, for providers that are on; `testProvider` asks anew. | `ModelListSkip` in `server/providers/vocabulary.ts`; `server/providers/model-lists.ts` |
 | **Server** | An MCP server: a URL, or a command the app runs with its arguments, with a sealed environment and sealed headers. Its isolation says whether its clients share one instance of it (`none`) or each opens its own by session handle (`handle`). | `servers`; `ServerIsolation` in `server/servers/vocabulary.ts` |
 | **Session handle** | An instance of a server isolated by handle, opened by one client through `<server>__open_session` on a workspace's `/mcp/w/<workspace>` and named by the random handle it answers. Every other tool of the server takes the handle as `session_handle`, and its calls run on that instance alone. Kept in memory. | `server/tools/session-handles.ts` |
-| **Part** | One of the three things an install switches on and off: `models` (`/v1`), `tools` (`/mcp/w/<workspace>`) and `agents` (`/agents`, root `/mcp`, `/workers`, `/runs`). Agents need both of the others; at least one stays on. A part that is off keeps its doors mounted and answers 404 on them; the schema doesn't change, and the web app hides the part's tabs and lines. Kept in the `settings` row, read at boot into an in-memory holder, and written through `setFeatures`. | `Feature` in `server/app/vocabulary.ts`; `server/app/` |
+| **Part** | One of the three things an install switches on and off: `models` (`/v1`), `tools` (`/mcp/w/<workspace>`) and `agents` (root `/mcp`, `/workers`, `/runs`). Agents need both of the others; at least one stays on. A part that is off keeps its doors mounted and answers 404 on them; the schema doesn't change, and the web app hides the part's tabs and lines. Kept in the `settings` row, read at boot into an in-memory holder, and written through `setFeatures`. | `Feature` in `server/app/vocabulary.ts`; `server/app/` |
 | **Sealing key** | What secrets are sealed with: `AI_ROUTER_SECRET_KEY`, or one the first start made and keeps in the `settings` row. | `server/secrets/` |
 
 ## Actors
@@ -45,9 +45,8 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 - **A person**, through the web app and `/graphql`: sets workspaces, providers, servers and runners up, and watches
   the machines (Attach is on the Machines page). There is no auth: whoever reaches the port is this actor.
 - **An app**, through `/v1` (every provider's models as `<provider>/<model>`), `/mcp/w/<workspace>` (a workspace's
-  servers' tools, prompts and resources), `/agents` (agents as OpenAI models; the stream carries each run event, then the answer) and root
-  `/mcp` (`list_agents`, `run_agent`, MCP tasks). Hanging up never stops a task; `/agents/tasks/:id/stop` and
-  `tasks/cancel` do.
+  servers' tools, prompts and resources) and root `/mcp` (`list_agents`, `run_agent`, MCP tasks). Hanging up never
+  stops a task; `tasks/cancel` does.
 - **A person attached to a terminal**, through `/runs/:runId/*`: reads it, and sends keys and its size to the run's
   worker.
 - **A worker**, through `/workers/*`. It reaches models and tools only through `/v1` and its workspace's
@@ -144,6 +143,6 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 
 ## Glossary
 
-- **Door:** an HTTP entry point other than `/graphql`: `/v1`, `/mcp/w/<workspace>`, `/mcp`, `/agents`, `/workers/*`, `/runs/*`.
+- **Door:** an HTTP entry point other than `/graphql`: `/v1`, `/mcp/w/<workspace>`, `/mcp`, `/workers/*`, `/runs/*`.
 - **Sealed:** encrypted at rest with the sealing key (AES-256-GCM). Owner: `server/secrets/secret-box.ts`.
 - **Step:** one of the four build steps in the design. Step 1 is the app, its tables, its schema and the UI shell.

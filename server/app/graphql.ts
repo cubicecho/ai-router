@@ -13,7 +13,7 @@ const APP_SDL = parse(`
     models: Boolean!
     "/mcp/w/<workspace>: a workspace's servers' tools."
     tools: Boolean!
-    "/agents, root /mcp, /workers and /runs. Needs models and tools."
+    "Root /mcp, /workers and /runs. Needs models and tools."
     agents: Boolean!
   }
 

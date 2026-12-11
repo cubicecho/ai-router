@@ -58,7 +58,7 @@ function SnippetTabs({ label, snippets }: SnippetTabsProps) {
 
 /**
  * How apps reach the workspace, each part while it is on: the models at /v1 and the tools at /mcp/w/<slug>, each with
- * snippets to paste into a client, and the agents' URL with each agent's name.
+ * snippets to paste into a client, and the agents' MCP URL with each agent's name.
  *
  * @param props - The workspace's slug and runners.
  * @returns The card.
@@ -95,17 +95,17 @@ export function ConnectCard({ slug, runners }: ConnectCardProps) {
             <Section
               level={3}
               title="Agents"
-              description="OpenAI's base URL for agents. Ask for one of the models below: each runs a task on its runner with these tools."
+              description="MCP over Streamable HTTP, with list_agents and run_agent. Name one of the agents below in run_agent: each runs a task on its runner with these tools."
               contentSlot={
                 <PropertyList
                   contentSlot={[
                     <PropertyRow
                       key="agents"
                       label="Agents"
-                      value={doors.agentsBase}
+                      value={doors.agentTools}
                       code
-                      copyValue={doors.agentsBase}
-                      copyLabel="Copy the agents URL"
+                      copyValue={doors.agentTools}
+                      copyLabel="Copy the agents' MCP URL"
                     />,
                     ...doors.agents.map((agent) => (
                       <PropertyRow
