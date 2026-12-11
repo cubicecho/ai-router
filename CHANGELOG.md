@@ -1,3 +1,11 @@
+# [0.53.0](https://github.com/cubicecho/ai-router/compare/v0.52.0...v0.53.0) (2026-12-11)
+
+
+### Features
+
+* **tools:** per-workspace overrides of a server ([c9ed199](https://github.com/cubicecho/ai-router/commit/c9ed199ce7dba6b1e40b85fa269469a12adfeba1))
+* **web:** edit a workspace's overrides of a server from its Servers card ([aa72969](https://github.com/cubicecho/ai-router/commit/aa7296943bad97986e5af986fedf42691e89868c))
+
 # [0.52.0](https://github.com/cubicecho/ai-router/compare/v0.51.0...v0.52.0) (2026-12-11)
 
 
