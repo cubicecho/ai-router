@@ -13,6 +13,7 @@ import { mergeInstructions } from './instructions.ts';
 import { type NamedServer, namespaced, namespaceResultLinks, routeName } from './namespace.ts';
 import { type WorkspacePrompts, workspacePrompts } from './prompts-resources.ts';
 import { CHILD_ENV, CLIENT_NAME, exactEnvTransport, poolRowOf, UnreachableServerError } from './server-rows.ts';
+import { createServerRuntimes, type ServerRuntimes } from './server-runtime.ts';
 import {
   CLOSE_SESSION_TOOL,
   clashesWithSessions,
@@ -50,6 +51,8 @@ export interface WorkspaceTools {
    * @returns What the workspace offers that request.
    */
   open(workspaceId: string): Promise<WorkspaceOffer>;
+  /** Each server's runtime in the pool, its open session handles counted, and its restart. */
+  runtimes: ServerRuntimes;
   /** Closes every server's connection and child, and every session handle. Called once, on shutdown. */
   close(): Promise<void>;
 }
@@ -112,7 +115,7 @@ export function createWorkspaceTools(
   overrides: Partial<ToolsSettings> = {},
 ): WorkspaceTools {
   const settings = { ...TOOLS_DEFAULTS, ...overrides };
-  const { connectTimeoutMs, callTimeoutMs, commandIdleMs, handleIdleMs } = settings;
+  const { connectTimeoutMs, callTimeoutMs, commandIdleMs, handleIdleMs, runtimeErrorChars } = settings;
   /** Each isolated server's row as last read, as its handles' instances are dialled from it. */
   let isolatedRows = new Map<string, McpServerConfig>();
   // An expired handle's instance is closed by the next reconcile, which no longer loads it.
@@ -172,6 +175,15 @@ export function createWorkspaceTools(
     log: {
       info: (message) => console.log(`[tools] ${message}`),
       error: (message) => console.error(`[tools] ${message}`),
+    },
+  });
+
+  const runtimes = createServerRuntimes(pool, runtimeErrorChars, {
+    countOn: (serverId) => handles.countOn(serverId),
+    // The handles' instances are closed by the reconcile, which no longer loads them.
+    closeServer: async (serverId) => {
+      handles.closeServer(serverId);
+      await pool.sync();
     },
   });
 
@@ -331,9 +343,16 @@ export function createWorkspaceTools(
       );
     }
     const { key } = handles.resolve(workspaceId, server.id, handle);
-    const result = await pool.use(key, (client) =>
-      client.callTool({ name: tool, arguments: rest }, { signal, timeout: callTimeoutMs }),
-    );
+    // Through `call`, so the pool counts it as the server's runtime reads it, under the name the instance gives it.
+    await pool.use(key, async () => undefined);
+    const qualified = pool
+      .state()
+      .find(({ id }) => id === key)
+      ?.tools.find(({ name }) => name === tool)?.qualified;
+    if (qualified === undefined) {
+      return sessionResult(`${server.name} has no tool ${tool} in this session.`, true);
+    }
+    const result = await pool.call(qualified, rest, { servers: [key], raw: true, signal });
     return namespaceResultLinks(server.name, result);
   };
 
@@ -378,6 +397,8 @@ export function createWorkspaceTools(
         },
       };
     },
+
+    runtimes,
 
     close: () => {
       handles.clear();

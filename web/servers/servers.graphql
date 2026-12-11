@@ -8,6 +8,20 @@ fragment ServerFields on Server {
   args
   envNames
   headerNames
+  runtime {
+    ...ServerRuntimeFields
+  }
+}
+
+fragment ServerRuntimeFields on ServerRuntime {
+  state
+  pid
+  startedAt
+  lastError
+  toolCount
+  callCount
+  lastCallAt
+  handles
 }
 
 query Servers {
@@ -54,5 +68,11 @@ mutation TestServer($id: ID!) {
       description
     }
     error
+  }
+}
+
+mutation RestartServer($id: UUID!) {
+  restartServer(id: $id) {
+    ...ServerRuntimeFields
   }
 }

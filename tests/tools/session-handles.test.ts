@@ -194,6 +194,19 @@ describe('a server isolated by session handle on /mcp/w/<workspace>', () => {
       expect(after.isError).toBe(true);
     });
 
+    it('counts a handle’s calls and open handles in the server’s runtime, and closes them on a restart', async () => {
+      const before = door.runtimes.runtimeOf(counterId);
+      const handle = handleOf(await client.callTool({ name: 'counter__open_session', arguments: {} }));
+      await client.callTool({ name: 'counter__count', arguments: { session_handle: handle } });
+      const during = door.runtimes.runtimeOf(counterId);
+      const restarted = await door.runtimes.restart(counterId);
+      const after = await client.callTool({ name: 'counter__count', arguments: { session_handle: handle } });
+      expect(during.callCount).toBe(before.callCount + 1);
+      expect(during.handles).toBe(before.handles + 1);
+      expect(restarted.handles).toBe(0);
+      expect(after.isError).toBe(true);
+    });
+
     it('closes its handles once the server’s row changes', async () => {
       const handle = handleOf(await client.callTool({ name: 'counter__open_session', arguments: {} }));
       await db

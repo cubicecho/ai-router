@@ -13,6 +13,7 @@ import type { DB } from '../db/client.ts';
 import { TOOLS_DEFAULTS } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import { CLIENT_NAME } from './server-rows.ts';
+import type { ServerRuntimes } from './server-runtime.ts';
 import { createWorkspaceTools, type WorkspaceOffer } from './workspace-tools.ts';
 
 /** Where the tools door is mounted; `:workspace` is the workspace's slug. */
@@ -27,8 +28,10 @@ export interface ToolsDoorDeps {
   box: SecretBox;
 }
 
-/** The `/mcp/w/<workspace>` router, and how to close what it keeps open. */
+/** The `/mcp/w/<workspace>` router, its servers' runtimes, and how to close what it keeps open. */
 export type ToolsDoor = Router & {
+  /** Each server's runtime in the door's pool, and its restart: what `Server.runtime` and `restartServer` read. */
+  runtimes: ServerRuntimes;
   /** Ends open MCP exchanges, then closes every server's connection and child. Called once, on shutdown. */
   close: () => Promise<void>;
 };
@@ -42,7 +45,7 @@ export type ToolsDoor = Router & {
  * (`session-handles.ts`).
  *
  * @param deps - The database and the secret box.
- * @returns The router, mounted at {@link TOOLS_PATH}, with `close` for shutdown.
+ * @returns The router, mounted at {@link TOOLS_PATH}, with its servers' runtimes and `close` for shutdown.
  */
 export function createToolsDoor({ db, box }: ToolsDoorDeps): ToolsDoor {
   const workspaceTools = createWorkspaceTools({ db, box });
@@ -152,6 +155,7 @@ export function createToolsDoor({ db, box }: ToolsDoorDeps): ToolsDoor {
   );
 
   return Object.assign(router, {
+    runtimes: workspaceTools.runtimes,
     close: async () => {
       await mcp.close();
       await workspaceTools.close();

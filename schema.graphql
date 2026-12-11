@@ -541,6 +541,11 @@ type Mutation {
   deleteWorkspaces(where: WorkspaceFilters): [Workspace!]!
 
   """
+  Closes the server's connection and child in the app's pool, so the next request that needs it starts it afresh.
+  """
+  restartServer(id: UUID!): ServerRuntime!
+
+  """
   Switches the parts on and off. Agents need models and tools, one part stays on, and agents stay on while runs are open.
   """
   setFeatures(agents: Boolean!, models: Boolean!, tools: Boolean!): Features!
@@ -1696,6 +1701,11 @@ type Server {
   isolation: ServersIsolationEnum!
   kind: ServersKindEnum!
   name: String!
+
+  """
+  What the server is doing in the app's pool now. Computed, not stored; its counts are since the app started.
+  """
+  runtime: ServerRuntime!
   updatedAt: DateTime!
   url: String
   workspaces(
@@ -1882,6 +1892,58 @@ input ServerOrderBy {
   name: InnerOrder
   updatedAt: InnerOrder
   url: InnerOrder
+}
+
+"""
+A server's runtime in the app's pool. Counts are since the app started.
+"""
+type ServerRuntime {
+  """How many tool calls the app sent it."""
+  callCount: Int!
+
+  """
+  How many session handles are open on it. 0 for a server not isolated by handle.
+  """
+  handles: Int!
+
+  """When the app sent it the last tool call. Null before the first."""
+  lastCallAt: DateTime
+
+  """
+  The end of the last error: the child's stderr, or why connecting failed. Null when none since a restart.
+  """
+  lastError: String
+
+  """
+  A command's child's pid while it runs. Null for a url server, and while not running.
+  """
+  pid: Int
+
+  """When the running connection became ready. Null while not running."""
+  startedAt: DateTime
+  state: ServerState!
+
+  """The tools it offers, or offered last while stopped."""
+  toolCount: Int!
+}
+
+"""What a server is doing in the app's pool."""
+enum ServerState {
+  """
+  Its last connect failed or its child crashed. A later request tries again.
+  """
+  error
+
+  """Connected and offering its tools."""
+  running
+
+  """Connecting: a command's child starting, or a url's handshake."""
+  starting
+
+  """
+  Not connected: not needed yet, stopped for idleness, or restarted and not needed since.
+  """
+  stopped
 }
 
 """What testing a server found."""

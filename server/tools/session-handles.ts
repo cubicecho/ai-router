@@ -67,6 +67,14 @@ export interface HandleLedger {
    * @throws {@link HandleError} as {@link HandleLedger.resolve} does.
    */
   close(workspaceId: string, serverId: string, handle: string): void;
+  /**
+   * Forgets every handle on a server, as a restart does.
+   *
+   * @returns How many were forgotten.
+   */
+  closeServer(serverId: string): number;
+  /** How many handles are open on a server. */
+  countOn(serverId: string): number;
   /** Forgets a handle whose instance could not start. A handle already gone is no error. */
   discard(handle: string): void;
   /**
@@ -99,6 +107,17 @@ interface Entry extends OpenHandle {
  */
 function handleKey(serverId: string, handle: string): string {
   return `${serverId}${HANDLE_KEY_SEPARATOR}${handle}`;
+}
+
+/**
+ * Finds the server a pool key belongs to.
+ *
+ * @param key - A pool key: a server's id, or a handle's instance's.
+ * @returns The server's id: the key itself, or the part before the handle.
+ */
+export function serverOfKey(key: string): string {
+  const [serverId = key] = key.split(HANDLE_KEY_SEPARATOR);
+  return serverId;
 }
 
 /**
@@ -148,11 +167,32 @@ export function createHandleLedger(settings: HandleSettings, onExpire: () => voi
     return entry;
   };
 
+  const countOn = (serverId: string): number =>
+    [...entries.values()].filter((entry) => entry.serverId === serverId).length;
+
   const listed = ({ handle, serverId, key }: Entry): OpenHandle => ({ handle, serverId, key });
+
+  /**
+   * Forgets the handles a predicate picks.
+   *
+   * @param isDropped - Says whether a handle goes.
+   * @returns How many went.
+   */
+  const forgetWhere = (isDropped: (entry: Entry) => boolean): number => {
+    let forgotten = 0;
+    for (const [handle, entry] of entries) {
+      if (isDropped(entry)) {
+        clearTimeout(entry.timer);
+        entries.delete(handle);
+        forgotten += 1;
+      }
+    }
+    return forgotten;
+  };
 
   return {
     open: (workspaceId, serverId, fingerprint) => {
-      const onServer = [...entries.values()].filter((entry) => entry.serverId === serverId).length;
+      const onServer = countOn(serverId);
       if (onServer >= settings.maxHandlesPerServer) {
         throw new HandleError(
           `Too many sessions are open on this server (${settings.maxHandlesPerServer}). Close one with ` +
@@ -190,17 +230,11 @@ export function createHandleLedger(settings: HandleSettings, onExpire: () => voi
       entries.delete(handle);
     },
 
-    keepCurrent: (fingerprintOf) => {
-      let forgotten = 0;
-      for (const [handle, entry] of entries) {
-        if (fingerprintOf(entry.serverId) !== entry.fingerprint) {
-          clearTimeout(entry.timer);
-          entries.delete(handle);
-          forgotten += 1;
-        }
-      }
-      return forgotten;
-    },
+    closeServer: (serverId) => forgetWhere((entry) => entry.serverId === serverId),
+
+    countOn: (serverId) => countOn(serverId),
+
+    keepCurrent: (fingerprintOf) => forgetWhere((entry) => fingerprintOf(entry.serverId) !== entry.fingerprint),
 
     list: () => [...entries.values()].map(listed),
 

@@ -22,6 +22,17 @@ export const MACHINES_PAGE_DEFAULTS: Readonly<MachinesPageSettings> = Object.fre
   pollSeconds: 5,
 });
 
+/** How the Servers page keeps up with what each server is doing: the runtime has no subscription, so it asks again. */
+export interface ServersPageSettings {
+  /** How often it asks for the servers and their runtime again, in seconds. */
+  pollSeconds: number;
+}
+
+/** The Servers page's defaults. */
+export const SERVERS_PAGE_DEFAULTS: Readonly<ServersPageSettings> = Object.freeze({
+  pollSeconds: 5,
+});
+
 /** How the sidebar's status line keeps up. */
 export interface StatusLineSettings {
   /** How often it asks again how many workers are online, in seconds. */

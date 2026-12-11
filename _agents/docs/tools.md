@@ -88,6 +88,15 @@ A server is set up once on the Servers page (or `createServer` over GraphQL) and
   session handle (`handle`, below). It is set on the Servers page (Instances) or with `createServer` and
   `updateServer`.
 - `testServer(id)` over GraphQL connects to the server as saved, lists its tools and hangs up: `{ ok, tools, error }`.
+- `Server.runtime` over GraphQL says what the server is doing in the pool now, computed and never stored: `state`
+  (`stopped`, `starting`, `running`, `error`), a command's `pid` and `startedAt` while it runs, `lastError` (the end
+  of the child's stderr or of why connecting failed, at most `TOOLS_DEFAULTS.runtimeErrorChars`), `toolCount`, `callCount` and
+  `lastCallAt` since the app started (calls on its session handles' instances included), and `handles`, the session
+  handles open on it. A `url` server has no pid; a command stopped for idleness, or
+  never needed yet, reads `stopped`.
+- `restartServer(id)` closes the server's connection and child in the pool, with its session handles and theirs, and clears its `lastError`; the next
+  request that needs it starts it afresh. It answers the runtime after the close, `stopped`. The Servers page shows each server's state as a badge,
+  its pid, start, counts and last error, asking again every few seconds, with Restart beside Test.
 
 ## Session handles
 
@@ -104,7 +113,7 @@ drive the same page. A server whose `isolation` is `handle` gives each client an
   the answer is the same for each, so a handle can't be probed.
 - A handle is random (24 bytes) and belongs to the workspace it was opened through. It is closed, with its instance,
   by `close_session`, after `TOOLS_DEFAULTS.handleIdleMs` (30 minutes) without a call, when the server's row changes
-  or is deleted or its isolation goes back to `none`, and at shutdown. Handles live in memory, so a restart closes
+  or is deleted or its isolation goes back to `none`, by `restartServer`, and at shutdown. Handles live in memory, so a restart closes
   them all.
 - At most `TOOLS_DEFAULTS.maxHandlesPerServer` (16) handles are open on one server across every workspace; another
   `open_session` is refused until one closes.

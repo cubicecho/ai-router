@@ -1,6 +1,6 @@
 {
   "name": "ai-router",
-  "version": "0.39.0",
+  "version": "0.40.0",
   "private": true,
   "license": "MIT",
   "description": "One app where tasks get done: workspaces, tasks, the workers that run them, and the models and MCP servers they use.",

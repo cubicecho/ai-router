@@ -1,19 +1,35 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { DeleteServerDocument, type ServerFieldsFragment, TestServerDocument } from '@/__generated__/graphql';
+import {
+  DeleteServerDocument,
+  RestartServerDocument,
+  type ServerFieldsFragment,
+  type ServerRuntimeFieldsFragment,
+  type ServerState,
+  TestServerDocument,
+} from '@/__generated__/graphql';
 import { ConfirmButton } from '@/components/confirm-button';
 import { DialogLayout } from '@/components/dialog-layout';
 import { ListItem } from '@/components/list-item';
 import { LoadError } from '@/components/load-state';
 import { Button } from '@/components/ui/button';
+import { StatusBadge, type StatusLook } from '@/components/ui/status-badge';
 import { useToast } from '@/components/ui/toast';
-import { formatCount, joinStats } from '@/lib/format';
+import { formatAgo, formatCount, joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { testOutcome } from '@/lib/test-outcome';
 import { SERVERS_QUERY_KEYS } from '@/servers/query-keys';
 import { argsFromText, textFromArgs } from '@/servers/server-draft';
 import { ServerTestResult } from '@/servers/server-test';
+
+/** How a server's state is drawn. */
+const STATES = {
+  stopped: { label: 'Stopped', variant: 'outline' },
+  starting: { label: 'Starting', variant: 'info-soft' },
+  running: { label: 'Running', variant: 'positive-soft' },
+  error: { label: 'Error', variant: 'destructive-soft' },
+} as const satisfies Record<ServerState, StatusLook>;
 
 /** What a server's row is given. */
 export interface ServerRowProps {
@@ -47,7 +63,24 @@ function secretsOf(server: ServerFieldsFragment): string | null {
 }
 
 /**
- * One server: how it is reached, the names of its secrets, and Test, Edit and Delete.
+ * What a server is doing, in one line: its pid and start while it runs, its tools and its calls.
+ *
+ * @param runtime - The server's runtime.
+ * @returns Such as "pid 4242 · Started 3 minutes ago · 5 tools · 12 calls · Last call now".
+ */
+function runtimeOf(runtime: ServerRuntimeFieldsFragment): string {
+  return joinStats(
+    runtime.pid === null ? null : `pid ${runtime.pid}`,
+    runtime.startedAt === null ? null : `Started ${formatAgo(runtime.startedAt)}`,
+    formatCount(runtime.toolCount, 'tool'),
+    formatCount(runtime.callCount, 'call'),
+    runtime.lastCallAt === null ? null : `Last call ${formatAgo(runtime.lastCallAt)}`,
+    runtime.handles === 0 ? null : formatCount(runtime.handles, 'open session'),
+  );
+}
+
+/**
+ * One server: what it is doing, how it is reached, the names of its secrets, and Test, Restart, Edit and Delete.
  *
  * @param props - The server and its edit.
  * @returns The row, and the test's dialog.
@@ -65,6 +98,13 @@ export function ServerRow({ server, onEdit }: ServerRowProps) {
     // A failed request is said in the dialog, not a toast.
     meta: { quiet: true },
   });
+  const restart = useMutation({
+    mutationFn: async () => (await request(RestartServerDocument, { id: server.id })).restartServer,
+    onSuccess: () => {
+      toast(`${server.name} restarted: the next request that needs it starts it again`, 'positive');
+      void invalidate(SERVERS_QUERY_KEYS.all);
+    },
+  });
   const remove = useMutation({
     mutationFn: () => request(DeleteServerDocument, { id: server.id }),
     meta: { success: 'Deleted' },
@@ -74,6 +114,8 @@ export function ServerRow({ server, onEdit }: ServerRowProps) {
     setIsShowingTest(true);
     test.mutate();
   };
+  const { runtime } = server;
+  const isIdle = runtime.state === 'stopped' && runtime.lastError === null && runtime.handles === 0;
   const tested =
     test.data === undefined ? null : test.data.ok ? formatCount(test.data.tools.length, 'tool') : 'Test failed';
 
@@ -82,16 +124,37 @@ export function ServerRow({ server, onEdit }: ServerRowProps) {
       <ListItem
         title={server.name}
         titleClassName="font-mono"
-        description={joinStats(
-          server.kind === 'url' ? 'URL' : 'Command',
-          reachOf(server),
-          secretsOf(server),
-          server.isolation === 'handle' ? 'Per session' : null,
-          tested,
-        )}
+        meta={<StatusBadge status={runtime.state} statuses={STATES} />}
+        description={
+          <span className="grid gap-0.5">
+            <span>
+              {joinStats(
+                server.kind === 'url' ? 'URL' : 'Command',
+                reachOf(server),
+                secretsOf(server),
+                server.isolation === 'handle' ? 'Per session' : null,
+                tested,
+              )}
+            </span>
+            <span>{runtimeOf(runtime)}</span>
+            {runtime.lastError === null ? null : (
+              <span className="line-clamp-2 break-all font-mono" title={runtime.lastError}>
+                {`Last error: ${runtime.lastError}`}
+              </span>
+            )}
+          </span>
+        }
         actionSlot={
           <>
             <Button variant="outline" size="sm" loading={test.isPending} onClick={runTest} content="Test" />
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isIdle}
+              loading={restart.isPending}
+              onClick={() => restart.mutate()}
+              content="Restart"
+            />
             <Button variant="outline" size="sm" onClick={onEdit} content="Edit" />
             <ConfirmButton
               size="sm"
