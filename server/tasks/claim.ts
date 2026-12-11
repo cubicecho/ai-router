@@ -123,7 +123,8 @@ export async function claimTask(runtime: TaskRuntime, workerId: string): Promise
     model: candidate.model,
     systemPrompt: candidate.systemPrompt,
     messages,
-    modelsUrl: `${runtime.publicUrl}/v1`,
+    // Under the workspace, so the run's model calls are counted to it.
+    modelsUrl: `${runtime.publicUrl}/v1/w/${encodeURIComponent(candidate.slug)}`,
     mcpUrl: `${runtime.publicUrl}/mcp/w/${encodeURIComponent(candidate.slug)}`,
     harnessSession: candidate.harnessSession,
   };

@@ -7,6 +7,7 @@ export * from './tables/servers.ts';
 export * from './tables/settings.ts';
 export * from './tables/task-messages.ts';
 export * from './tables/tasks.ts';
+export * from './tables/usage.ts';
 export * from './tables/workers.ts';
 export * from './tables/workspace-runners.ts';
 export * from './tables/workspace-servers.ts';

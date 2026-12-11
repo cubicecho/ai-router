@@ -13,9 +13,11 @@ claude mcp add --transport http ai-router-default http://<host>:3000/mcp/w/defau
 
 - **URL:** `/mcp/w/<workspace>`, where `<workspace>` is the workspace's slug. An unknown slug is answered `404`.
 - **Transport:** Streamable HTTP. It serves both protocol eras on the one URL: a client on the 2026-07-28 revision
-  (per request, `server/discover` for liveness) and a 2025-era client (the `initialize` handshake, served without
-  sessions). A 2025-era client can't be asked questions mid-call and its `notifications/cancelled` does not stop a
-  running call; a 2026-07-28 client cancels by ending its request.
+  (per request, `server/discover` for liveness) and a 2025-era client (the `initialize` handshake, then a session
+  named by `Mcp-Session-Id`). A 2025-era client's session belongs to the workspace it was opened through: the same id
+  on another workspace's URL is answered `404`, as an unknown one is. Sessions live in memory, close after 30 minutes
+  with nothing in flight, and are gone after a restart, when the client initializes again. A 2025-era client cancels a
+  call with `notifications/cancelled`; a 2026-07-28 client by ending its request.
 - **Methods:** `tools/list` and `tools/call`; `prompts/list` and `prompts/get`; `resources/list`,
   `resources/templates/list` and `resources/read`; `completion/complete`. Not yet: subscriptions and list-changed
   notifications.
@@ -41,6 +43,31 @@ may not split back at the first `__`. A call goes to the server that offers the 
 allow is never reached, even by a name a client remembers.
 
 A server that fails to start or connect is left out of the list until it works again; its error is in the app's log.
+
+## A server's questions
+
+A server may ask its client something in the middle of a tool call (`elicitation/create`, form mode). The door puts
+the question to the client whose call caused it, and gives the server that client's answer:
+
+- **A 2026-07-28 client** is answered `input_required`: the question is in `inputRequests`, under a key of the door's,
+  with a `requestState`. The call keeps running in the app, waiting. The client's retry of the same tool, with the
+  answer under that key and the `requestState` echoed, carries the answer to the server and is answered with what the
+  call does next: its result, or its next question. An SDK client that has an elicitation handler does this for
+  itself. A `requestState` is random, used once, and good only through the workspace and for the tool it was given
+  for: anything else is a tool error saying no call is waiting, as is a retry after the call was stopped.
+- **A 2025-era client** is sent `elicitation/create` on the stream of the request that made the call, and its answer
+  goes to the server.
+- The question waits at most `TOOLS_DEFAULTS.questionWaitMs` (10 minutes) for an answer; the call's own
+  `callTimeoutMs` stops while it waits. Past it the server is answered `cancel`, and a call waiting on a 2026-07-28
+  client's retry is stopped. A 2026-07-28 client that ends its request while the call runs stops it.
+- A client that didn't declare form elicitation is never asked: its server's question is answered `decline`. So is a
+  question in another mode than `form`.
+- A question is put to a call only when the pool can tell which call it came from, which it does by elimination: when
+  two calls run on one instance of a server at once, a question from it is declined. A server isolated by handle
+  (below) has an instance per handle, so its questions always reach their call's client.
+- The door's connections to the servers are shared by every client, so they declare form elicitation whatever the
+  calling client declared; the door declines for a client that can't answer.
+- Prompts and resource reads don't pass questions on.
 
 ## Prompt names and resource URIs
 
@@ -97,6 +124,28 @@ A server is set up once on the Servers page (or `createServer` over GraphQL) and
 - `restartServer(id)` closes the server's connection and child in the pool, with its session handles and theirs, and clears its `lastError`; the next
   request that needs it starts it afresh. It answers the runtime after the close, `stopped`. The Servers page shows each server's state as a badge,
   its pid, start, counts and last error, asking again every few seconds, with Restart beside Test.
+
+## Trying a server
+
+GraphQL lists what a server offers and tries one thing at a time on it, through
+the tools door's pool (`server/tools/server-trials.ts`), never a second connection:
+
+- `serverCapabilities(id)` lists its tools (name, title, description, `inputSchema` as JSON), resources, resource
+  templates and prompts (with their arguments) from its shared instance, starting it when it is stopped. A server
+  that can't be reached answers empty lists and `error`.
+- `callServerTool(id, name, arguments)`, `readServerResource(id, uri)` and `getServerPrompt(id, name, arguments)`
+  each answer `{ result, durationMs, error }`: the MCP result as JSON, how long it took, and why it failed. A server's
+  refusal, a timeout or a connection that won't open is `error`, never a GraphQL error; a tool's own `isError` result
+  is a `result`. Arguments of the wrong shape (a tool's not an object, a prompt's not strings) are `BAD_USER_INPUT`.
+- A tool call counts in the server's `callCount` and `lastCallAt`, as a call through `/mcp/w` does.
+- A server isolated by `handle` runs each try on an instance of its own, opened for the try and closed after it, so
+  a try never sees or changes a session's state, nor counts as an open handle. The listing still reads the shared
+  instance.
+- The Servers page's Try opens the server's page, `/settings/servers/<id>`: a tab each for Tools, Resources and
+  Prompts. Pick one and fill its form, built from the tool's input schema (a text box, number box, switch or pick for
+  a string, number, integer, boolean or `enum`; JSON in a box for anything else, or for the whole arguments when the
+  schema has no `properties`), a prompt's arguments or a template's `{variables}`; Run shows the result as JSON with
+  its duration, and an error in place.
 
 ## Session handles
 

@@ -87,6 +87,52 @@ input CreateWorkspaceWorkerInput {
 }
 
 """
+A calendar date with no time or offset, transported as an RFC 3339 full-date string (YYYY-MM-DD).
+"""
+scalar Date @specifiedBy(url: "https://datatracker.ietf.org/doc/html/rfc3339#section-5.6")
+
+input DateFilter {
+  """Every branch matches"""
+  AND: [DateFilter!]
+
+  """Negates the nested operators"""
+  NOT: DateFilter
+
+  """At least one branch matches; ANDed with any sibling operators"""
+  OR: [DateFilter!]
+
+  """Equal to"""
+  eq: Date
+
+  """Greater than"""
+  gt: Date
+
+  """Greater than or equal to"""
+  gte: Date
+
+  """Matches any one of these values (SQL `IN`)"""
+  inArray: [Date!]
+
+  """When true, matches rows where the column is not NULL"""
+  isNotNull: Boolean
+
+  """When true, matches rows where the column is NULL"""
+  isNull: Boolean
+
+  """Less than"""
+  lt: Date
+
+  """Less than or equal to"""
+  lte: Date
+
+  """Not equal to"""
+  ne: Date
+
+  """Matches none of these values (SQL `NOT IN`)"""
+  notInArray: [Date!]
+}
+
+"""
 A date-time string at UTC, such as 2007-12-03T10:15:30Z, compliant with the `date-time` format outlined in section 5.6 of the RFC 3339 profile of the ISO 8601 standard for representation of dates and times using the Gregorian calendar.
 """
 scalar DateTime
@@ -144,6 +190,47 @@ type Features {
 
   """/mcp/w/<workspace>: a workspace's servers' tools."""
   tools: Boolean!
+}
+
+input FloatFilter {
+  """Every branch matches"""
+  AND: [FloatFilter!]
+
+  """Negates the nested operators"""
+  NOT: FloatFilter
+
+  """At least one branch matches; ANDed with any sibling operators"""
+  OR: [FloatFilter!]
+
+  """Equal to"""
+  eq: Float
+
+  """Greater than"""
+  gt: Float
+
+  """Greater than or equal to"""
+  gte: Float
+
+  """Matches any one of these values (SQL `IN`)"""
+  inArray: [Float!]
+
+  """When true, matches rows where the column is not NULL"""
+  isNotNull: Boolean
+
+  """When true, matches rows where the column is NULL"""
+  isNull: Boolean
+
+  """Less than"""
+  lt: Float
+
+  """Less than or equal to"""
+  lte: Float
+
+  """Not equal to"""
+  ne: Float
+
+  """Matches none of these values (SQL `NOT IN`)"""
+  notInArray: [Float!]
 }
 
 input IdFilter {
@@ -505,6 +592,10 @@ type ModelListSkipped {
 }
 
 type Mutation {
+  """
+  Calls one of a server's tools by hand. A server isolated by handle runs it on an instance of its own.
+  """
+  callServerTool(arguments: JSON, id: UUID!, name: String!): ServerTrial!
   createProvider(values: CreateProviderInput!): Provider!
   createProviders(values: [CreateProviderInput!]!): [Provider!]!
   createServer(values: CreateServerInput!): Server!
@@ -529,6 +620,8 @@ type Mutation {
   deleteTaskMessage(where: TaskMessageFilters!): TaskMessage
   deleteTaskMessages(where: TaskMessageFilters): [TaskMessage!]!
   deleteTasks(where: TaskFilters): [Task!]!
+  deleteUsage(where: UsageFilters!): Usage
+  deleteUsages(where: UsageFilters): [Usage!]!
   deleteWorker(where: WorkerFilters!): Worker
   deleteWorkers(where: WorkerFilters): [Worker!]!
   deleteWorkspace(where: WorkspaceFilters!): Workspace
@@ -539,6 +632,17 @@ type Mutation {
   deleteWorkspaceWorker(where: WorkspaceWorkerFilters!): WorkspaceWorker
   deleteWorkspaceWorkers(where: WorkspaceWorkerFilters): [WorkspaceWorker!]!
   deleteWorkspaces(where: WorkspaceFilters): [Workspace!]!
+
+  """Gets one of a server's prompts by hand, each argument a string."""
+  getServerPrompt(arguments: JSON, id: UUID!, name: String!): ServerTrial!
+
+  """Reads one of a server's resources by hand."""
+  readServerResource(id: UUID!, uri: String!): ServerTrial!
+
+  """
+  Deletes usage counts: every one, or only a provider's or a workspace's. Answers how many totals went.
+  """
+  resetUsage(providerId: UUID, workspaceId: UUID): Int!
 
   """
   Closes the server's connection and child in the app's pool, so the next request that needs it starts it afresh.
@@ -936,6 +1040,11 @@ type Query {
     where: RunFilters
   ): [RunGroupBy!]!
   server(offset: Int, orderBy: ServerOrderBy, where: ServerFilters): Server
+
+  """
+  What a server offers, listed from its instance in the app's pool, which this starts when it is stopped.
+  """
+  serverCapabilities(id: UUID!): ServerCapabilities!
   servers(
     """
     Keyset pagination: only return rows strictly after this cursor (a row's `cursor` field from a previous page, under the same orderBy).
@@ -1015,6 +1124,36 @@ type Query {
   Asks a provider for its models now, on or off: GET <baseUrl>/models, with its key and headers. A failure is told in error.
   """
   testProvider(id: UUID!): ProviderTest!
+  usage(offset: Int, orderBy: UsageOrderBy, where: UsageFilters): Usage
+
+  """
+  What /v1 answered over the last days, today (UTC) included: one total per day, provider, model and workspace, newest first.
+  """
+  usageReport(days: Int! = 30): [UsageTotal!]!
+  usages(
+    """
+    Keyset pagination: only return rows strictly after this cursor (a row's `cursor` field from a previous page, under the same orderBy).
+    """
+    after: String
+    distinct: [UsageDistinctColumn!]
+    limit: Int
+    offset: Int
+    orderBy: UsageOrderBy
+    where: UsageFilters
+  ): [Usage!]!
+  usagesAggregate(where: UsageFilters): UsageAggregate!
+  usagesGroupBy(
+    """
+    Columns to group by. One result row per distinct combination of their values.
+    """
+    groupBy: [UsageGroupByColumn!]!
+
+    """Filters the groups after they are aggregated."""
+    having: UsageHaving
+
+    """Filters the rows before they are grouped."""
+    where: UsageFilters
+  ): [UsageGroupBy!]!
   worker(offset: Int, orderBy: WorkerOrderBy, where: WorkerFilters): Worker
   workers(
     """
@@ -1730,6 +1869,20 @@ type ServerAggregate {
   min: ServerMinAggregate
 }
 
+"""
+What a server offers: its tools, resources, resource templates and prompts.
+"""
+type ServerCapabilities {
+  """
+  Why it could not be listed, whole or in part. Null when every list was read.
+  """
+  error: String
+  prompts: [ServerPrompt!]!
+  resourceTemplates: [ServerResourceTemplate!]!
+  resources: [ServerResource!]!
+  tools: [ServerToolSpec!]!
+}
+
 type ServerCountDistinctAggregate {
   command: Int!
   createdAt: Int!
@@ -1894,6 +2047,41 @@ input ServerOrderBy {
   url: InnerOrder
 }
 
+"""One prompt a server offers."""
+type ServerPrompt {
+  arguments: [ServerPromptArgument!]!
+  description: String
+  name: String!
+  title: String
+}
+
+"""One argument of a prompt."""
+type ServerPromptArgument {
+  description: String
+  name: String!
+  required: Boolean!
+}
+
+"""One resource a server offers."""
+type ServerResource {
+  description: String
+  mimeType: String
+  name: String!
+  title: String
+  uri: String!
+}
+
+"""
+One resource template a server offers: a URI with {variables} to fill in.
+"""
+type ServerResourceTemplate {
+  description: String
+  mimeType: String
+  name: String!
+  title: String
+  uriTemplate: String!
+}
+
 """
 A server's runtime in the app's pool. Counts are since the app started.
 """
@@ -1964,6 +2152,28 @@ type ServerTest {
 type ServerTool {
   description: String!
   name: String!
+}
+
+"""One tool a server offers, with the JSON Schema of its arguments."""
+type ServerToolSpec {
+  description: String!
+  inputSchema: JSON!
+  name: String!
+  title: String
+}
+
+"""
+What trying a server answered. A server's refusal is an error here, never a GraphQL error.
+"""
+type ServerTrial {
+  """How long the try took, in milliseconds, an instance's start included."""
+  durationMs: Int!
+
+  """Why it failed. Null when the server answered."""
+  error: String
+
+  """The MCP result as the server sent it. Null when the try failed."""
+  result: JSON
 }
 
 enum ServersIsolationEnum {
@@ -2778,6 +2988,239 @@ input UpdateWorkspaceWorkerManyInput {
 
   """Rows this entry updates. An omitted filter updates every row."""
   where: WorkspaceWorkerFilters
+}
+
+type Usage {
+  """
+  Opaque cursor of this row's position in the query's ordering. Pass it as `after` to resume from here. Only set on rows returned by a list query.
+  """
+  cursor: String
+  day: Date!
+  inputTokens: Float!
+  model: String!
+  outputTokens: Float!
+  providerId: UUID!
+  requests: Int!
+  workspaceId: UUID
+}
+
+type UsageAggregate {
+  avg: UsageAvgAggregate
+  count: Int!
+  countDistinct: UsageCountDistinctAggregate
+  countNonNull: UsageCountNonNullAggregate
+  max: UsageMaxAggregate
+  min: UsageMinAggregate
+  sum: UsageSumAggregate
+}
+
+type UsageAvgAggregate {
+  inputTokens: Float
+  outputTokens: Float
+  requests: Float
+}
+
+input UsageAvgHaving {
+  inputTokens: AggregateNumberFilter
+  outputTokens: AggregateNumberFilter
+  requests: AggregateNumberFilter
+}
+
+type UsageCountDistinctAggregate {
+  day: Int!
+  inputTokens: Int!
+  model: Int!
+  outputTokens: Int!
+  providerId: Int!
+  requests: Int!
+  workspaceId: Int!
+}
+
+input UsageCountDistinctHaving {
+  day: AggregateNumberFilter
+  inputTokens: AggregateNumberFilter
+  model: AggregateNumberFilter
+  outputTokens: AggregateNumberFilter
+  providerId: AggregateNumberFilter
+  requests: AggregateNumberFilter
+  workspaceId: AggregateNumberFilter
+}
+
+type UsageCountNonNullAggregate {
+  day: Int!
+  inputTokens: Int!
+  model: Int!
+  outputTokens: Int!
+  providerId: Int!
+  requests: Int!
+  workspaceId: Int!
+}
+
+input UsageCountNonNullHaving {
+  day: AggregateNumberFilter
+  inputTokens: AggregateNumberFilter
+  model: AggregateNumberFilter
+  outputTokens: AggregateNumberFilter
+  providerId: AggregateNumberFilter
+  requests: AggregateNumberFilter
+  workspaceId: AggregateNumberFilter
+}
+
+"""Columns of Usage that a query can be made distinct on"""
+enum UsageDistinctColumn {
+  day
+  inputTokens
+  model
+  outputTokens
+  providerId
+  requests
+  workspaceId
+}
+
+input UsageFilters {
+  """Every branch matches"""
+  AND: [UsageFilters!]
+
+  """Negates the nested filters"""
+  NOT: UsageFilters
+
+  """At least one branch matches; ANDed with any sibling fields"""
+  OR: [UsageFilters!]
+  day: DateFilter
+  inputTokens: FloatFilter
+  model: StringFilter
+  outputTokens: FloatFilter
+  providerId: IdFilter
+  requests: IntFilter
+  workspaceId: IdFilter
+}
+
+type UsageGroupBy {
+  avg: UsageAvgAggregate
+  count: Int!
+  countDistinct: UsageCountDistinctAggregate
+  countNonNull: UsageCountNonNullAggregate
+  group: UsageGroupKeys!
+  max: UsageMaxAggregate
+  min: UsageMinAggregate
+  sum: UsageSumAggregate
+}
+
+"""Columns of Usage that a query can group by"""
+enum UsageGroupByColumn {
+  day
+  inputTokens
+  model
+  outputTokens
+  providerId
+  requests
+  workspaceId
+}
+
+"""
+The grouped column values of one Usage group. A column the query did not group by is null.
+"""
+type UsageGroupKeys {
+  day: Date
+  inputTokens: Float
+  model: String
+  outputTokens: Float
+  providerId: UUID
+  requests: Int
+  workspaceId: UUID
+}
+
+"""Filters Usage groups by their aggregated values"""
+input UsageHaving {
+  avg: UsageAvgHaving
+
+  """Filters groups by how many rows they contain"""
+  count: AggregateNumberFilter
+  countDistinct: UsageCountDistinctHaving
+  countNonNull: UsageCountNonNullHaving
+  max: UsageMaxHaving
+  min: UsageMinHaving
+  sum: UsageSumHaving
+}
+
+type UsageMaxAggregate {
+  day: Date
+  inputTokens: Float
+  model: String
+  outputTokens: Float
+  requests: Int
+}
+
+input UsageMaxHaving {
+  inputTokens: AggregateNumberFilter
+  outputTokens: AggregateNumberFilter
+  requests: AggregateNumberFilter
+}
+
+type UsageMinAggregate {
+  day: Date
+  inputTokens: Float
+  model: String
+  outputTokens: Float
+  requests: Int
+}
+
+input UsageMinHaving {
+  inputTokens: AggregateNumberFilter
+  outputTokens: AggregateNumberFilter
+  requests: AggregateNumberFilter
+}
+
+input UsageOrderBy {
+  day: InnerOrder
+  inputTokens: InnerOrder
+  model: InnerOrder
+  outputTokens: InnerOrder
+  providerId: InnerOrder
+  requests: InnerOrder
+  workspaceId: InnerOrder
+}
+
+type UsageSumAggregate {
+  inputTokens: Float
+  outputTokens: Float
+  requests: Float
+}
+
+input UsageSumHaving {
+  inputTokens: AggregateNumberFilter
+  outputTokens: AggregateNumberFilter
+  requests: AggregateNumberFilter
+}
+
+"""
+What /v1 answered on one day for one provider, model and workspace: calls, and the tokens the provider reported.
+"""
+type UsageTotal {
+  """The day, in UTC, as YYYY-MM-DD."""
+  day: String!
+
+  """
+  The input tokens the provider reported. A Float, since a sum may pass a 32-bit Int.
+  """
+  inputTokens: Float!
+
+  """The model as the provider names it, such as qwen3:32b."""
+  model: String!
+
+  """The output tokens the provider reported."""
+  outputTokens: Float!
+  providerId: UUID!
+  providerName: String!
+
+  """The answered (2xx) calls."""
+  requests: Int!
+
+  """
+  The workspace the calls came through (/v1/w/<slug>); null for calls on /v1 itself.
+  """
+  workspaceId: UUID
+  workspaceSlug: String
 }
 
 type Worker {

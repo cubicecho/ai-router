@@ -1,3 +1,4 @@
+import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { Response as ExpressResponse } from 'express';
 
@@ -24,12 +25,17 @@ function isPassedBack(name: string): boolean {
  *
  * @param answer - The answer, headers received.
  * @param response - The caller's response, not started.
+ * @param watch - Shown each chunk of the body as it goes by, such as the usage reader; the bytes go on unchanged.
  *
  * @remarks
  * The head is sent at once, so a stream's first event is not held back. When the body breaks off after that, there
  * is no status left to report with, so the connection is cut and the caller sees it.
  */
-export async function relayAnswer(answer: Response, response: ExpressResponse): Promise<void> {
+export async function relayAnswer(
+  answer: Response,
+  response: ExpressResponse,
+  watch?: (chunk: Uint8Array) => void,
+): Promise<void> {
   response.status(answer.status);
   answer.headers.forEach((value, name) => {
     if (isPassedBack(name)) {
@@ -42,8 +48,27 @@ export async function relayAnswer(answer: Response, response: ExpressResponse): 
     return;
   }
   try {
-    await pipeline(answer.body, response);
+    if (watch === undefined) {
+      await pipeline(answer.body, response);
+    } else {
+      await pipeline(answer.body, tap(watch), response);
+    }
   } catch {
     response.destroy();
   }
+}
+
+/**
+ * A pass-through stream that shows each chunk to a watcher.
+ *
+ * @param watch - Shown each chunk.
+ * @returns The stream; the bytes it sends on are the ones it was given.
+ */
+function tap(watch: (chunk: Uint8Array) => void): Transform {
+  return new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      watch(chunk);
+      done(null, chunk);
+    },
+  });
 }

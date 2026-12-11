@@ -27,7 +27,7 @@ describe('Server.runtime and restartServer', () => {
   beforeAll(async () => {
     db = await createTestDb();
     tools = createWorkspaceTools({ db, box });
-    client = createClient(db, box, undefined, undefined, tools.runtimes);
+    client = createClient(db, box, undefined, undefined, tools);
   });
   afterAll(async () => {
     await tools.close();
@@ -64,7 +64,7 @@ describe('Server.runtime and restartServer', () => {
     const offer = await tools.open(workspace.id);
     await offer.callTool('local__echo', { text: 'hi' }, new AbortController().signal);
     const after = await client.expectOk(SERVERS);
-    expect(after.servers[0].runtime).toMatchObject({ state: ServerState.Running, toolCount: 3, callCount: 1 });
+    expect(after.servers[0].runtime).toMatchObject({ state: ServerState.Running, toolCount: 4, callCount: 1 });
     expect(after.servers[0].runtime.pid).toEqual(expect.any(Number));
     expect(after.servers[0].runtime.startedAt).not.toBeNull();
 

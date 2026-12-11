@@ -1,3 +1,11 @@
+# [0.43.0](https://github.com/cubicecho/ai-router/compare/v0.42.0...v0.43.0) (2026-12-11)
+
+
+### Features
+
+* **servers:** list a server's capabilities and try its tools, resources and prompts over GraphQL ([532e063](https://github.com/cubicecho/ai-router/commit/532e063243dd70394d020b445315e939d362e6e8)), closes [#120](https://github.com/cubicecho/ai-router/issues/120)
+* **web:** try a server's tools, resources and prompts from its page ([ab53508](https://github.com/cubicecho/ai-router/commit/ab53508f2910dd13549e9bc0ac5abf4c736e5bdf)), closes [#120](https://github.com/cubicecho/ai-router/issues/120)
+
 # [0.42.0](https://github.com/cubicecho/ai-router/compare/v0.41.0...v0.42.0) (2026-12-11)
 
 

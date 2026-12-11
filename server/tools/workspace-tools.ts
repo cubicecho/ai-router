@@ -1,4 +1,12 @@
-import { McpPool, type McpServerConfig, type ServerCapabilities, serversWith } from '@cubicecho/agent-mcp-pool';
+import { randomBytes } from 'node:crypto';
+import {
+  type CallOptions,
+  type ElicitHandler,
+  McpPool,
+  type McpServerConfig,
+  type ServerCapabilities,
+  serversWith,
+} from '@cubicecho/agent-mcp-pool';
 import type { CallToolResult, Tool } from '@cubicecho/mcp-host';
 import { eq } from 'drizzle-orm';
 import { version } from '../config.ts';
@@ -14,10 +22,12 @@ import { type NamedServer, namespaced, namespaceResultLinks, routeName } from '.
 import { type WorkspacePrompts, workspacePrompts } from './prompts-resources.ts';
 import { CHILD_ENV, CLIENT_NAME, exactEnvTransport, poolRowOf, UnreachableServerError } from './server-rows.ts';
 import { createServerRuntimes, type ServerRuntimes } from './server-runtime.ts';
+import { createServerTrials, type ServerTrials } from './server-trials.ts';
 import {
   CLOSE_SESSION_TOOL,
   clashesWithSessions,
   createHandleLedger,
+  handleKey,
   OPEN_SESSION_TOOL,
   SESSION_HANDLE_ARG,
   sessionInstructions,
@@ -53,12 +63,16 @@ export interface WorkspaceTools {
   open(workspaceId: string): Promise<WorkspaceOffer>;
   /** Each server's runtime in the pool, its open session handles counted, and its restart. */
   runtimes: ServerRuntimes;
+  /** Lists and tries a server's tools, resources and prompts on the pool, as a server's page does. */
+  trials: ServerTrials;
   /** Closes every server's connection and child, and every session handle. Called once, on shutdown. */
   close(): Promise<void>;
 }
 
 /** What a workspace offers one request: its own servers' tools, prompts and resources, and nothing else. */
 export interface WorkspaceOffer extends WorkspacePrompts {
+  /** The workspace. */
+  workspaceId: string;
   /**
    * `tools` always; `prompts`, `resources` and `completions` only when one of the workspace's connected servers
    * declared them.
@@ -77,10 +91,16 @@ export interface WorkspaceOffer extends WorkspacePrompts {
   /**
    * Calls one of the workspace's tools. A failure is answered as a result with `isError`, never thrown. The URIs the
    * result links to or embeds come back as `<server>__<uri>`. A tool of a server isolated by handle runs on the
-   * instance of the handle it names, which must have been opened through this workspace.
+   * instance of the handle it names, which must have been opened through this workspace. A question its server asks
+   * goes to `onElicit` when the pool can tell it came from this call, and is declined otherwise.
    */
-  callTool(name: string, args: unknown, signal: AbortSignal): Promise<CallToolResult>;
+  callTool(name: string, args: unknown, signal: AbortSignal, onElicit?: ElicitHandler): Promise<CallToolResult>;
 }
+
+/** What a try's own instance is named by, in its pool key, so a log can tell it from a session handle's. */
+const TRIAL_PREFIX = 'try_';
+/** Random bytes in a try's name: only enough that two tries at once never share an instance. */
+const TRIAL_BYTES = 9;
 
 /**
  * Words a failure for the client.
@@ -103,6 +123,9 @@ function fingerprintOf(config: McpServerConfig | undefined): string | undefined 
   return config === undefined ? undefined : JSON.stringify(config);
 }
 
+/** What a tool call tells the pool besides its tool: its signal, and who answers its server's questions. */
+type Asking = Pick<CallOptions, 'signal' | 'onElicit' | 'pauseTimeoutOnElicit' | 'elicitTimeoutMs'>;
+
 /**
  * Builds the workspace's tools over a pool of the servers.
  *
@@ -115,9 +138,16 @@ export function createWorkspaceTools(
   overrides: Partial<ToolsSettings> = {},
 ): WorkspaceTools {
   const settings = { ...TOOLS_DEFAULTS, ...overrides };
-  const { connectTimeoutMs, callTimeoutMs, commandIdleMs, handleIdleMs, runtimeErrorChars } = settings;
+  const { connectTimeoutMs, callTimeoutMs, commandIdleMs, handleIdleMs, runtimeErrorChars, questionWaitMs } = settings;
+  // The call's clock stops while a question waits: a person answering is not the tool being slow.
+  const askingOf = (signal: AbortSignal, onElicit: ElicitHandler | undefined): Asking =>
+    onElicit === undefined
+      ? { signal }
+      : { signal, onElicit, pauseTimeoutOnElicit: true, elicitTimeoutMs: questionWaitMs };
   /** Each isolated server's row as last read, as its handles' instances are dialled from it. */
   let isolatedRows = new Map<string, McpServerConfig>();
+  /** The instances tries opened of servers isolated by handle: each pool key, with its server and the try's name. */
+  const trialInstances = new Map<string, { serverId: string; name: string }>();
   // An expired handle's instance is closed by the next reconcile, which no longer loads it.
   const handles = createHandleLedger(settings, () => {
     pool.sync().catch((error: unknown) => console.error('[tools] closing an expired session failed:', error));
@@ -155,7 +185,13 @@ export function createWorkspaceTools(
         ? []
         : [{ ...config, id: key, slug: `session-${handle}`, label: `${config.label} (session)`, idleTimeoutMs: 0 }];
     });
-    return [...configs, ...sessions];
+    const tries = [...trialInstances].flatMap(([key, { serverId, name }]): McpServerConfig[] => {
+      const config = isolatedRows.get(serverId);
+      return config === undefined
+        ? []
+        : [{ ...config, id: key, slug: `trial-${name}`, label: `${config.label} (try)`, idleTimeoutMs: 0 }];
+    });
+    return [...configs, ...sessions, ...tries];
   };
 
   const pool = new McpPool({
@@ -172,6 +208,9 @@ export function createWorkspaceTools(
     createTransport: exactEnvTransport,
     connectTimeoutMs,
     callTimeoutMs,
+    // Declared on every connection, which callers share: a question is put only to a call's client that declared it
+    // too, and declined for the rest (`questions.ts`).
+    elicitation: true,
     log: {
       info: (message) => console.log(`[tools] ${message}`),
       error: (message) => console.error(`[tools] ${message}`),
@@ -184,6 +223,23 @@ export function createWorkspaceTools(
     closeServer: async (serverId) => {
       handles.closeServer(serverId);
       await pool.sync();
+    },
+  });
+
+  const trials = createServerTrials({
+    pool,
+    callTimeoutMs,
+    withOwnInstance: async (serverId, run) => {
+      const name = `${TRIAL_PREFIX}${randomBytes(TRIAL_BYTES).toString('base64url')}`;
+      const key = handleKey(serverId, name);
+      trialInstances.set(key, { serverId, name });
+      try {
+        await pool.sync();
+        return await run(key);
+      } finally {
+        trialInstances.delete(key);
+        await pool.sync();
+      }
     },
   });
 
@@ -324,7 +380,7 @@ export function createWorkspaceTools(
    * @param server - The server.
    * @param tool - The tool's name as the server gave it.
    * @param args - The call's arguments, the handle among them.
-   * @param signal - Aborts the call.
+   * @param asking - The call's signal, and who answers its server's questions.
    * @returns The server's result.
    */
   const handleCall = async (
@@ -332,7 +388,7 @@ export function createWorkspaceTools(
     server: NamedServer,
     tool: string,
     args: unknown,
-    signal: AbortSignal,
+    asking: Asking,
   ): Promise<CallToolResult> => {
     const { handle, rest } = takeHandle(args);
     if (handle === undefined) {
@@ -352,7 +408,7 @@ export function createWorkspaceTools(
     if (qualified === undefined) {
       return sessionResult(`${server.name} has no tool ${tool} in this session.`, true);
     }
-    const result = await pool.call(qualified, rest, { servers: [key], raw: true, signal });
+    const result = await pool.call(qualified, rest, { servers: [key], raw: true, ...asking });
     return namespaceResultLinks(server.name, result);
   };
 
@@ -372,11 +428,13 @@ export function createWorkspaceTools(
       const declare = (capability: 'prompts' | 'resources' | 'completions') =>
         serversWith(pool.state(), capability).some(({ id }) => scope.includes(id)) ? { [capability]: {} } : {};
       return {
+        workspaceId,
         ...workspacePrompts(pool, servers),
         capabilities: { tools: {}, ...declare('prompts'), ...declare('resources'), ...declare('completions') },
         instructions: instructionsOf(servers, isolated),
         listTools: () => toolsOf(servers, isolated),
-        callTool: async (name, args, signal) => {
+        callTool: async (name, args, signal, onElicit) => {
+          const asking = askingOf(signal, onElicit);
           try {
             const session = routeName(name, isolatedServers);
             const isSessionTool = session?.name === OPEN_SESSION_TOOL || session?.name === CLOSE_SESSION_TOOL;
@@ -386,9 +444,9 @@ export function createWorkspaceTools(
             const info = pool.describe(name, { servers: scope });
             const isolatedOwner = isolatedServers.find(({ id }) => id === info?.serverId);
             if (info !== undefined && isolatedOwner !== undefined) {
-              return await handleCall(workspaceId, isolatedOwner, info.name, args, signal);
+              return await handleCall(workspaceId, isolatedOwner, info.name, args, asking);
             }
-            const result = await pool.call(name, args, { servers: scope, raw: true, signal });
+            const result = await pool.call(name, args, { servers: scope, raw: true, ...asking });
             const owner = servers.find(({ id }) => id === pool.describe(name, { servers: scope })?.serverId);
             return owner === undefined ? result : namespaceResultLinks(owner.name, result);
           } catch (error) {
@@ -399,6 +457,8 @@ export function createWorkspaceTools(
     },
 
     runtimes,
+
+    trials,
 
     close: () => {
       handles.clear();

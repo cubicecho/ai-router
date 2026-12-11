@@ -1,7 +1,8 @@
 # Root `/mcp`: agents as tools
 
 `/mcp` is ai-router's own MCP server: two tools, `list_agents` and `run_agent`, and MCP's Tasks extension
-(`io.modelcontextprotocol/tasks`) for following the work `run_agent` starts. It serves 2026-07-28 clients and
+(`io.modelcontextprotocol/tasks`) for following the work `run_agent` starts. A client without the extension checks
+on the work with `run_agent` itself. It serves 2026-07-28 clients and
 2025-era ones on the same URL. Only the exact path: a workspace's tools are at `/mcp/w/<workspace>`
 ([tools.md](tools.md)). No auth: trusted networks only.
 
@@ -21,13 +22,20 @@ A workspace with no runners has no agents.
 **`list_agents()`** answers every agent, as text (JSON) and as `structuredContent: { agents }`, each
 `{ name, workspace, runner, harness, model }`.
 
-**`run_agent({ agent, message, system?, task? })`**
+**`run_agent({ agent?, message?, system?, task?, stop? })`**
 
-- Without `task`: a new task in the agent's workspace, on its runner, `system` as its `system_prompt` and `message` as its one message. Queued.
-- With `task` (an ai-router task id, from an answer's `task.id`): `message` continues it: a running task is steered, any other one gets the message and is queued. `system` is ignored.
-  The task must be the agent's workspace's.
-- An unknown agent, an empty message, a task of another workspace or a running task whose worker is offline is a
-  result with `isError: true`.
+| Arguments | Does |
+| --- | --- |
+| `agent`, `message`, `system?` | Starts a task in the agent's workspace, on its runner, `system` as its `system_prompt` and `message` as its one message. Queued. |
+| `task`, `message` | Sends the task a message (`sendToTask`): a running task is steered, any other one (`idle`, `needs_you`, `failed`, …) gets the message and is queued again. `system` is ignored. |
+| `task` | Checks on the task. |
+| `task`, `stop: true` | Stops it: a queued or running task is cancelled (`stopTask`; its run's worker is told), one that asks something is closed (`closeTask`). An ended task is refused. |
+
+- `task` is an ai-router task id (an answer's `task.id`), or an MCP task id `<task>.<n>`, which names its ai-router
+  task. With `agent` as well, the task must be that agent's workspace's.
+- An unknown agent (a bare `<workspace>` is none: there is no default runner), an unknown task, an empty message,
+  missing arguments, a task whose runner was taken off, or a running task whose worker is offline is a result with
+  `isError: true`.
 
 Then what the client gets depends on whether it declared the Tasks extension.
 
@@ -41,7 +49,9 @@ gets a `CreateTaskResult` at once:
   "createdAt": "…", "lastUpdatedAt": "…", "ttlMs": 86400000, "pollIntervalMs": 2000, "content": [] }
 ```
 
-(The SDK adds the empty `content`.) The server advertises the extension in `server/discover`.
+(The SDK adds the empty `content`.) The server advertises the extension in `server/discover`. A message to a task
+(`task`, `message`) answers a new MCP task the same way; a check or a stop through `run_agent` answers as it does any
+other client.
 
 **The MCP task id** is `<ai-router task id>.<n>`: the task, and the conversation length from which runs answer it
 (a run handed at least `n` messages). `run_agent` answers before any worker has claimed the task, so there is no run
@@ -72,17 +82,23 @@ Every answer is read from the stored task, runs, run events and messages, so it 
 
 ## Any other client
 
-A client that didn't declare the extension (every 2025-era client) waits: `run_agent` answers once the MCP task
-stops working.
+A client that didn't declare the extension (every 2025-era client, and min-agent) never waits on a start:
 
-- **Ended:** the tool result above.
-- **A question:** the question as text, with how to answer (call `run_agent` with `task`), and
-  `structuredContent: { task, question }`.
-- **Cancelled:** an error result.
-- **Past `AGENT_TOOLS_DEFAULTS.waitTimeoutMs` (10 minutes):** a result naming the task id, to send it more with
-  `task`. The task goes on.
+- **A start** answers at once: *"Started task `<id>` on `home/qwen4`. Call `run_agent` with `{ "task": "<id>" }` to
+  check on it."*, and `structuredContent: { task: { id, agent, status } }`.
+- **A message** answers at once too: the task is running and its run takes the message, or it is queued again.
+- **A check** (`task` alone) answers at once when the task's latest MCP task has stopped working, and otherwise waits
+  up to `AGENT_TOOLS_DEFAULTS.checkWaitMs` (30 seconds) for it to. Its latest MCP task is the one its latest message
+  started: a queued task's next run, or else its latest run. It answers:
+  - **ended:** the tool result above (a failed run with `isError: true`);
+  - **a question:** the question as text, with how to answer it (`run_agent` with `{ "task": "<id>", "message":
+    "<your answer>" }`), and `structuredContent: { task, question }`;
+  - **stopped or closed before an answer:** an error result;
+  - **still working past the wait:** what it is doing (the `statusMessage` above), and how to check again.
+- **A stop** answers the task's new status.
 
-A client that ends its request (or cancels the call) ends only its wait: the task goes on.
+A client that ends its request (or cancels the call) ends only its check: the task goes on. The agent's question
+reaches such a client as text, never as an elicitation form.
 
 ## A worked example
 
@@ -101,5 +117,6 @@ A modern client with the extension, and the `home` workspace with a `qwen4` runn
    upstairs kitchen light is on." }], structuredContent: { task, run, toolCalls: [{ name: "light.turn_on", … }],
    usage } }`.
 
-A 2025-era client making the same call waits at step 1 and gets the question as the tool's result; it answers with
-`run_agent { agent: "home/qwen4", task: "<task id>", message: "Upstairs" }` and waits for the reply.
+A 2025-era client making the same call gets the task id at step 1. `run_agent { task: "<task id>" }` waits for the
+run and answers the question as text; it answers with `run_agent { task: "<task id>", message: "Upstairs" }`, which
+queues the task again at once, and checks again for the reply.

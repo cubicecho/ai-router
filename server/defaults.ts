@@ -81,6 +81,23 @@ export const MODELS_DOOR_DEFAULTS: Readonly<ModelsDoorSettings> = Object.freeze(
   propsTimeoutSeconds: 10,
 });
 
+/** Counting what `/v1` answers. */
+export interface UsageSettings {
+  /** The largest JSON answer read for its token counts, in bytes. A larger one is relayed and counted as a call only. */
+  maxReadBodyBytes: number;
+  /** How many days `usageReport` covers when it is not told, today included. */
+  reportDays: number;
+  /** The most days `usageReport` covers. */
+  maxReportDays: number;
+}
+
+/** The usage counts' defaults. */
+export const USAGE_DEFAULTS: Readonly<UsageSettings> = Object.freeze({
+  maxReadBodyBytes: 8_388_608,
+  reportDays: 30,
+  maxReportDays: 366,
+});
+
 /** Each provider's model list, as `/v1/models` and `providerModels` read it. */
 export interface ModelListSettings {
   /**
@@ -121,6 +138,11 @@ export interface ToolsSettings {
   maxHandlesPerServer: number;
   /** How much of a server's last error `Server.runtime` keeps, from its end, in characters. */
   runtimeErrorChars: number;
+  /**
+   * How long a server's question waits for the client of the call that caused it to answer. Past it the server is
+   * answered `cancel`, and a call waiting on a 2026-07-28 client's retry is stopped.
+   */
+  questionWaitMs: number;
 }
 
 /** The tools' defaults. */
@@ -136,6 +158,8 @@ export const TOOLS_DEFAULTS: Readonly<ToolsSettings> = Object.freeze({
   handleIdleMs: 1_800_000,
   maxHandlesPerServer: 16,
   runtimeErrorChars: 2000,
+  // 10 minutes.
+  questionWaitMs: 600_000,
 });
 
 /** How the app keeps its workers. */
@@ -178,8 +202,11 @@ export interface AgentToolsSettings {
   taskTtlMs: number;
   /** How often a client is asked to poll `tasks/get`, as `pollIntervalMs`. */
   pollIntervalMs: number;
-  /** How long `run_agent` waits for its run when the client didn't declare the Tasks extension. The task goes on. */
-  waitTimeoutMs: number;
+  /**
+   * How long a check (`run_agent` with `task` alone) waits for a working task to stop working before it answers
+   * where the task is. Under min-agent's 2-minute tool call limit.
+   */
+  checkWaitMs: number;
   /** The largest JSON-RPC body `/mcp` reads. */
   maxRequestBodyBytes: number;
 }
@@ -189,8 +216,8 @@ export const AGENT_TOOLS_DEFAULTS: Readonly<AgentToolsSettings> = Object.freeze(
   // 24 hours.
   taskTtlMs: 86_400_000,
   pollIntervalMs: 2000,
-  // 10 minutes.
-  waitTimeoutMs: 600_000,
+  // 30 seconds.
+  checkWaitMs: 30_000,
   // 1 MiB.
   maxRequestBodyBytes: 1_048_576,
 });

@@ -99,13 +99,13 @@ interface Entry extends OpenHandle {
 }
 
 /**
- * Builds the pool key a handle's instance runs under.
+ * Builds the pool key a handle's instance runs under, or a try's own instance (`server-trials.ts`).
  *
  * @param serverId - The server.
- * @param handle - The handle.
+ * @param handle - The handle, or the try's name.
  * @returns `<serverId>:h:<handle>`, which is never a server's id.
  */
-function handleKey(serverId: string, handle: string): string {
+export function handleKey(serverId: string, handle: string): string {
   return `${serverId}${HANDLE_KEY_SEPARATOR}${handle}`;
 }
 

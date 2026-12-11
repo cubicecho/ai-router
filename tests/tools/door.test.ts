@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import path from 'node:path';
 import { BOTH_ERAS, type Client } from '@cubicecho/mcp-host/testing';
+import { Client as SdkClient, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { eq } from 'drizzle-orm';
 import express from 'express';
 import { servers } from '../../server/db/tables/servers.ts';
@@ -102,6 +103,30 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
     expect(response.status).toBe(404);
   });
 
+  it('serves a 2025-era session only through the workspace it was opened through', async () => {
+    const transport = new StreamableHTTPClientTransport(new URL(`${base}/mcp/w/alpha`));
+    const client = new SdkClient({ name: 'door-test', version: '0.0.0' }, { versionNegotiation: { mode: 'legacy' } });
+    await client.connect(transport);
+    const listThrough = (slug: string) =>
+      fetch(`${base}/mcp/w/${slug}`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          'mcp-session-id': transport.sessionId ?? '',
+          'mcp-protocol-version': client.getNegotiatedProtocolVersion() ?? '',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      });
+    const own = await listThrough('alpha');
+    const other = await listThrough('beta');
+    await own.body?.cancel();
+    await client.close();
+    expect(transport.sessionId).toBeDefined();
+    expect(own.status).toBe(200);
+    expect(other.status).toBe(404);
+  });
+
   describe.each(BOTH_ERAS)('%s era', (era, connect) => {
     let client: Client;
 
@@ -113,9 +138,11 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
     it('lists the workspace’s servers’ tools by server, and nothing else', async () => {
       const { tools } = await client.listTools();
       expect(tools.map(({ name }) => name).sort()).toEqual([
+        'local__ask',
         'local__echo',
         'local__link',
         'local__secret',
+        'remote__ask',
         'remote__echo',
         'remote__link',
         'remote__secret',
@@ -146,7 +173,12 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
       const beta = await connect({ fetch: (request) => fetch(request) }, { url: `${base}/mcp/w/beta` });
       const { tools } = await beta.listTools();
       await beta.close();
-      expect(tools.map(({ name }) => name).sort()).toEqual(['other__echo', 'other__link', 'other__secret']);
+      expect(tools.map(({ name }) => name).sort()).toEqual([
+        'other__ask',
+        'other__echo',
+        'other__link',
+        'other__secret',
+      ]);
     });
 
     it('declares prompts, resources and completions when the workspace’s servers do, and not otherwise', async () => {

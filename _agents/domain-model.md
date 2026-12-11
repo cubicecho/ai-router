@@ -28,13 +28,14 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 | **Run event** | One event of a run, as agent-core shapes it (its `kind`, such as `output`, `thinking`, `tool-call`, `tool-result`, kept as text), numbered by the app. | `run_events` |
 | **Worker** | A program on a machine that dials in, says which workspaces, harnesses and models it serves, and claims queued tasks. It may have MCP servers of its own (`WORKER_SERVERS`, such as git or its files), whose tools its runs get beside the workspace's; it says only their names. The package is `@cubicecho/ai-router-worker` in `ai-router-worker/`. Online while its channel is open. | `workers`; `server/workers/` |
 | **Channel** | A worker's open SSE stream from the app: `wake`, `input`, `keys`, `resize`, `cancel`, `release`. Kept in memory. | `server/workers/registry.ts` |
-| **MCP task** | A root `/mcp` `run_agent` call followed through MCP's Tasks extension (`io.modelcontextprotocol/tasks`): the task from the message the call gave it, id `<task>.<n>`, its status mapped from the task's runs. Read from stored rows, so it outlives a restart. | `server/agent-tools/` |
-| **Live bus** | What changed, in this process: tasks by workspace, run events by task, presence. `run_agent`'s waits hear it. | `server/tasks/live.ts` |
+| **MCP task** | A root `/mcp` `run_agent` call followed through MCP's Tasks extension (`io.modelcontextprotocol/tasks`): the task from the message the call gave it, id `<task>.<n>`, its status mapped from the task's runs. Read from stored rows, so it outlives a restart. A client without the extension gets the task id at once and checks on the task's latest MCP task with `run_agent` and `task`. | `server/agent-tools/` |
+| **Live bus** | What changed, in this process: tasks by workspace, run events by task, presence. `run_agent`'s checks hear it. | `server/tasks/live.ts` |
 | **Terminal** | A `claude` or `opencode` run's terminal on its worker, as Attach shows it (for `opencode`, opencode's own TUI on the run's session, opened when someone attaches): the newest 256 KiB of its output, kept in memory for whoever attaches, and the people attached now. It outlives its run (the worker keeps Claude Code, or opencode's TUI, open for the task's next run), and a later run of the task takes it over. Open from its first output until its worker says the program in it exited. | `server/runs/terminals.ts`, the `/runs` doors |
 | **Machine** | A computer. It groups its workers. | `machines` |
 | **Harness** | What a run runs on: `agent-core` (our loop), `claude` (Claude Code in its terminal) or `opencode` (opencode, driven over the HTTP API of an `opencode serve` the worker runs; a spike, see [`design/opencode-harness.md`](design/opencode-harness.md)). `agent-core` and `opencode` call models through the app's `/v1`; `claude` and `opencode` keep their session on the worker. | `Harness` in `server/runs/vocabulary.ts` |
 | **Provider** | An OpenAI-compatible model server: a name, a base URL, a sealed API key, sealed headers sent on every call to it, and whether it is on. One turned off is left out of `/v1` (its models answer `model_not_found`) and its models can't be picked as new runners; runners already on them stay. `testProvider` asks it for its models, on or off. | `providers`; `server/providers/` |
 | **Model list** | What a provider answered when asked for its models: the models (a llama.cpp provider's running ones with the window it serves them in), or why it was skipped (`timeout`, `refused_key`, `unreachable`, `bad_answer`). Kept in memory for a minute, a failure too, and dropped when the provider's row, key or headers are written, or it is deleted. `/v1/models` and `providerModels` read it, for providers that are on; `testProvider` asks anew. | `ModelListSkip` in `server/providers/vocabulary.ts`; `server/providers/model-lists.ts` |
+| **Usage** | What `/v1` answered, counted per UTC day, provider, model and workspace: the answered (2xx) calls and the input and output tokens the provider's own `usage` reported (never tokenized). One row each, added to by every call; a call through `/v1/w/<workspace>` counts to that workspace, any other to none. Read through `usageReport`, deleted by `resetUsage`, and deleted with its provider or workspace. | `usage`; `server/usage/` |
 | **Server** | An MCP server: a URL, or a command the app runs with its arguments, with a sealed environment and sealed headers. Its isolation says whether its clients share one instance of it (`none`) or each opens its own by session handle (`handle`). | `servers`; `ServerIsolation` in `server/servers/vocabulary.ts` |
 | **Session handle** | An instance of a server isolated by handle, opened by one client through `<server>__open_session` on a workspace's `/mcp/w/<workspace>` and named by the random handle it answers. Every other tool of the server takes the handle as `session_handle`, and its calls run on that instance alone. Kept in memory. | `server/tools/session-handles.ts` |
 | **Part** | One of the three things an install switches on and off: `models` (`/v1`), `tools` (`/mcp/w/<workspace>`) and `agents` (root `/mcp`, `/workers`, `/runs`). Agents need both of the others; at least one stays on. A part that is off keeps its doors mounted and answers 404 on them; the schema doesn't change, and the web app hides the part's tabs and lines. Kept in the `settings` row, read at boot into an in-memory holder, and written through `setFeatures`. | `Feature` in `server/app/vocabulary.ts`; `server/app/` |
@@ -45,12 +46,13 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 - **A person**, through the web app and `/graphql`: sets workspaces, providers, servers and runners up, and watches
   the machines (Attach is on the Machines page). There is no auth: whoever reaches the port is this actor.
 - **An app**, through `/v1` (every provider's models as `<provider>/<model>`), `/mcp/w/<workspace>` (a workspace's
-  servers' tools, prompts and resources) and root `/mcp` (`list_agents`, `run_agent`, MCP tasks). Hanging up never
-  stops a task; `tasks/cancel` does.
+  servers' tools, prompts and resources) and root `/mcp` (`list_agents`, and `run_agent` to start, check on, steer,
+  continue or stop a task; MCP tasks for a client that declares the extension). Hanging up never stops a task;
+  `run_agent`'s `stop` and `tasks/cancel` do.
 - **A person attached to a terminal**, through `/runs/:runId/*`: reads it, and sends keys and its size to the run's
   worker.
-- **A worker**, through `/workers/*`. It reaches models and tools only through `/v1` and its workspace's
-  `/mcp/w/<workspace>`, under `AI_ROUTER_PUBLIC_URL`, never with a provider's key or a server's config.
+- **A worker**, through `/workers/*`. It reaches models and tools only through its workspace's `/v1/w/<workspace>`
+  and `/mcp/w/<workspace>`, under `AI_ROUTER_PUBLIC_URL`, never with a provider's key or a server's config.
 - **A person switching parts**, through Settings → General and `setFeatures`: the doors follow at once.
 - **The server at boot**: migrates, makes the sealing key and the `default` workspace, and gives the worker of each run
   left open its grace.
@@ -93,6 +95,19 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   restarts its clock; closed, with its instance, by `close_session`, after `TOOLS_DEFAULTS.handleIdleMs` (30 minutes)
   without a call, when its server's row changes or goes or stops being isolated, by `restartServer`, and at shutdown. See
   [`docs/tools.md`](docs/tools.md).
+- **A server's question:** a server asks mid-call (`elicitation/create`); the door puts it to the client whose call
+  caused it, when the pool can tell which call that is and the client declared form elicitation, and declines it
+  otherwise. A 2026-07-28 client gets it as `input_required`, and its call waits in memory for the retry that carries
+  the answer, at most `TOOLS_DEFAULTS.questionWaitMs` (10 minutes); a 2025-era client gets it on its call's stream.
+  See [`docs/tools.md`](docs/tools.md).
+- **A 2025-era client's MCP session on `/mcp/w/<workspace>`:** opened by its `initialize`, bound to the workspace it
+  was opened through, kept in memory until the client deletes it, 30 minutes with nothing in flight, or a restart. See
+  [`docs/tools.md`](docs/tools.md).
+- **A usage count:** made by the first answered `/v1` call of its day, provider, model and workspace, added to by
+  each one after, off the answer's path; deleted by `resetUsage` or with its provider or workspace.
+- **A try:** one tool call, resource read or prompt get made by hand from a server's page (`callServerTool`,
+  `readServerResource`, `getServerPrompt`), through the tools door's pool, counted in the server's runtime like any
+  call. On a server isolated by handle it runs on an instance of its own that lives only as long as the try.
 - **A provider's key and headers / a server's env and headers:** written only through `setProviderApiKey`,
   `setProviderHeaders`, `setServerEnv`, `setServerHeaders`, sealed before they are stored; read back only as
   `hasApiKey`, `headerNames`, `envNames`. A write of headers or env names every entry it leaves: each with a new
@@ -116,6 +131,10 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 - A session handle is used only through the workspace it was opened in, and only for its own server; a refusal reads
   the same whether the handle exists or not. A handle is random bytes, never an id. At most
   `TOOLS_DEFAULTS.maxHandlesPerServer` (16) are open on one server. Two handles never share an instance.
+- A 2025-era session on `/mcp/w/<workspace>` is served only through the workspace it was opened in; through another,
+  it is answered as unknown.
+- A server's question reaches only the client of the call that caused it: a waiting call is resumed only by the
+  random `requestState` it was given, through its own workspace and for its own tool, once.
 - A task's messages are numbered 1, 2, … without repeats (`uq_task_messages_task_id_seq`); only the app writes them.
 - A message a run's finish stores carries the run's id; a prompt carries none. A run's `handed_seq` is the
   conversation's last seq at its claim, so it never falls as later runs start.
@@ -134,8 +153,11 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   `run_events` are pruned, never runs, tasks or messages, so an old run keeps its status, usage and messages but has
   no timeline.
 - A worker name is one worker id, and a machine name one machine id, for as long as their rows live.
-- The channel registry, the live bus, the terminals, the model lists and the session handles are in memory: the
-  app runs as one process.
+- The channel registry, the live bus, the terminals, the model lists, the session handles, `/mcp/w`'s 2025-era
+  sessions, the calls waiting on an answer and the providers that refused `stream_options.include_usage` are in
+  memory: the app runs as one process.
+- Usage is written only by `/v1`, never by generated mutations, and a count that fails to be written never fails the
+  call. Tokens are only what the provider reported; a call whose answer reported none counts as a call.
 - Keys and resizes for a run go only to the worker in its `worker_id`, whatever the run's status; never to another.
 - A `claude` or `opencode` run gets the task's `harnessSession` only on the worker that ran the task's latest run on
   that harness (`SESSION_HARNESSES`); on any other worker it gets none, since the session lives on that worker's disk.
