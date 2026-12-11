@@ -4,13 +4,14 @@ query Machines {
   machines(limit: 50, orderBy: { name: { direction: asc, priority: 1 } }) {
     id
     name
-    workers(limit: 20, orderBy: { name: { direction: asc, priority: 1 } }) {
+    workers(limit: 18, orderBy: { name: { direction: asc, priority: 1 } }) {
       id
       name
       online
       version
       harnesses
       workspaces
+      localServers
       maxConcurrentRuns
       lastSeenAt
     }

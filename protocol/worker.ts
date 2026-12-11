@@ -127,6 +127,11 @@ export const helloSchema = z.object({
   maxConcurrentRuns: z.int().positive(),
   /** The runs it still holds. The app ends any run it gave this worker that isn't here. */
   runs: z.array(z.string().min(1)),
+  /**
+   * The names of its own MCP servers (`WORKER_SERVERS`), offered to its runs beside the workspace's. Only the names:
+   * a local server's config never leaves its worker. A worker from before them says nothing, which is none.
+   */
+  localServers: z.array(z.string().min(1)).default([]),
 });
 export type Hello = z.infer<typeof helloSchema>;
 

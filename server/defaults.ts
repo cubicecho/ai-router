@@ -87,6 +87,11 @@ export interface ToolsSettings {
   connectTimeoutMs: number;
   /** How long one tool call may take on a server. */
   callTimeoutMs: number;
+  /**
+   * How long a command server's child may go without a call before it is stopped; the next call starts it again. A
+   * url server is never stopped.
+   */
+  commandIdleMs: number;
   /** How long `testServer` waits for a server to connect and list its tools. */
   testTimeoutMs: number;
   /** The largest JSON-RPC body `/mcp/w/<workspace>` reads. */
@@ -99,6 +104,8 @@ export interface ToolsSettings {
 export const TOOLS_DEFAULTS: Readonly<ToolsSettings> = Object.freeze({
   connectTimeoutMs: 15_000,
   callTimeoutMs: 300_000,
+  // 5 minutes.
+  commandIdleMs: 300_000,
   testTimeoutMs: 15_000,
   maxRequestBodyBytes: 4_194_304,
   maxInstructionVariants: 64,
@@ -127,12 +134,18 @@ export interface TaskSettings {
   titleLength: number;
   /** How long an `/agents` chat completion waits for its task to settle before it gives up. The task goes on. */
   chatTimeoutMs: number;
+  /**
+   * How long a task queued again waits for the worker that ran its latest run, while that worker is online, may take
+   * it and is under its limit, before any other worker may take it.
+   */
+  lastWorkerGraceMs: number;
 }
 
 /** The tasks' defaults. */
 export const TASK_DEFAULTS: Readonly<TaskSettings> = Object.freeze({
   titleLength: 80,
   chatTimeoutMs: 600_000,
+  lastWorkerGraceMs: 3000,
 });
 
 /** Root `/mcp`: the agents as tools, and MCP tasks over ai-router's tasks. */

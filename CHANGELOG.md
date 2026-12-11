@@ -1,3 +1,10 @@
+# [0.36.0](https://github.com/cubicecho/ai-router/compare/v0.35.0...v0.36.0) (2026-12-11)
+
+
+### Features
+
+* **models:** /v1 forwards any JSON POST that names a model, and serves GET /models/<id> ([88010e2](https://github.com/cubicecho/ai-router/commit/88010e2cb9f9bf889b7c71cf6d7cc2ee05fcdf0a)), closes [#118](https://github.com/cubicecho/ai-router/issues/118)
+
 # [0.35.0](https://github.com/cubicecho/ai-router/compare/v0.34.0...v0.35.0) (2026-12-11)
 
 

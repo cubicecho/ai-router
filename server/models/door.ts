@@ -5,10 +5,10 @@ import { MODELS_DOOR_DEFAULTS, type ModelsDoorSettings } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import { DoorFailure, refuse } from './failures.ts';
 import { forwardToProvider } from './forward.ts';
-import { findProviderModel, listProviderModels } from './provider-models.ts';
+import { findListedModel, findProviderModel, listProviderModels } from './provider-models.ts';
 
-// The app's /v1: OpenAI's chat completions and model list, for apps. Every model is `<provider>/<model>`, and a call
-// goes straight to its provider.
+// The app's /v1: OpenAI's API, for apps. Every model is `<provider>/<model>`, and any JSON POST that names one (chat
+// completions, embeddings, responses) goes straight to its provider, at the same path under its base URL.
 
 /** Where the models door is mounted. */
 export const MODELS_PATH = '/v1';
@@ -23,8 +23,14 @@ export interface ModelsDoorDeps {
 /** body-parser's error types for a body over the limit, and one that is not JSON. */
 const BodyError = { TooLarge: 'entity.too.large', NotJson: 'entity.parse.failed' } as const;
 
-/** A chat body: a JSON object that names a model. */
-type ChatBody = Record<string, unknown> & { model: string };
+/** A call's body: a JSON object that names a model. */
+type ModelBody = Record<string, unknown> & { model: string };
+
+/** Path segments that would climb out of the provider's base path. */
+const DOT_SEGMENTS = new Set(['.', '..']);
+
+/** Any origin, for reading the query off a request's URL; nothing is fetched from it. */
+const URL_BASE = 'http://door.invalid';
 
 /**
  * Tells whether a parsed body names a model.
@@ -32,7 +38,7 @@ type ChatBody = Record<string, unknown> & { model: string };
  * @param body - The parsed request body.
  * @returns True for a JSON object whose `model` is a string that is not empty.
  */
-function isChatBody(body: unknown): body is ChatBody {
+function isModelBody(body: unknown): body is ModelBody {
   const isObject = typeof body === 'object' && body !== null && !Array.isArray(body);
   return isObject && 'model' in body && typeof body.model === 'string' && body.model !== '';
 }
@@ -75,11 +81,28 @@ function bodyErrorType(error: unknown): unknown {
 }
 
 /**
+ * The provider path a call goes to: the caller's path under `/v1`, each segment encoded again, and its query.
+ *
+ * @param segments - The path's segments after `/v1`, decoded.
+ * @param originalUrl - The caller's URL, for its query.
+ * @returns The path under the provider's base URL; undefined when a segment is `.` or `..`.
+ */
+function providerPath(segments: readonly string[], originalUrl: string): string | undefined {
+  const climbs = segments.some((segment) => DOT_SEGMENTS.has(segment));
+  if (climbs) {
+    return undefined;
+  }
+  const { search } = new URL(originalUrl, URL_BASE);
+  return `${segments.map(encodeURIComponent).join('/')}${search}`;
+}
+
+/**
  * Builds the app's `/v1`, mounted at {@link MODELS_PATH}.
  *
  * @param deps - The database, and the box that opens providers' keys.
  * @param overrides - The door's settings, for a test.
- * @returns The router: `GET /models` and `POST /chat/completions`, with OpenAI's error envelope on every refusal.
+ * @returns The router: `GET /models`, `GET /models/<id>` and every JSON `POST` that names a model, with OpenAI's
+ *   error envelope on every refusal.
  */
 export function createModelsDoor({ db, box }: ModelsDoorDeps, overrides: Partial<ModelsDoorSettings> = {}): Router {
   const { bodyLimit, listTimeoutSeconds } = { ...MODELS_DOOR_DEFAULTS, ...overrides };
@@ -91,9 +114,25 @@ export function createModelsDoor({ db, box }: ModelsDoorDeps, overrides: Partial
     response.json({ object: 'list', data });
   });
 
-  router.post('/chat/completions', express.json({ limit: bodyLimit }), async (request, response) => {
+  router.get('/models/*id', async (request, response) => {
+    const id = request.params.id.join('/');
+    const model = await findListedModel(db, box, id, listTimeoutSeconds);
+    if (model === undefined) {
+      const said = `The model "${id}" is not listed. The models are on GET /v1/models.`;
+      refuse(response, DoorFailure.ModelNotFound, said);
+      return;
+    }
+    response.json(modelObject(model.id, model.ownedBy));
+  });
+
+  router.post('/*path', express.json({ limit: bodyLimit }), async (request, response) => {
+    const path = providerPath(request.params.path, request.originalUrl);
+    if (path === undefined) {
+      refuse(response, DoorFailure.BadRequest, `${request.originalUrl} is not a path /v1 forwards.`);
+      return;
+    }
     const body: unknown = request.body;
-    if (!isChatBody(body)) {
+    if (!isModelBody(body)) {
       const said = 'The body must be a JSON object with a "model" string: <provider>/<model>.';
       refuse(response, DoorFailure.BadRequest, said, 'model');
       return;
@@ -105,11 +144,12 @@ export function createModelsDoor({ db, box }: ModelsDoorDeps, overrides: Partial
       return;
     }
     const callerGone = callerGoneSignal(response);
-    await forwardToProvider({ ...providerModel, body, accept: request.get('accept'), box, callerGone }, response);
+    const accept = request.get('accept');
+    await forwardToProvider({ ...providerModel, path, body, accept, box, callerGone }, response);
   });
 
   router.use((request: Request, response: ExpressResponse) => {
-    const said = `${request.method} ${request.originalUrl} is not served. /v1 serves GET /models and POST /chat/completions.`;
+    const said = `${request.method} ${request.originalUrl} is not served. /v1 serves GET /models, GET /models/<id> and a JSON POST to any provider path.`;
     refuse(response, DoorFailure.NotFound, said);
   });
 

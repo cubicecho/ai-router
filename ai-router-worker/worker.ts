@@ -107,7 +107,15 @@ export function startWorker(config: WorkerConfig, deps: WorkerDeps = {}): Runnin
           command: config.opencode.command,
           settings: { ...OPENCODE_HARNESS_DEFAULTS, ...config.opencode.kept, ...deps.opencodeSettings },
         };
-  const runs = createRunHost({ doors, root: config.root, claude, opencode, onFree: claim, settings });
+  const runs = createRunHost({
+    doors,
+    root: config.root,
+    localServers: config.localServers,
+    claude,
+    opencode,
+    onFree: claim,
+    settings,
+  });
 
   const hello = async (): Promise<string> => {
     const said: Hello = {
@@ -118,6 +126,7 @@ export function startWorker(config: WorkerConfig, deps: WorkerDeps = {}): Runnin
       workspaces: config.workspaces,
       maxConcurrentRuns: config.maxRuns,
       runs: runs.ids(),
+      localServers: config.localServers.map((server) => server.id),
     };
     const answer = await doors.hello(said);
     workerId = answer.workerId;

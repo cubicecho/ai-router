@@ -6,7 +6,7 @@ import type { DB } from '../db/client.ts';
 import { servers } from '../db/tables/servers.ts';
 import { workspaceServers } from '../db/tables/workspace-servers.ts';
 import { workspaces } from '../db/tables/workspaces.ts';
-import { TOOLS_DEFAULTS } from '../defaults.ts';
+import { TOOLS_DEFAULTS, type ToolsSettings } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import { mergeInstructions } from './instructions.ts';
 import { type NamedServer, namespaceResultLinks } from './namespace.ts';
@@ -19,7 +19,10 @@ export interface WorkspaceToolsDeps {
   box: SecretBox;
 }
 
-/** Every workspace's MCP offer, over one pool of connections to the servers, kept open and shared between requests. */
+/**
+ * Every workspace's MCP offer, over one pool of connections to the servers, shared between requests. A command's child
+ * is stopped once it has gone unused for a while, and started again by the next request that needs it.
+ */
 export interface WorkspaceTools {
   /**
    * Finds a workspace.
@@ -74,9 +77,14 @@ function failedResult(error: unknown): CallToolResult {
  * Builds the workspace's tools over a pool of the servers.
  *
  * @param deps - The database, and the box the servers' secrets are sealed with.
+ * @param overrides - Tools settings to use instead of the defaults, such as a short idle time in a test.
  * @returns The workspace tools.
  */
-export function createWorkspaceTools({ db, box }: WorkspaceToolsDeps): WorkspaceTools {
+export function createWorkspaceTools(
+  { db, box }: WorkspaceToolsDeps,
+  overrides: Partial<ToolsSettings> = {},
+): WorkspaceTools {
+  const { connectTimeoutMs, callTimeoutMs, commandIdleMs } = { ...TOOLS_DEFAULTS, ...overrides };
   /**
    * Reads every server as a row to dial. A row that can't be opened is left out, so the rest still work.
    *
@@ -101,12 +109,16 @@ export function createWorkspaceTools({ db, box }: WorkspaceToolsDeps): Workspace
     clientName: CLIENT_NAME,
     clientVersion: version(),
     load,
-    // A server is started when a workspace's /mcp/w/<workspace> first needs it, and then kept for every later request.
+    // A server is started when a workspace's /mcp/w/<workspace> first needs it, and then kept for later requests.
     lazy: true,
+    // The pool's idle clock runs from the start of a use and cuts off a call still running when it fires, so it waits
+    // the longest a call may take as well: a command is stopped only after `commandIdleMs` with nothing running on it.
+    // A url row turns it off (`poolRowOf`).
+    idleTimeoutMs: commandIdleMs + callTimeoutMs,
     childEnv: CHILD_ENV,
     createTransport: exactEnvTransport,
-    connectTimeoutMs: TOOLS_DEFAULTS.connectTimeoutMs,
-    callTimeoutMs: TOOLS_DEFAULTS.callTimeoutMs,
+    connectTimeoutMs,
+    callTimeoutMs,
     log: {
       info: (message) => console.log(`[tools] ${message}`),
       error: (message) => console.error(`[tools] ${message}`),

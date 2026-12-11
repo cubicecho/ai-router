@@ -76,7 +76,11 @@ A server is set up once on the Servers page (or `createServer` over GraphQL) and
 - A command's child gets a short base environment (`PATH`, `HOME` and the like), then its own `env`. It sees none of
   the app's other variables.
 - On shutdown the app ends the endpoint's open exchanges, then closes every server's connection and child.
-- A server is started the first time a workspace's `/mcp/w/<workspace>` needs it, then kept running and shared by every workspace and
+- A server is started the first time a workspace's `/mcp/w/<workspace>` needs it, then shared by every workspace and
   request. A child that crashes is restarted on a later request. Changing a server's row (its url, headers,
   command, args or env) restarts it; deleting it stops it.
+- A `command` server's child is stopped once it has gone unused for `TOOLS_DEFAULTS.commandIdleMs` (5 minutes), and
+  the next request that needs it starts it again; its tools are still listed while it is stopped. The clock runs from
+  the start of the last call and also waits out `callTimeoutMs`, so a call still running is never cut off: a quiet
+  child stops between 5 and 10 minutes after its last use. A `url` server is never stopped.
 - `testServer(id)` over GraphQL connects to the server as saved, lists its tools and hangs up: `{ ok, tools, error }`.

@@ -2,6 +2,8 @@ import { accessSync, constants, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { hostname } from 'node:os';
 import { delimiter, join } from 'node:path';
+import { errorMessage } from '@cubicecho/agent-core';
+import { fromMcpServersJson, type McpServerConfig, validateServers } from '@cubicecho/agent-mcp-pool/servers';
 import { z } from 'zod';
 import { Harness, type OfferedHarness } from '../protocol/worker.ts';
 import {
@@ -10,6 +12,8 @@ import {
   type KeptTerminalSettings,
   WORKER_DEFAULTS,
 } from './defaults.ts';
+import { WORKSPACE_SERVER as CLAUDE_WORKSPACE_SERVER } from './harness/claude-transcript.ts';
+import { WORKSPACE_SERVER as OPENCODE_WORKSPACE_SERVER } from './harness/opencode-server.ts';
 import { workerVersion } from './version.ts';
 
 /** Where a Linux machine keeps its stable id. Mounted read-only into a container, it groups the machine's workers. */
@@ -24,6 +28,8 @@ const DISABLED = '0';
 const PTY_MODULE = 'node-pty';
 /** The permission modes Claude Code takes. */
 const PERMISSION_MODES = ['default', 'manual', 'acceptEdits', 'plan', 'auto', 'dontAsk', 'bypassPermissions'] as const;
+/** The names the workspace's own server has in the `claude` and `opencode` harnesses, which no local server may take. */
+const RESERVED_SERVER_NAMES: readonly string[] = [CLAUDE_WORKSPACE_SERVER, OPENCODE_WORKSPACE_SERVER];
 
 /** What the worker runs with, read from its environment. */
 export interface WorkerConfig {
@@ -51,6 +57,12 @@ export interface WorkerConfig {
    * `WORKER_OPENCODE_IDLE_CLOSE_MS` and `WORKER_OPENCODE_MAX_KEPT_SESSIONS`.
    */
   opencode: OpenCodeConfig | null;
+  /**
+   * The worker's own MCP servers, offered to its runs beside the workspace's: the enabled ones of the `mcpServers`
+   * file `WORKER_SERVERS` names, with `${WORKER_ROOT}` filled in. Empty when it is unset. Only their names leave the
+   * worker, in its hello.
+   */
+  localServers: McpServerConfig[];
   /** The worker's version, said in its hello. */
   version: string;
 }
@@ -83,8 +95,8 @@ export class WorkerConfigError extends Error {
  *
  * @param env - The environment.
  * @returns The config.
- * @throws {WorkerConfigError} When `AI_ROUTER_URL` is missing or not a URL, or a number it reads is not a whole number
- * above 0.
+ * @throws {WorkerConfigError} When `AI_ROUTER_URL` is missing or not a URL, a number it reads is not a whole number
+ * above 0, or the `WORKER_SERVERS` file can't be read or holds a server that can't be run.
  */
 export function readWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
   const appUrl = readAppUrl(env.AI_ROUTER_URL);
@@ -99,16 +111,18 @@ export function readWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
     // Any model: opencode calls the router's `/v1`, as agent-core does.
     harnesses.push({ name: Harness.OpenCode, models: [] });
   }
+  const root = nonEmpty(env.WORKER_ROOT) ?? process.cwd();
   return {
     appUrl,
     name: nonEmpty(env.WORKER_NAME) ?? host,
     machine: nonEmpty(env.WORKER_MACHINE) ?? readMachineId() ?? host,
     workspaces: readWorkspaces(env.WORKER_WORKSPACES),
     maxRuns: readCount('WORKER_MAX_RUNS', env.WORKER_MAX_RUNS, WORKER_DEFAULTS.maxRuns),
-    root: nonEmpty(env.WORKER_ROOT) ?? process.cwd(),
+    root,
     harnesses,
     claude,
     opencode,
+    localServers: readLocalServers(env.WORKER_SERVERS, root),
     version: workerVersion(),
   };
 }
@@ -218,6 +232,47 @@ function readWorkspaces(value: string | undefined): string[] | null {
     .map((workspace) => workspace.trim())
     .filter((workspace) => workspace !== '');
   return workspaces.length === 0 ? null : workspaces;
+}
+
+/**
+ * Reads the worker's own MCP servers from the file `WORKER_SERVERS` names.
+ *
+ * @param path - Its value: the path of a JSON file in the `mcpServers` shape Claude Code and most server READMEs use.
+ * @param root - The worker's root, put in for `${WORKER_ROOT}`. No other variable is filled in.
+ * @returns The enabled servers, or none when it is unset.
+ * @throws {WorkerConfigError} When the file can't be read or parsed, a server can't be run as written, or one has a
+ * name the workspace's own server has.
+ */
+export function readLocalServers(path: string | undefined, root: string): McpServerConfig[] {
+  const file = nonEmpty(path);
+  if (file === undefined) {
+    return [];
+  }
+  const rows = parseServersFile(file, root);
+  const reserved = rows
+    .filter((row) => RESERVED_SERVER_NAMES.includes(row.id))
+    .map((row) => `${row.id}: the workspace's own server has that name; give it another`);
+  const problems = [...validateServers(rows), ...reserved];
+  if (problems.length > 0) {
+    throw new WorkerConfigError(`Fix the servers in ${file} (WORKER_SERVERS): ${problems.join('; ')}.`);
+  }
+  return rows.filter((row) => row.enabled);
+}
+
+/**
+ * Reads and parses the `WORKER_SERVERS` file.
+ *
+ * @param file - Its path.
+ * @param root - What `${WORKER_ROOT}` stands for.
+ * @returns Its servers, enabled or not.
+ * @throws {WorkerConfigError} When it can't be read, is not JSON, or holds no server.
+ */
+function parseServersFile(file: string, root: string): McpServerConfig[] {
+  try {
+    return fromMcpServersJson(readFileSync(file, 'utf8'), { env: { WORKER_ROOT: root } });
+  } catch (error) {
+    throw new WorkerConfigError(`Set WORKER_SERVERS to an mcpServers JSON file: ${file}: ${errorMessage(error)}`);
+  }
 }
 
 /**

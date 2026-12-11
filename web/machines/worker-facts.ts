@@ -61,6 +61,19 @@ export function workspacesOf(value: unknown): string[] | null {
   return value.filter((slug): slug is string => typeof slug === 'string');
 }
 
+/**
+ * Reads a worker's `localServers` column.
+ *
+ * @param value - The JSON the worker said: the names of its own MCP servers.
+ * @returns The names; anything else is left out.
+ */
+export function localServersOf(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.filter((name): name is string => typeof name === 'string');
+}
+
 /** The ways to start a worker that the Machines page shows. */
 export interface WorkerCommands {
   /** From an ai-router checkout. */

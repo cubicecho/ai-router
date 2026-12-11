@@ -64,7 +64,7 @@ model router and the MCP router, turn agents off.
 | `/` | The web app. |
 | `/graphql` | The GraphQL API the web app uses: workspaces, providers, servers, runners, machines and workers; tasks and runs read-only. |
 | `/healthz` | `{ ok, version }`; 503 when Postgres doesn't answer. |
-| `/v1` | OpenAI-compatible: every provider's models as `<provider>/<model>`. See [`_agents/docs/models.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/models.md). |
+| `/v1` | OpenAI-compatible: every provider's models as `<provider>/<model>`, on `/models` and any JSON `POST` that names one (chat completions, embeddings, responses). See [`_agents/docs/models.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/models.md). |
 | `/mcp/w/<workspace>` | MCP: a workspace's servers' tools, prompts and resources. See [`_agents/docs/tools.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/tools.md). |
 | `/agents` | OpenAI-compatible agents (`<workspace>/<runner>`): each call is a task run on a worker, streamed with its run events. See [`_agents/docs/agents.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/agents.md). |
 | `/mcp` | MCP: `list_agents` and `run_agent`, with MCP's Tasks extension for clients that declare it. See [`_agents/docs/mcp.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/mcp.md). |

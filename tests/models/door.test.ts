@@ -1,4 +1,4 @@
-import { createServer, type Server } from 'node:http';
+import { createServer, request as httpRequest, type Server } from 'node:http';
 import { HttpStatus } from '@cubicecho/server-kit/http';
 import express from 'express';
 import { providers } from '../../server/db/tables/providers.ts';
@@ -25,16 +25,44 @@ describe('the models door, /v1', () => {
   let base: string;
 
   /**
+   * Posts a call to the door.
+   *
+   * @param path - The path under `/v1`.
+   * @param body - The body.
+   * @returns The response.
+   */
+  const post = (path: string, body: unknown): Promise<Response> =>
+    fetch(`${base}/v1/${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  /**
    * Posts a chat call to the door.
    *
    * @param body - The body.
    * @returns The response.
    */
-  const chat = (body: unknown): Promise<Response> =>
-    fetch(`${base}/v1/chat/completions`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
+  const chat = (body: unknown): Promise<Response> => post('chat/completions', body);
+
+  /**
+   * Posts to the door with the path written as it is, dot segments and all, which fetch would resolve away.
+   *
+   * @param rawPath - The request target, such as `/v1/../models`.
+   * @returns The status the door answered with.
+   */
+  const postRaw = (rawPath: string): Promise<number | undefined> =>
+    new Promise((resolve, reject) => {
+      const { hostname, port } = new URL(base);
+      const headers = { 'content-type': 'application/json' };
+      const sent = httpRequest({ hostname, port, path: rawPath, method: 'POST', headers });
+      sent.on('response', (answer) => {
+        answer.resume();
+        resolve(answer.statusCode);
+      });
+      sent.on('error', reject);
+      sent.end(JSON.stringify({ model: 'ollama/qwen3:32b' }));
     });
 
   beforeAll(async () => {
@@ -100,6 +128,7 @@ describe('the models door, /v1', () => {
     expect(response.headers.get('x-provider-secret')).toBeNull();
     expect(provider.calls).toEqual([
       {
+        path: '/v1/chat/completions',
         authorization: `Bearer ${FAKE_PROVIDER_KEY}`,
         body: { model: 'qwen3:32b', messages: [{ role: 'user', content: 'hi' }] },
       },
@@ -138,8 +167,68 @@ describe('the models door, /v1', () => {
     expect(await response.json()).toMatchObject({ error: { code: 'invalid_request', param: 'model' } });
   });
 
+  it.each([
+    ['embeddings', { model: 'ollama/nomic-embed-text', input: 'hi' }],
+    ['responses', { model: 'ollama/qwen3:32b', input: 'hi' }],
+    ['completions', { model: 'ollama/qwen3:32b', prompt: 'hi' }],
+  ])('forwards POST /v1/%s to the same path at the provider, with the bare model', async (path, body) => {
+    const response = await post(path, body);
+    expect(response.status).toBe(HttpStatus.Ok);
+    expect(response.headers.get('x-ratelimit-remaining-requests')).toBe('8');
+    const bareModel = body.model.slice('ollama/'.length);
+    expect(await response.json()).toEqual({ object: 'echo', path: `/v1/${path}`, model: bareModel });
+    expect(provider.calls).toEqual([
+      { path: `/v1/${path}`, authorization: `Bearer ${FAKE_PROVIDER_KEY}`, body: { ...body, model: bareModel } },
+    ]);
+  });
+
+  it('passes the query on with the path', async () => {
+    const response = await post('responses?api-version=2', { model: 'ollama/qwen3:32b' });
+    expect(response.status).toBe(HttpStatus.Ok);
+    expect(provider.calls[0]?.path).toBe('/v1/responses?api-version=2');
+  });
+
+  it('refuses a body with no model on any path', async () => {
+    const response = await post('embeddings', { input: 'hi' });
+    expect(response.status).toBe(HttpStatus.BadRequest);
+    expect(await response.json()).toMatchObject({ error: { code: 'invalid_request', param: 'model' } });
+    expect(provider.calls).toEqual([]);
+  });
+
+  it.each([
+    ['a dot-dot segment', '/v1/../models'],
+    ['dot-dot segments past the base path', '/v1/a/../../secret'],
+    ['an encoded dot-dot segment', '/v1/%2e%2e/secret'],
+    ['a dot segment', '/v1/./embeddings'],
+  ])('refuses %s, and calls no provider', async (_case, rawPath) => {
+    expect(await postRaw(rawPath)).toBe(HttpStatus.BadRequest);
+    expect(provider.calls).toEqual([]);
+  });
+
+  it('keeps an encoded slash inside its segment', async () => {
+    const response = await post('a%2F..%2F..%2Fsecret', { model: 'ollama/qwen3:32b' });
+    expect(response.status).toBe(HttpStatus.Ok);
+    expect(provider.calls[0]?.path).toBe('/v1/a%2F..%2F..%2Fsecret');
+  });
+
+  it('answers one model in OpenAI shape', async () => {
+    const response = await fetch(`${base}/v1/models/ollama/qwen3:32b`);
+    expect(response.status).toBe(HttpStatus.Ok);
+    expect(await response.json()).toEqual({ id: 'ollama/qwen3:32b', object: 'model', created: 0, owned_by: 'ollama' });
+  });
+
+  it.each([
+    ['a model the provider does not list', 'ollama/nope'],
+    ['an unknown provider', 'lab/qwen3:32b'],
+    ['a bare name', 'qwen3:32b'],
+  ])('answers model_not_found for %s on GET /v1/models/<id>', async (_case, id) => {
+    const response = await fetch(`${base}/v1/models/${id}`);
+    expect(response.status).toBe(HttpStatus.NotFound);
+    expect(await response.json()).toMatchObject({ error: { code: 'model_not_found' } });
+  });
+
   it('answers 404 in OpenAI words for a path it does not serve', async () => {
-    const response = await fetch(`${base}/v1/embeddings`, { method: 'POST' });
+    const response = await fetch(`${base}/v1/embeddings`);
     expect(response.status).toBe(HttpStatus.NotFound);
     expect(await response.json()).toMatchObject({ error: { code: 'not_found' } });
   });

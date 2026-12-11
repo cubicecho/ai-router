@@ -26,7 +26,7 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 | **Message** | One entry of a task's conversation, numbered from 1, in OpenAI chat's shape, with a role (`system`, `user`, `assistant`, `tool`). One a run's finish stored (its answer, tool calls, the steering it took) is linked to that run; any other is a **prompt**, sent by a person or an app while no run held the task. | `task_messages` (`run_id`) |
 | **Run** | One pickup of a task by a worker, from its claim to the end of that turn, with its events, usage, worker and harness. It knows the last message it was handed at its claim (`handed_seq`), so each prompt is told before the first run handed it. Status `running` → `completed` / `needs_you` / `failed` / `cancelled`. It is **open** while `ended_at` is null. | `runs`, `run_events`; `server/runs/` |
 | **Run event** | One event of a run, as agent-core shapes it (its `kind`, such as `output`, `thinking`, `tool-call`, `tool-result`, kept as text), numbered by the app. | `run_events` |
-| **Worker** | A program on a machine that dials in, says which workspaces, harnesses and models it serves, and claims queued tasks. The package is `@cubicecho/ai-router-worker` in `ai-router-worker/`. Online while its channel is open. | `workers`; `server/workers/` |
+| **Worker** | A program on a machine that dials in, says which workspaces, harnesses and models it serves, and claims queued tasks. It may have MCP servers of its own (`WORKER_SERVERS`, such as git or its files), whose tools its runs get beside the workspace's; it says only their names. The package is `@cubicecho/ai-router-worker` in `ai-router-worker/`. Online while its channel is open. | `workers`; `server/workers/` |
 | **Channel** | A worker's open SSE stream from the app: `wake`, `input`, `keys`, `resize`, `cancel`, `release`. Kept in memory. | `server/workers/registry.ts` |
 | **MCP task** | A root `/mcp` `run_agent` call followed through MCP's Tasks extension (`io.modelcontextprotocol/tasks`): the task from the message the call gave it, id `<task>.<n>`, its status mapped from the task's runs. Read from stored rows, so it outlives a restart. | `server/agent-tools/` |
 | **Live bus** | What changed, in this process: tasks by workspace, run events by task, presence. The `/agents` streams and `run_agent`'s waits hear it. | `server/tasks/live.ts` |
@@ -70,9 +70,18 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   Code exited (its task was closed or stopped, it waited past the worker's idle close, the worker's cap of kept
   sessions pushed it out, or the worker stopped), after 2 hours with no output, or when the app stops. Its followers
   are ended then, and the task is published when it opens or closes.
+- **A task queued again:** its last worker (the one that ran its latest run on its runner's harness) is woken alone and
+  is the only one that may claim it for `TASK_DEFAULTS.lastWorkerGraceMs` (3 s), while it is online, may take the task
+  and is under its limit; then every worker of the workspace is woken. A task with no last worker to wait for wakes
+  every worker at once, the least busy first. See [`docs/tasks.md`](docs/tasks.md).
 - **A `claude` or `opencode` task's session:** lives on the worker that ran the task's latest run on that harness.
   While that worker is online the task's runs go only to it; once it is offline another worker may take the task, with
   no session.
+- **A server's connection:** opened the first time a workspace's `/mcp/w/<workspace>` needs it, then shared by every
+  workspace and request. A `command` server's child is stopped once nothing has used it for
+  `TOOLS_DEFAULTS.commandIdleMs` (5 minutes) plus the longest a call may take, and started again by the next request
+  that needs it; a `url` server stays connected. A child that crashes starts again on a later request; changing the
+  row restarts it, deleting it stops it, and the app's shutdown closes every one.
 - **A provider's key / a server's env and headers:** written only through `setProviderApiKey`, `setServerEnv`,
   `setServerHeaders`, sealed before they are stored; read back only as `hasApiKey`, `envNames`, `headerNames`. A
   server's write names every entry it leaves: each with a new value, or `keep` for the value stored under that name
@@ -84,6 +93,8 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   is open (`setFeatures` refuses; it never stops runs itself).
 - The `settings` row is never served: `app.features` reads only its switches.
 - A sealed value is never served, logged or sent to a worker. A provider's key is opened only to call that provider.
+- A worker's own servers never reach the app beyond their names: their commands, URLs, env and headers stay in its
+  `WORKER_SERVERS` file. In `agent-core` runs a workspace tool wins a name clash with a local one.
 - A workspace's slug is unique and made of lower-case letters, digits and dashes.
 - A task runs only on its own runner. Once that runner is taken off its workspace, the task takes no message and no
   retry.
@@ -98,6 +109,9 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 - **One claim per task:** a task is claimed in one transaction (`FOR UPDATE SKIP LOCKED`) that makes its run and sets
   it `running`, so two workers never take one task.
 - A worker holds at most `max_concurrent_runs` open runs.
+- Placement never delays a task with no last worker to wait for, and a last worker that is offline, full or can't take
+  the task holds it back from no one. The claim's filter (`server/tasks/placement.ts`) is what keeps a task for its last
+  worker; the wake only follows it.
 - A task goes back to the queue after its worker went away at most once (`retries`); the next time it fails.
 - A finish only moves its task when the run was still `running`; a stopped run's finish leaves the task as it is.
 - A worker name is one worker id, and a machine name one machine id, for as long as their rows live.

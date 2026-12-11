@@ -4,8 +4,9 @@ The program that runs ai-router's tasks on your machines. It dials in to the app
 serves, claims queued tasks while it has room, and runs each one as a child process, so a crash or a cancel ends only
 that run. It reports each run's events as they happen and how the run ended.
 
-A run never holds a provider key or an MCP server's config. It calls models at the app's `/v1` and tools at the
-workspace's own `/mcp/w/<workspace>`, so models and tools are set up once, on the app.
+A run never holds a provider key or an MCP server's config from the app. It calls models at the app's `/v1` and tools
+at the workspace's own `/mcp/w/<workspace>`, so models and tools are set up once, on the app. A worker may also have
+[MCP servers of its own](#its-own-mcp-servers), such as git or the files on its machine, which never leave it.
 
 There is no auth yet: run workers only on a network you trust. The protocol it speaks is
 [`protocol/worker.ts`](https://github.com/cubicecho/ai-router/blob/main/protocol/worker.ts), described in
@@ -31,6 +32,7 @@ It stops cleanly on SIGTERM or SIGINT: it kills its runs' children and finishes 
 | `WORKER_WORKSPACES` | any workspace | The workspace slugs it serves, comma-separated. |
 | `WORKER_MAX_RUNS` | `1` | The most runs at once. |
 | `WORKER_ROOT` | the current directory | The working directory of every run. |
+| `WORKER_SERVERS` | none | A JSON file of the worker's [own MCP servers](#its-own-mcp-servers), offered to its runs beside the workspace's. |
 | `WORKER_ENABLE_CLAUDE` | on | `0` stops the worker offering the `claude` harness. It is offered only when `claude` is on `PATH` and `node-pty` is installed. |
 | `WORKER_CLAUDE_PERMISSION_MODE` | `acceptEdits` | Claude Code's `--permission-mode` for `claude` runs: `acceptEdits`, `manual` (or `default`), `plan`, `auto`, `dontAsk` or `bypassPermissions`. |
 | `WORKER_CLAUDE_IDLE_CLOSE_MS` | `3600000` (1 hour) | How long Claude Code is kept open after a run for the task's next one, in milliseconds. Keys from an attached person start the wait again. |
@@ -42,6 +44,41 @@ It stops cleanly on SIGTERM or SIGINT: it kills its runs' children and finishes 
 The `agent-core` harness is always offered, with any model the workspace offers. The `claude` harness is offered with
 the models `sonnet`, `opus` and `haiku`, passed to Claude Code as `--model`. The `opencode` harness, a spike, is offered
 with any model, like `agent-core`.
+
+## Its own MCP servers
+
+Some tools belong to a machine, not to a workspace: git on the checkout the runs work in, or the files under
+`WORKER_ROOT`. Name a JSON file in `WORKER_SERVERS`, in the `mcpServers` shape Claude Code, Claude Desktop and most
+server READMEs use: a command server with `command`, `args` and `env`, or an HTTP one with `url` and `headers`.
+[`servers.example.json`](servers.example.json) has git, the filesystem, and a disabled HTTP server:
+
+```sh
+WORKER_SERVERS=./servers.json WORKER_ROOT=/srv/work AI_ROUTER_URL=http://ai-router.lan:3000 npm run ai-router-worker
+```
+
+- **`${WORKER_ROOT}`** in the file is replaced with the worker's root. No other variable is: write a token into the
+  file itself, and keep the file to yourself.
+- **`"disabled": true`** leaves a server out.
+- **The names `ai-router` and `workspace` are taken** by the workspace's own server in the `claude` and `opencode`
+  harnesses. A file that uses one, can't be read, or holds a server that can't be run stops the worker at start, with
+  what to fix.
+- **Only the names leave the worker.** Its hello says them, so the Machines page lists them; the commands, URLs, env
+  and headers stay on the machine.
+
+**In each harness:**
+
+- **`agent-core`:** the run's child starts the servers with agent-mcp-pool and offers their tools beside the
+  workspace's, named `<server>__<tool>` as the workspace's are. A command server gets a short base environment
+  (`PATH`, `HOME` and the like) under its own `env`, nothing else of the worker's. A server that fails to connect is
+  left out with a warning, and the run goes on. **When a local tool has the name of a workspace tool, the workspace's
+  wins** and the local one is left out with a warning, so a workspace's tool means the same on every worker.
+- **`claude`:** each server goes in `--mcp-config` beside the workspace's door, and its tools are allowed
+  (`--allowedTools mcp__<server>`). Claude Code starts a command server itself, with its own environment under the
+  server's `env`. The run's timeline names their tools `<server>__<tool>`, as `agent-core` does.
+- **`opencode`:** each server goes in the task's `opencode.jsonc` (`local` or `remote`), and the server's config allows
+  its tools (`<server>_*`). opencode starts a command server itself, and names its tools `<server>_<tool>`.
+
+There, each server is an MCP server of its own beside the workspace's, so their tools can't clash.
 
 ## The `claude` harness
 

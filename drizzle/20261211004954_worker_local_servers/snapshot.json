@@ -1,0 +1,48 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "922b1742-2f72-4686-ac27-f8e2af6a4a11",
+  "prevIds": [
+    "e6784850-704f-4180-9890-0f6d68adb7c7",
+    "b3ec168a-e9b4-4b3f-833c-0cad1e5a5000"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "workers",
+        "local_servers"
+      ],
+      "writes": [
+        "s|col|public.workers.local_servers",
+        "n|col|public.workers.local_servers",
+        "e|col|public.workers.local_servers"
+      ],
+      "reads": [
+        "n|tbl|public.workers",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workers",
+        "name": "local_servers",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'[]'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

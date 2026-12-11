@@ -33,9 +33,13 @@ services:
     environment:
       <<: *worker-env
       WORKER_NAME: ${WORKER_NAME_PREFIX:-worker}-1
+      # The worker's own MCP servers (git, its files), offered beside the workspace's tools. Copy
+      # ai-router-worker/servers.example.json to ./worker-servers.json, then uncomment this and its volume below.
+      # WORKER_SERVERS: /config/servers.json
     volumes:
       - /etc/machine-id:/etc/machine-id:ro
       - worker-1-work:/work
+      # - ./worker-servers.json:/config/servers.json:ro
     cpus: 2
     mem_limit: 2g
     pids_limit: 512

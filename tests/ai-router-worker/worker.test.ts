@@ -37,6 +37,7 @@ function start(): RunningWorker {
     harnesses: [{ name: Harness.AgentCore, models: [] }],
     claude: null,
     opencode: null,
+    localServers: [],
     version: '0.0.0-test',
   };
   worker = startWorker(config, { settings: SETTINGS });

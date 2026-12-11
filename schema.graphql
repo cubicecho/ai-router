@@ -2623,6 +2623,7 @@ type Worker {
     where: WorkspaceFilters
   ): [Workspace!]!
   listedInWorkspacesAggregate(where: WorkspaceFilters): WorkspaceAggregate!
+  localServers: JSON!
   machine(where: MachineFilters): Machine
   machineId: UUID!
   maxConcurrentRuns: Int!
@@ -2692,6 +2693,7 @@ type WorkerCountNonNullAggregate {
   harnesses: Int!
   id: Int!
   lastSeenAt: Int!
+  localServers: Int!
   machineId: Int!
   maxConcurrentRuns: Int!
   name: Int!
@@ -2705,6 +2707,7 @@ input WorkerCountNonNullHaving {
   harnesses: AggregateNumberFilter
   id: AggregateNumberFilter
   lastSeenAt: AggregateNumberFilter
+  localServers: AggregateNumberFilter
   machineId: AggregateNumberFilter
   maxConcurrentRuns: AggregateNumberFilter
   name: AggregateNumberFilter
@@ -2739,6 +2742,7 @@ input WorkerFilters {
   id: IdFilter
   lastSeenAt: DateTimeFilter
   listedInWorkspaces: WorkspaceListRelationFilter
+  localServers: JSONFilter
 
   """Matches rows whose machine matches these filters"""
   machine: MachineFilters

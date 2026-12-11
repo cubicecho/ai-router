@@ -3,8 +3,10 @@
  *
  * @remarks
  * Run with `fork`. It hears `start` and `input` over IPC, and answers with its events and one `finish`. Models are the
- * workspace's own (`assignment.modelsUrl`), and tools are the workspace's MCP door (`assignment.mcpUrl`).
+ * workspace's own (`assignment.modelsUrl`), and tools are the workspace's MCP door (`assignment.mcpUrl`) and the
+ * worker's own servers, which the worker hands over in `start`.
  */
+
 import {
   errorMessage,
   failedRun,
@@ -13,11 +15,13 @@ import {
   type RunEventInput,
   runAgentLoop,
 } from '@cubicecho/agent-core';
+import type { McpServerConfig } from '@cubicecho/agent-mcp-pool';
 import { type Assignment, type ChatMessage, type RunFinish, RunOutcome, type RunUsage } from '../../protocol/worker.ts';
 import { AGENT_CORE_HARNESS_DEFAULTS } from '../defaults.ts';
 import { workerVersion } from '../version.ts';
 import { type FromChild, FromChildType, ToChildType, toChildSchema } from './ipc.ts';
-import { connectWorkspaceTools, type WorkspaceTools } from './workspace-tools.ts';
+import { connectLocalTools, joinTools } from './local-tools.ts';
+import { connectWorkspaceTools, type OnQuestion, type ToolSet } from './workspace-tools.ts';
 
 /** Why the loop was stopped when a server asked a person something. */
 const ASKED_A_PERSON = 'a tool asked a person';
@@ -89,29 +93,29 @@ function addUsage(a: RunUsage | undefined, b: LoopUsage): RunUsage {
  * Runs an assignment to its end.
  *
  * @param assignment - What to run.
+ * @param localServers - The worker's own servers.
  * @returns How it ended. Never rejects.
  *
  * @remarks
  * Steering text that arrives after the loop answered starts another exchange in the same run, on the same transcript.
  */
-async function execute(assignment: Assignment): Promise<RunFinish> {
+async function execute(assignment: Assignment, localServers: McpServerConfig[]): Promise<RunFinish> {
   const stopping = new AbortController();
   let question: string | undefined;
-  let workspaceTools: WorkspaceTools;
+  const onQuestion: OnQuestion = (params) => {
+    question ??= params.message;
+    stopping.abort(new Error(ASKED_A_PERSON));
+    return CANCELLED_QUESTION;
+  };
+  const connecting = { version: workerVersion(), timeoutMs: mcpConnectTimeoutMs, onQuestion };
+  let workspaceTools: ToolSet;
   try {
-    workspaceTools = await connectWorkspaceTools(assignment.mcpUrl, {
-      version: workerVersion(),
-      timeoutMs: mcpConnectTimeoutMs,
-      onQuestion: (params) => {
-        question ??= params.message;
-        stopping.abort(new Error(ASKED_A_PERSON));
-        return CANCELLED_QUESTION;
-      },
-    });
+    workspaceTools = await connectWorkspaceTools(assignment.mcpUrl, connecting);
   } catch (error) {
     const reason = `could not reach the workspace's tools at ${assignment.mcpUrl}: ${errorMessage(error)}`;
     return { outcome: RunOutcome.Failed, error: reason, messages: [] };
   }
+  const tools = joinTools(workspaceTools, await connectLocalTools(localServers, connecting));
   const given = assignment.messages.length;
   let messages: ChatMessage[] = assignment.messages;
   let usage: RunUsage | undefined;
@@ -129,8 +133,8 @@ async function execute(assignment: Assignment): Promise<RunFinish> {
         },
         ...(assignment.systemPrompt === null ? {} : { systemPrompt: assignment.systemPrompt }),
         messages,
-        tools: workspaceTools.tools,
-        dispatch: (call, signal) => workspaceTools.call(call.name, call.args, signal),
+        tools: tools.tools,
+        dispatch: (call, signal) => tools.call(call.name, call.args, signal),
         takeInput,
         signal: stopping.signal,
         session: assignment.runId,
@@ -154,7 +158,7 @@ async function execute(assignment: Assignment): Promise<RunFinish> {
     }
     return { outcome: RunOutcome.Failed, error: errorMessage(error), messages: added, ...withUsage };
   } finally {
-    await workspaceTools.close();
+    await tools.close();
   }
 }
 
@@ -162,9 +166,10 @@ async function execute(assignment: Assignment): Promise<RunFinish> {
  * Runs the assignment, reports how it ended, and exits.
  *
  * @param assignment - What to run.
+ * @param localServers - The worker's own servers.
  */
-async function start(assignment: Assignment): Promise<void> {
-  const finish = await execute(assignment);
+async function start(assignment: Assignment, localServers: McpServerConfig[]): Promise<void> {
+  const finish = await execute(assignment, localServers);
   await tell({ type: FromChildType.Finish, finish });
   process.exit(0);
 }
@@ -184,7 +189,7 @@ process.on('message', (raw: unknown) => {
     return;
   }
   isStarted = true;
-  void start(message.assignment);
+  void start(message.assignment, message.localServers);
 });
 
 // The worker went away: nothing would hear this run's end.

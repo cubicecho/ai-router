@@ -7,6 +7,7 @@
  * doesn't recognise is skipped, so a change in them loses detail, never the run.
  */
 import { type RunEventInput, RunEventKind } from '@cubicecho/agent-core';
+import type { McpServerConfig } from '@cubicecho/agent-mcp-pool/servers';
 import type { Assignment, ChatMessage, RunUsage } from '../../protocol/worker.ts';
 import type { OpenCodeEvent } from './opencode-server.ts';
 import { PROVIDER_ID, RUN_AGENT, WORKSPACE_SERVER } from './opencode-server.ts';
@@ -92,13 +93,39 @@ function toolText(content: unknown[]): string {
 }
 
 /**
- * A task's `opencode.jsonc`: the router's `/v1` as a provider with the runner's model, the workspace's MCP door, and
- * the run agent with the run's system prompt (no `system` when it has none; the system plugin then sends none).
+ * One of the worker's own servers as opencode's config takes it. opencode starts a command server itself, with its
+ * own environment under the server's `env`.
+ *
+ * @param server - The server, as the worker read it.
+ * @returns Its entry.
+ */
+function openCodeServerOf(server: McpServerConfig): object {
+  if (server.transport === 'http') {
+    return { type: 'remote', url: server.url, headers: server.headers ?? {}, codemode: false };
+  }
+  return {
+    type: 'local',
+    command: [server.command, ...(server.args ?? [])],
+    environment: server.env ?? {},
+    ...(server.cwd == null ? {} : { cwd: server.cwd }),
+    codemode: false,
+  };
+}
+
+/**
+ * A task's `opencode.jsonc`: the router's `/v1` as a provider with the runner's model, the workspace's MCP door and
+ * the worker's own servers, and the run agent with the run's system prompt (no `system` when it has none; the system
+ * plugin then sends none).
  *
  * @param assignment - The run.
+ * @param localServers - The worker's own servers.
  * @returns The config.
  */
-export function taskConfig(assignment: Pick<Assignment, 'model' | 'modelsUrl' | 'mcpUrl' | 'systemPrompt'>): object {
+export function taskConfig(
+  assignment: Pick<Assignment, 'model' | 'modelsUrl' | 'mcpUrl' | 'systemPrompt'>,
+  localServers: readonly McpServerConfig[],
+): object {
+  const local = localServers.map((server) => [server.id, openCodeServerOf(server)]);
   const system = assignment.systemPrompt ?? '';
   return {
     default_agent: RUN_AGENT,
@@ -111,7 +138,12 @@ export function taskConfig(assignment: Pick<Assignment, 'model' | 'modelsUrl' | 
         models: { [assignment.model]: { name: assignment.model } },
       },
     },
-    mcp: { servers: { [WORKSPACE_SERVER]: { type: 'remote', url: assignment.mcpUrl, codemode: false } } },
+    mcp: {
+      servers: {
+        [WORKSPACE_SERVER]: { type: 'remote', url: assignment.mcpUrl, codemode: false },
+        ...Object.fromEntries(local),
+      },
+    },
   };
 }
 

@@ -1,5 +1,5 @@
 import { asc, eq, sql } from 'drizzle-orm';
-import { ChannelMessageType, Harness, RunError, RunOutcome } from '../../protocol/worker.ts';
+import { ChannelMessageType, Harness, RunError, RunOutcome, WORKER_DOORS } from '../../protocol/worker.ts';
 import { machines } from '../../server/db/tables/machines.ts';
 import { runEvents } from '../../server/db/tables/run-events.ts';
 import { runs } from '../../server/db/tables/runs.ts';
@@ -13,9 +13,18 @@ import { RunStatus } from '../../server/runs/vocabulary.ts';
 import { createTaskRuntime } from '../../server/tasks/runtime.ts';
 import { closeTask, retryTask, sendToTask, startTask, stopTask } from '../../server/tasks/service.ts';
 import { TaskStatus } from '../../server/tasks/vocabulary.ts';
-import { wakeWorkers } from '../../server/tasks/wake.ts';
+import { wakeForTask } from '../../server/tasks/wake.ts';
 import { closeTestDb, createTestDb, resetTestDb, type TestDb } from '../helpers.ts';
-import { type FakeWorker, helloWorker, seedRunner, seedWorkspace, startTestApp, type TestApp } from './fixtures.ts';
+import {
+  type FakeWorker,
+  helloOf,
+  helloWorker,
+  post,
+  seedRunner,
+  seedWorkspace,
+  startTestApp,
+  type TestApp,
+} from './fixtures.ts';
 
 let db: TestDb;
 let app: TestApp;
@@ -174,6 +183,17 @@ describe('a task, start to finish', () => {
     const [row] = await db.select().from(workers).where(eq(workers.id, first.workerId));
     expect(row?.maxConcurrentRuns).toBe(3);
   });
+
+  it("keeps the names of the worker's own servers, and none for a worker that says nothing of them", async () => {
+    const { workerId } = await helloWorker(app, { name: 'local', localServers: ['git', 'files'] });
+    const [row] = await db.select().from(workers).where(eq(workers.id, workerId));
+    expect(row?.localServers).toEqual(['git', 'files']);
+    const { localServers: _said, ...older } = helloOf({ name: 'older' });
+    const answer = await post(`${app.base}${WORKER_DOORS.hello()}`, older);
+    const { workerId: olderId } = (await answer.json()) as { workerId: string };
+    const [olderRow] = await db.select().from(workers).where(eq(workers.id, olderId));
+    expect(olderRow?.localServers).toEqual([]);
+  });
 });
 
 describe('which worker may claim a task', () => {
@@ -326,13 +346,12 @@ describe.each([
     return { holder, other, taskId: task.id, runId: first.runId, workspaceId };
   }
 
-  it('goes back to the worker holding it while that worker is online, which is woken first', async () => {
+  it('goes back to the worker holding it while that worker is online, which is woken alone', async () => {
     const { holder, other, taskId, workspaceId } = await ranOnce();
     await sendToTask(app.tasks, taskId, 'next');
+    expect(await wakeForTask(app.tasks, { id: taskId, workspaceId })).toEqual([holder.workerId]);
     expect(await other.claim()).toBeUndefined();
     expect(await holder.claim()).toMatchObject({ taskId, harnessSession: SESSION });
-    expect(await wakeWorkers(app.tasks, workspaceId, holder.workerId)).toEqual([holder.workerId, other.workerId]);
-    expect(await wakeWorkers(app.tasks, workspaceId, other.workerId)).toEqual([other.workerId, holder.workerId]);
   });
 
   it('goes to another worker with no session once the holder is offline', async () => {
