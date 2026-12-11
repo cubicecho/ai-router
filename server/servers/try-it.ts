@@ -6,13 +6,14 @@ import { servers } from '../db/tables/servers.ts';
 import type { GraphQLContext } from '../graphql/context.ts';
 import { objectType } from '../graphql/object-type.ts';
 import type { TrialServer } from '../tools/server-trials.ts';
+import { refuseTurnedOff } from './turned-off.ts';
 
 // A server's page: what it offers, and one tool called, one resource read or one prompt got by hand, on the tools
 // door's pool (`server-trials.ts`).
 
 const TRY_IT_SDL = parse(`
   extend type Query {
-    "What a server offers, listed from its instance in the app's pool, which this starts when it is stopped."
+    "What a server offers, listed from its instance in the app's pool, which this starts when it is stopped. Refused while it is turned off."
     serverCapabilities(id: UUID!): ServerCapabilities!
   }
 
@@ -104,17 +105,18 @@ const PROMPT_ARGUMENTS = z
  * @param context - The request's context.
  * @param id - The server.
  * @returns Its id and isolation.
- * @throws NOT_FOUND when there is no such server.
+ * @throws NOT_FOUND when there is no such server, and CONFLICT when it is turned off.
  */
 async function trialServer({ db }: GraphQLContext, id: string): Promise<TrialServer> {
   const [row] = await db
-    .select({ id: servers.id, isolation: servers.isolation })
+    .select({ id: servers.id, isolation: servers.isolation, name: servers.name, enabled: servers.enabled })
     .from(servers)
     .where(eq(servers.id, id));
   if (row === undefined) {
     throw notFound('Server not found.');
   }
-  return row;
+  refuseTurnedOff(row);
+  return { id: row.id, isolation: row.isolation };
 }
 
 /**

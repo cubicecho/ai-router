@@ -60,6 +60,7 @@ input CreateServerInput {
   args: JSON
   command: String
   createdAt: DateTime
+  enabled: Boolean
   id: UUID
   isolation: ServersIsolationEnum
   kind: ServersKindEnum!
@@ -648,7 +649,7 @@ type Mutation {
   resetUsage(providerId: UUID, workspaceId: UUID): Int!
 
   """
-  Closes the server's connection and child in the app's pool, so the next request that needs it starts it afresh.
+  Closes the server's connection and child in the app's pool, so the next request that needs it starts it afresh. Refused while it is turned off.
   """
   restartServer(id: UUID!): ServerRuntime!
 
@@ -1045,7 +1046,7 @@ type Query {
   server(offset: Int, orderBy: ServerOrderBy, where: ServerFilters): Server
 
   """
-  What a server offers, listed from its instance in the app's pool, which this starts when it is stopped.
+  What a server offers, listed from its instance in the app's pool, which this starts when it is stopped. Refused while it is turned off.
   """
   serverCapabilities(id: UUID!): ServerCapabilities!
   servers(
@@ -1835,6 +1836,7 @@ type Server {
   Opaque cursor of this row's position in the query's ordering. Pass it as `after` to resume from here. Only set on rows returned by a list query.
   """
   cursor: String
+  enabled: Boolean!
 
   """
   The names of the command's environment variables. Their values are sealed and never served.
@@ -1975,6 +1977,7 @@ type ServerCountNonNullAggregate {
   args: Int!
   command: Int!
   createdAt: Int!
+  enabled: Int!
   id: Int!
   isolation: Int!
   kind: Int!
@@ -1987,6 +1990,7 @@ input ServerCountNonNullHaving {
   args: AggregateNumberFilter
   command: AggregateNumberFilter
   createdAt: AggregateNumberFilter
+  enabled: AggregateNumberFilter
   id: AggregateNumberFilter
   isolation: AggregateNumberFilter
   kind: AggregateNumberFilter
@@ -1999,6 +2003,7 @@ input ServerCountNonNullHaving {
 enum ServerDistinctColumn {
   command
   createdAt
+  enabled
   id
   isolation
   kind
@@ -2019,6 +2024,7 @@ input ServerFilters {
   args: JSONFilter
   command: StringFilter
   createdAt: DateTimeFilter
+  enabled: BooleanFilter
   id: IdFilter
   isolation: ServersIsolationEnumFilter
   kind: ServersKindEnumFilter
@@ -2041,6 +2047,7 @@ type ServerGroupBy {
 enum ServerGroupByColumn {
   command
   createdAt
+  enabled
   id
   isolation
   kind
@@ -2055,6 +2062,7 @@ The grouped column values of one Server group. A column the query did not group 
 type ServerGroupKeys {
   command: String
   createdAt: DateTime
+  enabled: Boolean
   id: UUID
   isolation: ServersIsolationEnum
   kind: ServersKindEnum
@@ -2105,6 +2113,7 @@ type ServerMinAggregate {
 input ServerOrderBy {
   command: InnerOrder
   createdAt: InnerOrder
+  enabled: InnerOrder
   id: InnerOrder
   isolation: InnerOrder
   kind: InnerOrder
@@ -2990,6 +2999,7 @@ input UpdateServerInput {
   args: JSON
   command: String
   createdAt: DateTime
+  enabled: Boolean
   id: UUID
   isolation: ServersIsolationEnum
   kind: ServersKindEnum
