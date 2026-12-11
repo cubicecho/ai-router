@@ -37,11 +37,12 @@ export interface ServerRuntimes {
    */
   restart(serverId: string): Promise<ServerRuntime>;
   /**
-   * Reads the built-in server's runtime: always `running`, with no child, served in-process.
+   * Reads the built-in server's runtime: `running` while it is turned on and `stopped` while off, with no child,
+   * served in-process.
    *
    * @returns It, with its calls counted.
    */
-  builtinOf(serverId: string, toolCount: number): ServerRuntime;
+  builtinOf(serverId: string, toolCount: number, isOn: boolean): ServerRuntime;
   /** Counts a call of the built-in server, which the pool never sees. */
   countCall(serverId: string): void;
 }
@@ -155,10 +156,10 @@ export function createServerRuntimes(
       }
       return runtimeOf(serverId);
     },
-    builtinOf: (serverId, toolCount) => {
+    builtinOf: (serverId, toolCount, isOn) => {
       const counts = counted.get(serverId);
       return {
-        state: ServerState.Running,
+        state: isOn ? ServerState.Running : ServerState.Stopped,
         pid: null,
         startedAt: null,
         lastError: null,

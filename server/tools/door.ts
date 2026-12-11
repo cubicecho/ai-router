@@ -3,9 +3,12 @@ import {
   createMcpServer,
   currentNodeRequest,
   type HostRequestContext,
+  type McpHostHandler,
   type McpServer,
   type McpServerFactory,
   ProtocolEra,
+  SdkError,
+  SdkErrorCode,
 } from '@cubicecho/mcp-host';
 import { HttpStatus } from '@cubicecho/server-kit/http';
 import express, { type Request, type Response, Router } from 'express';
@@ -13,9 +16,12 @@ import { version } from '../config.ts';
 import type { DB } from '../db/client.ts';
 import { TOOLS_DEFAULTS, type ToolsSettings } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
+import type { ActivityLog } from './activity-log.ts';
+import { createNotificationRelay } from './notifications.ts';
 import { askOnSession, asksForms, createQuestionRelay } from './questions.ts';
 import { CLIENT_NAME } from './server-rows.ts';
 import type { ServerRuntimes } from './server-runtime.ts';
+import type { ServerSignals } from './server-signals.ts';
 import type { ServerTrials } from './server-trials.ts';
 import { createWorkspaceTools, type InProcessServer, type WorkspaceOffer } from './workspace-tools.ts';
 
@@ -41,6 +47,10 @@ export type ToolsDoor = Router & {
   runtimes: ServerRuntimes;
   /** Lists and tries a server's tools, resources and prompts on the door's pool: what a server's page reads. */
   trials: ServerTrials;
+  /** Each server's newest calls through the door and its tries: what `Server.activity` reads. */
+  activity: ActivityLog;
+  /** What the servers say unasked; `rowsChanged` is what a write to the servers or their links calls. */
+  signals: ServerSignals;
   /** Ends open MCP exchanges, then closes every server's connection and child. Called once, on shutdown. */
   close: () => Promise<void>;
 };
@@ -59,6 +69,9 @@ export type ToolsDoor = Router & {
  * `input_required` for a 2026-07-28 one (`questions.ts`). A client that didn't declare form elicitation has its
  * server's questions declined.
  *
+ * Each workspace has a handler of its own, so its clients hear its servers' list changes, log lines and resource
+ * updates, and a list change when its servers change, and no other workspace's (`notifications.ts`).
+ *
  * @param deps - The database and the secret box.
  * @param overrides - Tools settings to use instead of the defaults, such as a short question wait in a test.
  * @returns The router, mounted at {@link TOOLS_PATH}, with its servers' runtimes and `close` for shutdown.
@@ -72,8 +85,6 @@ export function createToolsDoor(
   const questions = createQuestionRelay(questionWaitMs);
   /** What the route readied for a request, read back by the server built for it. */
   const offerOf = new WeakMap<object, WorkspaceOffer>();
-  /** The workspace each open 2025-era session was opened through. */
-  const sessionWorkspaces = new Map<string, string>();
   /** A server factory per merged instructions: an instance's instructions are fixed when it is built. */
   const factories = new Map<string | undefined, McpServerFactory>();
 
@@ -88,9 +99,6 @@ export function createToolsDoor(
     const opened = request.nodeRequest === undefined ? undefined : offerOf.get(request.nodeRequest);
     if (opened === undefined) {
       return;
-    }
-    if (request.session !== undefined) {
-      sessionWorkspaces.set(request.session.id, opened.workspaceId);
     }
     const server = mcp.server;
     const isLegacy = request.era === ProtocolEra.Legacy;
@@ -142,6 +150,9 @@ export function createToolsDoor(
         offer().complete(complete.params, ctx.mcpReq.signal),
       );
     }
+    if (request.session !== undefined) {
+      notifications.serveSession(mcp, request.session.id, offer);
+    }
   };
 
   /**
@@ -172,20 +183,32 @@ export function createToolsDoor(
 
   /** The factory the route chose for a request. */
   const chosen = new WeakMap<object, McpServerFactory>();
-  const mcp = createMcpHttpHandler(
-    (context) => {
-      const request = currentNodeRequest();
-      const factory = request === undefined ? undefined : chosen.get(request);
-      if (factory === undefined) {
-        throw new Error('An /mcp/w request reached the handler without its workspace.');
-      }
-      return factory(context);
-    },
-    // In a session a 2025-era client can be asked a server's question, and its cancel reaches the call it stops.
-    { maxRequestBodyBytes: TOOLS_DEFAULTS.maxRequestBodyBytes, legacy: 'sessions' },
-    (error) => console.error('[tools] /mcp/w failed:', error),
-  );
-  mcp.sessions.onClose((id) => sessionWorkspaces.delete(id));
+  /**
+   * Builds a workspace's handler.
+   *
+   * @returns A handler whose factory is the one the route chose for the request.
+   */
+  const buildHandler = (): McpHostHandler =>
+    createMcpHttpHandler(
+      (context) => {
+        const request = currentNodeRequest();
+        const factory = request === undefined ? undefined : chosen.get(request);
+        if (factory === undefined) {
+          throw new Error('An /mcp/w request reached the handler without its workspace.');
+        }
+        return factory(context);
+      },
+      // In a session a 2025-era client can be asked a server's question, and its cancel reaches the call it stops.
+      { maxRequestBodyBytes: TOOLS_DEFAULTS.maxRequestBodyBytes, legacy: 'sessions' },
+      (error) => {
+        // A list change a session's instance didn't declare that list for: it opened before the list was offered.
+        const isUndeclared = error instanceof SdkError && error.code === SdkErrorCode.CapabilityNotSupported;
+        if (!isUndeclared) {
+          console.error('[tools] /mcp/w failed:', error);
+        }
+      },
+    );
+  const notifications = createNotificationRelay({ db, signals: workspaceTools.signals, buildHandler });
 
   const router = Router({ mergeParams: true });
   router.all(
@@ -203,7 +226,7 @@ export function createToolsDoor(
         return;
       }
       const session = request.header(SESSION_HEADER);
-      const sessionWorkspace = session === undefined ? undefined : sessionWorkspaces.get(session);
+      const sessionWorkspace = session === undefined ? undefined : notifications.workspaceOf(session);
       if (sessionWorkspace !== undefined && sessionWorkspace !== id) {
         // As an unknown session is answered, so a client of another workspace learns nothing of it.
         response.status(HttpStatus.NotFound).json({
@@ -216,16 +239,26 @@ export function createToolsDoor(
       const offer = await workspaceTools.open(id);
       offerOf.set(request, offer);
       chosen.set(request, factoryFor(offer.instructions));
-      await mcp(request, response);
+      notifications.saw(offer);
+      await notifications.holdListen(request.body, offer, (release) => {
+        if (response.destroyed) {
+          release();
+          return;
+        }
+        response.once('close', release);
+      });
+      await notifications.handlerFor(id)(request, response);
     },
   );
 
   return Object.assign(router, {
     runtimes: workspaceTools.runtimes,
     trials: workspaceTools.trials,
+    activity: workspaceTools.activity,
+    signals: workspaceTools.signals,
     close: async () => {
       questions.close();
-      await mcp.close();
+      await notifications.close();
       await workspaceTools.close();
     },
   });

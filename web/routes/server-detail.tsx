@@ -12,7 +12,7 @@ import { SERVERS_QUERY_KEYS } from '@/servers/query-keys';
 import { reachOf } from '@/servers/server-row';
 import { SettingsTabLayout } from '@/shell/settings-tab-layout';
 
-/** One MCP server: what it offers, a tab each for its tools, resources and prompts, each to try by hand. */
+/** One MCP server: what it offers, a tab each for its tools, resources and prompts, each to try by hand, and its activity. */
 export function ServerDetailRoute() {
   const { id } = useParams({ from: '/app/settings/servers/$id' });
   const server = useQuery({
@@ -23,7 +23,7 @@ export function ServerDetailRoute() {
     queryKey: SERVERS_QUERY_KEYS.capabilities(id),
     queryFn: () => request(ServerCapabilitiesDocument, { id }),
     // The built-in server is served by the app itself, and tried from a workspace's tools URL instead.
-    enabled: server.data?.server !== undefined && server.data.server !== null && server.data.server.kind !== 'builtin',
+    enabled: server.data?.server?.enabled === true && server.data.server.kind !== 'builtin',
   });
   const row = server.data?.server;
   const offer = capabilities.data?.serverCapabilities;
@@ -71,24 +71,41 @@ export function ServerDetailRoute() {
                 <Button
                   variant="outline"
                   size="sm"
+                  disabled={!row.enabled}
                   loading={capabilities.isFetching}
                   onClick={() => void capabilities.refetch()}
                   content="List again"
                 />
               }
-              loading={capabilities.isPending}
+              loading={row.enabled && capabilities.isPending}
               contentSlot={
-                <>
-                  <LoadState query={capabilities} what="what it offers" record={offer} notFoundLabel="Nothing listed" />
-                  {offer === undefined ? null : (
-                    <div className="grid gap-4">
-                      {offer.error === null ? null : (
-                        <Alert variant="destructive" title="It could not be listed in full" description={offer.error} />
-                      )}
-                      <CapabilityTabs serverId={id} capabilities={offer} />
-                    </div>
-                  )}
-                </>
+                row.enabled ? (
+                  <>
+                    <LoadState
+                      query={capabilities}
+                      what="what it offers"
+                      record={offer}
+                      notFoundLabel="Nothing listed"
+                    />
+                    {offer === undefined ? null : (
+                      <div className="grid gap-4">
+                        {offer.error === null ? null : (
+                          <Alert
+                            variant="destructive"
+                            title="It could not be listed in full"
+                            description={offer.error}
+                          />
+                        )}
+                        <CapabilityTabs serverId={id} capabilities={offer} />
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <Alert
+                    title="It is turned off"
+                    description="Turn it on in MCP servers to try what it offers. No workspace offers its tools while it is off."
+                  />
+                )
               }
             />
           )}

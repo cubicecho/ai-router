@@ -7,6 +7,7 @@ import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { WORKSPACES_QUERY_KEYS } from '@/workspaces/query-keys';
@@ -41,7 +42,8 @@ function describeUse(kind: SettingsChoices['servers'][number]['kind'], isOn: boo
 }
 
 /**
- * Which MCP servers' tools the workspace offers at /mcp/w/<workspace>: a switch per server.
+ * Which MCP servers' tools the workspace offers at /mcp/w/<workspace>: a switch per server, and which are turned off
+ * for every workspace.
  *
  * @param props - The workspace and every server.
  * @returns The card.
@@ -93,7 +95,10 @@ export function ServersCard({ workspace, servers }: ServersCardProps) {
                   key={server.id}
                   title={server.name}
                   titleClassName="font-mono"
-                  description={describeUse(server.kind, isOn)}
+                  description={joinStats(
+                    describeUse(server.kind, isOn),
+                    server.enabled ? null : 'Turned off for every workspace',
+                  )}
                   actionSlot={
                     <Switch
                       checked={isOn}

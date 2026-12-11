@@ -149,4 +149,22 @@ describe('the built-in agents server over GraphQL', () => {
     expect(await db.select().from(workspaceServers)).toEqual([]);
     expect(await stored()).toMatchObject({ kind: ServerKind.Builtin });
   });
+
+  it('turns on and off like any server, and reads stopped while off', async () => {
+    const off = await client.expectOk(
+      'mutation ($id: UUID!) { updateServer(where: { id: { eq: $id } }, set: { enabled: false }) { id enabled runtime { state } } }',
+      { id: builtinId },
+    );
+    expect(off.updateServer).toEqual({ id: builtinId, enabled: false, runtime: { state: ServerState.Stopped } });
+    const on = await client.expectOk(
+      'mutation ($id: UUID!) { updateServer(where: { id: { eq: $id } }, set: { enabled: true }) { id enabled runtime { state } } }',
+      { id: builtinId },
+    );
+    expect(on.updateServer).toEqual({ id: builtinId, enabled: true, runtime: { state: ServerState.Running } });
+    const mixed = await client.expectError(
+      'mutation ($id: UUID!) { updateServer(where: { id: { eq: $id } }, set: { enabled: false, name: "mine" }) { id } }',
+      { id: builtinId },
+    );
+    expect(mixed.message).toContain(REFUSED);
+  });
 });

@@ -22,13 +22,14 @@ import {
   fieldsOfTemplate,
   stringsFrom,
 } from '@/servers/schema-form';
+import { ServerActivity } from '@/servers/server-activity';
 import { TryForm } from '@/servers/try-form';
 
 /** What a server offers, as `serverCapabilities` answers it. */
 type Capabilities = ServerCapabilitiesQuery['serverCapabilities'];
 
 /** The tabs, by value. */
-const TAB = { Tools: 'tools', Resources: 'resources', Prompts: 'prompts' } as const;
+const TAB = { Tools: 'tools', Resources: 'resources', Prompts: 'prompts', Activity: 'activity' } as const;
 
 /** What the tabs are given. */
 export interface CapabilityTabsProps {
@@ -202,7 +203,7 @@ function promptsOf(serverId: string, { prompts }: Capabilities): Tryable[] {
 }
 
 /**
- * A server's tools, resources and prompts, a tab each: pick one, fill its form, and run it.
+ * A server's tools, resources and prompts, a tab each: pick one, fill its form, and run it. A last tab is its activity.
  *
  * @param props - The server and what it offers.
  * @returns The tabs.
@@ -217,6 +218,7 @@ export function CapabilityTabs({ serverId, capabilities }: CapabilityTabsProps) 
         <TabsTrigger value={TAB.Tools}>{`Tools (${tools.length})`}</TabsTrigger>
         <TabsTrigger value={TAB.Resources}>{`Resources (${resources.length})`}</TabsTrigger>
         <TabsTrigger value={TAB.Prompts}>{`Prompts (${prompts.length})`}</TabsTrigger>
+        <TabsTrigger value={TAB.Activity}>Activity</TabsTrigger>
       </TabsList>
       <TabsContent value={TAB.Tools} className="mt-4">
         <TryList items={tools} what="tool" emptyTitle="It offers no tools." />
@@ -226,6 +228,9 @@ export function CapabilityTabs({ serverId, capabilities }: CapabilityTabsProps) 
       </TabsContent>
       <TabsContent value={TAB.Prompts} className="mt-4">
         <TryList items={prompts} what="prompt" emptyTitle="It offers no prompts." />
+      </TabsContent>
+      <TabsContent value={TAB.Activity} className="mt-4">
+        <ServerActivity serverId={serverId} />
       </TabsContent>
     </Tabs>
   );

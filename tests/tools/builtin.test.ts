@@ -1,6 +1,7 @@
 import { BOTH_ERAS, type Client } from '@cubicecho/mcp-host/testing';
 import { eq } from 'drizzle-orm';
 import { RunOutcome } from '../../protocol/worker.ts';
+import { listAgentsResult } from '../../server/agent-tools/tools.ts';
 import { AgentTool } from '../../server/agent-tools/vocabulary.ts';
 import { AGENTS_SERVER_NAME } from '../../server/consts.ts';
 import { servers } from '../../server/db/tables/servers.ts';
@@ -108,6 +109,17 @@ describe('the built-in agents server on a workspace’s /mcp/w/<workspace>', () 
       expect(refused.isError).toBe(true);
       expect(textOf(refused)).toContain('takes no work');
       expect(misfit.isError).toBe(true);
+    });
+
+    it('is left out, and its workspace runs agents again, while the server is turned off', async () => {
+      await db.update(servers).set({ enabled: false }).where(eq(servers.kind, ServerKind.Builtin));
+      const client = await open('boss');
+      const { tools } = await client.listTools();
+      await client.close();
+      expect(tools).toEqual([]);
+      const listed = await listAgentsResult(app.tasks);
+      const names = (listed.structuredContent as { agents: { name: string }[] }).agents.map(({ name }) => name);
+      expect(names).toEqual(['boss/model-1', 'code/model-1']);
     });
   });
 });

@@ -11,7 +11,7 @@ import { ServerKind } from './vocabulary.ts';
 // workspace like any server, and never edited or deleted.
 
 /** What a write that would make, change or delete the built-in server is told. */
-export const BUILTIN_REFUSED = `The built-in ${AGENTS_SERVER_NAME} server can't be added, edited or deleted. Switch it on or off in a workspace's Servers card.`;
+export const BUILTIN_REFUSED = `The built-in ${AGENTS_SERVER_NAME} server can't be added, edited or deleted: only turned on or off, and switched on or off in a workspace's Servers card.`;
 
 /**
  * Makes the built-in `agents` server when there is none. Safe to run on every start. A server of another kind already
@@ -43,7 +43,8 @@ export async function ensureAgentsServer(db: DB): Promise<boolean> {
 }
 
 /**
- * Whether a workspace has the built-in `agents` server switched on: it starts agents, so its own agents take no work.
+ * Whether a workspace has the built-in `agents` server switched on, and the server is turned on: it starts agents, so
+ * its own agents take no work.
  *
  * @param db - The database.
  * @param workspaceId - The workspace.
@@ -54,13 +55,19 @@ export async function hasAgentsServer(db: DB, workspaceId: string): Promise<bool
     .select({ id: servers.id })
     .from(workspaceServers)
     .innerJoin(servers, eq(servers.id, workspaceServers.serverId))
-    .where(and(eq(workspaceServers.workspaceId, workspaceId), eq(servers.kind, ServerKind.Builtin)))
+    .where(
+      and(
+        eq(workspaceServers.workspaceId, workspaceId),
+        eq(servers.kind, ServerKind.Builtin),
+        eq(servers.enabled, true),
+      ),
+    )
     .limit(1);
   return row !== undefined;
 }
 
 /**
- * The workspaces that have the built-in `agents` server switched on.
+ * The workspaces that have the built-in `agents` server switched on, while it is turned on.
  *
  * @param db - The database.
  * @returns Their ids.
@@ -70,7 +77,7 @@ export async function workspacesWithAgentsServer(db: DB): Promise<Set<string>> {
     .select({ workspaceId: workspaceServers.workspaceId })
     .from(workspaceServers)
     .innerJoin(servers, eq(servers.id, workspaceServers.serverId))
-    .where(eq(servers.kind, ServerKind.Builtin));
+    .where(and(eq(servers.kind, ServerKind.Builtin), eq(servers.enabled, true)));
   return new Set(rows.map(({ workspaceId }) => workspaceId));
 }
 
@@ -87,15 +94,45 @@ export function refuseBuiltin(kind: string, what: string): void {
   }
 }
 
-/** The built-in servers each write saw before it ran, by the field it runs for. */
-const builtinBefore = new WeakMap<object, Set<string>>();
+/** The built-in servers each write saw before it ran, by the field it runs for; null for a write that only turns servers on or off. */
+const builtinBefore = new WeakMap<object, Set<string> | null>();
+
+/** The one column a write may change on the built-in server: whether it is on. */
+const SWITCH_COLUMN = 'enabled';
 
 /**
- * Notes which servers are built in before a write, so the write can be refused once it shows it reached one.
+ * Whether an update only turns servers on or off, which the built-in server takes like any.
+ *
+ * @param payload - The write.
+ * @returns True for an update or updateMany whose every `set` holds `enabled` alone.
+ */
+function onlySwitches({ operation, args }: WriteHookPayload): boolean {
+  const sets: unknown[] =
+    operation === 'updateMany'
+      ? (args.updates ?? []).map((entry: { set?: unknown }) => entry.set)
+      : operation === 'update'
+        ? [args.set]
+        : [];
+  return (
+    sets.length > 0 &&
+    sets.every(
+      (set) => typeof set === 'object' && set !== null && Object.keys(set).every((key) => key === SWITCH_COLUMN),
+    )
+  );
+}
+
+/**
+ * Notes which servers are built in before a write, so the write can be refused once it shows it reached one. A write
+ * that only turns servers on or off is let through.
  *
  * @param payload - The write, before it runs.
  */
-async function noteBuiltin({ tx, info }: WriteHookPayload): Promise<void> {
+async function noteBuiltin(payload: WriteHookPayload): Promise<void> {
+  const { tx, info } = payload;
+  if (onlySwitches(payload)) {
+    builtinBefore.set(info, null);
+    return;
+  }
   const rows: Array<{ id: string }> = await tx
     .select({ id: servers.id })
     .from(servers)
@@ -110,15 +147,19 @@ async function noteBuiltin({ tx, info }: WriteHookPayload): Promise<void> {
  * @throws BAD_USER_INPUT when one of its rows is or was the built-in server.
  */
 function refuseBuiltinRows({ rows, info }: WriteHookPayload): void {
-  const before = builtinBefore.get(info) ?? new Set<string>();
+  const before = builtinBefore.get(info);
+  if (before === null) {
+    return;
+  }
+  const seen = before ?? new Set<string>();
   const written: Array<{ id: string; kind: string }> = rows;
-  const reached = written.some(({ id, kind }) => kind === ServerKind.Builtin || before.has(id));
+  const reached = written.some(({ id, kind }) => kind === ServerKind.Builtin || seen.has(id));
   if (reached) {
     throw badInput(BUILTIN_REFUSED);
   }
 }
 
-/** The servers table's write hooks: every write that reaches the built-in server is refused. */
+/** The servers table's write hooks: every write that reaches the built-in server is refused, but turning it on or off. */
 export const BUILTIN_WRITE_HOOKS = {
   before: noteBuiltin,
   after: refuseBuiltinRows,
