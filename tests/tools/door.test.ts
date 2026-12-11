@@ -112,8 +112,10 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
       const { tools } = await client.listTools();
       expect(tools.map(({ name }) => name).sort()).toEqual([
         'local__echo',
+        'local__link',
         'local__secret',
         'remote__echo',
+        'remote__link',
         'remote__secret',
       ]);
       expect(tools.find(({ name }) => name === 'local__echo')?.description).toBe('Echoes its text.');
@@ -142,7 +144,7 @@ describe('a workspace’s /mcp/w/<workspace>', () => {
       const beta = await connect({ fetch: (request) => fetch(request) }, { url: `${base}/mcp/w/beta` });
       const { tools } = await beta.listTools();
       await beta.close();
-      expect(tools.map(({ name }) => name).sort()).toEqual(['other__echo', 'other__secret']);
+      expect(tools.map(({ name }) => name).sort()).toEqual(['other__echo', 'other__link', 'other__secret']);
     });
 
     it('restarts a command once its row changes', async () => {
