@@ -17,7 +17,7 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 | Concept | What it is | Owner |
 | --- | --- | --- |
 | **Workspace** | Where tasks get done, named by a slug in the URL (`/mcp/w/<slug>`, agent names). It has its tasks, the servers its tasks may use, its runners, and the workers that serve it. | `workspaces`; `server/workspaces/` |
-| **Workspace server** | A server whose tools a workspace may use. | `workspace_servers` |
+| **Workspace server** | A server whose tools a workspace may use, with the workspace's overrides of its config: env and headers set over the server's (sealed), and args and url in place of the server's. A link with any override runs an instance of its own. | `workspace_servers`; `server/tools/link-overrides.ts`, `server/workspaces/server-overrides.ts` |
 | **Runner** | A way a workspace's tasks run: a harness and a model (an agent-core or opencode one names its provider: `<provider>/<model>`), switched on in the workspace's Models tab from what its workers offer, each switch saving the set at once. It is named from the model (`sonnet`, `qwen3:32b`), with the harness added only to tell two apart. The set is replaced as a whole, and a runner switched on again keeps its id. Its `worker_id` and `machine_id` are left null: the claim still honours them, but nothing sets them. | `workspace_runners`; `server/workspaces/runners.ts` |
 | **Agent** | A workspace's tools with one of its runners, named `<workspace>/<runner>`; every task runs on the runner it was started on. Derived from its runners, never stored; a workspace with no runners has none. Calling one makes or continues a task. | `server/agents/catalogue.ts` |
 | **Workspace worker** | A worker picked to serve a workspace. With none picked, any worker that serves it does. | `workspace_workers` |
@@ -108,9 +108,14 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 - **A try:** one tool call, resource read or prompt get made by hand from a server's page (`callServerTool`,
   `readServerResource`, `getServerPrompt`), through the tools door's pool, counted in the server's runtime like any
   call. On a server isolated by handle it runs on an instance of its own that lives only as long as the try.
-- **A provider's key and headers / a server's env and headers:** written only through `setProviderApiKey`,
-  `setProviderHeaders`, `setServerEnv`, `setServerHeaders`, sealed before they are stored; read back only as
-  `hasApiKey`, `headerNames`, `envNames`. A write of headers or env names every entry it leaves: each with a new
+- **A workspace server's own instance:** dialled from the server's row with the link's overrides applied, the first
+  time the workspace's `/mcp/w/<workspace>` needs it while the link overrides anything; restarted when the server or
+  the overrides change, closed when the link goes or loses its last override, by `restartServer`, and at shutdown.
+  Its calls count in the server's runtime. See [`docs/tools.md`](docs/tools.md).
+- **A provider's key and headers / a server's env and headers / a workspace server's env and headers:** written only
+  through `setProviderApiKey`, `setProviderHeaders`, `setServerEnv`, `setServerHeaders`, `setWorkspaceServerEnv`,
+  `setWorkspaceServerHeaders`, sealed before they are stored; read back only as `hasApiKey`, `headerNames`,
+  `envNames`. A write of headers or env names every entry it leaves: each with a new
   value, or `keep` for the value stored under that name (copied sealed, never opened); a name left out is removed.
 
 ## Invariants
@@ -128,6 +133,8 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 - A workspace's runners are written only by `setWorkspaceRunners`; the generated API creates and updates none (it can still
   delete them).
 - A `url` server has a URL; a `command` server has a command (`ck_servers_reach`).
+- A workspace's overrides of a server reach only that workspace: a link with any override runs on an instance of its
+  own, and a link without one never runs on another workspace's.
 - A session handle is used only through the workspace it was opened in, and only for its own server; a refusal reads
   the same whether the handle exists or not. A handle is random bytes, never an id. At most
   `TOOLS_DEFAULTS.maxHandlesPerServer` (16) are open on one server. Two handles never share an instance.

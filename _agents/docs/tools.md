@@ -105,7 +105,7 @@ A server is set up once on the Servers page (or `createServer` over GraphQL) and
   the app's other variables.
 - On shutdown the app ends the endpoint's open exchanges, then closes every server's connection and child.
 - A server is started the first time a workspace's `/mcp/w/<workspace>` needs it, then shared by every workspace and
-  request. A child that crashes is restarted on a later request. Changing a server's row (its url, headers,
+  request, except a workspace that overrides it (below). A child that crashes is restarted on a later request. Changing a server's row (its url, headers,
   command, args or env) restarts it; deleting it stops it.
 - A `command` server's child is stopped once it has gone unused for `TOOLS_DEFAULTS.commandIdleMs` (5 minutes), and
   the next request that needs it starts it again; its tools are still listed while it is stopped. The clock runs from
@@ -121,9 +121,33 @@ A server is set up once on the Servers page (or `createServer` over GraphQL) and
   `lastCallAt` since the app started (calls on its session handles' instances included), and `handles`, the session
   handles open on it. A `url` server has no pid; a command stopped for idleness, or
   never needed yet, reads `stopped`.
-- `restartServer(id)` closes the server's connection and child in the pool, with its session handles and theirs, and clears its `lastError`; the next
+- `restartServer(id)` closes the server's connection and child in the pool, with its session handles and theirs and its workspaces' own instances (below), and clears its `lastError`; the next
   request that needs it starts it afresh. It answers the runtime after the close, `stopped`. The Servers page shows each server's state as a badge,
   its pid, start, counts and last error, asking again every few seconds, with Restart beside Test.
+
+## A workspace's overrides of a server
+
+A workspace's link to a server (`workspace_servers`) can override the server's config for that workspace alone:
+
+| Override | Applied | Written by |
+| --- | --- | --- |
+| `env` | over the server's, name by name: a name both set takes the workspace's value | `setWorkspaceServerEnv(workspaceId, serverId, env)` |
+| `headers` | over the server's, name by name | `setWorkspaceServerHeaders(workspaceId, serverId, headers)` |
+| `args` | in place of the server's, when set | `setWorkspaceServerOverrides(workspaceId, serverId, args, url)` |
+| `url` | in place of the server's, when set (http or https) | `setWorkspaceServerOverrides` |
+
+- `env` and `headers` are sealed as a server's are, written the same way (a new value or `keep` per name; a name
+  left out goes), and served only as `WorkspaceServer.envNames` and `headerNames`. `args` and `url` are plain; null
+  keeps the server's.
+- A link with any override runs an instance of its own in the pool, under the key `<serverId>:w:<workspaceId>`, so
+  what one workspace overrides never reaches another. A link with none shares the server's instance.
+- The workspace's tools keep the server's name, `<server>__<tool>`, whichever instance they run on. Its prompts,
+  resources, instructions and session handles come from its own instance too.
+- Changing the server or the link's overrides restarts that instance on the next request; unlinking the server
+  closes it. `Server.runtime` counts calls on a link's own instance and its session handles under the server, and
+  `restartServer` closes the link's instance too. Trying a server (below) uses the server's own config.
+- The workspace's Servers card has an Overrides button beside each server it uses: the url or arguments, the stored
+  headers or variables kept, replaced or removed one at a time, and new ones added.
 
 ## Trying a server
 

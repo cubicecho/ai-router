@@ -70,6 +70,9 @@ describe('providers over GraphQL', () => {
     expect(Object.keys(objectType(schema, 'Provider').getFields())).toEqual(
       expect.arrayContaining(['hasApiKey', 'headerNames', 'enabled']),
     );
+    expect(Object.keys(objectType(schema, 'WorkspaceServer').getFields())).toEqual(
+      expect.arrayContaining(['envNames', 'headerNames']),
+    );
   });
 
   it('is on when made, and turns off and on again', async () => {

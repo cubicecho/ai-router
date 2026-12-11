@@ -1,0 +1,149 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "e4a47122-f565-4af4-b289-f24e664a4ad6",
+  "prevIds": [
+    "c9dea61a-4182-405d-b118-8738e06ba460"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "workspace_servers",
+        "env_sealed"
+      ],
+      "writes": [
+        "s|col|public.workspace_servers.env_sealed",
+        "n|col|public.workspace_servers.env_sealed",
+        "e|col|public.workspace_servers.env_sealed"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_servers",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "workspace_servers",
+        "headers_sealed"
+      ],
+      "writes": [
+        "s|col|public.workspace_servers.headers_sealed",
+        "n|col|public.workspace_servers.headers_sealed",
+        "e|col|public.workspace_servers.headers_sealed"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_servers",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "workspace_servers",
+        "args"
+      ],
+      "writes": [
+        "s|col|public.workspace_servers.args",
+        "n|col|public.workspace_servers.args",
+        "e|col|public.workspace_servers.args"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_servers",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "workspace_servers",
+        "url"
+      ],
+      "writes": [
+        "s|col|public.workspace_servers.url",
+        "n|col|public.workspace_servers.url",
+        "e|col|public.workspace_servers.url"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_servers",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_servers",
+        "name": "env_sealed",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_servers",
+        "name": "headers_sealed",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_servers",
+        "name": "args",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_servers",
+        "name": "url",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

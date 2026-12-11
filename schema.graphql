@@ -77,7 +77,9 @@ input CreateWorkspaceInput {
 }
 
 input CreateWorkspaceServerInput {
+  args: JSON
   serverId: UUID!
+  url: String
   workspaceId: UUID!
 }
 
@@ -679,6 +681,23 @@ type Mutation {
   Replaces a workspace's runners with the picked set. A runner picked again keeps its id; each is named from its model.
   """
   setWorkspaceRunners(runners: [RunnerPick!]!, workspace: String!): Workspace!
+
+  """
+  Replaces the environment a workspace sets over a server's, each value sealed at rest: a kept name stays as it was,
+  a name left out goes. A name the server also sets takes the workspace's value.
+  """
+  setWorkspaceServerEnv(env: [SecretEntryInput!]!, serverId: UUID!, workspaceId: UUID!): WorkspaceServer!
+
+  """
+  Replaces the headers a workspace sets over a server's, each value sealed at rest: a kept name stays as it was, a
+  name left out goes. A name the server also sets takes the workspace's value.
+  """
+  setWorkspaceServerHeaders(headers: [SecretEntryInput!]!, serverId: UUID!, workspaceId: UUID!): WorkspaceServer!
+
+  """
+  Sets the arguments and the url a workspace runs a server with in place of the server's. Null keeps the server's.
+  """
+  setWorkspaceServerOverrides(args: [String!], serverId: UUID!, url: String, workspaceId: UUID!): WorkspaceServer!
 
   """Connects to a server as it is saved, lists its tools, and hangs up."""
   testServer(id: ID!): ServerTest!
@@ -2961,7 +2980,9 @@ input UpdateWorkspaceManyInput {
 }
 
 input UpdateWorkspaceServerInput {
+  args: JSON
   serverId: UUID
+  url: String
   workspaceId: UUID
 }
 
@@ -3898,11 +3919,24 @@ input WorkspaceRunnerOrderBy {
 }
 
 type WorkspaceServer {
+  args: JSON
+
   """
   Opaque cursor of this row's position in the query's ordering. Pass it as `after` to resume from here. Only set on rows returned by a list query.
   """
   cursor: String
+
+  """
+  The names of the environment variables the workspace sets over the server's. Values are sealed and never served.
+  """
+  envNames: [String!]!
+
+  """
+  The names of the headers the workspace sets over the server's. Values are sealed and never served.
+  """
+  headerNames: [String!]!
   serverId: UUID!
+  url: String
   workspaceId: UUID!
 }
 
@@ -3910,31 +3944,40 @@ type WorkspaceServerAggregate {
   count: Int!
   countDistinct: WorkspaceServerCountDistinctAggregate
   countNonNull: WorkspaceServerCountNonNullAggregate
+  max: WorkspaceServerMaxAggregate
+  min: WorkspaceServerMinAggregate
 }
 
 type WorkspaceServerCountDistinctAggregate {
   serverId: Int!
+  url: Int!
   workspaceId: Int!
 }
 
 input WorkspaceServerCountDistinctHaving {
   serverId: AggregateNumberFilter
+  url: AggregateNumberFilter
   workspaceId: AggregateNumberFilter
 }
 
 type WorkspaceServerCountNonNullAggregate {
+  args: Int!
   serverId: Int!
+  url: Int!
   workspaceId: Int!
 }
 
 input WorkspaceServerCountNonNullHaving {
+  args: AggregateNumberFilter
   serverId: AggregateNumberFilter
+  url: AggregateNumberFilter
   workspaceId: AggregateNumberFilter
 }
 
 """Columns of WorkspaceServer that a query can be made distinct on"""
 enum WorkspaceServerDistinctColumn {
   serverId
+  url
   workspaceId
 }
 
@@ -3947,7 +3990,9 @@ input WorkspaceServerFilters {
 
   """At least one branch matches; ANDed with any sibling fields"""
   OR: [WorkspaceServerFilters!]
+  args: JSONFilter
   serverId: IdFilter
+  url: StringFilter
   workspaceId: IdFilter
 }
 
@@ -3956,11 +4001,14 @@ type WorkspaceServerGroupBy {
   countDistinct: WorkspaceServerCountDistinctAggregate
   countNonNull: WorkspaceServerCountNonNullAggregate
   group: WorkspaceServerGroupKeys!
+  max: WorkspaceServerMaxAggregate
+  min: WorkspaceServerMinAggregate
 }
 
 """Columns of WorkspaceServer that a query can group by"""
 enum WorkspaceServerGroupByColumn {
   serverId
+  url
   workspaceId
 }
 
@@ -3969,6 +4017,7 @@ The grouped column values of one WorkspaceServer group. A column the query did n
 """
 type WorkspaceServerGroupKeys {
   serverId: UUID
+  url: String
   workspaceId: UUID
 }
 
@@ -3980,8 +4029,17 @@ input WorkspaceServerHaving {
   countNonNull: WorkspaceServerCountNonNullHaving
 }
 
+type WorkspaceServerMaxAggregate {
+  url: String
+}
+
+type WorkspaceServerMinAggregate {
+  url: String
+}
+
 input WorkspaceServerOrderBy {
   serverId: InnerOrder
+  url: InnerOrder
   workspaceId: InnerOrder
 }
 
