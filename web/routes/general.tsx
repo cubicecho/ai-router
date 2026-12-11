@@ -9,11 +9,16 @@ import { CardLayout } from '@/components/card-layout';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { PropertyList, PropertyRow } from '@/components/property-list';
+import { CodeBlock } from '@/components/ui/code';
+import { CopyButton } from '@/components/ui/copy-button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { useToast } from '@/components/ui/toast';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { SettingsTabLayout } from '@/shell/settings-tab-layout';
+import { claudeCodeCommand } from '@/workspaces/settings/connect-snippets';
+import { adminDoor } from '@/workspaces/settings/doors';
 
 /** One switch's change. */
 interface FeatureToggle {
@@ -21,7 +26,51 @@ interface FeatureToggle {
   isOn: boolean;
 }
 
-/** General: which parts of the app are on, the theme, and the version. */
+/**
+ * The management API's MCP URL, with the command that adds it to Claude Code.
+ *
+ * @returns The card.
+ */
+function ManagementCard() {
+  const toast = useToast();
+  const door = adminDoor(window.location.origin);
+  const command = claudeCodeCommand(door.url, door.label);
+  return (
+    <CardLayout
+      level={2}
+      title="Management"
+      description="This app's settings as MCP tools, for an agent to set it up: workspaces, servers, providers and runners. There is no key: use it only on a network you trust."
+      contentSlot={
+        <div className="flex flex-col gap-4">
+          <PropertyList
+            contentSlot={
+              <PropertyRow
+                label="MCP URL"
+                value={door.url}
+                code
+                copyValue={door.url}
+                copyLabel="Copy the management MCP URL"
+              />
+            }
+          />
+          <CodeBlock
+            title="Claude Code"
+            language="bash"
+            content={command}
+            actionSlot={
+              <CopyButton
+                value={command}
+                onError={() => toast('The browser refused the clipboard. Select the text and copy it instead.')}
+              />
+            }
+          />
+        </div>
+      }
+    />
+  );
+}
+
+/** General: which parts of the app are on, how to manage it over MCP, the theme, and the version. */
 export function GeneralRoute() {
   const features = useFeatures();
   const appInfo = useAppInfo();
@@ -69,6 +118,7 @@ export function GeneralRoute() {
               />
             }
           />
+          <ManagementCard />
           <CardLayout
             level={2}
             title="Appearance"
