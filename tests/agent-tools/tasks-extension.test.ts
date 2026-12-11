@@ -214,14 +214,27 @@ describe('the Tasks extension on root /mcp', () => {
     await expect(client.get(`${run.taskId}.0`)).rejects.toThrow(/no task/);
   });
 
-  it('answers a client that did not declare it with the waited result', async () => {
+  it('answers a client that did not declare it with the task id, and a check with the reply', async () => {
     await seedWorkspace(db, 'work');
     const plain = await connectModern(door);
     const worker = await helloWorker(app);
-    const calling = plain.callTool({ name: 'run_agent', arguments: { agent: 'work/model-1', message: 'Hi' } });
+    const started = await plain.callTool({ name: 'run_agent', arguments: { agent: 'work/model-1', message: 'Hi' } });
+    const taskId = String((started.structuredContent as { task: { id: string } }).task.id);
     const run = await claimNext(worker);
     await worker.finish(run.runId, { outcome: RunOutcome.Idle, messages: [{ role: 'assistant', content: 'Hello.' }] });
-    expect(await calling).toMatchObject({ content: [{ type: 'text', text: 'Hello.' }] });
+    const checked = await plain.callTool({ name: 'run_agent', arguments: { task: taskId } });
+    expect(checked).toMatchObject({ content: [{ type: 'text', text: 'Hello.' }] });
     await plain.close();
+  });
+
+  it('continues a task with a message as a new MCP task', async () => {
+    await seedWorkspace(db, 'work');
+    const worker = await helloWorker(app);
+    const first = await startedTask();
+    const run = await claimNext(worker);
+    await worker.finish(run.runId, { outcome: RunOutcome.Idle, messages: [{ role: 'assistant', content: 'One.' }] });
+    const next = await client.runAgent({ task: run.taskId, message: 'Again' });
+    expect(next).toMatchObject({ resultType: 'task', taskId: `${run.taskId}.3`, status: McpTaskStatus.Working });
+    expect(await client.get(first)).toMatchObject({ status: McpTaskStatus.Completed });
   });
 });

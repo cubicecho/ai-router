@@ -114,5 +114,8 @@ each run event as it is stored, then the answer. [agents.md](agents.md) has the 
 
 ## Root `/mcp`: agents as tools
 
-The task tools are gone from a workspace's tools. Root `/mcp` offers `list_agents` and `run_agent`, and follows a task
-through MCP's Tasks extension for clients that declare it. [mcp.md](mcp.md) has the tools and the mapping.
+The task tools are gone from a workspace's tools. Root `/mcp` offers `list_agents` and `run_agent`. `run_agent` starts
+a task and answers at once with its id; with that id it checks on the task (waiting up to `checkWaitMs`), sends it a
+message (`sendToTask`: steers a running task, queues any other again), or stops it (`stopTask`, or `closeTask` for one
+that asked something). A client that declares MCP's Tasks extension follows the task with `tasks/*` instead.
+[mcp.md](mcp.md) has the tools and the mapping.

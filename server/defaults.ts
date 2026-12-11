@@ -205,8 +205,11 @@ export interface AgentToolsSettings {
   taskTtlMs: number;
   /** How often a client is asked to poll `tasks/get`, as `pollIntervalMs`. */
   pollIntervalMs: number;
-  /** How long `run_agent` waits for its run when the client didn't declare the Tasks extension. The task goes on. */
-  waitTimeoutMs: number;
+  /**
+   * How long a check (`run_agent` with `task` alone) waits for a working task to stop working before it answers
+   * where the task is. Under min-agent's 2-minute tool call limit.
+   */
+  checkWaitMs: number;
   /** The largest JSON-RPC body `/mcp` reads. */
   maxRequestBodyBytes: number;
 }
@@ -216,8 +219,8 @@ export const AGENT_TOOLS_DEFAULTS: Readonly<AgentToolsSettings> = Object.freeze(
   // 24 hours.
   taskTtlMs: 86_400_000,
   pollIntervalMs: 2000,
-  // 10 minutes, as a runner chat waits.
-  waitTimeoutMs: 600_000,
+  // 30 seconds.
+  checkWaitMs: 30_000,
   // 1 MiB.
   maxRequestBodyBytes: 1_048_576,
 });

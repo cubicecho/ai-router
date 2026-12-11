@@ -1,7 +1,7 @@
 import type { McpHostHandler } from '@cubicecho/mcp-host';
 import { BOTH_ERAS, type Client } from '@cubicecho/mcp-host/testing';
 import { eq } from 'drizzle-orm';
-import { Harness, RunOutcome } from '../../protocol/worker.ts';
+import { ChannelMessageType, Harness, RunOutcome } from '../../protocol/worker.ts';
 import { createAgentToolsDoor } from '../../server/agent-tools/door.ts';
 import { AgentTool } from '../../server/agent-tools/vocabulary.ts';
 import { tasks } from '../../server/db/tables/tasks.ts';
@@ -17,7 +17,7 @@ import {
   type TestApp,
 } from '../tasks/fixtures.ts';
 
-/** How long a waiting `run_agent` waits in the timeout test. */
+/** How long a check waits in the timeout test. */
 const SHORT_WAIT_MS = 100;
 
 let db: TestDb;
@@ -68,6 +68,16 @@ function textOf(result: Awaited<ReturnType<Client['callTool']>>): string {
 }
 
 /**
+ * Reads the task id a result names.
+ *
+ * @param result - A `tools/call` result.
+ * @returns Its `structuredContent.task.id`.
+ */
+function idOf(result: Awaited<ReturnType<Client['callTool']>>): string {
+  return String((result.structuredContent as { task: { id: string } }).task.id);
+}
+
+/**
  * Reads a task's status.
  *
  * @param taskId - The task.
@@ -108,119 +118,214 @@ describe.each(BOTH_ERAS)('root /mcp tools, %s era', (_era, connect) => {
     ]);
   });
 
-  it('waits for the run and answers with the reply, on the runner the agent names', async () => {
+  /**
+   * Starts a task through `run_agent` and reads its id.
+   *
+   * @param args - What else `run_agent` gets.
+   * @returns The task id.
+   */
+  async function started(args: Record<string, unknown> = {}): Promise<string> {
+    const result = await client.callTool({
+      name: AgentTool.Run,
+      arguments: { agent: 'home/model-1', message: 'Go', ...args },
+    });
+    return idOf(result);
+  }
+
+  /**
+   * Calls `run_agent` with a task.
+   *
+   * @param task - The task id.
+   * @param args - What else it gets.
+   * @returns The result.
+   */
+  function onTask(task: string, args: Record<string, unknown> = {}) {
+    return client.callTool({ name: AgentTool.Run, arguments: { task, ...args } });
+  }
+
+  it('answers a start at once with the task id, on the runner the agent names', async () => {
     const { workspaceId } = await seedWorkspace(db, 'home');
     await seedRunner(db, workspaceId, { name: 'coder', model: 'model-c' });
-    const worker = await helloWorker(app);
-    const calling = client.callTool({
+    const result = await client.callTool({
       name: AgentTool.Run,
       arguments: { agent: 'home/coder', message: 'Fix it', system: 'Be brief.' },
     });
+    const taskId = idOf(result);
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toBe(
+      `Started task \`${taskId}\` on \`home/coder\`. Call \`run_agent\` with \`{ "task": "${taskId}" }\` to check on it.`,
+    );
+    expect(result.structuredContent).toMatchObject({ task: { id: taskId, agent: 'home/coder', status: 'queued' } });
+    expect(await statusOf(taskId)).toBe(TaskStatus.Queued);
+
+    const worker = await helloWorker(app);
     const run = await claimNext(worker);
-    expect(run).toMatchObject({ model: 'model-c', systemPrompt: 'Be brief.' });
+    expect(run).toMatchObject({ taskId, model: 'model-c', systemPrompt: 'Be brief.' });
+  });
+
+  it('checks: waits for the run to end, then answers with the reply', async () => {
+    await seedWorkspace(db, 'home');
+    const worker = await helloWorker(app);
+    const taskId = await started();
+    const run = await claimNext(worker);
+    let isAnswered = false;
+    const checking = onTask(taskId).finally(() => {
+      isAnswered = true;
+    });
+    await worker.events(run.runId, { events: [{ kind: 'tool-call', id: 'c1', name: 'rooms.list', text: '{}' }] });
+    expect(isAnswered).toBe(false);
     await worker.finish(run.runId, {
       outcome: RunOutcome.Idle,
       messages: [{ role: 'assistant', content: 'Fixed.' }],
       usage: { promptTokens: 3, completionTokens: 1, totalTokens: 4 },
     });
-    const result = await calling;
+    const result = await checking;
     expect(textOf(result)).toBe('Fixed.');
     expect(result.isError).toBe(false);
     expect(result.structuredContent).toMatchObject({
-      task: { id: run.taskId, status: TaskStatus.Idle, workspace: 'home' },
-      run: { id: run.runId, model: 'model-c' },
-      toolCalls: [],
+      task: { id: taskId, status: TaskStatus.Idle, workspace: 'home' },
+      run: { id: run.runId },
+      toolCalls: [{ name: 'rooms.list' }],
       usage: { totalTokens: 4 },
     });
+    // An ended task answers a check at once, by its ai-router id or an MCP task id.
+    expect(textOf(await onTask(taskId))).toBe('Fixed.');
+    expect(textOf(await onTask(`${taskId}.1`))).toBe('Fixed.');
   });
 
-  it('answers a question with how to reply, and the reply continues the task', async () => {
+  it('checks: past the wait, says what the task is doing, and the task goes on', async () => {
+    await seedWorkspace(db, 'home');
+    const shortWait = createAgentToolsDoor(app.tasks, { checkWaitMs: SHORT_WAIT_MS });
+    const waiting = await connect(shortWait);
+    const taskId = await started();
+    const queued = await waiting.callTool({ name: AgentTool.Run, arguments: { task: taskId } });
+    expect(textOf(queued)).toContain(`Task \`${taskId}\` on \`home/model-1\` is still working (Queued`);
+
+    const worker = await helloWorker(app);
+    const run = await claimNext(worker);
+    await worker.events(run.runId, { events: [{ kind: 'tool-call', id: 'c1', name: 'light.turn_on', text: '{}' }] });
+    const working = await waiting.callTool({ name: AgentTool.Run, arguments: { task: taskId } });
+    expect(textOf(working)).toContain('(tool call: light.turn_on)');
+    expect(working.structuredContent).toMatchObject({ task: { id: taskId, status: TaskStatus.Running } });
+    expect(await statusOf(taskId)).toBe(TaskStatus.Running);
+    await waiting.close();
+    await shortWait.close();
+  });
+
+  it('answers a question with how to reply, and the reply queues the task again', async () => {
     await seedWorkspace(db, 'home');
     const worker = await helloWorker(app);
-    const asking = client.callTool({ name: AgentTool.Run, arguments: { agent: 'home/model-1', message: 'Light on' } });
+    const taskId = await started({ message: 'Light on' });
     const first = await claimNext(worker);
     await worker.finish(first.runId, {
       outcome: RunOutcome.NeedsYou,
       messages: [{ role: 'assistant', content: 'Which room?' }],
     });
-    const question = await asking;
+    const question = await onTask(taskId);
     expect(textOf(question)).toContain('Which room?');
-    expect(textOf(question)).toContain(`task "${first.taskId}"`);
-    expect(question.structuredContent).toMatchObject({ question: 'Which room?', task: { id: first.taskId } });
+    expect(textOf(question)).toContain(`{ "task": "${taskId}", "message": "<your answer>" }`);
+    expect(question.structuredContent).toMatchObject({ question: 'Which room?', task: { id: taskId } });
 
-    const replying = client.callTool({
-      name: AgentTool.Run,
-      arguments: { agent: 'home/model-1', message: 'Kitchen', task: first.taskId },
-    });
+    const replied = await onTask(taskId, { message: 'Kitchen' });
+    expect(textOf(replied)).toContain('is queued again with the message');
+    expect(replied.structuredContent).toMatchObject({ task: { id: taskId, status: TaskStatus.Queued } });
     const second = await claimNext(worker);
-    expect(second.taskId).toBe(first.taskId);
+    expect(second.taskId).toBe(taskId);
+    expect(second.messages.at(-1)).toEqual({ role: 'user', content: 'Kitchen' });
     await worker.finish(second.runId, { outcome: RunOutcome.Idle, messages: [{ role: 'assistant', content: 'On.' }] });
-    expect(textOf(await replying)).toBe('On.');
+    expect(textOf(await onTask(taskId))).toBe('On.');
+  });
+
+  it('continues an idle task: the message queues its next run', async () => {
+    await seedWorkspace(db, 'home');
+    const worker = await helloWorker(app);
+    const taskId = await started();
+    const first = await claimNext(worker);
+    await worker.finish(first.runId, { outcome: RunOutcome.Idle, messages: [{ role: 'assistant', content: 'One.' }] });
+    const continued = await onTask(taskId, { message: 'And again' });
+    expect(textOf(continued)).toContain('is queued again');
+    const second = await claimNext(worker);
+    expect(second.messages.at(-1)).toEqual({ role: 'user', content: 'And again' });
+    await worker.finish(second.runId, { outcome: RunOutcome.Idle, messages: [{ role: 'assistant', content: 'Two.' }] });
+    expect(textOf(await onTask(taskId))).toBe('Two.');
+  });
+
+  it('steers a running task: its run gets the message', async () => {
+    await seedWorkspace(db, 'home');
+    const worker = await helloWorker(app);
+    await worker.connect();
+    const taskId = await started();
+    const run = await claimNext(worker);
+    const steered = await onTask(taskId, { message: 'Faster' });
+    expect(textOf(steered)).toContain('is running: its run takes the message now');
+    expect(steered.structuredContent).toMatchObject({ task: { id: taskId, status: TaskStatus.Running } });
+    await vi.waitFor(() =>
+      expect(worker.messages).toContainEqual({ type: ChannelMessageType.Input, runId: run.runId, text: 'Faster' }),
+    );
+    await worker.finish(run.runId, {
+      outcome: RunOutcome.Idle,
+      messages: [
+        { role: 'user', content: 'Faster' },
+        { role: 'assistant', content: 'Done fast.' },
+      ],
+    });
+    expect(textOf(await onTask(taskId))).toBe('Done fast.');
+    worker.disconnect();
+  });
+
+  it('stops a task, and refuses to stop an ended one', async () => {
+    await seedWorkspace(db, 'home');
+    const taskId = await started();
+    const stopped = await onTask(taskId, { stop: true });
+    expect(textOf(stopped)).toBe(`Stopped task \`${taskId}\`: it is cancelled.`);
+    expect(await statusOf(taskId)).toBe(TaskStatus.Cancelled);
+    const checked = await onTask(taskId);
+    expect(checked.isError).toBe(true);
+    expect(textOf(checked)).toContain('stopped before it answered');
+    const again = await onTask(taskId, { stop: true });
+    expect(again.isError).toBe(true);
+    expect(textOf(again)).toContain('has ended');
   });
 
   it('answers a failed run as an error result', async () => {
     await seedWorkspace(db, 'home');
     const worker = await helloWorker(app);
-    const calling = client.callTool({ name: AgentTool.Run, arguments: { agent: 'home/model-1', message: 'Go' } });
+    const taskId = await started();
     const run = await claimNext(worker);
     await worker.finish(run.runId, { outcome: RunOutcome.Failed, error: 'the model is down', messages: [] });
-    const result = await calling;
+    const result = await onTask(taskId);
     expect(result.isError).toBe(true);
     expect(textOf(result)).toBe('The run failed: the model is down.');
   });
 
-  it('refuses an unknown agent, a task of another workspace and an empty message', async () => {
+  it('refuses an unknown agent or task, a task of another workspace, an empty message and missing arguments', async () => {
     await seedWorkspace(db, 'home');
     await seedWorkspace(db, 'other');
-    const unknown = await client.callTool({ name: AgentTool.Run, arguments: { agent: 'home/nobody', message: 'x' } });
+    const unknown = await client.callTool({ name: AgentTool.Run, arguments: { agent: 'home', message: 'x' } });
     expect(unknown.isError).toBe(true);
     expect(textOf(unknown)).toContain('list_agents');
 
-    const shortWait = createAgentToolsDoor(app.tasks, { waitTimeoutMs: SHORT_WAIT_MS });
-    const waiting = await connect(shortWait);
-    const elsewhere = await waiting.callTool({
-      name: AgentTool.Run,
-      arguments: { agent: 'other/model-1', message: 'x' },
-    });
-    const taskId = String((elsewhere.structuredContent as { task: { id: string } }).task.id);
-    const refused = await client.callTool({
-      name: AgentTool.Run,
-      arguments: { agent: 'home/model-1', message: 'x', task: taskId },
-    });
+    const elsewhere = await started({ agent: 'other/model-1' });
+    const refused = await onTask(elsewhere, { agent: 'home/model-1', message: 'x' });
     expect(refused.isError).toBe(true);
     expect(textOf(refused)).toContain('has no task');
+    const noTask = await onTask('nope');
+    expect(noTask.isError).toBe(true);
+    expect(textOf(noTask)).toBe('There is no task nope.');
     const blank = await client.callTool({ name: AgentTool.Run, arguments: { agent: 'home/model-1', message: '   ' } });
     expect(blank.isError).toBe(true);
-    await waiting.close();
-    await shortWait.close();
+    const bare = await client.callTool({ name: AgentTool.Run, arguments: { agent: 'home/model-1' } });
+    expect(bare.isError).toBe(true);
+    expect(textOf(bare)).toContain('Give `agent` and `message`');
   });
 
-  it('names the task when the wait runs out, and the task goes on', async () => {
+  it('leaves the task going when the client gives up on a check', async () => {
     await seedWorkspace(db, 'home');
-    const shortWait = createAgentToolsDoor(app.tasks, { waitTimeoutMs: SHORT_WAIT_MS });
-    const waiting = await connect(shortWait);
-    const result = await waiting.callTool({
-      name: AgentTool.Run,
-      arguments: { agent: 'home/model-1', message: 'Slow' },
-    });
-    const taskId = String((result.structuredContent as { task: { id: string } }).task.id);
-    expect(textOf(result)).toContain(`Task ${taskId} is still going`);
-    expect(await statusOf(taskId)).toBe(TaskStatus.Queued);
-    await waiting.close();
-    await shortWait.close();
-  });
-
-  it('leaves the task going when the client gives up on the call', async () => {
-    await seedWorkspace(db, 'home');
+    const taskId = await started();
     const giveUp = new AbortController();
-    const calling = client.callTool(
-      { name: AgentTool.Run, arguments: { agent: 'home/model-1', message: 'Go' } },
-      { signal: giveUp.signal },
-    );
-    await vi.waitFor(async () => expect(await db.select().from(tasks)).toHaveLength(1));
+    const checking = client.callTool({ name: AgentTool.Run, arguments: { task: taskId } }, { signal: giveUp.signal });
     giveUp.abort();
-    await expect(calling).rejects.toThrow();
-    const [task] = await db.select().from(tasks);
-    expect(task?.status).toBe(TaskStatus.Queued);
+    await expect(checking).rejects.toThrow();
+    expect(await statusOf(taskId)).toBe(TaskStatus.Queued);
   });
 });
