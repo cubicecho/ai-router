@@ -22,6 +22,7 @@ import {
   addedTwiceError,
   missingValueError,
   type SecretEntry,
+  type ServerIsolationValue,
   type ServerKindValue,
   type ServerValues,
   type StoredSecret,
@@ -51,6 +52,12 @@ interface ServerSave {
 const KIND_OPTIONS = [
   { value: 'url', label: 'A URL (Streamable HTTP)' },
   { value: 'command', label: 'A command the app runs (stdio)' },
+];
+
+/** The isolations, as the select offers them. */
+const ISOLATION_OPTIONS = [
+  { value: 'none', label: 'Shared: every client uses one instance' },
+  { value: 'handle', label: 'Per session: each client opens its own with open_session' },
 ];
 
 /** What a server's secrets are called, by kind. */
@@ -154,6 +161,7 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
     defaultValues: {
       name: server?.name ?? '',
       kind: initialKind as string,
+      isolation: (server?.isolation ?? 'none') as string,
       url: server?.url ?? '',
       command: server?.command ?? '',
       argsText: textFromArgs(server?.args),
@@ -163,8 +171,9 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
     },
     onSubmit: ({ value }) => {
       const kind: ServerKindValue = value.kind === 'command' ? 'command' : 'url';
+      const isolation: ServerIsolationValue = value.isolation === 'handle' ? 'handle' : 'none';
       return save.mutateAsync({
-        values: serverValuesOf({ ...value, kind }),
+        values: serverValuesOf({ ...value, kind, isolation }),
         secrets: secretEntriesFrom(value.stored, value.secrets),
       });
     },
@@ -283,6 +292,13 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
               );
             }}
           </form.Subscribe>
+          <SelectField
+            form={form}
+            name="isolation"
+            label="Instances"
+            options={ISOLATION_OPTIONS}
+            description="Per session suits a server that keeps state per client, such as a browser: its tools take a session_handle, and two sessions never share a page."
+          />
         </>
       }
       footerActionsSlot={(close) => (

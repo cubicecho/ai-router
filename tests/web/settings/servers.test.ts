@@ -11,13 +11,20 @@ import {
   textFromArgs,
 } from '../../../web/servers/server-draft.ts';
 
-const DRAFT = { name: ' github ', url: ' https://mcp.example.com/mcp ', command: ' npx ', argsText: '-y\n\n pkg \n' };
+const DRAFT = {
+  name: ' github ',
+  isolation: 'none' as const,
+  url: ' https://mcp.example.com/mcp ',
+  command: ' npx ',
+  argsText: '-y\n\n pkg \n',
+};
 
 describe('serverValuesOf', () => {
   it('keeps only the URL for a url server', () => {
     expect(serverValuesOf({ ...DRAFT, kind: 'url' })).toEqual({
       name: 'github',
       kind: 'url',
+      isolation: 'none',
       url: 'https://mcp.example.com/mcp',
       command: null,
       args: [],
@@ -28,6 +35,7 @@ describe('serverValuesOf', () => {
     expect(serverValuesOf({ ...DRAFT, kind: 'command' })).toEqual({
       name: 'github',
       kind: 'command',
+      isolation: 'none',
       url: null,
       command: 'npx',
       args: ['-y', 'pkg'],

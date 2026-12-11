@@ -2,6 +2,7 @@ fragment ServerFields on Server {
   id
   name
   kind
+  isolation
   url
   command
   args

@@ -82,7 +82,13 @@ export function ServerRow({ server, onEdit }: ServerRowProps) {
       <ListItem
         title={server.name}
         titleClassName="font-mono"
-        description={joinStats(server.kind === 'url' ? 'URL' : 'Command', reachOf(server), secretsOf(server), tested)}
+        description={joinStats(
+          server.kind === 'url' ? 'URL' : 'Command',
+          reachOf(server),
+          secretsOf(server),
+          server.isolation === 'handle' ? 'Per session' : null,
+          tested,
+        )}
         actionSlot={
           <>
             <Button variant="outline" size="sm" loading={test.isPending} onClick={runTest} content="Test" />
