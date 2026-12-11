@@ -90,4 +90,5 @@ A server is set up once on the Servers page (or `createServer` over GraphQL) and
   `callCount` and `lastCallAt` since the app started. A `url` server has no pid; a command stopped for idleness, or
   never needed yet, reads `stopped`.
 - `restartServer(id)` closes the server's connection and child in the pool and clears its `lastError`; the next
-  request that needs it starts it afresh. It answers the runtime after the close, `stopped`.
+  request that needs it starts it afresh. It answers the runtime after the close, `stopped`. The Servers page shows each server's state as a badge,
+  its pid, start, counts and last error, asking again every few seconds, with Restart beside Test.
