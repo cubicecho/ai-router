@@ -1,34 +1,45 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { DeleteProviderDocument, type ProviderFieldsFragment } from '@/__generated__/graphql';
+import {
+  DeleteProviderDocument,
+  type ProviderFieldsFragment,
+  type ProviderModelListFieldsFragment,
+  UpdateProviderDocument,
+} from '@/__generated__/graphql';
 import { ConfirmButton } from '@/components/confirm-button';
 import { DialogLayout } from '@/components/dialog-layout';
 import { ListItem } from '@/components/list-item';
 import { LoadError } from '@/components/load-state';
 import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast';
 import { formatCount, joinStats } from '@/lib/format';
 import { request } from '@/lib/gql';
 import { useInvalidate } from '@/lib/invalidate';
 import { testOutcome } from '@/lib/test-outcome';
+import { ModelListSkipBadge, modelListSummary } from '@/providers/model-list-skip';
 import { ProviderTestResult } from '@/providers/provider-test';
 import { PROVIDERS_QUERY_KEYS } from '@/providers/query-keys';
 import { useProviderTest } from '@/providers/use-provider-test';
+import { WORKSPACES_QUERY_KEYS } from '@/workspaces/query-keys';
 
 /** What a provider's row is given. */
 export interface ProviderRowProps {
   provider: ProviderFieldsFragment;
+  /** Its models as `/v1/models` sees them; undefined while they load. */
+  modelList: ProviderModelListFieldsFragment | undefined;
   /** Opens the edit dialog on it. */
   onEdit: () => void;
 }
 
 /**
- * One provider: its address, whether it has a key, its models once tested, and Test, Edit and Delete.
+ * One provider: its address, whether it has a key and headers, whether it is on, its models on `/v1` or why they are
+ * left out (what a test answered, once tested), and a switch that turns it on or off beside Test, Edit and Delete.
  *
- * @param props - The provider and its edit.
+ * @param props - The provider, its model list and its edit.
  * @returns The row, and the test's dialog.
  */
-export function ProviderRow({ provider, onEdit }: ProviderRowProps) {
+export function ProviderRow({ provider, modelList, onEdit }: ProviderRowProps) {
   const invalidate = useInvalidate();
   const toast = useToast();
   const [isShowingTest, setIsShowingTest] = useState(false);
@@ -38,6 +49,15 @@ export function ProviderRow({ provider, onEdit }: ProviderRowProps) {
     meta: { success: 'Deleted' },
     onSuccess: () => void invalidate(PROVIDERS_QUERY_KEYS.all),
   });
+  const turn = useMutation({
+    mutationFn: (enabled: boolean) => request(UpdateProviderDocument, { id: provider.id, set: { enabled } }),
+    onSuccess: (_answer, enabled) => {
+      toast(enabled ? `${provider.name} is on` : `${provider.name} is off`, 'positive');
+      void invalidate(PROVIDERS_QUERY_KEYS.all);
+      void invalidate(WORKSPACES_QUERY_KEYS.all);
+    },
+  });
+  const isEnabled = turn.isPending ? turn.variables : provider.enabled;
   const runTest = async () => {
     setIsShowingTest(true);
     const { data: answer } = await test.refetch();
@@ -54,9 +74,22 @@ export function ProviderRow({ provider, onEdit }: ProviderRowProps) {
       <ListItem
         title={provider.name}
         titleClassName="font-mono"
-        description={joinStats(provider.baseUrl, provider.hasApiKey ? 'Key set' : 'No key', tested)}
+        description={joinStats(
+          isEnabled ? null : 'Off',
+          provider.baseUrl,
+          provider.hasApiKey ? 'Key set' : 'No key',
+          provider.headerNames.length > 0 ? formatCount(provider.headerNames.length, 'header') : null,
+          tested ?? (isEnabled ? modelListSummary(modelList) : null),
+        )}
+        meta={isEnabled ? <ModelListSkipBadge list={modelList} /> : undefined}
         actionSlot={
           <>
+            <Switch
+              checked={isEnabled}
+              disabled={turn.isPending}
+              aria-label={`${provider.name} turned on`}
+              onCheckedChange={(checked) => turn.mutate(checked)}
+            />
             <Button
               variant="outline"
               size="sm"

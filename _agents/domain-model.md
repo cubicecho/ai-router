@@ -33,7 +33,8 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
 | **Terminal** | A `claude` or `opencode` run's terminal on its worker, as Attach shows it (for `opencode`, opencode's own TUI on the run's session, opened when someone attaches): the newest 256 KiB of its output, kept in memory for whoever attaches, and the people attached now. It outlives its run (the worker keeps Claude Code, or opencode's TUI, open for the task's next run), and a later run of the task takes it over. Open from its first output until its worker says the program in it exited. | `server/runs/terminals.ts`, the `/runs` doors |
 | **Machine** | A computer. It groups its workers. | `machines` |
 | **Harness** | What a run runs on: `agent-core` (our loop), `claude` (Claude Code in its terminal) or `opencode` (opencode, driven over the HTTP API of an `opencode serve` the worker runs; a spike, see [`design/opencode-harness.md`](design/opencode-harness.md)). `agent-core` and `opencode` call models through the app's `/v1`; `claude` and `opencode` keep their session on the worker. | `Harness` in `server/runs/vocabulary.ts` |
-| **Provider** | An OpenAI-compatible model server: a name, a base URL and a sealed API key. `testProvider` asks it for its models. | `providers`; `server/providers/` |
+| **Provider** | An OpenAI-compatible model server: a name, a base URL, a sealed API key, sealed headers sent on every call to it, and whether it is on. One turned off is left out of `/v1` (its models answer `model_not_found`) and its models can't be picked as new runners; runners already on them stay. `testProvider` asks it for its models, on or off. | `providers`; `server/providers/` |
+| **Model list** | What a provider answered when asked for its models: the models (a llama.cpp provider's running ones with the window it serves them in), or why it was skipped (`timeout`, `refused_key`, `unreachable`, `bad_answer`). Kept in memory for a minute, a failure too, and dropped when the provider's row, key or headers are written, or it is deleted. `/v1/models` and `providerModels` read it, for providers that are on; `testProvider` asks anew. | `ModelListSkip` in `server/providers/vocabulary.ts`; `server/providers/model-lists.ts` |
 | **Server** | An MCP server: a URL, or a command the app runs with its arguments, with a sealed environment and sealed headers. | `servers`; `server/servers/` |
 | **Part** | One of the three things an install switches on and off: `models` (`/v1`), `tools` (`/mcp/w/<workspace>`) and `agents` (`/agents`, root `/mcp`, `/workers`, `/runs`). Agents need both of the others; at least one stays on. A part that is off keeps its doors mounted and answers 404 on them; the schema doesn't change, and the web app hides the part's tabs and lines. Kept in the `settings` row, read at boot into an in-memory holder, and written through `setFeatures`. | `Feature` in `server/app/vocabulary.ts`; `server/app/` |
 | **Sealing key** | What secrets are sealed with: `AI_ROUTER_SECRET_KEY`, or one the first start made and keeps in the `settings` row. | `server/secrets/` |
@@ -88,17 +89,18 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   shutdown closes every one. `Server.runtime` reads its state (`ServerState`: `stopped`, `starting`, `running`,
   `error`), pid, last error and call counts from the pool, never from a stored row; the counts start again with the
   app.
-- **A provider's key / a server's env and headers:** written only through `setProviderApiKey`, `setServerEnv`,
-  `setServerHeaders`, sealed before they are stored; read back only as `hasApiKey`, `envNames`, `headerNames`. A
-  server's write names every entry it leaves: each with a new value, or `keep` for the value stored under that name
-  (copied sealed, never opened); a name left out is removed.
+- **A provider's key and headers / a server's env and headers:** written only through `setProviderApiKey`,
+  `setProviderHeaders`, `setServerEnv`, `setServerHeaders`, sealed before they are stored; read back only as
+  `hasApiKey`, `headerNames`, `envNames`. A write of headers or env names every entry it leaves: each with a new
+  value, or `keep` for the value stored under that name (copied sealed, never opened); a name left out is removed.
 
 ## Invariants
 
 - Agents are on only while models and tools are, at least one part is on, and agents aren't turned off while a run
   is open (`setFeatures` refuses; it never stops runs itself).
 - The `settings` row is never served: `app.features` reads only its switches.
-- A sealed value is never served, logged or sent to a worker. A provider's key is opened only to call that provider.
+- A sealed value is never served, logged or sent to a worker. A provider's key and headers are opened only to call
+  that provider.
 - A worker's own servers never reach the app beyond their names: their commands, URLs, env and headers stay in its
   `WORKER_SERVERS` file. In `agent-core` runs a workspace tool wins a name clash with a local one.
 - A workspace's slug is unique and made of lower-case letters, digits and dashes.
@@ -125,7 +127,7 @@ The web app sets workspaces up and shows the machines; it doesn't start or show 
   `run_events` are pruned, never runs, tasks or messages, so an old run keeps its status, usage and messages but has
   no timeline.
 - A worker name is one worker id, and a machine name one machine id, for as long as their rows live.
-- The channel registry, the live bus and the terminals are in memory: the app runs as one process.
+- The channel registry, the live bus, the terminals and the model lists are in memory: the app runs as one process.
 - Keys and resizes for a run go only to the worker in its `worker_id`, whatever the run's status; never to another.
 - A `claude` or `opencode` run gets the task's `harnessSession` only on the worker that ran the task's latest run on
   that harness (`SESSION_HARNESSES`); on any other worker it gets none, since the session lives on that worker's disk.

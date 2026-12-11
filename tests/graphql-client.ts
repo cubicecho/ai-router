@@ -2,6 +2,7 @@ import { type ExecutionResult, type GraphQLSchema, graphql } from 'graphql';
 import { createFeatureSwitches, type FeatureSwitches } from '../server/app/features.ts';
 import { createSchema } from '../server/graphql/build-schema.ts';
 import type { GraphQLContext } from '../server/graphql/context.ts';
+import { createModelLists } from '../server/providers/model-lists.ts';
 import type { SecretBox } from '../server/secrets/secret-box.ts';
 import { createTaskRuntime, type TaskRuntime } from '../server/tasks/runtime.ts';
 import type { ServerRuntimes } from '../server/tools/server-runtime.ts';
@@ -69,6 +70,7 @@ export function createClient(
     box,
     tasks: tasks ?? createTaskRuntime({ db, publicUrl: 'http://localhost:3000' }),
     features,
+    modelLists: createModelLists(box),
     serverRuntimes: serverRuntimes ?? createWorkspaceTools({ db, box }).runtimes,
   };
   const run: TestClient['run'] = (query, variables) =>

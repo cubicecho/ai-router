@@ -9,6 +9,7 @@ import type { DB } from './db/client.ts';
 import { AGENT_TOOLS_DEFAULTS, LISTEN_DEFAULTS } from './defaults.ts';
 import { createGraphQLHandler, GRAPHQL_PATH } from './graphql/handler.ts';
 import { createModelsDoor, MODELS_PATH } from './models/door.ts';
+import { createModelLists } from './providers/model-lists.ts';
 import { createRunDoors, RUNS_PATH } from './runs/doors.ts';
 import type { SecretBox } from './secrets/secret-box.ts';
 import { createTaskRuntime, type TaskRuntime } from './tasks/runtime.ts';
@@ -54,6 +55,7 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features }:
   app.disable('x-powered-by');
   const runtime = tasks ?? createTaskRuntime({ db, publicUrl: `http://localhost:${LISTEN_DEFAULTS.port}` });
   const switches = features ?? createFeatureSwitches();
+  const modelLists = createModelLists(box);
   const tools = createToolsDoor({ db, box });
   const graphql = createGraphQLHandler({
     db,
@@ -61,6 +63,7 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features }:
     isProduction,
     tasks: runtime,
     features: switches,
+    modelLists,
     serverRuntimes: tools.runtimes,
   });
   const agentsGate = featureGate(switches, Feature.Agents);
@@ -74,7 +77,7 @@ export function createApp({ db, box, isProduction, staticDir, tasks, features }:
     const health = await checkHealth(db, version());
     response.status(health.ok ? HttpStatus.Ok : HttpStatus.ServiceUnavailable).json(health);
   });
-  app.use(MODELS_PATH, featureGate(switches, Feature.Models), createModelsDoor({ db, box }));
+  app.use(MODELS_PATH, featureGate(switches, Feature.Models), createModelsDoor({ db, box, modelLists }));
   app.use(TOOLS_PATH, featureGate(switches, Feature.Tools), tools);
   const agentTools = createAgentToolsDoor(runtime);
   // `all` on the exact path: a workspace's tools under `/mcp/w/` are another door.

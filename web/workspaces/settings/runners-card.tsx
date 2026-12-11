@@ -85,6 +85,9 @@ interface RouterModelSectionProps {
 /** What a pick is told as when no worker in scope offers its harness. */
 const NOT_OFFERED = 'No picked worker offers this.';
 
+/** What a pick is told as when its provider is turned off. */
+const PROVIDER_OFF = 'Its provider is turned off, so tasks on it fail.';
+
 /** The scope while no worker has dialled in: everything, so a workspace can be set up before one does. */
 const ANYTHING: HarnessScope = { isOffered: true, models: null };
 
@@ -206,11 +209,24 @@ function RouterModelSection({ harness, about, scope, providers, modelsOf, picks,
             />
           ) : null}
           {providers.map((provider, index) => {
+            const ownPicks = picks.filter((pick) => providerNameOf(pick.model) === provider.name);
+            if (!provider.enabled) {
+              const options = optionsOf([], harness, ownPicks, PROVIDER_OFF);
+              return (
+                <Section
+                  key={provider.id}
+                  level={4}
+                  title={provider.name}
+                  description="Turned off on the Providers page: its models can't be picked."
+                  contentSlot={options.length === 0 ? <EmptyState compact title="Turned off." /> : rowsOf(options)}
+                />
+              );
+            }
             const answer = modelsOf(index);
             const options = optionsOf(
               routerModelsOf(provider.name, answer.models, scope),
               harness,
-              picks.filter((pick) => providerNameOf(pick.model) === provider.name),
+              ownPicks,
               scope.isOffered ? 'The provider does not list it now.' : NOT_OFFERED,
             );
             const isEmpty = options.length === 0 && !answer.isFetching && answer.error === null;
@@ -262,6 +278,7 @@ export function RunnersCard({ workspace, providers, machines }: RunnersCardProps
       queryFn: async ({ signal }: { signal: AbortSignal }) =>
         (await request(TestProviderDocument, { id: provider.id }, signal)).testProvider,
       staleTime: Number.POSITIVE_INFINITY,
+      enabled: provider.enabled,
     })),
   });
   const modelsOf = (index: number): ProviderModels => {

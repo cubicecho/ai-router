@@ -1,5 +1,6 @@
 import type { FeatureSwitches } from '../app/features.ts';
 import type { DB } from '../db/client.ts';
+import type { ModelLists } from '../providers/model-lists.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
 import type { TaskRuntime } from '../tasks/runtime.ts';
 import type { ServerRuntimes } from '../tools/server-runtime.ts';
@@ -13,6 +14,8 @@ export interface GraphQLContext {
   tasks: TaskRuntime;
   /** Which parts of the app are on: what `app.features` reads and `setFeatures` writes through. */
   features: FeatureSwitches;
+  /** Each provider's model list, shared with `/v1/models`: what `providerModels` reads and a provider's write drops. */
+  modelLists: ModelLists;
   /** The servers' runtimes in the tools door's pool: what `Server.runtime` reads and `restartServer` restarts. */
   serverRuntimes: ServerRuntimes;
 }
