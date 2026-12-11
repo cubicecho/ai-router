@@ -65,7 +65,7 @@ model router and the MCP router, turn agents off.
 | `/admin/mcp` | MCP: the management API as tools, for an agent to set the app up: workspaces, servers, providers and runners; machines, workers, tasks, runs and usage read-only. Secrets can be written, never read. See [`_agents/docs/admin-mcp.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/admin-mcp.md). |
 | `/healthz` | `{ ok, version }`; 503 when Postgres doesn't answer. |
 | `/v1` | OpenAI-compatible: every provider's models as `<provider>/<model>`, on `/models` and any JSON `POST` that names one (chat completions, embeddings, responses). See [`_agents/docs/models.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/models.md). |
-| `/mcp/w/<workspace>` | MCP: a workspace's servers' tools, prompts and resources. See [`_agents/docs/tools.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/tools.md). |
+| `/mcp/w/<workspace>` | MCP: a workspace's servers' tools, prompts and resources, with `agents__list_agents` and `agents__run_agent` once it switches the built-in `agents` server on. See [`_agents/docs/tools.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/tools.md). |
 | `/mcp` | MCP: the agents (`<workspace>/<runner>`) as `list_agents` and `run_agent`, each call a task run on a worker, with MCP's Tasks extension for clients that declare it. See [`_agents/docs/mcp.md`](https://github.com/cubicecho/ai-router/blob/main/_agents/docs/mcp.md). |
 | `/workers/*` | Where workers dial in. |
 | `/runs/:runId/*` | Attach: a `claude` run's terminal, live, and the keys typed into it. |

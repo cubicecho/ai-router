@@ -22,7 +22,8 @@ export function ServerDetailRoute() {
   const capabilities = useQuery({
     queryKey: SERVERS_QUERY_KEYS.capabilities(id),
     queryFn: () => request(ServerCapabilitiesDocument, { id }),
-    enabled: server.data?.server?.enabled === true,
+    // The built-in server is served by the app itself, and tried from a workspace's tools URL instead.
+    enabled: server.data?.server?.enabled === true && server.data.server.kind !== 'builtin',
   });
   const row = server.data?.server;
   const offer = capabilities.data?.serverCapabilities;
@@ -48,7 +49,14 @@ export function ServerDetailRoute() {
             level={2}
             description="There is no MCP server with that id. It may have been deleted."
           />
-          {row === undefined || row === null ? null : (
+          {row?.kind === 'builtin' ? (
+            <Alert
+              variant="info"
+              title={`${row.name} is built in`}
+              description="The app serves its list_agents and run_agent itself. Switch it on in a workspace and call them there, as agents__list_agents and agents__run_agent."
+            />
+          ) : null}
+          {row === undefined || row === null || row.kind === 'builtin' ? null : (
             <CardLayout
               level={2}
               title={row.name}

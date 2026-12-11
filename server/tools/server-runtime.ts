@@ -5,7 +5,7 @@ import { serverOfKey } from './session-handles.ts';
 /** What a server is doing in the app's pool, as `Server.runtime` serves it. Counts are since the app started. */
 export interface ServerRuntime {
   state: ServerState;
-  /** A command's child's pid while it runs. Null for a url server, and while stopped. */
+  /** A command's child's pid while it runs. Null for a url or built-in server, and while stopped. */
   pid: number | null;
   /** When the running connection became ready, ISO 8601. Null while not running. */
   startedAt: string | null;
@@ -36,6 +36,15 @@ export interface ServerRuntimes {
    * @returns Its runtime after the close.
    */
   restart(serverId: string): Promise<ServerRuntime>;
+  /**
+   * Reads the built-in server's runtime: `running` while it is turned on and `stopped` while off, with no child,
+   * served in-process.
+   *
+   * @returns It, with its calls counted.
+   */
+  builtinOf(serverId: string, toolCount: number, isOn: boolean): ServerRuntime;
+  /** Counts a call of the built-in server, which the pool never sees. */
+  countCall(serverId: string): void;
 }
 
 /** What the pool answers about one server, as a state. */
@@ -102,11 +111,15 @@ export function createServerRuntimes(
   };
   const tailOf = (error: string): string => error.slice(-errorChars);
 
+  const countCall = (serverId: string): void => {
+    const counts = countsOf(serverId);
+    counts.callCount += 1;
+    counts.lastCallAt = now().toISOString();
+  };
+
   pool.onEvent((event) => {
     if (event.type === 'call' && event.serverId !== undefined && event.cached !== true) {
-      const counts = countsOf(serverOfKey(event.serverId));
-      counts.callCount += 1;
-      counts.lastCallAt = now().toISOString();
+      countCall(serverOfKey(event.serverId));
     } else if (event.type === 'connect-failed') {
       countsOf(serverOfKey(event.serverId)).lastError = tailOf(event.error);
     } else if (event.type === 'close' && event.error !== undefined) {
@@ -143,5 +156,19 @@ export function createServerRuntimes(
       }
       return runtimeOf(serverId);
     },
+    builtinOf: (serverId, toolCount, isOn) => {
+      const counts = counted.get(serverId);
+      return {
+        state: isOn ? ServerState.Running : ServerState.Stopped,
+        pid: null,
+        startedAt: null,
+        lastError: null,
+        toolCount,
+        callCount: counts?.callCount ?? 0,
+        lastCallAt: counts?.lastCallAt ?? null,
+        handles: 0,
+      };
+    },
+    countCall,
   };
 }

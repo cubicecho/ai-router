@@ -5,7 +5,9 @@ import type { SealedEntries } from '../../secrets/secret-box.ts';
 import { ServerIsolation, ServerKind } from '../../servers/vocabulary.ts';
 import { isWordOf, wordsOf } from '../vocabulary-column.ts';
 
-/** An MCP server: a URL, or a command the app runs, with its secrets, and whether it is on. */
+/** An MCP server: a URL, or a command the app runs, with its secrets, and whether it is on; or the app's own built-in
+ * `agents` server.
+ */
 export const servers = pgTable(
   'servers',
   {
@@ -33,11 +35,15 @@ export const servers = pgTable(
   },
   (table) => [
     uniqueIndex('uq_servers_name').on(table.name),
+    // There is one built-in server.
+    uniqueIndex('uq_servers_builtin')
+      .on(table.kind)
+      .where(sql`${table.kind} = ${sql.raw(`'${ServerKind.Builtin}'`)}`),
     check('ck_servers_kind', isWordOf(table.kind, ServerKind)),
     check('ck_servers_isolation', isWordOf(table.isolation, ServerIsolation)),
     check(
       'ck_servers_reach',
-      sql`(${table.kind} = ${sql.raw(`'${ServerKind.Url}'`)} and ${table.url} is not null) or (${table.kind} = ${sql.raw(`'${ServerKind.Command}'`)} and ${table.command} is not null)`,
+      sql`(${table.kind} = ${sql.raw(`'${ServerKind.Url}'`)} and ${table.url} is not null) or (${table.kind} = ${sql.raw(`'${ServerKind.Command}'`)} and ${table.command} is not null) or (${table.kind} = ${sql.raw(`'${ServerKind.Builtin}'`)} and ${table.url} is null and ${table.command} is null)`,
     ),
   ],
 );

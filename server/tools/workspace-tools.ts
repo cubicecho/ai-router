@@ -16,7 +16,7 @@ import { workspaceServers } from '../db/tables/workspace-servers.ts';
 import { workspaces } from '../db/tables/workspaces.ts';
 import { TOOLS_DEFAULTS, type ToolsSettings } from '../defaults.ts';
 import type { SecretBox } from '../secrets/secret-box.ts';
-import { ServerIsolation } from '../servers/vocabulary.ts';
+import { ServerIsolation, ServerKind } from '../servers/vocabulary.ts';
 import { type ActivityLog, createActivityLog } from './activity-log.ts';
 import { mergeInstructions } from './instructions.ts';
 import { type NamedServer, namespaced, namespaceResultLinks, routeName } from './namespace.ts';
@@ -39,10 +39,26 @@ import {
   withSessionTools,
 } from './session-handles.ts';
 
+/** A server the app serves itself, in-process, never dialled: the built-in `agents` server. */
+export interface InProcessServer {
+  /** Its tools, by the names it gives them. */
+  tools: readonly Tool[];
+  /** What a workspace's merged instructions say of it, under its name. */
+  instructions: string;
+  /**
+   * Calls one of its tools. A refusal or a failure is a result with `isError`.
+   *
+   * @returns The tool's result.
+   */
+  call(name: string, args: unknown, signal: AbortSignal): Promise<CallToolResult>;
+}
+
 /** What a workspace's tools are read from. */
 export interface WorkspaceToolsDeps {
   db: DB;
   box: SecretBox;
+  /** The built-in server. Left out (in tests), a workspace that has it on is offered nothing of it. */
+  builtin?: InProcessServer;
 }
 
 /**
@@ -94,8 +110,9 @@ export interface WorkspaceOffer extends WorkspacePrompts {
    */
   instructions: string | undefined;
   /**
-   * The workspace's tools: its servers' as `<server>__<tool>`. A server isolated by handle adds
-   * `<server>__open_session` and `<server>__close_session`, and each of its tools takes `session_handle`.
+   * The workspace's tools: its servers' as `<server>__<tool>`, the built-in server's among them when it is on. A
+   * server isolated by handle adds `<server>__open_session` and `<server>__close_session`, and each of its tools
+   * takes `session_handle`.
    */
   listTools(): Tool[];
   /**
@@ -144,7 +161,7 @@ type Asking = Pick<CallOptions, 'signal' | 'onElicit' | 'pauseTimeoutOnElicit' |
  * @returns The workspace tools.
  */
 export function createWorkspaceTools(
-  { db, box }: WorkspaceToolsDeps,
+  { db, box, builtin }: WorkspaceToolsDeps,
   overrides: Partial<ToolsSettings> = {},
 ): WorkspaceTools {
   const settings = { ...TOOLS_DEFAULTS, ...overrides };
@@ -171,7 +188,8 @@ export function createWorkspaceTools(
    * @returns The rows.
    */
   const load = async (): Promise<McpServerConfig[]> => {
-    const rows = await db.select().from(servers);
+    // The built-in server is served in-process, never dialled.
+    const rows = (await db.select().from(servers)).filter(({ kind }) => kind !== ServerKind.Builtin);
     const isolatedIds = new Set(
       rows.filter(({ isolation }) => isolation === ServerIsolation.Handle).map(({ id }) => id),
     );
@@ -263,16 +281,30 @@ export function createWorkspaceTools(
    * until it connects.
    *
    * @param workspaceId - The workspace.
-   * @returns The workspace's servers, by id and name, and the ids of those isolated by handle.
+   * @returns The workspace's dialled servers, by id and name, the ids of those isolated by handle, and the built-in
+   * server when the workspace has it on.
    */
-  const readyServers = async (workspaceId: string): Promise<{ servers: NamedServer[]; isolated: Set<string> }> => {
+  const readyServers = async (
+    workspaceId: string,
+  ): Promise<{ servers: NamedServer[]; isolated: Set<string>; agents: NamedServer | undefined }> => {
     await pool.sync();
-    const rows = await db
-      .select({ serverId: workspaceServers.serverId, isolation: servers.isolation })
+    const linked = await db
+      .select({
+        serverId: workspaceServers.serverId,
+        name: servers.name,
+        kind: servers.kind,
+        isolation: servers.isolation,
+      })
       .from(workspaceServers)
       .innerJoin(servers, eq(servers.id, workspaceServers.serverId))
       // A server turned off is left out of every workspace, as if it were not linked.
       .where(and(eq(workspaceServers.workspaceId, workspaceId), eq(servers.enabled, true)));
+    const builtinRow = linked.find(({ kind }) => kind === ServerKind.Builtin);
+    const agents =
+      builtinRow === undefined || builtin === undefined
+        ? undefined
+        : { id: builtinRow.serverId, name: builtinRow.name };
+    const rows = linked.filter(({ kind }) => kind !== ServerKind.Builtin);
     const ids = new Set(rows.map(({ serverId }) => serverId));
     await Promise.all([...ids].map((id) => pool.use(id, async () => undefined).catch(() => undefined)));
     const ready = pool
@@ -282,7 +314,7 @@ export function createWorkspaceTools(
     const isolated = new Set(
       rows.filter(({ isolation }) => isolation === ServerIsolation.Handle).map(({ serverId }) => serverId),
     );
-    return { servers: ready, isolated };
+    return { servers: ready, isolated, agents };
   };
 
   /**
@@ -290,12 +322,22 @@ export function createWorkspaceTools(
    *
    * @param servers - The workspace's servers.
    * @param isolated - The ids of those isolated by handle, whose section says how to open a session.
+   * @param agents - The built-in server, when the workspace has it on.
    * @returns The merged instructions, or undefined when none of them gave any.
    */
-  const instructionsOf = (servers: readonly NamedServer[], isolated: ReadonlySet<string>): string | undefined => {
+  const instructionsOf = (
+    servers: readonly NamedServer[],
+    isolated: ReadonlySet<string>,
+    agents: NamedServer | undefined,
+  ): string | undefined => {
     const nameOf = new Map(servers.map(({ id, name }) => [id, name]));
-    return mergeInstructions(
-      pool.state().flatMap(({ id, status, instructions }) => {
+    const builtinSection =
+      agents === undefined || builtin === undefined
+        ? []
+        : [{ server: agents.name, instructions: builtin.instructions }];
+    return mergeInstructions([
+      ...builtinSection,
+      ...pool.state().flatMap(({ id, status, instructions }) => {
         const server = nameOf.get(id);
         if (server === undefined || status !== 'ready') {
           return [];
@@ -305,8 +347,19 @@ export function createWorkspaceTools(
         const said = [...own, ...session];
         return said.length === 0 ? [] : [{ server, instructions: said.join('\n\n') }];
       }),
-    );
+    ]);
   };
+
+  /**
+   * Lists the built-in server's tools as the door offers them.
+   *
+   * @param agents - The built-in server, when the workspace has it on.
+   * @returns Its tools as `<server>__<tool>`, or none.
+   */
+  const builtinToolsOf = (agents: NamedServer | undefined): Tool[] =>
+    agents === undefined || builtin === undefined
+      ? []
+      : builtin.tools.map((tool) => ({ ...tool, name: namespaced(agents.name, tool.name) }));
 
   /**
    * Lists the tools of some servers as the door offers them.
@@ -438,7 +491,7 @@ export function createWorkspaceTools(
     },
 
     open: async (workspaceId) => {
-      const [{ servers, isolated }, [workspace]] = await Promise.all([
+      const [{ servers, isolated, agents }, [workspace]] = await Promise.all([
         readyServers(workspaceId),
         db.select({ slug: workspaces.slug }).from(workspaces).where(eq(workspaces.id, workspaceId)),
       ]);
@@ -463,11 +516,17 @@ export function createWorkspaceTools(
           ...declare('completions'),
           ...declare('logging'),
         },
-        instructions: instructionsOf(servers, isolated),
-        listTools: () => toolsOf(servers, isolated),
+        instructions: instructionsOf(servers, isolated, agents),
+        listTools: () => [...builtinToolsOf(agents), ...toolsOf(servers, isolated)],
         callTool: async (name, args, signal, onElicit) => {
           const asking = askingOf(signal, onElicit);
           try {
+            // Routed among every server, so a longer name that starts like the built-in server's still wins.
+            const routed = agents === undefined ? undefined : routeName(name, [agents, ...servers]);
+            if (builtin !== undefined && routed !== undefined && routed.server.id === agents?.id) {
+              runtimes.countCall(routed.server.id);
+              return await builtin.call(routed.name, args, signal);
+            }
             const session = routeName(name, isolatedServers);
             const isSessionTool = session?.name === OPEN_SESSION_TOOL || session?.name === CLOSE_SESSION_TOOL;
             if (session !== undefined && isSessionTool) {
