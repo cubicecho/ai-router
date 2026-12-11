@@ -22,7 +22,7 @@ export function ServerDetailRoute() {
   const capabilities = useQuery({
     queryKey: SERVERS_QUERY_KEYS.capabilities(id),
     queryFn: () => request(ServerCapabilitiesDocument, { id }),
-    enabled: server.data?.server !== undefined && server.data.server !== null,
+    enabled: server.data?.server?.enabled === true,
   });
   const row = server.data?.server;
   const offer = capabilities.data?.serverCapabilities;
@@ -63,24 +63,41 @@ export function ServerDetailRoute() {
                 <Button
                   variant="outline"
                   size="sm"
+                  disabled={!row.enabled}
                   loading={capabilities.isFetching}
                   onClick={() => void capabilities.refetch()}
                   content="List again"
                 />
               }
-              loading={capabilities.isPending}
+              loading={row.enabled && capabilities.isPending}
               contentSlot={
-                <>
-                  <LoadState query={capabilities} what="what it offers" record={offer} notFoundLabel="Nothing listed" />
-                  {offer === undefined ? null : (
-                    <div className="grid gap-4">
-                      {offer.error === null ? null : (
-                        <Alert variant="destructive" title="It could not be listed in full" description={offer.error} />
-                      )}
-                      <CapabilityTabs serverId={id} capabilities={offer} />
-                    </div>
-                  )}
-                </>
+                row.enabled ? (
+                  <>
+                    <LoadState
+                      query={capabilities}
+                      what="what it offers"
+                      record={offer}
+                      notFoundLabel="Nothing listed"
+                    />
+                    {offer === undefined ? null : (
+                      <div className="grid gap-4">
+                        {offer.error === null ? null : (
+                          <Alert
+                            variant="destructive"
+                            title="It could not be listed in full"
+                            description={offer.error}
+                          />
+                        )}
+                        <CapabilityTabs serverId={id} capabilities={offer} />
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <Alert
+                    title="It is turned off"
+                    description="Turn it on in MCP servers to try what it offers. No workspace offers its tools while it is off."
+                  />
+                )
               }
             />
           )}
